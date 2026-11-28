@@ -45,7 +45,10 @@ const source = (owner: string, fact_key: string, committed_by: string) => ({
 });
 
 /** SYNTHETIC FIXTURE. These records assert a development outcome for the checker only. */
-function syntheticDevelopment(): CandidateInput {
+function syntheticDevelopment(
+  priorMarker: CandidateInput["prior"]["value"]["marker"] = "C",
+  proposedMarker: CandidateInput["amendment"]["new_intrinsic_state"]["marker"] = "B",
+): CandidateInput {
   const producer = { owner: "synthetic-attainment", operation: "synthetic-demonstrate" };
   const original = source(producer.owner, "synthetic/amendment/one", "synthetic-original-group");
   const cause = {
@@ -61,7 +64,7 @@ function syntheticDevelopment(): CandidateInput {
     value: {
       pc_id: pc,
       capability_id: capability,
-      marker: "C",
+      marker: priorMarker,
       basis: { fact_key: pcCapabilityBasisKey(pc, capability), version: 1 },
       close: { name: PC_CAPABILITY_CLOSE, stage },
     },
@@ -71,7 +74,7 @@ function syntheticDevelopment(): CandidateInput {
     causal_basis: { reference: cause.reference, resolution_id: cause.cut.resolution_id },
     effective_time: at(155),
     old_intrinsic_state: { reference: prior.reference, close: prior.value.close },
-    new_intrinsic_state: { pc_id: pc, capability_id: capability, marker: "B" },
+    new_intrinsic_state: { pc_id: pc, capability_id: capability, marker: proposedMarker },
     provenance: original,
   };
   return {
@@ -124,6 +127,31 @@ describe("ACT-1A.0 candidate from one intrinsic amendment", () => {
     const second = candidateFor(input).proposed_close.stage;
     expect(stageGroupId(second)).not.toBe(stageGroupId(first));
     expect(stageGroupId(second)).not.toBe(stageGroupId(stage));
+  });
+
+  it.each([
+    ["B", "C"],
+    ["S", "A"],
+  ] as const)("refuses coherent scalar development from %s to %s", (prior, proposed) => {
+    expect(
+      derivePcMasteryDevelopmentCandidate(syntheticDevelopment(prior, proposed)),
+    ).toMatchObject({ ok: false, error: { code: "INVALID_DEVELOPMENT" } });
+  });
+
+  it("allows A to S as a scalar development claim pending owner admission", () => {
+    expect(candidateFor(syntheticDevelopment("A", "S")).status).toBe(
+      "REQUIRES_ORIGINAL_OWNER_ADMISSION",
+    );
+  });
+
+  it.each([
+    [null, "B"],
+    ["B", { ex: "Synthetic exceptional mastery" }],
+    [{ ex: "Synthetic exceptional mastery" }, "C"],
+  ] as const)("leaves %j to %j for owner admission", (prior, proposed) => {
+    expect(candidateFor(syntheticDevelopment(prior, proposed)).status).toBe(
+      "REQUIRES_ORIGINAL_OWNER_ADMISSION",
+    );
   });
 
   it("allows a distinct proposed resolution at the effective time", () => {

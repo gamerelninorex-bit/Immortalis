@@ -1,4 +1,5 @@
 import {
+  CAPABILITY_GRADES,
   CanonicalTimeSchema,
   ComparativeMarkerSchema,
   EntityId,
@@ -67,7 +68,12 @@ interface PcMasteryDevelopmentCandidate {
 }
 
 type Refusal =
-  "INVALID_SHAPE" | "CONFLICTING_ORIGINAL" | "INVALID_PRIOR" | "INVALID_CAUSE" | "INVALID_TIMING";
+  | "INVALID_SHAPE"
+  | "CONFLICTING_ORIGINAL"
+  | "INVALID_PRIOR"
+  | "INVALID_DEVELOPMENT"
+  | "INVALID_CAUSE"
+  | "INVALID_TIMING";
 
 /**
  * Check a proposal against supplied snapshots of one original, its cause, and the installed initial close.
@@ -94,6 +100,7 @@ export function derivePcMasteryDevelopmentCandidate(
   }
 
   const { pc_id, capability_id, marker } = amendment.new_intrinsic_state;
+  const priorMarker = prior.value.marker;
   const key = pcCapabilityKey(pc_id, capability_id);
   const initialStage = pcCapabilityStage(pc_id, capability_id);
   if (
@@ -106,11 +113,22 @@ export function derivePcMasteryDevelopmentCandidate(
     !canonicalEqual(prior.value.close.stage, initialStage) ||
     !canonicalEqual(prior.reference, amendment.old_intrinsic_state.reference) ||
     !canonicalEqual(prior.value.close, amendment.old_intrinsic_state.close) ||
-    canonicalEqual(prior.value.marker, marker)
+    canonicalEqual(priorMarker, marker)
   ) {
     return fail(
       "INVALID_PRIOR",
       "development must change the marker of the exact established PC capability",
+    );
+  }
+
+  if (
+    typeof priorMarker === "string" &&
+    typeof marker === "string" &&
+    CAPABILITY_GRADES.indexOf(marker) < CAPABILITY_GRADES.indexOf(priorMarker)
+  ) {
+    return fail(
+      "INVALID_DEVELOPMENT",
+      "scalar development must advance on the capability grade ladder",
     );
   }
 
