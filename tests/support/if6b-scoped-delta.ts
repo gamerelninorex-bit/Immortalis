@@ -12,6 +12,11 @@ export const B3_E_IF6B_ENGINE_SHA256 =
 /** if6b-stage.ts at G1 (#148): the forward-class identity check also accepts the G1 segment between the forward segment and the terminal one. */
 export const G1_IF6B_ENGINE_SHA256 =
   "7fa528f30ee0d0ca8f6152584599c5d999cc731bafb760ea3c5423d0c6cd01b5";
+/** The merged G1 (#148) head: the immutable end of its slice (if6b-stage.ts at this commit has the sha256 above). */
+export const G1_HEAD_COMMIT = "e86608212e81505fe416b404ba19d23ea1015ca3";
+/** if6b-stage.ts at WAIT-4A.1: the forward-class identity check also accepts the quiet-aftermath segment between the forward segment and the G1 one. */
+export const WAIT_4A1_IF6B_ENGINE_SHA256 =
+  "edc930e0640955cc6764354328bfd4bf7e0362f55d2a6263a45f434a1ee5b526";
 export const atB3EconomyBase = (path: string): Buffer =>
   execFileSync("git", ["show", `${B3_E_BASE_COMMIT}:${path}`]);
 export const IF6B_SETTLEMENT_PATH = "packages/engine/src/temporal/if6b-settlement.ts";
@@ -22,7 +27,7 @@ export const IF6B_SHARED_DELTAS: Readonly<
 > = {
   "packages/contracts/src/temporal-custody.ts": {
     base: "549da088bd33c78c471832f1e20dde0c4395e907933b5da02a78236a264f14f8",
-    head: "375f767cc2040c7b68d7474320af13ba0068160cb0d192c9bb8ff3971e6c7acc",
+    head: "3b3f50c60b624897323f2f109bb52ad660bf0a9c87cab1ebf75195aba8692d3f",
   },
   "packages/engine/src/commit/campaign-core.ts": {
     base: "41c21034ec40099d606c8672db4e84edf6dfdd4b3221ae3d3d8b8898945d07fc",
@@ -34,7 +39,7 @@ export const IF6B_SHARED_DELTAS: Readonly<
   },
   "packages/engine/src/gm-wait-custody.ts": {
     base: "ae884c3cf10c9270f5243368c6fa38ce370d04f888a08165df4de1de752ff0b2",
-    head: "2b2951dbf8d378d2d12f2fffd9f157108235c614aede9358b3e2a18328dec1ad",
+    head: "8ef05f0e0455d8dccadf5367c09416f87385bb82b8b7f70d8e5ac635ee93df20",
   },
   "packages/engine/src/production/admission.ts": {
     base: "643166b1a7a3cb1df6fec2b22aefa1a2967145a2f31041b3cbe6dc470bbf5989",
