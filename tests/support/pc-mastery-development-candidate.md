@@ -8,7 +8,7 @@ The checker takes one proposed amendment, a snapshot of the cited original event
 
 The checker returns a candidate marked `REQUIRES_ORIGINAL_OWNER_ADMISSION` and `causing_resolution_eligible: false`. These fields express the candidate's limits. The snapshots, producer, classification, marker, and times are claims requiring actual owner verification. A KTI transfer package or Epistemic access packet alone is refused even when presented as development. The qualitative marker uses the existing `ComparativeMarker` schema.
 
-The proposed stage uses the existing PC capability target, close name and RC-04 stage shape. Its causal process adds the SHA-256 of the original event's owner, fact key and original committing group. Re-presenting that event gives the same stage across proposed resolution cuts. The exact source version is checked as provenance. Different original events yield distinct stages, and the installed declaration refuses the candidate stage. The candidate has just one importer, the focused synthetic test.
+The proposed stage uses the existing PC capability target, close name and RC-04 stage shape. Its causal process adds the SHA-256 of the original event's owner, fact key and original committing group. Re-presenting that event gives the same stage across proposed resolution cuts. The exact source version is checked as provenance. Different original events yield distinct stages, and the installed declaration refuses the candidate stage. The candidate lives in test support and has one importer, the focused synthetic test.
 
 ## Evidence
 
@@ -16,13 +16,13 @@ The synthetic `C` to `B` case checks identity, retry, and ineligibility for the 
 
 Each checker invocation parses five fixed-shape records, compares their supplied references and times, and hashes the prior stage and original identity. Work and temporary allocation scale with the supplied field lengths. Campaign size and journal depth are absent from the inputs. The pure check performs zero campaign reads, writes, or scans.
 
-On Codex Cloud with Node 22.22.2, the synthetic fixture took a median of 69.2 µs per complete check. Five batches of 25,000 successful derivations of one fixture took 1.655, 1.673, 1.795, 1.772 and 1.730 seconds after 10,000 warmup calls. Timing covers validation, comparison and hashing with the fixture constructed outside the timed loop.
+On Codex Cloud with Node 22.22.2, the synthetic fixture took a median of 77.1 µs per complete check. Five batches of 25,000 successful derivations of one fixture took 1.864, 1.929, 1.789, 1.928 and 1.949 seconds after 10,000 warmup calls. Timing covers validation, comparison and hashing with the fixture constructed outside the timed loop.
 
 ACT-1A.1 remains on HOLD pending original producing-owner evidence, versioned I-002 admission and a later consumer and restart witness. Real GM and live mastery-change acceptance remain unrun.
 
 ## Sources
 
-- Implementation base `e86608212e81505fe416b404ba19d23ea1015ca3` and F-027 spec-lock blob `ecdf06fffa647ee9165940d7de2b2487de1ba41c`. [Construction order](https://github.com/gamerelninorex-bit/Immortalis/issues/150#issuecomment-7241496072)
+- Implementation base `e86608212e81505fe416b404ba19d23ea1015ca3`. [F-027 spec lock at the base](https://github.com/gamerelninorex-bit/Immortalis/blob/e86608212e81505fe416b404ba19d23ea1015ca3/spec/f027/spec-lock.json), [construction order](https://github.com/gamerelninorex-bit/Immortalis/issues/150#issuecomment-7241496072)
 - I-002 Draft §23 at `2026-09-25T00:15:54.536Z`. [Intrinsic Amendment Event](https://app.notion.com/p/5a520af901e0829eadb201bccd6c4718)
 - WS-016 integration map §2 at `2026-09-24T17:38:59.210Z` and WS-016 Draft §§18–20, 27.1, 29 at `2026-09-25T00:18:34.584Z`. [Integration map](https://app.notion.com/p/3e220af901e08168b37ccee101d23e49), [WS-016 Draft](https://app.notion.com/p/3e220af901e081b881b0ec8b719c0b90)
 - KTI v2.1 §§4–5, 9 at `2026-09-24T17:39:04.264Z`. [KTI capability integration](https://app.notion.com/p/3e220af901e08184baadcf689c5266a6)

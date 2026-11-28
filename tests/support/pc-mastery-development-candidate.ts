@@ -13,14 +13,14 @@ import {
   pcCapabilityKey,
   pcCapabilityStage,
   timeAtOrBefore,
+  z,
   type PcCapability,
   type Result,
 } from "@immortalis/contracts";
-import { z } from "zod";
-import { packetOfKey } from "./epistemic/declaration.ts";
-import { canonicalEqual, sha256Canonical } from "./hash.ts";
-import { packageOfKey } from "./kti/declaration.ts";
-import { stageGroupId } from "./temporal/identity.ts";
+import { packetOfKey } from "../../packages/engine/src/epistemic/declaration.ts";
+import { canonicalEqual, sha256Canonical } from "../../packages/engine/src/hash.ts";
+import { packageOfKey } from "../../packages/engine/src/kti/declaration.ts";
+import { stageGroupId } from "../../packages/engine/src/temporal/identity.ts";
 
 const CommittedReference = z.strictObject({
   source: SourceFactRefSchema,

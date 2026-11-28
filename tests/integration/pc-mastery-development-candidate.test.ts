@@ -21,10 +21,6 @@ import {
   pcCapabilityConsumerObject,
   temporalPublication,
 } from "@immortalis/testkit";
-import {
-  derivePcMasteryDevelopmentCandidate,
-  type PcMasteryDevelopmentCandidateInput as CandidateInput,
-} from "../../packages/engine/src/pc-mastery-development-candidate.ts";
 import { stageGroupId, stageIntentId } from "../../packages/engine/src/temporal/identity.ts";
 import {
   pcCapabilitySummary,
@@ -32,6 +28,10 @@ import {
   registerPcConsumer,
   seededPcCapabilityCampaign,
 } from "../support/pc-capability.ts";
+import {
+  derivePcMasteryDevelopmentCandidate,
+  type PcMasteryDevelopmentCandidateInput as CandidateInput,
+} from "../support/pc-mastery-development-candidate.ts";
 import { must } from "../support/temporal.ts";
 import { tempDir } from "../support/tmp.ts";
 
