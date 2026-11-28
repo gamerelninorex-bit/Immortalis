@@ -1,10 +1,4 @@
 import { workshopStageGroup } from "./publication.ts";
-import type {
-  GmWaitCommitted,
-  GmWaitCustody,
-  GmWaitOriginProof,
-  GmWaitWriteError,
-} from "../../gm-wait-custody.ts";
 // World-State is the sole owner of notice enrolment, reservation and occurrence.
 import type { WorkshopHistoryRef } from "./generation.ts";
 import {
@@ -23,7 +17,6 @@ import {
   timeAtOrBefore,
   type CommitGroup,
   type OwnerFact,
-  type Result,
 } from "@immortalis/contracts";
 import {
   WorkshopNoticeEnrolmentSchema,
@@ -432,6 +425,25 @@ export function noticeSettlementIsQuiet(view: WorkshopView, key: string): boolea
   return seal.success && seal.data.x === p.b.x && seal.data.stages.length === 0;
 }
 
+/**
+ * WAIT-4A.1: the original commit of a SETTLED_NOT_OCCURRED terminal, for a same-X retry. The enrolment's own provenance names the group that settled it, and an
+ * owner group's intent identity is its group identity; the Temporal custody invoker answers the retry from the original receipt and writes nothing.
+ */
+export function noticeSettlementReceipt(
+  view: WorkshopView,
+  key: string,
+): { readonly intentId: string; readonly x: string } | undefined {
+  const fact = view.get(key);
+  const e = WorkshopNoticeEnrolmentSchema.safeParse(fact?.value);
+  if (!fact || !e.success || e.data.state.status !== "SETTLED_NOT_OCCURRED") return undefined;
+  const groupId = fact.provenance.group_id;
+  if (!groupId.startsWith("workshop-group:")) return undefined;
+  return {
+    intentId: groupId.replace("workshop-group:", "workshop-intent:"),
+    x: e.data.binding.x,
+  };
+}
+
 export class WorkshopNoticeAdapter {
   readonly #store: CampaignStore;
   readonly #historyId: WorkshopHistoryRef;
@@ -456,27 +468,6 @@ export class WorkshopNoticeAdapter {
   occur(enrolmentKey: string) {
     const group = deriveNoticeOccurrence(workshopView(this.#store), enrolmentKey, this.#source);
     return group ? this.#store.commit(group) : undefined;
-  }
-  /**
-   * WAIT-4A.1: settles the notice reservation of an ordinary quiet wait once, after its zero-stage seal is reconciled, through the trusted custody
-   * invoker and the verified original proof of the same X (never a raw store commit). A retry of the same X returns the original receipt.
-   */
-  async settleQuiet(
-    custody: GmWaitCustody,
-    enrolmentKey: string,
-    proof: GmWaitOriginProof,
-  ): Promise<Result<GmWaitCommitted, GmWaitWriteError> | undefined> {
-    const view = workshopView(this.#store);
-    const group = deriveNoticeSettlement(view, enrolmentKey, false);
-    if (group) return custody.publishAftermath(proof, group);
-    const fact = view.get(enrolmentKey);
-    const e = WorkshopNoticeEnrolmentSchema.safeParse(fact?.value);
-    if (!fact || !e.success || e.data.state.status !== "SETTLED_NOT_OCCURRED") return undefined;
-    return custody.originalAftermath(
-      proof,
-      fact.provenance.group_id.replace("workshop-group:", "workshop-intent:"),
-      e.data.binding.x,
-    );
   }
   settle(enrolmentKey: string, abortBeforeMarker: boolean) {
     const group = deriveNoticeSettlement(

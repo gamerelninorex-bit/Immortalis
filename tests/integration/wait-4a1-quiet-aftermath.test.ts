@@ -50,6 +50,7 @@ import {
   WorkshopNoticeAdapter,
   deriveNoticeEnrolment,
   deriveNoticeSettlement,
+  noticeSettlementReceipt,
 } from "../../packages/engine/src/owners/workshop/notice-publication.ts";
 import { workshopNoticeTemporalObject } from "../../packages/engine/src/owners/workshop/notice-temporal.ts";
 import { workshopView } from "../../packages/engine/src/owners/workshop/publication.ts";
@@ -146,10 +147,23 @@ const slotStatusOf = (r: LaneRig) =>
 const laneOf = (r: LaneRig, id = r.policy.historyVerificationId) =>
   workshopLaneXAdmission(r.h.profile, r.signed.fixture, id);
 
-/** unwraps an owner settlement call that must have published (or replayed) */
-const settled1 = async (
-  call: Promise<Awaited<ReturnType<WorkshopNoticeAdapter["settleQuiet"]>>>,
+/**
+ * The trusted reconciliation invoker, as a test composes it: World-State DERIVES the terminal, the Temporal custody PUBLISHES it under the verified original
+ * proof of the same X, and a retry is answered from the original receipt. No production module composes these two owners yet (WAIT-3 / WAIT-7).
+ */
+const settleQuiet = async (
+  store: LaneRig["store"],
+  custody: GmWaitCustody,
+  enrolmentKey: string,
+  proof: LaneRig["proof"],
 ) => {
+  const view = workshopView(store);
+  const group = deriveNoticeSettlement(view, enrolmentKey, false);
+  if (group) return custody.publishAftermath(proof, group);
+  const done = noticeSettlementReceipt(view, enrolmentKey);
+  return done ? custody.originalAftermath(proof, done.intentId, done.x) : undefined;
+};
+const settled1 = async (call: ReturnType<typeof settleQuiet>) => {
   const r = await call;
   if (!r || !r.ok) throw new Error(JSON.stringify(r));
   return r.value;
@@ -178,18 +192,11 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
         await h.campaign.close();
         const first = await must(h.reopen());
         expect(first.store.head()).toEqual(headBefore);
-        const reopenedPublisher = new WorkshopNoticeAdapter(
-          first.store,
-          r.policy.historyVerificationId,
-          r.signed.fixture.noticeSource,
-        );
         const reopenedClock = new GmWaitCustody(first.store, r.policy);
         expect(reopenedClock.status(h.source.pc.id).state).toBe("SEALED_RECONCILED");
 
         const before = new Map(first.store.listFacts().map((f) => [f.key, f.version] as const));
-        const done = await settled1(
-          reopenedPublisher.settleQuiet(reopenedClock, enrolment.key, proof),
-        );
+        const done = await settled1(settleQuiet(first.store, reopenedClock, enrolment.key, proof));
         expect(done.replayed).toBe(false);
         expect(done.slot).toBe("SEALED_RECONCILED");
         const after = new Map(first.store.listFacts().map((f) => [f.key, f.version] as const));
@@ -216,7 +223,7 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
         // retry returns the ORIGINAL receipt, writes nothing
         const head = first.store.head();
         const retried = await settled1(
-          reopenedPublisher.settleQuiet(reopenedClock, enrolment.key, proof),
+          settleQuiet(first.store, reopenedClock, enrolment.key, proof),
         );
         expect(retried.replayed).toBe(true);
         expect(retried.receipt).toEqual(done.receipt);
@@ -231,13 +238,13 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
         await h.campaign.close().catch(() => undefined);
         const second = await must(h.reopen());
         expect(second.store.head()).toEqual(head);
-        const again = new WorkshopNoticeAdapter(
-          second.store,
-          r.policy.historyVerificationId,
-          r.signed.fixture.noticeSource,
-        );
         const replayed = await settled1(
-          again.settleQuiet(new GmWaitCustody(second.store, r.policy), enrolment.key, proof),
+          settleQuiet(
+            second.store,
+            new GmWaitCustody(second.store, r.policy),
+            enrolment.key,
+            proof,
+          ),
         );
         expect(replayed.replayed).toBe(true);
         expect(replayed.receipt).toEqual(done.receipt);
@@ -254,15 +261,15 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
   it("refuses a raw, identical group (no verified original proof), another wait's proof, and every early point", async () => {
     const r = await laneRig(QUIET);
     try {
-      const { store, clock, publisher, enrolment, proof, x } = r;
+      const { store, clock, enrolment, proof, x } = r;
       // ACTIVE: nothing to derive; nothing publishes
       expect(deriveNoticeSettlement(workshopView(store), enrolment.key, false)).toBeUndefined();
-      expect(await publisher.settleQuiet(clock, enrolment.key, proof)).toBeUndefined();
+      expect(await settleQuiet(store, clock, enrolment.key, proof)).toBeUndefined();
       const active = store.canonicalState!();
       await must(clock.sealOwn(x));
       // SEALED_UNRECONCILED: the owner cannot derive it yet
       expect(deriveNoticeSettlement(workshopView(store), enrolment.key, false)).toBeUndefined();
-      expect(await publisher.settleQuiet(clock, enrolment.key, proof)).toBeUndefined();
+      expect(await settleQuiet(store, clock, enrolment.key, proof)).toBeUndefined();
       const sealed = store.canonicalState!();
       await must(clock.reconcile(proof));
       const group = deriveNoticeSettlement(workshopView(store), enrolment.key, false)!;
@@ -290,7 +297,7 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
       expect(store.head()).toEqual(head);
       expect(statusOf(r)).toBe("PENDING");
       // and the owner still settles with the right proof afterwards: nothing above spent or poisoned the terminal
-      expect((await publisher.settleQuiet(clock, enrolment.key, proof))!.ok).toBe(true);
+      expect((await settleQuiet(store, clock, enrolment.key, proof))!.ok).toBe(true);
       expect(statusOf(r)).toBe("SETTLED_NOT_OCCURRED");
     } finally {
       await r.h.campaign.close().catch(() => undefined);
@@ -423,7 +430,7 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
         operation: store.getFact(r.h.charterInput.production_operation),
         owner: enrolment.owner,
       };
-      expect((await publisher.settleQuiet(clock, enrolment.key, proof))!.ok).toBe(true);
+      expect((await settleQuiet(store, clock, enrolment.key, proof))!.ok).toBe(true);
       // nothing about the ORIGINAL schedule moved: the still-future notice object, its indexed boundary and the Production operation
       expect(store.getFact(temporalObjectKey(object.object_id))).toEqual(scheduleBefore.object);
       expect(store.getFact(TEMPORAL_BOUNDARY_INDEX_KEY)).toEqual(scheduleBefore.index);
