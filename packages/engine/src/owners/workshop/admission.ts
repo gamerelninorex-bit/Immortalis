@@ -1,4 +1,4 @@
-import { OWNER_PRODUCTION } from "@immortalis/contracts";
+import { OWNER_PRODUCTION, gmWaitHistoryCarriesQuietAftermath } from "@immortalis/contracts";
 import { productionObjectViolation } from "../../production/admission.ts";
 import {
   AccessDisseminationEventSchema,
@@ -38,11 +38,12 @@ import {
   deriveNoticeEnrolment,
   deriveNoticeOccurrence,
   deriveNoticeSettlement,
+  noticeSettlementIsQuiet,
   type WorkshopNoticeSource,
 } from "./notice-publication.ts";
 import { concernsWorkshopNotice, workshopNoticeObjectViolation } from "./notice-temporal.ts";
 import { deriveWorkshopReceipt, type WorkshopRecipientSource } from "./epistemic-notice.ts";
-import type { WorkshopHistoryRef } from "./generation.ts";
+import { workshopHistoryIdOf, type WorkshopHistoryRef } from "./generation.ts";
 import type { WorkshopFixtureIdentity } from "./source.ts";
 
 /** An addressed workshop receipt: an Epistemic Access group that publishes to, or disseminates, a workshop notice occurrence. */
@@ -191,6 +192,13 @@ export function workshopGroupCheck(
         );
       else if (e.state.status === "OCCURRED" || e.state.status === "INELIGIBLE_AT_BOUNDARY")
         expected = deriveNoticeOccurrence(view, found.key, noticeSource);
+      else if (
+        // WAIT-4A.1: the terminal of an ORDINARY quiet seal exists only under the selected generation that carries the quiet-aftermath segment
+        e.state.status === "SETTLED_NOT_OCCURRED" &&
+        noticeSettlementIsQuiet(view, found.key) &&
+        !gmWaitHistoryCarriesQuietAftermath(workshopHistoryIdOf(historyId))
+      )
+        expected = undefined;
       else
         expected = deriveNoticeSettlement(
           view,

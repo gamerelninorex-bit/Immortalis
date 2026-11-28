@@ -529,6 +529,13 @@ export function gmWaitFenceViolation(
         if6bAdmissionOf(admission)?.verifyAftermath?.(group, state)
       )
         return null;
+      // WAIT-4A.1: the one World-State owner terminal of an ordinary quiet seal. Only the selected generation's verifier names the wait it ends (and
+      // only after the seal is reconciled, so never while ACTIVE); a LIVE commit also needs the verified original proof of that same X (a raw,
+      // identical group without it is held); replay judges the recorded group and needs no ephemeral proof.
+      if (state && !fence.active && fence.unknown === null) {
+        const quiet = if6bAdmissionOf(admission)?.verifyQuietAftermath?.(group, state);
+        if (quiet) return live ? proofViolation(group, quiet, live) : null;
+      }
       return refuse(
         "KEY_NOT_ADMITTED",
         "GM_WAIT_STAGE_CLAIM_UNSOURCED",
@@ -1984,6 +1991,38 @@ export class GmWaitCustody {
     if (!group.ok) return group;
     const committed = await this.#publish(group.value, undefined);
     return committed.ok ? ok(this.#result(committed.value, x)) : committed;
+  }
+
+  /**
+   * WAIT-4A.1: publishes the owner's quiet-aftermath group (World-State SETTLED_NOT_OCCURRED) under the verified original proof of its own X. The
+   * proof is the only addition: admission still re-derives the group from committed facts and refuses anything but the exact quiet terminal, so
+   * this is not a general way to publish an owner group. A retry of a group that already committed returns the original receipt.
+   */
+  async publishAftermath(
+    proof: GmWaitOriginProof,
+    group: CommitGroup,
+  ): Promise<Result<GmWaitCommitted, GmWaitWriteError>> {
+    const d = GmWaitOriginProof.derive(proof);
+    if (!d) return fail("GM_WAIT_IDENTITY_INVALID", "the original proof does not derive an X");
+    const done = this.#original(group.intent_id, d.x);
+    if (done) return done;
+    const committed = await this.#publish(group, proof);
+    return committed.ok ? ok(this.#result(committed.value, d.x)) : committed;
+  }
+
+  /** WAIT-4A.1: the original receipt of an aftermath group that already committed, for the proof's own X only. */
+  originalAftermath(
+    proof: GmWaitOriginProof,
+    intentId: string,
+    x: string,
+  ): Result<GmWaitCommitted, GmWaitWriteError> {
+    const d = GmWaitOriginProof.derive(proof);
+    if (!d || d.x !== x)
+      return fail("GM_WAIT_IDENTITY_INVALID", "the original proof does not derive this wait's X");
+    return (
+      this.#original(intentId, x) ??
+      fail("GM_WAIT_X_CONFLICT", "the aftermath exists but its original receipt is unavailable")
+    );
   }
 
   async markNoOpen(proof: GmWaitOriginProof): Promise<Result<GmWaitCommitted, GmWaitWriteError>> {

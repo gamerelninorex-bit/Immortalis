@@ -7,6 +7,8 @@ import {
   FACET_PRODUCTION_STATE,
   FACET_WORLD_LOCUS,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
+  GmWaitByPcIndexSchema,
+  gmWaitHistoryCarriesQuietAftermath,
   OWNER_EPISTEMIC_ACCESS,
   GmWaitMarkerSchema,
   GmWaitStagedTransactionSchema,
@@ -20,6 +22,7 @@ import {
   productionProcessId,
   StageKeySchema,
   TemporalObjectSchema,
+  temporalGmWaitByPcKey,
   temporalGmWaitMarkerKey,
   temporalTransactionAuthorityKey,
   temporalTransactionKey,
@@ -31,7 +34,7 @@ import {
   type TemporalObject,
   type TemporalRead,
 } from "@immortalis/contracts";
-import type { WorkshopHistoryRef } from "./generation.ts";
+import { workshopHistoryIdOf, type WorkshopHistoryRef } from "./generation.ts";
 import {
   OWNER_HEALTH,
   type WorkshopFactRef,
@@ -69,6 +72,7 @@ import {
 } from "./health-sensory.ts";
 import {
   deriveNoticeOccurrence,
+  deriveNoticeSettlement,
   WORKSHOP_OCCURRENCE_OPERATION,
   type WorkshopNoticeSource,
 } from "./notice-publication.ts";
@@ -364,6 +368,52 @@ export function workshopLaneXAdmission(
         }
       }
       return false;
+    },
+    verifyQuietAftermath(group, state) {
+      // the selected generation is the one this admission was constructed under: only an identity that carries the quiet-aftermath segment qualifies
+      if (
+        state.campaign_id !== profile.campaignId ||
+        group.owner !== OWNER_WORLD_STATE ||
+        !gmWaitHistoryCarriesQuietAftermath(workshopHistoryIdOf(historyId))
+      )
+        return undefined;
+      const view = viewOf(state);
+      for (const w of group.writes) {
+        const settled = WorkshopNoticeEnrolmentSchema.safeParse(w.value);
+        if (!settled.success || settled.data.state.status !== "SETTLED_NOT_OCCURRED") continue;
+        const x = settled.data.binding.x;
+        const marker = GmWaitMarkerSchema.safeParse(view.get(temporalGmWaitMarkerKey(x))?.value);
+        const index = GmWaitByPcIndexSchema.safeParse(
+          view.get(temporalGmWaitByPcKey(settled.data.binding.pc_id))?.value,
+        );
+        const seal = GmWaitStagedTransactionSchema.safeParse(
+          view.get(temporalTransactionKey(gmWaitTransactionId(x)))?.value,
+        );
+        const expected = deriveNoticeSettlement(view, w.key, false);
+        if (
+          !marker.success ||
+          !index.success ||
+          !seal.success ||
+          !expected ||
+          // the ordinary quiet terminal only: a zero-stage TARGET_REACHED seal of THIS X, reconciled, spending nothing and leaving no remainder
+          marker.data.x !== x ||
+          marker.data.campaign_id !== state.campaign_id ||
+          marker.data.pc_id !== settled.data.binding.pc_id ||
+          marker.data.policy.history_verification_id !== workshopHistoryIdOf(historyId) ||
+          settled.data.binding.policy.history_verification_id !==
+            marker.data.policy.history_verification_id ||
+          index.data.x !== x ||
+          index.data.state !== "SEALED_RECONCILED" ||
+          seal.data.x !== x ||
+          seal.data.stages.length > 0 ||
+          seal.data.outcome.stop_reason !== "TARGET_REACHED" ||
+          seal.data.outcome.remainder !== null ||
+          !canonicalEqual(group, expected)
+        )
+          return undefined;
+        return marker.data;
+      }
+      return undefined;
     },
     permitsReconcile(marker, state) {
       const view = viewOf(state);

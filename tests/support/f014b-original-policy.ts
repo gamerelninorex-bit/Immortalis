@@ -144,6 +144,10 @@ export async function writeLaneXLineage(opts: {
   readonly asG0?: true;
   /** the Economy realized-access FORWARD constructor (#146) instead of the draft one */
   readonly forward?: true;
+  /** the wait target in workshop seconds (default 900); 200 lies before every indexed boundary, so the wait is the ordinary quiet one */
+  readonly target?: number;
+  /** after the own seal, publish the Temporal reconciliation too (SEALED_RECONCILED) */
+  readonly reconcile?: true;
   /** forge the pair the MARKER records, while the owner facts keep their own (marker forgery negatives) */
   readonly markerPair?: {
     readonly historyVerificationId?: string;
@@ -223,7 +227,7 @@ export async function writeLaneXLineage(opts: {
       request: {
         cause: "fixture:addressed-notice",
         triggerRef: "fixture:request",
-        target: { unit: WORKSHOP_SECOND, value: 900 },
+        target: { unit: WORKSHOP_SECOND, value: opts.target ?? 900 },
         publication: { basis: "fixture-basis", secrecy: "fixture-sealed" },
       },
       preparation: {
@@ -245,6 +249,7 @@ export async function writeLaneXLineage(opts: {
     if (stage.status !== "STAGE" || !stage.result.ok) break;
   }
   if (opts.advance === "seal") await must(clock.sealOwn(x));
+  if (opts.reconcile) await must(clock.reconcile(proof));
   const head = store.head();
   const dir = h.dir as string;
   const slot = clock.status(h.source.pc.id).state;

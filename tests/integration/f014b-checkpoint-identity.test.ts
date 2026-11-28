@@ -10,7 +10,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CanonicalCampaign, type WriteAdmission } from "@immortalis/engine";
 import { SYNTH_EXTENSION, syntheticSourceGroup } from "@immortalis/testkit";
-import { GM_WAIT_IF6B_QUIET_SEAL_SEGMENT } from "@immortalis/contracts";
+import {
+  GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
+  GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
+} from "@immortalis/contracts";
 import { workshopCharterKey } from "../../packages/contracts/src/workshop-opening.ts";
 import { generateFixtureRunnerKeys } from "@immortalis/testkit";
 import {
@@ -166,11 +169,14 @@ describe("checkpoint reuse is keyed on the verifier version, not on the recorded
     expect(a.historyVerificationId).not.toContain("RESOLVER");
     const prior = await harnessFor(f, WORKSHOP_GENERATION_149);
     try {
-      // the injected prior generation spells the accepted pre-G1 recipe; the current one differs from it by exactly the G1 segment before the terminal segment
+      // the injected prior generation spells the accepted pre-G1 recipe; the current one differs from it by exactly the quiet-aftermath and G1 segments before the terminal segment
       expect(a.historyVerificationId).toBe(
         prior.admission.historyVerificationId!.replace(
           "+" + IF6B_POLICY,
-          GM_WAIT_IF6B_QUIET_SEAL_SEGMENT + "+" + IF6B_POLICY,
+          GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT +
+            GM_WAIT_IF6B_QUIET_SEAL_SEGMENT +
+            "+" +
+            IF6B_POLICY,
         ),
       );
       expect(prior.admission.checkpointVerifierId).not.toBe(a.checkpointVerifierId);
