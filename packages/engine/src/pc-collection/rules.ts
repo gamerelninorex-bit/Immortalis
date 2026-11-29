@@ -1,0 +1,34 @@
+import type { SourceRef } from "@immortalis/contracts";
+
+/** Receipt basis of the lock that first authorizes both protected ACT-1A.1 publications. */
+export const ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 =
+  "1ec9c543a6768b20b3f539a3d24be172a94224313b7a05bf834352cbb8006c46";
+
+export const PC_COLLECTION_EXECUTION_OBSERVATION_RULE: SourceRef = {
+  artifact: "https://app.notion.com/p/42720af901e08193ba4aedc3acc73986",
+  native_pin: "2026-11-29T01:11:27.032Z",
+  clause:
+    "Adoptable replacement text items 1–5 and Acceptance and limitations (PC_COLLECTION_EXECUTION_OBSERVATION only)",
+  authority_lineage: [
+    "Sovereign ratification https://app.notion.com/p/42720af901e0812bab36caff4e7a2cec @ 2026-11-29T08:58:06.890Z",
+    "ACT-1A.1-V1-LOWERING https://app.notion.com/p/42720af901e0817e9688cc59c590629c @ 2026-11-29T09:21:47.349Z",
+    "F-027 v1.0 IM-02/03/07/11/12/17; RC-02/04/05/07/09/10/16",
+  ],
+  effective_basis: "ACT-1A.1-L1-RETENTION-V0.3-LINEAGE",
+  supersedes: null,
+};
+
+export const PC_CAPABILITY_DEVELOPMENT_CLOSE_RULE: SourceRef = {
+  artifact: "https://app.notion.com/p/42720af901e0817e9688cc59c590629c",
+  native_pin: "2026-11-29T09:21:47.349Z",
+  clause: "Section 3, authenticated I-002 judgment and distinct v2 close",
+  authority_lineage: [
+    "I-002 operational draft v2 §23 @ 2026-09-25T00:15:54.536Z and v2.1 §5 @ 2026-09-25T00:15:56.531Z",
+    "WS-016 §§18.B, 19, 26 and 27.1 @ 2026-09-25T00:18:34.584Z",
+    "F-016 PCC-01–03 @ 2026-09-21T23:18:36.650Z and F-017 §§3–4 @ 2026-09-25T23:42:27.802Z",
+    "ACT-1A.1 Consolidated v0.3 @ 2026-11-29T00:36:35.137Z; L-1 Sovereign ratification @ 2026-11-29T08:58:06.890Z",
+    "F-027 v1.0 IM-02/03/07/11/12/17; RC-02/04/05/07/09/10/16",
+  ],
+  effective_basis: "ACT-1A.1-V1-LOWERING",
+  supersedes: null,
+};

@@ -56,6 +56,7 @@ export interface GoalDeps {
   ) => Promise<Launch>;
   /** the act the version-2 ledger links to a dispatch_ref (present only in a host that offers delayed goals) */
   readonly linked?: (dispatchRef: string) => Promise<LinkedAct>;
+  readonly beforeDispatch?: () => Promise<void>;
   readonly read: () => Promise<PlayRead>;
   readonly scenario: () => Scenario | null;
   readonly exitCode: (run: Run) => number | null;
@@ -310,9 +311,13 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
       if (!d.retain(g))
         return { ok: false, reason: "the goal could not be retained; nothing was dispatched" };
       goal = g;
+      const dispatched = async () => {
+        await d.beforeDispatch?.();
+        await chain(g, authority, sc, delayed);
+      };
       running = d
         .track(
-          chain(g, authority, sc, delayed).catch(() => {
+          dispatched().catch(() => {
             g.outcome = "RETURNED";
             g.returned = "OUTCOME_UNCERTAIN";
             d.retain(g);

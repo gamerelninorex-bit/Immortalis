@@ -10,6 +10,8 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
+  REFEREE_OP_PC_COLLECTION_EXECUTION,
+  REFEREE_OP_I002_DEVELOPMENT,
   REFEREE_OP_I002,
   REFEREE_OP_IR,
   REFEREE_OP_OBSERVATION,
@@ -42,7 +44,11 @@ const DEFAULT_BINDINGS: Readonly<Record<string, readonly ExchangeOperation[]>> =
   // reason: gm-collection keeps its two operations, so a registered deployment keeps starting; listing gm-delegate opts in.
   "gm-delegate": DELEGATION_REFEREE_OPERATIONS,
 };
-const OPERATIONS = Object.values(DEFAULT_BINDINGS).flat();
+const OPERATIONS = [
+  ...Object.values(DEFAULT_BINDINGS).flat(),
+  REFEREE_OP_PC_COLLECTION_EXECUTION,
+  REFEREE_OP_I002_DEVELOPMENT,
+];
 
 /** Closed technical configuration, not authority inferred from an arbitrary host name. */
 export function parseRefereeBindings(

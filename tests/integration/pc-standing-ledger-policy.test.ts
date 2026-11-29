@@ -81,6 +81,7 @@ async function lawfulPackage(): Promise<{ dir: string; groups: number }> {
 
 describe("the S-4 policy suffix changes how a checkpoint's evidence is trusted", () => {
   const CURRENT_ID = canonicalAdmission.historyVerificationId!;
+  const CHECKPOINT_ID = canonicalAdmission.checkpointVerifierId!;
   const A01_SUFFIX = "+POPULATION-STAGE-AUTHORITY-V2";
   // F-014B A0 (CAL-TIME T-1) appended two additive segments after the A01 suffix, in the same change as its validators
   const A0_SEGMENTS =
@@ -98,7 +99,7 @@ describe("the S-4 policy suffix changes how a checkpoint's evidence is trusted",
 
   it("evidence that already names the combined policy is trusted: nothing in the covered prefix is judged again", async () => {
     const { dir, groups } = await lawfulPackage();
-    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(CURRENT_ID);
+    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(CHECKPOINT_ID);
     expect(manifestOf(dir).head.checkpoint.journal_entries).toBe(groups);
     const opened = await countReplays(() =>
       CanonicalCampaign.open(dir, { buildId: "s4-policy-trusted" }),
@@ -122,7 +123,7 @@ describe("the S-4 policy suffix changes how a checkpoint's evidence is trusted",
     expect(c.binding()).toBeDefined();
     await c.close();
     // the successor evidence names the combined policy, so the NEXT open trusts it again
-    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(CURRENT_ID);
+    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(CHECKPOINT_ID);
     const again = await countReplays(() =>
       CanonicalCampaign.open(dir, { buildId: "s4-policy-after" }),
     );
@@ -132,6 +133,7 @@ describe("the S-4 policy suffix changes how a checkpoint's evidence is trusted",
   for (const [label, predecessor] of [
     ["S-4 main", `${PRE_S4_ID}${PC_LEDGER_HISTORY_POLICY_SUFFIX}`],
     ["A01 reviewed head", `${PRE_S4_ID}${A01_SUFFIX}`],
+    ["the pre-ACT-1A.1 verifier", CURRENT_ID],
   ] as const) {
     it(`checkpoint evidence naming only ${label} is replayed once under both checks without changing canon`, async () => {
       const { dir, groups } = await lawfulPackage();
@@ -157,7 +159,7 @@ describe("the S-4 policy suffix changes how a checkpoint's evidence is trusted",
       expect(c.verify()).toEqual([]);
       await c.close();
       expect(readFileSync(join(dir, "journal.jsonl"))).toEqual(journal);
-      expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(CURRENT_ID);
+      expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(CHECKPOINT_ID);
       const again = await countReplays(() =>
         CanonicalCampaign.open(dir, { buildId: "combined-trusted" }),
       );

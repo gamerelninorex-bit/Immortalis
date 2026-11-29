@@ -1,3 +1,8 @@
+import {
+  ACT_1A1_LINEAGE,
+  ACT_1A1_LOWERING,
+  preDevelopmentKinds,
+} from "../support/act-1a1-predecessor.ts";
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import * as engine from "@immortalis/engine";
@@ -33,21 +38,23 @@ describe("M-S exact ratified source and additive registration", () => {
     expect(head.implementation_authority_addenda).toEqual(base.implementation_authority_addenda);
     // ROADBED R3-T25 freight appended one further lineage row and one further lowering row after M-S's (both additive, both last)
     // F-014B A0 appended its own lineage and lowering row after ROADBED's (both additive, both last): ten lowerings
-    expect(head.executable_lowerings).toHaveLength(10);
+    expect(head.executable_lowerings).toHaveLength(11);
+    expect(head.executable_lowerings[10].id).toBe(ACT_1A1_LOWERING);
     expect(head.executable_lowerings.slice(0, 7)).toEqual(base.executable_lowerings);
     expect(head.executable_lowerings[7].id).toBe("MS-SETUP-V08-LOWERING");
     expect(head.executable_lowerings[8].id).toBe("ROADBED-FREIGHT-FI-LOWERING");
     expect(head.executable_lowerings[9].id).toBe("CAL-TIME-T1-CLOCK-ORIGIN-LOWERING");
-    expect(head.design_lineage_successors.slice(0, -3)).toEqual(base.design_lineage_successors);
-    expect(head.design_lineage_successors[head.design_lineage_successors.length - 3].id).toBe(
+    expect(head.design_lineage_successors.slice(0, -4)).toEqual(base.design_lineage_successors);
+    expect(head.design_lineage_successors[head.design_lineage_successors.length - 4].id).toBe(
       "MS-SETUP-V08-LINEAGE",
     );
-    expect(head.design_lineage_successors[head.design_lineage_successors.length - 2].id).toBe(
+    expect(head.design_lineage_successors[head.design_lineage_successors.length - 3].id).toBe(
       "ROADBED-FREIGHT-FI-LINEAGE",
     );
-    expect(head.design_lineage_successors[head.design_lineage_successors.length - 1].id).toBe(
+    expect(head.design_lineage_successors[head.design_lineage_successors.length - 2].id).toBe(
       "CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE",
     );
+    expect(head.design_lineage_successors.at(-1).id).toBe(ACT_1A1_LINEAGE);
     expect(head.snapshot_files).toEqual(base.snapshot_files);
   });
   it("retains all ninety policy rows verbatim and covers exactly ninety-three registered kinds with the restrictive delta", () => {
@@ -59,7 +66,7 @@ describe("M-S exact ratified source and additive registration", () => {
     // ROADBED R3-T25 freight registered 26 further kinds after M-S (reviewed in its own sunset delta, tests/conformance/freight-profile-conformance):
     // the M-S table covers exactly the ninety-three kinds registered at M-S
     // (and the S-4 slice two further, the PC ledger head and version, reviewed in its own delta, tests/conformance/pc-standing-ledger-conformance)
-    const msKinds = engine.ALL_FACT_KINDS.filter(
+    const msKinds = preDevelopmentKinds(engine.ALL_FACT_KINDS).filter(
       (k) =>
         !engine.FREIGHT_FACT_KIND_IDS.includes(k.id as never) &&
         !engine.PC_STANDING_LEDGER_FACT_KIND_IDS.includes(k.id as never) &&

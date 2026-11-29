@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // Zero-confirmation request-evidence composition: interface digests only; owner/spec pins remain unchanged.
 // PR91 BLUE HOLD composition: readable review adaptation and exact private binding recovery; frozen owners/source locks unchanged.
 // Composed implementation pin update: BLUE two-review brief 40620af901e0812d8b30fbaaa33f4bf3. Frozen sources/owners unchanged.
@@ -5,7 +6,6 @@
 // Authority: BLUE v5.2-A1 bounded implementation brief (native pin 2026-10-22T09:16:27.684Z) on main
 // 418f5a0673c77020e0ddc6aca99cdcf7df6ab353. Governing lock: spec/f027/spec-lock.json (F-027 v1.0), unchanged. This slice adds operator
 // code, tests and a document only: no contracts, engine, protocol or testkit module, no owner, schema, source pin, gate or status moved.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -24,10 +24,7 @@ import * as operator from "@immortalis/operator";
 import { code, gates, register } from "../support/f027.ts";
 
 const DOC = "docs/initial-timed-governance-admission-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 
 /** Everything the slice composes or must leave untouched, exactly as it stood at main 418f5a0673c77020e0ddc6aca99cdcf7df6ab353. */
 // Not listed here, on purpose: every source file PR #94 changed after this suite's base (spec/f027/spec-lock.json, packages/engine/src/owners/registry.ts

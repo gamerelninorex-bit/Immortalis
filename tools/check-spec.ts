@@ -297,6 +297,13 @@ export const REQUIRED_DESIGN_LINEAGE: Readonly<
     sections: CLOCK_ORIGIN.sections.length,
     titles: CLOCK_ORIGIN.sections,
   },
+  "ACT-1A.1-L1-RETENTION-V0.3-LINEAGE": {
+    of: null,
+    url: "https://app.notion.com/p/42720af901e08193ba4aedc3acc73986",
+    pin: "2026-11-29T01:11:27.032Z",
+    sections: 2,
+    titles: ["Adoptable replacement text", "Acceptance and limitations"],
+  },
 };
 
 /** The exclusions both current-look lowerings (31 October 2026) carry, as separate strings, in this order. */
@@ -450,6 +457,12 @@ export const REQUIRED_EXECUTABLE_LOWERINGS: Readonly<
       operation: null,
       does_not: CLOCK_ORIGIN.does_not,
     },
+  },
+  "ACT-1A.1-V1-LOWERING": {
+    url: "https://app.notion.com/p/42720af901e0817e9688cc59c590629c",
+    pin: "2026-11-29T09:21:47.349Z",
+    kinds: ["referee_decision", "pc_intrinsic_amendment", "pc_capability"],
+    lineage: ["ACT-1A.1-L1-RETENTION-V0.3-LINEAGE"],
   },
 };
 const pad = (n: number) => String(n).padStart(2, "0");

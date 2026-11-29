@@ -4,6 +4,7 @@
 // record, the GitHub pointer to the immutable accepted source-lock document). `tools/check-spec.ts` asserts every one of those values by
 // EXACT equality, including the commit SHA and the path; this test shows that each tampering is caught, and that the checker's values are
 // the very values the engine carries. MECHANISM ONLY: registration is not acceptance.
+import { ACT_1A1_LINEAGE, ACT_1A1_LOWERING } from "../support/act-1a1-predecessor.ts";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -40,15 +41,17 @@ const row = (list: string, id: string) => lock[list].find((r: any) => r.id === i
 const lowering = () => row("executable_lowerings", CLOCK_ORIGIN.lowering_id);
 
 describe("the lowering row carries one native citation and a checked authority lineage", () => {
-  it("is appended after the ROADBED rows (lineage and lowering, both last), exactly once each, never executable as lineage", () => {
+  it("is appended after the ROADBED rows (lineage and lowering), exactly once each, never executable as lineage", () => {
     const ids = (k: string) => lock[k].map((r: any) => r.id);
-    expect(ids("design_lineage_successors").slice(-2)).toEqual([
+    expect(ids("design_lineage_successors").slice(-3)).toEqual([
       "ROADBED-FREIGHT-FI-LINEAGE",
       CLOCK_ORIGIN.lineage_id,
+      ACT_1A1_LINEAGE,
     ]);
-    expect(ids("executable_lowerings").slice(-2)).toEqual([
+    expect(ids("executable_lowerings").slice(-3)).toEqual([
       "ROADBED-FREIGHT-FI-LOWERING",
       CLOCK_ORIGIN.lowering_id,
+      ACT_1A1_LOWERING,
     ]);
     const lineage = row("design_lineage_successors", CLOCK_ORIGIN.lineage_id);
     expect(lineage).toMatchObject({

@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 import { B3_SHARED_DELTAS, gitB3BaseFile } from "../support/b3-scoped-deltas.ts";
 // Conformance evidence for the Current Observation Glance read (BLUE v5.2 bounded brief 2026-10-15; I-001 §§3–5, 9–11; F-014D §§2, 4.1, 5, 6; F-014B
 // §§4, 17; IM-13 → IM-14; IM-15 / IM-16; RC-14). Governing lock: spec/f027/spec-lock.json. No register row, status, source pin, gate, owner,
@@ -13,10 +14,7 @@ import { protocolIndexExports, PROTOCOL_ONLY_EVENT_SIGNAL_READ } from "../suppor
 const MODULE = "packages/protocol/src/current-observation-glance.ts";
 const CONTRACT = "packages/contracts/src/protocol-current-glance.ts";
 const DOC = "docs/protocol-current-observation-glance-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 /** Source with comments AND string literals removed: only the identifiers and operators of the code remain. */
 const identifiers = (file: string): string =>
   code(file)

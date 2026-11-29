@@ -3,6 +3,8 @@
 // NOT_IMPLEMENTED/BLOCKED (see `partial_evidence`): this slice covers only the aspects it names, and every other F-027 open
 // gate, source pin and acceptance status is unchanged. The sovereign-ratified PC-CONTROL HANDOVER CONTRACT v1 (W3-CP3 Blue
 // Repair Overlay) and I-002 v2.4 are named by the slice brief; they are NOT lock pins and are deliberately not added to it.
+import { predecessorCode } from "../support/act-1a1-predecessor.ts";
+import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -168,7 +170,11 @@ describe("IA-03 owner exclusivity: no new owner, facet, key space, fact kind, ad
       expect([...(CANONICAL_OWNER_REGISTRY.get(owner) ?? [])].sort()).toEqual([...facets].sort());
       expect(CANONICAL_OWNER_REGISTRY.get(owner)).toEqual(expectedOwnerFacetSet(owner));
     }
-    expect(ALL_FACT_KINDS.filter((k) => k.owner === "pc_existence").map((k) => k.id)).toEqual([
+    expect(
+      preDevelopmentKinds(ALL_FACT_KINDS)
+        .filter((k) => k.owner === "pc_existence")
+        .map((k) => k.id),
+    ).toEqual([
       "pc_existence_contract",
       "pc_capability_basis",
       "pc_capability",
@@ -377,7 +383,7 @@ describe("the ownership cutover stays the binding commit: no handover, carry-for
       // The thirty-second slice adds the ONE distinct EXISTING_ACTOR_CARRY_FORWARD establishment to the PC capability
       // derivation (its own conformance suite judges it); every other construct stays absent here, and nowhere else in
       // the files this slice touched did a carry-forward appear.
-      const lowered = code(f).toLowerCase();
+      const lowered = predecessorCode(f).toLowerCase();
       const text =
         f === "packages/engine/src/pc-capability/derive.ts"
           ? lowered.replaceAll(/carry[-_ ]?forward/g, "")

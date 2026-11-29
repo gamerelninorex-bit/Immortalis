@@ -1258,6 +1258,7 @@ describe("static: the front end opens no shell, evaluates nothing and holds no m
       "character-evidence.ts",
       "character-recovery.ts",
       "chat-tools.ts",
+      "collection-observation.ts",
       "collection-recovery.ts",
       "commands.ts",
       "config.ts",

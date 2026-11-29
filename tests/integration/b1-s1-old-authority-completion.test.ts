@@ -400,7 +400,7 @@ describe("R1-C the exact old transaction finishes after S1", () => {
     // F-014B B2: the frozen package's checkpoint is re-stamped with the current identity first (as the matrix below does), so this rig starts
     // from trusted evidence at revision 128 instead of performing the declared policy transition, which would re-earn the checkpoint at the head
     const settled = copyOf(AUTH_ONLY.dir);
-    stampCheckpointPolicy(settled, canonicalAdmission.historyVerificationId!);
+    stampCheckpointPolicy(settled, canonicalAdmission.checkpointVerifierId!);
     const r = await rig(settled);
     expect((await completeStageFree(r)).out).toEqual(PC_TARGET_COMMITTED);
     const resume = pcTargetTransaction(PC_TARGET_TX2, {
@@ -425,7 +425,7 @@ describe("R1-C the exact old transaction finishes after S1", () => {
     expect(live.head).toBeGreaterThan(128 + sealedRevision);
     expect(manifestOf(r.dir).head.checkpoint.revision).toBe(128);
     expect(manifestOf(r.dir).head.checkpoint.verification_policy).toBe(
-      canonicalAdmission.historyVerificationId,
+      canonicalAdmission.checkpointVerifierId,
     );
     const m = await reopenMatrix(r.dir, canonicalAdmission, ids);
     for (const [mode, o] of Object.entries(m)) {

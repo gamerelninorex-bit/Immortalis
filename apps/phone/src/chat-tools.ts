@@ -2493,6 +2493,39 @@ export function buildChatTools(d: ChatToolDeps): McpTool[] {
           task_id: a["task_id"],
         })),
     },
+    ...(config.collectionDevelopment
+      ? [
+          {
+            name: "referee_request_development",
+            title: "Request material timber-handling reassessment",
+            description:
+              "Only when retained material execution warrants reassessment, name its exact retained observation task IDs. I-002 supplies the original evidence. This request neither grades the PC nor authorizes a player action.",
+            inputSchema: {
+              type: "object" as const,
+              properties: {
+                host_id: { type: "string", enum: [...config.refereeHostIds] },
+                observation_task_ids: {
+                  type: "array",
+                  minItems: 1,
+                  uniqueItems: true,
+                  items: { type: "string", pattern: "^[0-9a-f]{64}$" },
+                },
+              },
+              required: ["host_id", "observation_task_ids"],
+              additionalProperties: false,
+            },
+            annotations: { readOnlyHint: false, openWorldHint: false },
+            scope: "referee" as const,
+            handler: (args: Record<string, unknown>) =>
+              referee(
+                args,
+                "referee_request_development",
+                ["host_id", "observation_task_ids"],
+                (a) => ({ observation_task_ids: a["observation_task_ids"] }),
+              ),
+          },
+        ]
+      : []),
     {
       name: "referee_submit_decision",
       title: "Give your reading of a referee task",

@@ -7,7 +7,7 @@ export const BUILD_SPEC_IDENTITY: SpecIdentity = {
   "line": "f027",
   "package_version": "v1.0",
   "package_native_pin": "2026-09-29T00:40:44.707Z",
-  "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+  "spec_lock_sha256": "1ec9c543a6768b20b3f539a3d24be172a94224313b7a05bf834352cbb8006c46",
   "snapshot_files": {
     "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec",
     "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",

@@ -544,6 +544,25 @@ export type ResolutionRequest = z.infer<typeof ResolutionRequestSchema>;
  * fields and is verified against it. Sealed, create-only: an opened transaction can be neither rewritten nor
  * reopened under another request.
  */
+/** The optional transaction-local I-002 declaration carried by the genuine native finish OPEN. */
+export const NativeCollectionCloseDeclarationSchema = z.strictObject({
+  declaration: DependencyDeclarationSchema,
+  work_group: Id,
+  basis_group: Id,
+  physical_stages: z.tuple([StageKeySchema, StageKeySchema, StageKeySchema]),
+  development: z
+    .strictObject({
+      task_id: z.string().regex(/^[0-9a-f]{64}$/),
+      request_id: EntityId,
+      evidence_digest: z.string().regex(/^[0-9a-f]{64}$/),
+      observation_keys: z.array(Id).min(1),
+    })
+    .optional(),
+});
+export type NativeCollectionCloseDeclaration = z.infer<
+  typeof NativeCollectionCloseDeclarationSchema
+>;
+
 export const TransactionAuthoritySchema = z.strictObject({
   transaction_id: EntityId,
   cause: Id,
@@ -555,6 +574,7 @@ export const TransactionAuthoritySchema = z.strictObject({
   context: TransactionContextSchema,
   /** RC-02 labels the transaction's own records will carry: authored, preserved verbatim, never defaulted */
   publication: z.strictObject({ basis: Id, secrecy: Id }),
+  native_pc_close: NativeCollectionCloseDeclarationSchema.optional(),
 });
 export type TransactionAuthority = z.infer<typeof TransactionAuthoritySchema>;
 

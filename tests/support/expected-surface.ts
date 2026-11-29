@@ -402,6 +402,15 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     exampleKey: "pc/p1/capability/c1",
   },
   {
+    id: "pc_intrinsic_amendment",
+    owner: "pc_existence",
+    facet: "pc_capability_profile",
+    lifecycle: "SEALED",
+    group: "PC_CAPABILITY_FACT_KINDS",
+    exampleKey:
+      "pc/pc1/capability-amendment/timber-handling/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  },
+  {
     id: "pc_movement_commitment",
     owner: "pc_existence",
     facet: "pc_voluntary_commitment",

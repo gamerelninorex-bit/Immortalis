@@ -1,0 +1,114 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+
+export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
+export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
+export const ACT_1A1_PR154_CATALOGUE =
+  "55854fa603a6777d8662f686e8f3fef369d9ed729c4098af6a5d1ef55de9a441";
+export const ACT_1A1_INTEGRATED_CATALOGUE =
+  "1317aed0c35a7bb348a23de7fb47052526df2ca1a9cff47d95d4562177a4b8a9";
+export const ACT_1A1_QUALIFICATION_CATALOGUE =
+  "d4713343346d8759d850a952c85d286642232aab48f8e3381741a3ef7309af9c";
+export const ACT_1A1_COMPATIBILITY_CATALOGUE =
+  "faad2644eed242b6cee712c12e948c9f6b4aea419782f89d09c4e57b48df007f";
+export const ACT_1A1_REPAIRED_CATALOGUE =
+  "29997bc8266b2a0786a8c68d10ce0096a8ae37a7ded124be766f4b1c0d5ed255";
+export const ACT_1A1_BASE_CATALOGUE =
+  "77158b1d13be14b7df00a58297e8413021c463e20d3a8542f38e8f9a8bf633f8";
+
+export const ACT_1A1_SOURCE_PATHS = [
+  "apps/phone/src/chat-tools.ts",
+  "apps/phone/src/collection-observation.ts",
+  "apps/phone/src/collection-recovery.ts",
+  "apps/phone/src/config.ts",
+  "apps/phone/src/goal.ts",
+  "apps/phone/src/mcp-http.ts",
+  "apps/phone/src/referee-startup.ts",
+  "apps/phone/src/referee-tools.ts",
+  "apps/phone/src/server.ts",
+  "packages/contracts/src/pc-capability.ts",
+  "packages/contracts/src/pc-collection.ts",
+  "packages/contracts/src/referee.ts",
+  "packages/contracts/src/spec-identity.ts",
+  "packages/contracts/src/temporal.ts",
+  "packages/engine/src/commit/campaign-core.ts",
+  "packages/engine/src/epistemic/integrity.ts",
+  "packages/engine/src/gm-wait-catalogue-current.ts",
+  "packages/engine/src/index.ts",
+  "packages/engine/src/owners/admission.ts",
+  "packages/engine/src/owners/extension.ts",
+  "packages/engine/src/owners/governing-rule.ts",
+  "packages/engine/src/owners/registry.ts",
+  "packages/engine/src/owners/workshop/generation.ts",
+  "packages/engine/src/pc-capability/adapter.ts",
+  "packages/engine/src/pc-capability/admission.ts",
+  "packages/engine/src/pc-capability/derive.ts",
+  "packages/engine/src/pc-collection/adapter.ts",
+  "packages/engine/src/pc-collection/admission.ts",
+  "packages/engine/src/pc-collection/determinations.ts",
+  "packages/engine/src/pc-collection/qualified-cycle.ts",
+  "packages/engine/src/pc-collection/timber-basis.ts",
+  "packages/engine/src/pc-capability/integrity.ts",
+  "packages/engine/src/pc-collection/authenticated-answer.ts",
+  "packages/engine/src/pc-collection/development.ts",
+  "packages/engine/src/pc-collection/execution-observation.ts",
+  "packages/engine/src/pc-collection/native-finish.ts",
+  "packages/engine/src/pc-collection/native-initial-close.ts",
+  "packages/engine/src/pc-collection/observation-publication.ts",
+  "packages/engine/src/pc-collection/rules.ts",
+  "packages/engine/src/persistence/checkpoint-package.ts",
+  "packages/engine/src/persistence/file-package.ts",
+  "packages/engine/src/referee/integrity.ts",
+  "packages/engine/src/temporal/coordinator.ts",
+  "packages/engine/src/world/integrity.ts",
+  "packages/operator/src/collection-referee.ts",
+  "packages/operator/src/commands.ts",
+  "packages/operator/src/referee-exchange.ts",
+  "packages/operator/src/referee-mcp.ts",
+  "packages/protocol/src/active-pc-target-advance.ts",
+  "spec/f027/spec-lock.json",
+  "tools/check-spec.ts",
+  `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_PR154_CATALOGUE}.json`,
+  `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_INTEGRATED_CATALOGUE}.json`,
+  `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_QUALIFICATION_CATALOGUE}.json`,
+  `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_COMPATIBILITY_CATALOGUE}.json`,
+  `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_REPAIRED_CATALOGUE}.json`,
+  `packages/engine/gm-wait-catalogue/manifests/${GM_WAIT_CATALOGUE_CURRENT_SHA256}.json`,
+] as const;
+
+export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
+  (path) => path.startsWith("apps/") || path.startsWith("packages/"),
+);
+export const ACT_1A1_NON_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
+  (path) => path.startsWith("spec/") || path.startsWith("tools/"),
+);
+export const ACT_1A1_LINEAGE = "ACT-1A.1-L1-RETENTION-V0.3-LINEAGE";
+export const ACT_1A1_LOWERING = "ACT-1A.1-V1-LOWERING";
+export const ACT_1A1_CHECKPOINT_SUFFIX =
+  "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1";
+const predecessorPaths: ReadonlySet<string> = new Set(ACT_1A1_SOURCE_PATHS);
+
+/** Compare an earlier slice's byte pin at the last reviewed cut for a path changed by ACT-1A.1. */
+export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
+  return predecessorPaths.has(path)
+    ? execFileSync("git", ["show", `${base}:${path}`], { maxBuffer: 16 * 1024 * 1024 })
+    : readFileSync(path);
+}
+
+export function predecessorHash(path: string): string {
+  return createHash("sha256")
+    .update(predecessorBytes(path).toString("utf8").replace(/\r\n/g, "\n"))
+    .digest("hex");
+}
+
+export function predecessorCode(path: string): string {
+  return predecessorBytes(path)
+    .toString("utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+}
+
+export const preDevelopmentKinds = <T extends { readonly id: string }>(kinds: readonly T[]): T[] =>
+  kinds.filter((kind) => kind.id !== "pc_intrinsic_amendment");

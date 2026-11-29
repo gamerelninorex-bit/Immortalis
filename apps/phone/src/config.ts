@@ -45,6 +45,8 @@ export interface PhoneConfig {
    * switched for an existing campaign (a ledger of the other version is refused, not read or migrated).
    */
   readonly operatorLedgerVersion?: 1 | 2;
+  /** This Phone startup owns every accepted player dispatch for the configured interaction. */
+  readonly collectionDevelopment?: boolean;
 }
 
 export type ConfigResult =
@@ -102,6 +104,9 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
         "IMMORTALIS_REFEREE_BINDINGS must map every listed host to explicit supported operations",
       );
   }
+  const collectionDevelopment = env["IMMORTALIS_COLLECTION_DEVELOPMENT"];
+  if (collectionDevelopment !== undefined && collectionDevelopment !== "exclusive-phone")
+    problems.push("IMMORTALIS_COLLECTION_DEVELOPMENT must be exclusive-phone when enabled");
   const gmWaitHostIds = (env["IMMORTALIS_GM_WAIT_HOST_IDS"] ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -157,6 +162,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   return {
     ok: true,
     value: {
+      ...(collectionDevelopment === "exclusive-phone" ? { collectionDevelopment: true } : {}),
       campaignDir,
       campaignId,
       operatorDir,

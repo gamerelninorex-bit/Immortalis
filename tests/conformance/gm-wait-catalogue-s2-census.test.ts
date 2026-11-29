@@ -7,6 +7,13 @@ import { gitB3BaseFile } from "../support/b3-scoped-deltas.ts";
 // Non-tautology rules: the counts and the independent id list come from sources the helper does not use (the Codex census, the `*_FACT_KIND_IDS`
 // arrays read by an AST, the repo's own directory listing); every negative is a perturbation the test builds (an in-memory overlay, a throwaway
 // directory, a mutated manifest) and the helper never receives the expected violation.
+import {
+  ACT_1A1_INTEGRATED_CATALOGUE,
+  ACT_1A1_PR154_CATALOGUE,
+  ACT_1A1_REPAIRED_CATALOGUE,
+  ACT_1A1_QUALIFICATION_CATALOGUE,
+  ACT_1A1_COMPATIBILITY_CATALOGUE,
+} from "../support/act-1a1-predecessor.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -63,11 +70,11 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
   it("[S2] [mechanism only] the kind, owner, owner-facet and lifecycle counts equal the Codex census, recounted from the manifest alone", () => {
     // 124 = the Codex census's 122 plus the two Temporal kinds F-014B B2 registered (temporal_gm_wait_marker, SEALED, and
     // temporal_gm_wait_pc_index, ADVANCING): the B1 archive keeps the Codex figures byte-for-byte (tests/conformance/b2-catalogue-conformance.test.ts)
-    expect(manifest.kinds.length).toBe(124);
-    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(124);
+    expect(manifest.kinds.length).toBe(125);
+    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(125);
     expect(new Set(manifest.kinds.map((k) => k.owner)).size).toBe(17);
     expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(37);
-    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(84);
+    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(85);
     expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(40);
     // the owner policy is a second structure (the owner registry) and must agree with the kinds
     const pairs = manifest.policy.owner_policy.owners
@@ -112,8 +119,8 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
   it("[S2] [mechanism only] the registered alternate and legacy rule carriers BLUE names are all present with the expected counts", () => {
     const withAlt = manifest.kinds.filter((k) => k.alternate_refs.length > 0);
     // F-014B B2: the durable opening authority gains ONE alternate (the strict prospective GM variant): 22 carriers, 34 alternates
-    expect(withAlt.length).toBe(22);
-    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(34);
+    expect(withAlt.length).toBe(23);
+    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(36);
     expect(manifest.kinds.filter((k) => k.legacy_refs.length > 0).length).toBe(8);
     expect(manifest.kinds.filter((k) => k.later_legacy_refs.length > 0).map((k) => k.id)).toEqual([
       "gip_governance_instrument",
@@ -130,6 +137,7 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
       "logistics_transfer",
       "temporal_state",
       "referee_decision",
+      "pc_capability",
     ])
       expect(idsWithAlt.has(k), k).toBe(true);
   });
@@ -146,7 +154,9 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
       manifest.sites.filter((s) => s.site_id.includes(":register")).length,
     );
     expect(manifest.sites.some((s) => s.opaque)).toBe(false);
-    expect(manifest.closes.length).toBe(c.close_declarations);
+    // Both I-002 stages declare the same PC Capability Close. The census counts the two sites.
+    expect(manifest.closes.length + 1).toBe(c.close_declarations);
+    expect(manifest.closes.filter((cl) => cl.name_value === "PC Capability Close")).toHaveLength(1);
     expect(manifest.closes.every((cl) => cl.name_value !== null)).toBe(true);
     expect(manifest.providers.filter((p) => p.event_trigger !== null).length).toBe(
       c.event_trigger_declarations,
@@ -305,7 +315,8 @@ describe("[S2] [mechanism only] policy and source pins are bound", () => {
     expect(returns).toEqual([
       ...originalReturns.slice(0, 7),
       'verifyHistorical: return reject("KEY_NOT_ADMITTED", "extension history cannot interpret a reserved workshop key");',
-      ...originalReturns.slice(7),
+      originalReturns[7],
+      "verifyHistorical: return base.verifyHistorical?.(group, state, history, receipt) ?? null;",
     ]);
     expect(manifest.extension_dispatch.early_return_count).toBe(10);
     expect(manifest.extension_dispatch.historical_verification_of_extension_groups).toBe("SKIPPED");
@@ -602,6 +613,16 @@ describe("[S2] [mechanism only] byte custody of the retained manifest", () => {
     );
     const authority = { current: GM_WAIT_CATALOGUE_CURRENT_SHA256, retained };
     expect(verifySuppliedDigest(base.digest, authority)).toBe("OK_CURRENT");
+    for (const predecessor of [
+      "1dd0d3cd037383dc5964e0dbc4288acde002b80b4b7b5e79767c77c654976574",
+      ACT_1A1_PR154_CATALOGUE,
+      ACT_1A1_QUALIFICATION_CATALOGUE,
+      ACT_1A1_COMPATIBILITY_CATALOGUE,
+      ACT_1A1_REPAIRED_CATALOGUE,
+      "8558e57dd554eda3d34f9cd62e3dab797a29d4eb80c131be1d7cf365c1ed4e09",
+      ACT_1A1_INTEGRATED_CATALOGUE,
+    ])
+      expect(verifySuppliedDigest(predecessor, authority)).toBe("DIGEST_STALE_RETAINED");
     expect(verifySuppliedDigest("0".repeat(64), authority)).toBe("DIGEST_UNKNOWN");
     const forged = new Map(retained);
     forged.set(base.digest, `${base.bytes.slice(0, -1)} }`);

@@ -13,6 +13,10 @@
 // Custody is bytes, never ancestry: a squash merge keeps a base commit retrievable but does not keep it in the merged history, so no test
 // here asserts that any commit is an ancestor of HEAD. Where a base commit is needed for a diff and is not retrievable (a shallow checkout)
 // the comparison is SKIPPED and reported as skipped, never claimed.
+import {
+  ACT_1A1_PACKAGE_PATHS,
+  ACT_1A1_NON_PACKAGE_PATHS,
+} from "../support/act-1a1-predecessor.ts";
 import { B3_PACKAGE_PATHS, B3_NON_PACKAGE_PATHS } from "../support/b3-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -215,6 +219,7 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
           A1_2A_PACKAGE_PATHS,
           B2_PACKAGE_PATHS,
           B3_PACKAGE_PATHS,
+          ACT_1A1_PACKAGE_PATHS,
         ),
       );
       // the declared allow-list is not a place to park files that did not change
@@ -235,8 +240,14 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
         ...B1_S2S3_OUTSIDE_PACKAGE_PATHS,
         ...B2_PACKAGE_PATHS,
         ...B3_PACKAGE_PATHS,
+        ...ACT_1A1_PACKAGE_PATHS,
       ]);
-      const expected = new Set([...B1_S1_PACKAGE_PATHS, ...B1_S1_NON_PACKAGE_PATHS, ...s2s3]);
+      const expected = new Set([
+        ...B1_S1_PACKAGE_PATHS,
+        ...B1_S1_NON_PACKAGE_PATHS,
+        ...ACT_1A1_NON_PACKAGE_PATHS,
+        ...s2s3,
+      ]);
       expect(
         [
           ...new Set(
@@ -261,8 +272,10 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
         ...B1_S2S3_TOOLS_PATHS,
         ...A1_2A_PACKAGE_PATHS,
         B1_V2_WORKFLOW_PATH,
+        ...ACT_1A1_NON_PACKAGE_PATHS,
         ...B2_PACKAGE_PATHS,
         ...B3_PACKAGE_PATHS,
+        ...ACT_1A1_PACKAGE_PATHS,
       ]);
       for (const p of B1_S1_UNTOUCHED) {
         expect(

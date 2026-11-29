@@ -1,5 +1,7 @@
 import {
   OWNER_PC_EXISTENCE,
+  PcIntrinsicAmendmentSchema,
+  temporalTransactionKey,
   actorCapabilityKey,
   causalDrawPrecommitKey,
   causalDrawResultKey,
@@ -16,6 +18,9 @@ import {
   temporalTransactionAuthorityKey,
   type OwnerFact,
 } from "@immortalis/contracts";
+import { addressedStoreGroup, writtenFact } from "../pc-collection/native-finish.ts";
+import { nativePhysicalCommits } from "../pc-collection/native-initial-close.ts";
+import { PC_CAPABILITY_DEVELOPMENT_CLOSE_RULE } from "../pc-collection/rules.ts";
 import { canonicalEqual } from "../hash.ts";
 import { PC_CAPABILITY_RULE_THIRTY_SECOND_SLICE, resolveKey } from "../owners/registry.ts";
 import type { CampaignStore } from "../persistence/store.ts";
@@ -189,7 +194,61 @@ export function verifyPcCapabilityIntegrity(store: CampaignStore): readonly Inte
     if (boundary) bad(bf.key, boundary);
   }
 
-  for (const cf of capabilities) {
+  const initialCapabilities: OwnerFact[] = [];
+  for (const current of capabilities) {
+    if (current.version === 1) {
+      initialCapabilities.push(current);
+      continue;
+    }
+    const cap = PcCapabilitySchema.safeParse(current.value);
+    const commit = addressedStoreGroup(store, current.provenance.group_id);
+    const eventKey = cap.success ? cap.data.basis.fact_key : "";
+    const eventFact = byKey.get(eventKey);
+    const event = PcIntrinsicAmendmentSchema.safeParse(eventFact?.value);
+    const prior =
+      event.success && addressedStoreGroup(store, event.data.old_intrinsic_state.group_id);
+    const previous = prior && writtenFact(prior, current.key);
+    if (
+      current.version !== 2 ||
+      !cap.success ||
+      !commit ||
+      !eventFact ||
+      !event.success ||
+      !previous ||
+      !prior ||
+      previous.version !== 1 ||
+      eventFact.provenance.group_id !== commit.group.group_id ||
+      !canonicalEqual(commit.group.rule, PC_CAPABILITY_DEVELOPMENT_CLOSE_RULE) ||
+      !store.ruleCheckedGroupIds?.().has(commit.group.group_id) ||
+      !canonicalEqual(writtenFact(commit, current.key), current) ||
+      !canonicalEqual(writtenFact(commit, eventKey), eventFact) ||
+      cap.data.basis.version !== 1 ||
+      cap.data.marker !== "C" ||
+      prior.receipt.revision >= commit.receipt.revision
+    ) {
+      bad(current.key, "the v2 profile has no verified original amendment and predecessor close");
+      continue;
+    }
+    const origin = commit.group.cause.slice("transaction:".length);
+    const opening = TransactionAuthoritySchema.safeParse(
+      byKey.get(temporalTransactionAuthorityKey(origin))?.value,
+    );
+    const plan = opening.success ? opening.data.native_pc_close : undefined;
+    const seal = ResolutionTransactionSchema.safeParse(
+      byKey.get(temporalTransactionKey(origin))?.value,
+    );
+    if (
+      !plan?.development ||
+      !canonicalEqual(plan.declaration.stage, cap.data.close.stage) ||
+      (seal.success
+        ? !seal.data.stages.some((stage) => stage.group_id === commit.group.group_id)
+        : !nativePhysicalCommits(plan, origin, (id) => addressedStoreGroup(store, id)))
+    )
+      bad(current.key, "the amendment has no exact native close or interrupted original carrier");
+    initialCapabilities.push(previous);
+  }
+
+  for (const cf of initialCapabilities) {
     const cap = PcCapabilitySchema.safeParse(cf.value);
     if (!cap.success) continue;
     const c = cap.data;
@@ -264,7 +323,16 @@ export function verifyPcCapabilityIntegrity(store: CampaignStore): readonly Inte
         o.value.next_boundary !== null &&
         o.value.dependencies.some((d) => canonicalEqual(d.stage, stage)),
     );
-    if (!cited(cf.provenance.group_id) && !awaiting) {
+    const native = authority?.success ? authority.data.native_pc_close : undefined;
+    const awaitingNative =
+      authority?.success &&
+      native &&
+      canonicalEqual(native.declaration.stage, stage) &&
+      !byKey.has(temporalTransactionKey(authority.data.transaction_id)) &&
+      nativePhysicalCommits(native, authority.data.transaction_id, (id) =>
+        addressedStoreGroup(store, id),
+      );
+    if (!cited(cf.provenance.group_id) && !awaiting && !awaitingNative) {
       bad(
         cf.key,
         "a PC Capability Close is credited by no resolution transaction and no engaged object awaits it",

@@ -128,7 +128,7 @@ describe("A0-T15: the identity transition", () => {
     const groups = h.store.head().journal_entries;
     await h.campaign.close();
     const dir = h.dir;
-    const current = fixtureCanonicalAdmission.historyVerificationId!;
+    const current = fixtureCanonicalAdmission.checkpointVerifierId!;
     earnedUnder(dir, previous("+fixture-evidence-t1"));
     expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(
       previous("+fixture-evidence-t1"),
@@ -153,7 +153,8 @@ describe("A0-T15: the identity transition", () => {
     const dir = mkdtempSync(join(tmpdir(), "immortalis-a0-legacy-"));
     cpSync("tests/fixtures/legacy-base-eafbb127/package", dir, { recursive: true });
     mkdirSync(join(dir, "history"), { recursive: true });
-    const legacyId = legacyContractAdmission(canonicalAdmission).historyVerificationId!;
+    const legacy = legacyContractAdmission(canonicalAdmission);
+    const legacyId = legacy.historyVerificationId!;
     expect(legacyId).toBe(
       `${previous()}${T1_SEGMENT}${MS_SEGMENT}${B2_SEGMENT}+LEGACY-PRE-V9-RUNTIME-CONTRACT`,
     );
@@ -166,7 +167,7 @@ describe("A0-T15: the identity transition", () => {
     expect(c.verify()).toEqual([]);
     await c.close();
     expect(readFileSync(join(dir, "journal.jsonl"))).toEqual(journal);
-    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(legacyId);
+    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(legacy.checkpointVerifierId);
     const again = await countReplays(() => CanonicalCampaign.open(dir));
     await campaignOf(again.result).close();
     expect(again.entries).toBe(0);

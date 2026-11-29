@@ -6,6 +6,9 @@ import {
   IrHostDecisionSchema,
   ObservationHostDecisionSchema,
   PhysicalHostDecisionSchema,
+  REFEREE_OP_PC_COLLECTION_EXECUTION,
+  REFEREE_OP_I002_DEVELOPMENT,
+  canonicalJson,
   REFEREE_OP_I002,
   REFEREE_OP_IR,
   REFEREE_OP_OBSERVATION,
@@ -32,6 +35,9 @@ import {
   pendingTasks,
   readTask,
   submitDecision,
+  vouchedDecision,
+  type RefereeTaskFile,
+  type VouchedDecision,
   type ExchangeParams,
 } from "./referee-exchange.ts";
 import { validateCollectionReading } from "./collection-referee.ts";
@@ -53,7 +59,21 @@ import { validateCollectionReading } from "./collection-referee.ts";
  * `role.gm` + `permission.rule.adjudicate` from its own trusted binding. This server never opens the campaign package.
  */
 
+export interface ProtectedRefereeExchange {
+  requestDevelopment?(
+    hostId: string,
+    observationTaskIds: readonly string[],
+  ): Promise<{ readonly ok: boolean; readonly message: string }>;
+  available(taskId: string, hostId: string): boolean;
+  submit(input: {
+    task: RefereeTaskFile;
+    hostId: string;
+    vouch: () => Promise<VouchedDecision | undefined>;
+  }): Promise<{ readonly message: string; readonly ok: boolean }>;
+}
+
 export interface RefereeMcpOptions extends ExchangeParams {
+  readonly protectedExchange?: ProtectedRefereeExchange;
   readonly operatorUid: number;
   readonly hostId: string;
   readonly secret: string;
@@ -116,6 +136,9 @@ interface RpcRequest {
 const asRecord = (v: unknown): Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
+const protectedOperation = (operation: string): boolean =>
+  operation === REFEREE_OP_PC_COLLECTION_EXECUTION || operation === REFEREE_OP_I002_DEVELOPMENT;
+
 export async function serveRefereeMcp(o: RefereeMcpOptions): Promise<void> {
   const p: ExchangeParams & { operatorUid: number } = {
     stateDir: o.stateDir,
@@ -140,10 +163,29 @@ export async function serveRefereeMcp(o: RefereeMcpOptions): Promise<void> {
     if (name === "referee_list_tasks") {
       const host = await authorizeHost(p, o.hostId, o.secret, null);
       if (!host.ok) return text(host.error.message, true);
-      const tasks = (await pendingTasks(p)).filter((t) =>
-        host.value.operations.includes(t.operation),
+      const tasks = (await pendingTasks(p)).filter(
+        (t) =>
+          host.value.operations.includes(t.operation) &&
+          (!protectedOperation(t.operation) ||
+            o.protectedExchange?.available(t.task_id, o.hostId) === true),
       );
       return text({ tasks });
+    }
+    if (name === "referee_request_development") {
+      const host = await authorizeHost(p, o.hostId, o.secret, REFEREE_OP_I002_DEVELOPMENT);
+      if (!host.ok) return text(host.error.message, true);
+      const ids = args["observation_task_ids"];
+      if (
+        !o.protectedExchange?.requestDevelopment ||
+        !Array.isArray(ids) ||
+        ids.length === 0 ||
+        new Set(ids).size !== ids.length ||
+        !ids.every((id) => RefereeTaskIdSchema.safeParse(id).success)
+      ) {
+        return text("give the exact retained observation task IDs", true);
+      }
+      const result = await o.protectedExchange.requestDevelopment(o.hostId, ids);
+      return text(result.message, !result.ok);
     }
     if (name !== "referee_get_task" && name !== "referee_submit_decision")
       return text(`unknown tool ${name}`, true);
@@ -155,7 +197,14 @@ export async function serveRefereeMcp(o: RefereeMcpOptions): Promise<void> {
     const host = await authorizeHost(p, o.hostId, o.secret, task.ok ? task.value.operation : null);
     if (!host.ok) return text(host.error.message, true);
     if (!task.ok) return text(task.error.message, true);
-    if (name === "referee_get_task") return text(task.value.document);
+    if (name === "referee_get_task") {
+      if (
+        protectedOperation(task.value.operation) &&
+        !o.protectedExchange?.available(taskId, o.hostId)
+      )
+        return text("this referee question is no longer available", true);
+      return text(task.value.document);
+    }
 
     const answer = args["answer"];
     const model =
@@ -163,6 +212,39 @@ export async function serveRefereeMcp(o: RefereeMcpOptions): Promise<void> {
         ? args["claimed_model"].slice(0, 160)
         : null;
     const op = task.value.operation;
+    if (protectedOperation(op)) {
+      if (!o.protectedExchange)
+        return text("this operation is available only in its bound interaction", true);
+      const result = await o.protectedExchange.submit({
+        task: task.value,
+        hostId: o.hostId,
+        vouch: async () => {
+          try {
+            const retained = await submitDecision(p, {
+              host_id: o.hostId,
+              secret: o.secret,
+              task_id: taskId,
+              claimed_model: model,
+              answer,
+            });
+            if (!retained.ok && retained.error.code !== "ANSWERED") return undefined;
+            const proof = await vouchedDecision(p, task.value);
+            const got = proof.ok ? proof.value : undefined;
+            if (
+              got &&
+              got.host_id === o.hostId &&
+              got.claimed_model === model &&
+              canonicalJson(got.answer) === canonicalJson(answer)
+            )
+              return got;
+          } catch {
+            return undefined;
+          }
+          return undefined;
+        },
+      });
+      return text(result.message, !result.ok);
+    }
     const ctx = asRecord(task.value.document)["context"];
     // fast feedback for the host; the engine re-validates and derives the verdict itself
     if (
@@ -327,7 +409,13 @@ export const REFEREE_MCP_USAGE =
 
 export async function runRefereeMcpCli(
   argv: readonly string[],
-  streams: { input?: Readable; output?: Writable; error?: (line: string) => void; fs?: FsOps } = {},
+  streams: {
+    input?: Readable;
+    output?: Writable;
+    error?: (line: string) => void;
+    fs?: FsOps;
+    protectedExchange?: ProtectedRefereeExchange;
+  } = {},
 ): Promise<number> {
   const flags = new Map<string, string>();
   for (let i = 0; i < argv.length; i += 2) {
@@ -363,6 +451,7 @@ export async function runRefereeMcpCli(
     input: streams.input ?? process.stdin,
     output: streams.output ?? process.stdout,
     ...(streams.fs ? { fs: streams.fs } : {}),
+    ...(streams.protectedExchange ? { protectedExchange: streams.protectedExchange } : {}),
   });
   return 0;
 }

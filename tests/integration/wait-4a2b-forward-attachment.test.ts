@@ -7,6 +7,7 @@
 // object) is NOT repaired here: it stays refused under the frozen generation (wait-4a2b-baseline-old-policy.test.ts).
 import { describe, expect, it, vi } from "vitest";
 import {
+  CanonicalCampaign,
   EconomyAdapter,
   GmWaitCustody,
   StageProviderRegistry,
@@ -40,10 +41,16 @@ import {
 import { generateFixtureRunnerKeys } from "@immortalis/testkit";
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { gmWaitTransactionId, gmWaitX } from "../../packages/engine/src/gm-wait-identity.ts";
-import { fixtureMsEconomyForwardAdmission } from "../../packages/engine/src/owners/admission.ts";
+import {
+  fixtureMsCanonicalAdmission,
+  fixtureMsEconomyForwardAdmission,
+} from "../../packages/engine/src/owners/admission.ts";
 import {
   WORKSHOP_GENERATION_4A2A_DRAFT,
   WORKSHOP_GENERATION_4A2A_FORWARD,
+  WORKSHOP_GENERATION_4A2B_DRAFT,
+  WORKSHOP_GENERATION_4A2B_FORWARD,
+  type WorkshopGeneration,
   workshopCandidates,
   workshopCurrentGeneration,
   workshopEconomyForwardGeneration,
@@ -68,7 +75,7 @@ import {
 } from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { if6bSettlement } from "../../packages/engine/src/temporal/if6b-settlement.ts";
 import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
-import { openWorkshop, openingPublication } from "../support/b3-opening.ts";
+import { openWorkshop, openingPublication, workshopRawProfile } from "../support/b3-opening.ts";
 import { deterministicFixtureKeys } from "../support/deterministic-keys.ts";
 import { JOURNALS, headKey, openGenuineLaneX } from "../support/f014b-original-policy.ts";
 import { must } from "../support/temporal.ts";
@@ -107,12 +114,26 @@ const copyOf = (state: any, edit: (facts: Map<string, any>) => void) => {
 };
 
 /** The genuine Lane X rig under the SUCCESSOR generation: NO notice object is registered (that registration is denied), and `later` adds an independent foreign Production job. */
-async function rig(forward: boolean, target: number, later?: number) {
+async function rig(
+  forward: boolean,
+  target: number,
+  later?: number,
+  currentGeneration?: WorkshopGeneration,
+) {
   let signed!: ReturnType<typeof signedWorkshopLaneX>;
   const keys = deterministicFixtureKeys(generateFixtureRunnerKeys().keyId);
   const h = await openWorkshop("glassbell", {
     ...(forward ? { laneXAdmission: fixtureMsEconomyForwardAdmission } : {}),
     fixedKeys: keys,
+    ...(currentGeneration
+      ? {
+          currentGeneration,
+          historyRef: (id: string) => ({
+            historyId: id,
+            catalogueSha256: currentGeneration.catalogueSha256,
+          }),
+        }
+      : {}),
     laneX(k) {
       signed = signedWorkshopLaneX(k, !forward);
       return signed.fixture;
@@ -120,7 +141,7 @@ async function rig(forward: boolean, target: number, later?: number) {
   });
   const proof = proofOf();
   const policy = {
-    catalogueSha256: GM_WAIT_CATALOGUE_CURRENT_SHA256,
+    catalogueSha256: currentGeneration?.catalogueSha256 ?? GM_WAIT_CATALOGUE_CURRENT_SHA256,
     historyVerificationId: h.admission.historyVerificationId!,
     kernelRule,
   };
@@ -130,7 +151,7 @@ async function rig(forward: boolean, target: number, later?: number) {
   const root = signed.authorize(workshopView(store), X1, duty.key);
   const publisher = new WorkshopNoticeAdapter(
     store,
-    policy.historyVerificationId,
+    { historyId: policy.historyVerificationId, catalogueSha256: policy.catalogueSha256 },
     signed.fixture.noticeSource,
   );
   const enrolled = await must(publisher.enrol(X1, duty.key)!);
@@ -316,8 +337,48 @@ describe("WAIT-4A.2b R2.1/R2.6: the successor identity, the resolver and the fro
         new Set(candidates.map((c) => c.binding.historyId + c.binding.catalogueSha256)).size,
       ).toBe(candidates.length);
     }
-    expect(WORKSHOP_RESOLVER_VERIFIER_SEGMENT).toBe("+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V6");
+    expect(WORKSHOP_RESOLVER_VERIFIER_SEGMENT).toBe("+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V7");
   });
+
+  it.each([
+    [WORKSHOP_GENERATION_4A2B_DRAFT, false],
+    [WORKSHOP_GENERATION_4A2B_FORWARD, true],
+  ] as const)(
+    "replays #155's original %s policy under the combined catalogue",
+    async (generation, forward) => {
+      const r = await rig(forward, 600, undefined, generation);
+      let head;
+      try {
+        expect(await stageAll(r.store, X1, r.signed.fixture.noticeSource)).toEqual(FULL_ROUTE);
+        await must(r.clock.sealOwn(X1));
+        head = r.store.head();
+      } finally {
+        await r.h.campaign.close();
+      }
+      const admission = forward
+        ? fixtureMsEconomyForwardAdmission(
+            r.h.actorRunner.binding,
+            workshopRawProfile("glassbell"),
+            r.signed.fixture,
+          )
+        : fixtureMsCanonicalAdmission(
+            r.h.actorRunner.binding,
+            workshopRawProfile("glassbell"),
+            undefined,
+            r.signed.fixture,
+          );
+      expect(admission.historyVerificationId).toBe(r.policy.historyVerificationId);
+      expect(admission.checkpointVerifierId).not.toBe(r.h.admission.checkpointVerifierId);
+      const replayed = await must(
+        CanonicalCampaign.open(r.h.dir, { audit: true, testkitFixtureAdmission: admission }),
+      );
+      try {
+        expect(replayed.store.head()).toEqual(head);
+      } finally {
+        await replayed.close();
+      }
+    },
+  );
 
   it.each([
     [JOURNALS.w4a2aDraft, false],

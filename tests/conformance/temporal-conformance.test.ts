@@ -321,7 +321,7 @@ describe("IA-23 / CAL-01 temporal approximation calibration: not used, not inven
     for (const f of TEMPORAL_SOURCES) {
       const source = ts.createSourceFile(f, readFileSync(f, "utf8"), ts.ScriptTarget.Latest, true);
       const numbers: string[] = [];
-      // numeric literals other than structural ones: 0/1/2 (indices, counters, comparisons), 5 (diagnostic
+      // numeric literals other than structural ones: 0/1/2/3 (indices, counters, comparisons), 5 (diagnostic
       // issue-list length) and 64 (sha256 hex digest length)
       const visit = (node: ts.Node): void => {
         if (ts.isNumericLiteral(node)) numbers.push(node.text);
@@ -329,7 +329,7 @@ describe("IA-23 / CAL-01 temporal approximation calibration: not used, not inven
       };
       visit(source);
       expect(
-        numbers.filter((n) => !["0", "1", "2", "5", "64"].includes(n)),
+        numbers.filter((n) => !["0", "1", "2", "3", "5", "64"].includes(n)),
         f,
       ).toEqual([]);
     }

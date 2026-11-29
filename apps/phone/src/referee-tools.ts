@@ -1,11 +1,12 @@
 import { PassThrough } from "node:stream";
-import { runRefereeMcpCli, secretPath } from "@immortalis/operator";
+import { runRefereeMcpCli, secretPath, type ProtectedRefereeExchange } from "@immortalis/operator";
 import type { PhoneConfig } from "./config.ts";
 
 export const REFEREE_TOOLS = [
   "referee_list_tasks",
   "referee_get_task",
   "referee_submit_decision",
+  "referee_request_development",
 ] as const;
 
 type McpRunner = typeof runRefereeMcpCli;
@@ -29,6 +30,7 @@ export async function callRefereeTool(
   config: PhoneConfig,
   body: Record<string, unknown>,
   run: McpRunner = runRefereeMcpCli,
+  protectedExchange?: ProtectedRefereeExchange,
 ): Promise<{ readonly status: number; readonly result: ToolResult }> {
   const host = body["host_id"];
   const tool = body["tool"];
@@ -48,16 +50,19 @@ export async function callRefereeTool(
       ? []
       : tool === "referee_get_task"
         ? ["task_id"]
-        : ["task_id", "answer", "claimed_model"];
+        : tool === "referee_request_development"
+          ? ["observation_task_ids"]
+          : ["task_id", "answer", "claimed_model"];
   if (Object.keys(args).some((k) => !allowed.includes(k))) return bad();
   if (
     tool !== "referee_list_tasks" &&
+    tool !== "referee_request_development" &&
     (typeof args["task_id"] !== "string" || !/^[0-9a-f]{64}$/.test(args["task_id"]))
   )
     return bad();
   if (
     tool === "referee_submit_decision" &&
-    (!record(args["answer"]) ||
+    ((!record(args["answer"]) && !protectedExchange?.available(String(args["task_id"]), host)) ||
       (args["claimed_model"] !== undefined &&
         (typeof args["claimed_model"] !== "string" ||
           args["claimed_model"].length < 1 ||
@@ -88,7 +93,12 @@ export async function callRefereeTool(
         "--secret-file",
         secretPath({ stateDir: config.operatorDir, campaignId: config.campaignId }, host),
       ],
-      { input, output, error: () => undefined },
+      {
+        input,
+        output,
+        error: () => undefined,
+        ...(protectedExchange ? { protectedExchange } : {}),
+      },
     );
     if (code !== 0 || size > 2 * 1024 * 1024)
       return { status: 503, result: failure("the bound referee is unavailable") };

@@ -123,6 +123,7 @@ export function negotiationLine(requested: string, protocol: string, elicitation
 export interface McpHttp {
   readonly handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
   readonly closeAll: () => void;
+  readonly isSessionActive: (id: string) => boolean;
 }
 
 export function createMcpHttp(o: {
@@ -135,9 +136,14 @@ export function createMcpHttp(o: {
    * The operator's diagnostic sink (see `negotiationLine`), called once per accepted initialize and never de-duplicated here. It is optional,
    * and a missing, throwing or rejecting sink changes nothing about the handshake, the session or the authorization.
    */
+  readonly onSessionEnd?: (id: string) => void;
   readonly negotiation?: (line: string) => void;
 }): McpHttp {
   const sessions = new Map<string, Session>();
+  const endSession = (id: string) => {
+    sessions.delete(id);
+    o.onSessionEnd?.(id);
+  };
   const hasReviewResource = o.tools.some(
     (t) => t._meta?.ui && (t._meta.ui as Record<string, unknown>).resourceUri === REVIEW_URI,
   );
@@ -201,7 +207,7 @@ export function createMcpHttp(o: {
     for (const [id, s] of sessions)
       if (t - s.seen > SESSION_IDLE_MS) {
         for (const w of s.waiting.values()) w.finish(null);
-        sessions.delete(id);
+        endSession(id);
       }
   };
 
@@ -351,7 +357,7 @@ export function createMcpHttp(o: {
       if (!s || s.client !== claims.client || s.grant !== claims.grant)
         return json(res, 404, { error: "no such session" });
       for (const w of s.waiting.values()) w.finish(null);
-      sessions.delete(s.id);
+      endSession(s.id);
       res.writeHead(204, head());
       return void res.end();
     }
@@ -416,7 +422,7 @@ export function createMcpHttp(o: {
         );
       if (sessions.size >= MAX_SESSIONS) {
         const oldest = [...sessions.values()].sort((a, b) => a.seen - b.seen)[0];
-        if (oldest) sessions.delete(oldest.id);
+        if (oldest) endSession(oldest.id);
       }
       const protocol = SUPPORTED.includes(requested) ? requested : MCP_LATEST;
       const s: Session = {
@@ -548,6 +554,10 @@ export function createMcpHttp(o: {
 
   return {
     handle,
+    isSessionActive: (id) => {
+      sweep();
+      return sessions.has(id);
+    },
     closeAll: () => {
       for (const s of sessions.values()) for (const w of s.waiting.values()) w.finish(null);
       sessions.clear();

@@ -10,6 +10,12 @@
 //
 // Custody is the bytes at the pinned base commit (tests/support/a1-1-scoped-deltas.ts), never ancestry. Where that commit is not retrievable (a
 // shallow checkout) the comparisons are SKIPPED and reported as skipped, never claimed.
+import {
+  ACT_1A1_BASE,
+  ACT_1A1_PACKAGE_PATHS,
+  ACT_1A1_NON_PACKAGE_PATHS,
+  predecessorBytes,
+} from "../support/act-1a1-predecessor.ts";
 import { B3_PACKAGE_PATHS } from "../support/b3-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
@@ -93,6 +99,7 @@ describe("A1-1 scope: the declared transition is the two production files and th
           A1_2A_PACKAGE_PATHS,
           B2_PACKAGE_PATHS,
           B3_PACKAGE_PATHS,
+          ACT_1A1_PACKAGE_PATHS,
         ),
       );
       // the declared allow-list is not a place to park files that did not change
@@ -171,6 +178,8 @@ describe("A1-1 scope: the declared transition is the two production files and th
             A1_2A_PACKAGE_PATHS,
             B2_PACKAGE_PATHS,
             B3_PACKAGE_PATHS,
+            ACT_1A1_PACKAGE_PATHS,
+            ACT_1A1_NON_PACKAGE_PATHS,
             Object.keys(B2_B0_SECTION_5_1_EDITS).filter((d) => d.startsWith("tests/")),
           ).filter((d) => d === p || d.startsWith(`${p}/`)),
         );
@@ -242,18 +251,36 @@ describe("A1-T08 [mechanism only] the legacy controls and the version 1 direct r
       for (const p of same) {
         const base = atBase(p);
         expect(base, `${p} exists at the base`).not.toBeNull();
-        expect(base!.equals(readFileSync(p)), p).toBe(true);
+        expect(base!.equals(predecessorBytes(p)), p).toBe(true);
       }
       // F-014B A1-2a: the phone bridge's static census of apps/phone/src gains exactly ONE line, the name of the new GM waiting tool module
       // (declared in tests/support/a1-2a-scoped-deltas.ts); every other byte of the file is the base commit's.
       const bridge = "tests/integration/phone-bridge.test.ts";
       const stat = lines(
-        git("-c", "core.fileMode=false", "diff", "--numstat", A1_1_BASE_COMMIT, "--", bridge),
+        git(
+          "-c",
+          "core.fileMode=false",
+          "diff",
+          "--numstat",
+          A1_1_BASE_COMMIT,
+          ACT_1A1_BASE,
+          "--",
+          bridge,
+        ),
       );
       expect(stat).toEqual([`1\t0\t${bridge}`]);
       expect(
         lines(
-          git("-c", "core.fileMode=false", "diff", "-U0", A1_1_BASE_COMMIT, "--", bridge),
+          git(
+            "-c",
+            "core.fileMode=false",
+            "diff",
+            "-U0",
+            A1_1_BASE_COMMIT,
+            ACT_1A1_BASE,
+            "--",
+            bridge,
+          ),
         ).filter((l) => /^[+-][^+-]/.test(l)),
       ).toEqual(['+      "gm-wait-tool.ts",']);
       // not vacuous: one byte of difference is told apart

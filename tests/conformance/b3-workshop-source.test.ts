@@ -1,3 +1,10 @@
+import {
+  ACT_1A1_BASE_CATALOGUE,
+  ACT_1A1_INTEGRATION_BASE,
+  ACT_1A1_SOURCE_PATHS,
+  preDevelopmentKinds,
+  predecessorBytes,
+} from "../support/act-1a1-predecessor.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,10 +17,7 @@ import {
   resolveKey,
 } from "@immortalis/engine";
 import { WORKSHOP_FACT_KINDS } from "../../packages/engine/src/owners/workshop/index.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { valueSchemaFingerprint } from "../../packages/engine/src/gm-wait-catalogue.ts";
 
 import {
@@ -106,7 +110,7 @@ function b3EconomyGitScope(base: string, roots: string[], cwd = process.cwd(), h
 describe("B3 catalogue and historical source custody", () => {
   it("T107, adds exactly the ten granted kinds and preserves every earlier entry", () => {
     const original = entries(baseCatalogue);
-    const head = entries(GM_WAIT_CATALOGUE_CURRENT_SHA256);
+    const head = entries(ACT_1A1_BASE_CATALOGUE);
     const staged = head.find((kind) => kind.id === "resolution_transaction")!;
     expect(staged.value_schema_fp).not.toBe(
       original.find((kind) => kind.id === staged.id)!.value_schema_fp,
@@ -116,7 +120,7 @@ describe("B3 catalogue and historical source custody", () => {
         kind.id === staged.id ? { ...kind, value_schema_fp: staged.value_schema_fp } : kind,
       ),
     );
-    expect(ALL_FACT_KINDS).toHaveLength(124);
+    expect(preDevelopmentKinds(ALL_FACT_KINDS)).toHaveLength(124);
     const qualification = JSON.parse(
       readFileSync(new URL("../fixtures/b3-qualification-registry.json", import.meta.url), "utf8"),
     );
@@ -166,11 +170,13 @@ describe("B3 catalogue and historical source custody", () => {
         ...git("ls-files", "--others", "--exclude-standard", "--", ...paths),
       ]),
     ].sort();
-    expect(actual).toEqual([...B3_PACKAGE_PATHS, ...B3_NON_PACKAGE_PATHS].sort());
+    expect(actual).toEqual(
+      [...new Set([...B3_PACKAGE_PATHS, ...B3_NON_PACKAGE_PATHS, ...ACT_1A1_SOURCE_PATHS])].sort(),
+    );
     const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
     for (const [path, pin] of Object.entries(B3_SHARED_DELTAS)) {
       expect(sha(gitB3BaseFile(path)), path).toBe(pin.base);
-      expect(sha(readFileSync(path)), path).toBe(pin.head);
+      expect(sha(predecessorBytes(path, ACT_1A1_INTEGRATION_BASE)), path).toBe(pin.head);
       expect(pin.base, path).not.toBe(pin.head);
     }
   });
@@ -184,7 +190,7 @@ describe("B3 catalogue and historical source custody", () => {
         ),
       );
     const before = manifest(baseCatalogue);
-    const head = manifest(GM_WAIT_CATALOGUE_CURRENT_SHA256);
+    const head = manifest(ACT_1A1_BASE_CATALOGUE);
     expect(head.policy).toMatchObject({
       default_disposition: "UNDECLARED",
       evaluator: { id: "NONE_SECTION_10_NOT_ACCEPTED" },

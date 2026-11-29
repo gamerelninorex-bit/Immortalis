@@ -83,6 +83,8 @@ export const pcCollectionReachKey = (pcId: string, actId: string): string =>
   `referee/pc-collection-reach/${pcId}/${actId}`;
 /** ONE occupancy slot per PC identity: the PC's current (or last) occupied interval. */
 export const popPcOccupancyKey = (pcId: string): string => `population-pc/${pcId}/occupancy`;
+/** The retained trigger for the player's actual native finish of one confirmed collection. */
+export const PC_COLLECTION_FINISH_TRIGGER = "operator-pc-collection-finish-choice";
 export const productionPcCollectionWorkKey = (extractionId: string): string =>
   `production/pc-collection-work/${extractionId}`;
 /** D-1 (PROVISIONAL): Production's terminal disposition of an in-flight collection the PC withdrew from: one per extraction, create-only. */
@@ -660,6 +662,12 @@ export const PcCollectionCycleTaskSchema = z.strictObject({
 });
 export type PcCollectionCycleTask = z.infer<typeof PcCollectionCycleTaskSchema>;
 
+/** The I-002 adjudicator's optional qualification of two distinct accepted claims in the delivered mechanism. */
+export const PcTimberHandlingQualificationSchema = z.strictObject({
+  faculty: PcClaimLocatorSchema,
+  limitation: PcClaimLocatorSchema,
+});
+
 /** The host's UNTRUSTED reading: no verdict, role or permission; every ground a verbatim quotation of the delivered claim wording. */
 export const PcCollectionCycleAnswerSchema = z.strictObject({
   task_digest: Sha256,
@@ -667,6 +675,7 @@ export const PcCollectionCycleAnswerSchema = z.strictObject({
   actuator_ground: Text,
   cycle_ground: Text,
   grounds: z.array(Text),
+  timber_handling: PcTimberHandlingQualificationSchema.optional(),
 });
 export type PcCollectionCycleAnswer = z.infer<typeof PcCollectionCycleAnswerSchema>;
 
@@ -689,6 +698,7 @@ export const PcCollectionCycleAttestationSchema = z.strictObject({
     permission: z.literal("permission.rule.adjudicate"),
   }),
   meaning: z.literal(PC_CYCLE_MEANING),
+  timber_handling: PcTimberHandlingQualificationSchema.optional(),
   actuator_ground: Text,
   cycle_ground: Text,
   grounds: z.array(Text),

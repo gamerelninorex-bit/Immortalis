@@ -4,6 +4,12 @@
 //
 // History checks use the Git objects named in tests/support/a0-scoped-deltas.ts; a shallow checkout (no history) skips them and says so,
 // it never claims them.
+import {
+  ACT_1A1_PACKAGE_PATHS,
+  ACT_1A1_NON_PACKAGE_PATHS,
+  predecessorBytes,
+  preDevelopmentKinds,
+} from "../support/act-1a1-predecessor.ts";
 import { if6bSuccessorIdentity } from "../support/if6b-scoped-delta.ts";
 import { B3_PACKAGE_PATHS, B3_SOURCE_PATHS } from "../support/b3-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
@@ -63,7 +69,7 @@ const git = (...args: string[]): Buffer | null => {
   }
 };
 const sha = (v: Buffer | string): string => createHash("sha256").update(v).digest("hex");
-const fileSha = (p: string): string => sha(readFileSync(p));
+const fileSha = (p: string): string => sha(predecessorBytes(p));
 const reachable = (ref: string): boolean => git("cat-file", "-e", `${ref}^{commit}`) !== null;
 const historyAvailable = reachable(A0_BASE_COMMIT);
 const lines = (b: Buffer | null): string[] =>
@@ -141,6 +147,7 @@ describe("the A0 scoped-delta table: every pin is a real byte change, recorded o
         A1_2A_PACKAGE_PATHS,
         B2_PACKAGE_PATHS,
         B3_PACKAGE_PATHS,
+        ACT_1A1_PACKAGE_PATHS,
       ),
     );
     // every recorded present-day / delta file really changed; the allow-list is not a place to park files that did not
@@ -163,7 +170,12 @@ describe("the A0 scoped-delta table: every pin is a real byte change, recorded o
     );
     // (and the F-014B B1 S2/S3 slice's declared generator, which that slice's own table and suite police)
     expect(outside.sort()).toEqual(
-      [...A0_OUTSIDE_PACKAGE_PATHS, ...B1_S2S3_TOOLS_PATHS, ...B3_SOURCE_PATHS].sort(),
+      unionPaths(
+        A0_OUTSIDE_PACKAGE_PATHS,
+        B1_S2S3_TOOLS_PATHS,
+        B3_SOURCE_PATHS,
+        ACT_1A1_NON_PACKAGE_PATHS,
+      ),
     );
   });
 
@@ -200,6 +212,7 @@ describe("the A0 scoped-delta table: every pin is a real byte change, recorded o
         A1_2A_PACKAGE_PATHS,
         B2_PACKAGE_PATHS,
         B3_PACKAGE_PATHS,
+        ACT_1A1_PACKAGE_PATHS,
       ),
     );
     // the declared main inclusions are in main already: this slice does not change them
@@ -226,7 +239,12 @@ describe("the A0 scoped-delta table: every pin is a real byte change, recorded o
     );
     // (and the F-014B B1 S2/S3 slice's declared generator, which that slice's own table and suite police)
     expect(outside.sort()).toEqual(
-      [...A0_OUTSIDE_PACKAGE_PATHS, ...B1_S2S3_TOOLS_PATHS, ...B3_SOURCE_PATHS].sort(),
+      unionPaths(
+        A0_OUTSIDE_PACKAGE_PATHS,
+        B1_S2S3_TOOLS_PATHS,
+        B3_SOURCE_PATHS,
+        ACT_1A1_NON_PACKAGE_PATHS,
+      ),
     );
   });
 });
@@ -268,6 +286,7 @@ describe("what A0 must NOT change is byte-identical to the A0 base", () => {
         A1_2A_PACKAGE_PATHS,
         B2_PACKAGE_PATHS,
         B3_PACKAGE_PATHS,
+        ACT_1A1_PACKAGE_PATHS,
       )
         .filter((a) => a === p || a.startsWith(`${p}/`))
         .sort();
@@ -462,7 +481,7 @@ describe("the registry, rules and sunset row are exactly what the lock declares"
       BOOTSTRAP_SUNSET_POLICY_CLOCK_ORIGIN_V1.slice(0, BOOTSTRAP_SUNSET_POLICY_S4_LEDGER_V1.length),
     ).toEqual(BOOTSTRAP_SUNSET_POLICY_S4_LEDGER_V1);
     // F-014B B2 registered two further kinds after this table (their rows are the GM-wait custody delta)
-    const atA0 = ALL_FACT_KINDS.filter(
+    const atA0 = preDevelopmentKinds(ALL_FACT_KINDS).filter(
       (k) => k.id !== "temporal_gm_wait_marker" && k.id !== "temporal_gm_wait_pc_index",
     );
     expect(BOOTSTRAP_SUNSET_POLICY_CLOCK_ORIGIN_V1).toHaveLength(atA0.length);

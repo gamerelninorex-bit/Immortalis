@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // PR #67 H-1 recovery: re-pin the affected event-trigger/strict-boundary implementation; no frozen artifact or gate changes.
 // Conformance evidence for the bounded local trusted PC command-and-reopen mechanism (@immortalis/operator). Governing lock:
 // spec/f027/spec-lock.json (F-027 v1.0 composed with F-027-CD1 v1.0), unchanged. No register row, status, source pin, gate or
@@ -5,7 +6,6 @@
 // & Relocation Contract (pin 2026-10-08T01:25:36.611Z) is cited, never added to the lock. No remote authentication, interpreter,
 // transport or game rule is implemented or claimed. Local success is NOT provider/recovery acceptance (IA-07 BLOCKED).
 // PF-6/F-028 stays BLOCKED / NOT ACTIVATED; IA/V rows are unpromoted.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as operator from "@immortalis/operator";
@@ -14,10 +14,7 @@ import { code, gates, register } from "../support/f027.ts";
 const PKG = "packages/operator";
 const SRC = `${PKG}/src`;
 const DOC = "docs/local-operator-command-reopen-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 const walk = (d: string): string[] =>
   readdirSync(d, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(`${d}/${e.name}`) : e.name.endsWith(".ts") ? [`${d}/${e.name}`] : [],
@@ -142,6 +139,7 @@ describe("the package composes only the existing gateways and canonical reads", 
       .filter((f) => !f.includes("/player-view"))
       .flatMap((f) => importedNames(f, "@immortalis/protocol"));
     expect(names.sort()).toEqual([
+      "NativeCollectionFinish",
       "advanceActivePcToTarget",
       "advanceConfirmedPcTransferToDelivery",
       "advanceNullPcOocToTarget",
@@ -177,7 +175,7 @@ describe("the package composes only the existing gateways and canonical reads", 
     ]);
   });
 
-  it("takes from the engine only the campaign open, the file-system seam, read-only owner adapters and canonical equality", () => {
+  it("takes from the engine only the declared campaign, owner and authenticated referee interfaces", () => {
     const names = [
       ...new Set(walk(SRC).flatMap((f) => importedNames(f, "@immortalis/engine"))),
     ].sort();
@@ -185,6 +183,8 @@ describe("the package composes only the existing gateways and canonical reads", 
     // (InitialSetupPublisher) and its policy; it still writes no canon itself
     expect(names).toEqual(
       [
+        "Act1a1AnswerProof",
+        "AdjudicatedDevelopment",
         "CampaignStore",
         "CandidateItem",
         "CanonicalCampaign",
@@ -252,6 +252,7 @@ describe("the package composes only the existing gateways and canonical reads", 
         "pcDelegationIdOf",
         "pcDelegationMirror",
         "refereeCandidateItems",
+        "refereeHostKeyDigest",
         "refereeQualificationViolation",
         "runGmFreightOperation",
         "scanInitialSetup",
@@ -271,6 +272,8 @@ describe("the package composes only the existing gateways and canonical reads", 
         "msPrefixViolation",
         "msResponseViolation",
         "strictEd25519Key",
+        "verifyAct1a1Answer",
+        "vouchedCycleReading",
         "qualifiedMsResponse",
         "initializeCapturedChronology",
       ].sort(),

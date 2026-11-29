@@ -11,6 +11,10 @@
 //
 // Custody is bytes at the pinned base commit, never ancestry. Where that commit is not retrievable (a shallow checkout) the comparisons are
 // SKIPPED and reported as skipped, never claimed. Each text scanner is first run on a specimen it must flag and a specimen it must not.
+import {
+  ACT_1A1_PACKAGE_PATHS,
+  ACT_1A1_NON_PACKAGE_PATHS,
+} from "../support/act-1a1-predecessor.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -88,6 +92,7 @@ describe("[scope] [mechanism only] B1 S2/S3 declared scope", () => {
           B1_S2S3_PACKAGE_PATHS,
           B2_PACKAGE_PATHS,
           B3_PACKAGE_PATHS,
+          ACT_1A1_PACKAGE_PATHS,
         ),
       );
       // every declared path is an ADDED file: absent from the base commit
@@ -109,7 +114,9 @@ describe("[scope] [mechanism only] B1 S2/S3 declared scope", () => {
         ...B1_S2S3_OUTSIDE_PACKAGE_PATHS,
         ...B2_PACKAGE_PATHS,
         ...B3_PACKAGE_PATHS,
+        ...ACT_1A1_PACKAGE_PATHS,
         ...B3_SOURCE_PATHS,
+        ...ACT_1A1_NON_PACKAGE_PATHS,
       ]);
       const unexpected = outside.filter(
         (p) =>
@@ -164,7 +171,9 @@ describe("[scope] [mechanism only] B1 S2/S3 forbidden files are byte-identical t
         B1_V2_WORKFLOW_PATH,
         ...B2_PACKAGE_PATHS,
         ...B3_PACKAGE_PATHS,
+        ...ACT_1A1_PACKAGE_PATHS,
         ...B3_SOURCE_PATHS,
+        ...ACT_1A1_NON_PACKAGE_PATHS,
       ]);
       for (const p of FORBIDDEN) {
         expect(

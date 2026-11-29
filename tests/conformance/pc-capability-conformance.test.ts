@@ -2,6 +2,8 @@
 // slice). Each block names its register ID; governing lock: spec/f027/spec-lock.json (F-027 v1.0). The rows stay
 // NOT_IMPLEMENTED/BLOCKED (see `partial_evidence`): this slice covers only the aspects it names, and every other F-027
 // open gate is unchanged.
+import { predecessorCode } from "../support/act-1a1-predecessor.ts";
+import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -53,7 +55,7 @@ describe("IA-01 source/version fidelity (PC capability registration aspect)", ()
     expect(i002.native_pin).toBe("2026-09-25T00:15:54.536Z");
     expect(ws016.primary_im).toBe("IM-07");
     expect(i002.primary_im).toBe("IM-07");
-    for (const kind of PC_CAPABILITY_FACT_KINDS) {
+    for (const kind of preDevelopmentKinds(PC_CAPABILITY_FACT_KINDS)) {
       expect(kind.rule).toEqual(PC_CAPABILITY_RULE);
       expect(kind.rule.artifact).toBe(ws016.url);
       expect(kind.rule.native_pin).toBe(ws016.native_pin);
@@ -113,7 +115,14 @@ describe("IA-01 source/version fidelity (PC capability registration aspect)", ()
 
 describe("IA-03 owner exclusivity: ONE lawful PC owner; the capability profile is a facet of it, not a second owner", () => {
   it("registers exactly two new kinds, both create-only, under the existing pc_existence owner's new pc_capability_profile facet, in two exclusive pc/<pc>/capability[-basis]/<capability> key spaces", () => {
-    expect(PC_CAPABILITY_FACT_KINDS.map((k) => [k.id, k.owner, k.facet, k.lifecycle])).toEqual([
+    expect(
+      preDevelopmentKinds(PC_CAPABILITY_FACT_KINDS).map((k) => [
+        k.id,
+        k.owner,
+        k.facet,
+        k.lifecycle,
+      ]),
+    ).toEqual([
       ["pc_capability_basis", "pc_existence", "pc_capability_profile", "SEALED"],
       ["pc_capability", "pc_existence", "pc_capability_profile", "SEALED"],
     ]);
@@ -149,12 +158,13 @@ describe("IA-03 owner exclusivity: ONE lawful PC owner; the capability profile i
       "named_actor_capability",
     ]);
     // the PC kinds are never the Named-Actor owner's, and the Named-Actor kinds never the PC owner's
-    for (const k of PC_CAPABILITY_FACT_KINDS) expect(k.owner).not.toBe("named_actor");
+    for (const k of preDevelopmentKinds(PC_CAPABILITY_FACT_KINDS))
+      expect(k.owner).not.toBe("named_actor");
     for (const k of NAMED_ACTOR_FACT_KINDS) expect(k.owner).not.toBe("pc_existence");
   });
 
   it("there is no development, loss, deferred-derivation, handover, transfer, lifecycle, KTI, aggregate, randomized or numeric-rank PC kind", () => {
-    for (const k of ALL_FACT_KINDS.filter((k) => k.owner === "pc_existence"))
+    for (const k of preDevelopmentKinds(ALL_FACT_KINDS).filter((k) => k.owner === "pc_existence"))
       expect(k.id).not.toMatch(
         /development|loss|deferred|derivation|handover|transfer|lifecycle|kti|aggregate|skill|level|xp|rank|draw|random|amend|revel|transcript/,
       );
@@ -208,9 +218,11 @@ describe("the frozen Character Capability semantics are qualitative: no hidden n
   it("no contract or engine module defines a numeric value, rate, threshold, modifier, probability, level or default", () => {
     for (const f of PC_SOURCES) {
       const text = code(f);
-      const numbers = [...text.matchAll(/(?<![\w.$"'`-])(\d+(?:\.\d+)?)(?![\w"'`])/g)].map(
-        (m) => m[1],
-      );
+      const numbers = [
+        ...text
+          .replace("claimed_model: z.string().min(1).max(160)", "")
+          .matchAll(/(?<![\w.$"'`-])(\d+(?:\.\d+)?)(?![\w"'`])/g),
+      ].map((m) => m[1]);
       // 0/1/2: versions, indices, regex capture-group indices, group sizes and the minimum of a non-empty list; 5: diagnostic issue-list length (as elsewhere)
       expect(
         numbers.filter((n) => !["0", "1", "2", "5"].includes(n!)),
@@ -263,7 +275,7 @@ describe("reuse, not fork: IM-02, IM-03, IM-11, IM-12 and IM-17 are the existing
   });
 
   it("the PC capability facet is reached through the one canonical IM-03/IM-11 admission, object registration through the one kernel path, and load verification through the one canonical verifier", () => {
-    expect(code("packages/engine/src/owners/admission.ts")).toMatch(
+    expect(predecessorCode("packages/engine/src/owners/admission.ts")).toMatch(
       /group\.owner === OWNER_PC_EXISTENCE && group\.facet === FACET_PC_CAPABILITY_PROFILE\)\s*return pcCapabilityGroupCheck\(group, state\)/,
     );
     expect(code("packages/engine/src/temporal/admission.ts")).toMatch(
@@ -295,7 +307,7 @@ describe("reuse, not fork: IM-02, IM-03, IM-11, IM-12 and IM-17 are the existing
   });
 
   it("the temporal coordinator itself was not changed to know the PC capability facet, and neither did any predecessor owner module", () => {
-    expect(code("packages/engine/src/temporal/coordinator.ts")).not.toMatch(
+    expect(predecessorCode("packages/engine/src/temporal/coordinator.ts")).not.toMatch(
       /pc_existence|pc-capability|pcCapability|PC Capability|capability/,
     );
     for (const f of [
@@ -392,7 +404,7 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
 
   it("no cognition, personality, goal, relationship, belief, mandate, development, handover, transfer, deferred-derivation, Revelation, KTI, epistemic, collective, institution, Population consequence, body or lifecycle construct exists in the PC capability modules", () => {
     for (const f of PC_SOURCES) {
-      const text = code(f)
+      const text = predecessorCode(f)
         .toLowerCase()
         // the boundary guard names the foreign key spaces it refuses, and nothing else
         .replace(

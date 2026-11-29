@@ -198,12 +198,15 @@ export function spy(base: WriteAdmission, idSuffix = ""): Spy {
   const admission: WriteAdmission = {
     ...base,
     ...(idSuffix
-      ? { historyVerificationId: `${base.historyVerificationId ?? "structural"}${idSuffix}` }
+      ? {
+          historyVerificationId: `${base.historyVerificationId ?? "structural"}${idSuffix}`,
+          checkpointVerifierId: `${base.checkpointVerifierId ?? base.historyVerificationId ?? "structural"}${idSuffix}`,
+        }
       : {}),
-    verifyHistorical: (g, s) => {
+    verifyHistorical: (group, state, history, receipt) => {
       n++;
-      const r = base.verifyHistorical?.(g, s) ?? null;
-      verdicts.set(g.intent_id, r ? (r as any).code : null);
+      const r = base.verifyHistorical?.(group, state, history, receipt) ?? null;
+      verdicts.set(group.intent_id, r ? (r as any).code : null);
       return r;
     },
   };
@@ -270,7 +273,10 @@ export async function reopenMatrix(
   const out: Partial<Record<ModeName, ReopenObservation>> = {};
   for (const mode of modes) {
     const copy = copyOf(dir);
-    stampCheckpointPolicy(copy, admission.historyVerificationId!);
+    stampCheckpointPolicy(
+      copy,
+      (admission.checkpointVerifierId ?? admission.historyVerificationId)!,
+    );
     const r = await openUnder(copy, admission, {
       ...MODES[mode],
       ...(extension ? { extension } : {}),

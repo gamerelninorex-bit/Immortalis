@@ -3,6 +3,7 @@
 // as-of qualification `qualifies(completion, prefix, occupied)` against typed pre-state fixtures. The fixtures are NOT lawful R1 bootstrap
 // journals (R1 remains incompatible with the source-bearing route): they test the pure guard independently of any owner/freeze refusal.
 // MECHANISM ONLY: nothing here certifies T2/T3.
+import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { describe, expect, it } from "vitest";
 import {
   ALL_FACT_KINDS,
@@ -124,21 +125,23 @@ const REVIEWED: Readonly<Record<string, string>> = {
 // Preserve the independently reviewed ninety-row V9 table; the additive MS exact-set test covers all ninety-three, and the ROADBED freight
 // sunset delta (tests/conformance/freight-profile-conformance) covers the twenty-six freight kinds registered after M-S, and the S-4 ledger delta
 // (tests/conformance/pc-standing-ledger-conformance) covers the two Standing Instruction ledger kinds registered after that.
-const ids = ALL_FACT_KINDS.map((k) => k.id).filter(
-  (k) =>
-    ![
-      "initial_actor_setup_issue",
-      "initial_actor_setup_response",
-      "named_actor_existence_basis",
-      ...FREIGHT_FACT_KIND_IDS,
-      ...PC_STANDING_LEDGER_FACT_KIND_IDS,
-      // and the F-014B A0 Temporal origin witness (its OWNER_CHECKS_ONLY row is the clock-origin delta)
-      "temporal_origin",
-      // and the two F-014B B2 GM-wait custody kinds (their OWNER_CHECKS_ONLY rows are the GM-wait custody delta)
-      "temporal_gm_wait_marker",
-      "temporal_gm_wait_pc_index",
-    ].includes(k),
-);
+const ids = preDevelopmentKinds(ALL_FACT_KINDS)
+  .map((k) => k.id)
+  .filter(
+    (k) =>
+      ![
+        "initial_actor_setup_issue",
+        "initial_actor_setup_response",
+        "named_actor_existence_basis",
+        ...FREIGHT_FACT_KIND_IDS,
+        ...PC_STANDING_LEDGER_FACT_KIND_IDS,
+        // and the F-014B A0 Temporal origin witness (its OWNER_CHECKS_ONLY row is the clock-origin delta)
+        "temporal_origin",
+        // and the two F-014B B2 GM-wait custody kinds (their OWNER_CHECKS_ONLY rows are the GM-wait custody delta)
+        "temporal_gm_wait_marker",
+        "temporal_gm_wait_pc_index",
+      ].includes(k),
+  );
 
 describe("BOOTSTRAP_SUNSET_POLICY_V9 is explicit, complete and exactly reviewed", () => {
   it("the actual imported ALL_FACT_KINDS equals the 90-row policy: 84 baseline + 6 bootstrap kinds, no synthesized row", () => {

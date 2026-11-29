@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // PR #67 H-1 recovery: re-pin the affected event-trigger/strict-boundary implementation; no frozen artifact or gate changes.
 // Conformance evidence for the ORIGINAL active-PC target-only temporal advance (BLUE v5.2 bounded implementation brief, native pin
 // 2026-10-14T18:01:29.811Z) on main dacda593b5a349805eab51e7c46da182a251fef1. Governing lock: spec/f027/spec-lock.json (F-027 v1.0
@@ -5,16 +6,12 @@
 // the existing stationary active-PC gateway also accepts the qualified ORIGINAL first-activation custody; no register row, status,
 // source pin, gate or lock moved. PF-6/F-028 stays BLOCKED / NOT ACTIVATED; OB-030 stays blocked; IA/V rows are unpromoted. The brief is a
 // construction source and is NOT a spec-lock pin.
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { code, gates, lock, register } from "../support/f027.ts";
 
 const MODULE = "packages/protocol/src/active-pc-target-advance.ts";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 const pin = (id: string) => lock.frozen_sources.find((s) => s.id === id)!;
 const BRIEF_ID = "3f920af901e081898168eef701fe0ea2";
 const BRIEF_PIN = "2026-10-14T18:01:29.811Z";

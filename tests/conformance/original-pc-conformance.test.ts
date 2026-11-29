@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // Zero-confirmation request-evidence composition: interface digests only; owner/spec pins remain unchanged.
 // PR91 BLUE HOLD composition: readable review adaptation and exact private binding recovery; frozen owners/source locks unchanged.
 // Composed implementation pin update: BLUE two-review brief 40620af901e0812d8b30fbaaa33f4bf3. Frozen sources/owners unchanged.
@@ -11,7 +12,6 @@
 // the referee contract, engine module and operator modules; those four are listed below as SCOPED DELTAS, each with its base hash on main
 // and the hash pinned at the PR #61 head. Every other listed file, and the frozen F-027 lock/gates/register/contract, is byte-identical
 // to main. No register row, status, source pin, gate or lock moved. PF-6/F-028 stays BLOCKED / NOT ACTIVATED; IA/V rows are unpromoted.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { code, gates, register } from "../support/f027.ts";
@@ -19,10 +19,7 @@ import { code, gates, register } from "../support/f027.ts";
 const SRC = "packages/operator/src";
 const MODULE = `${SRC}/original-pc.ts`;
 const DOC = "docs/original-pc-authorship-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 const walk = (d: string): string[] =>
   readdirSync(d, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(`${d}/${e.name}`) : e.name.endsWith(".ts") ? [`${d}/${e.name}`] : [],

@@ -227,3 +227,22 @@ export * from "./freight/production.ts";
 export * from "./freight/route.ts";
 export * from "./freight/world.ts";
 export * from "./freight/bridge.ts";
+
+export {
+  openCollectionObservation,
+  nativeDevelopmentPlan,
+  hasAdjudicatedDevelopment,
+  openDevelopmentJudgment,
+  type AdjudicatedDevelopment,
+  type TrustedObservationCapture,
+} from "./pc-collection/observation-publication.ts";
+
+export { vouchedCycleReading } from "./pc-collection/qualified-cycle.ts";
+export { publishNativeTimberBasis } from "./pc-collection/native-initial-close.ts";
+
+export {
+  matchesAct1a1Answer,
+  refereeHostKeyDigest,
+  verifyAct1a1Answer,
+  type Act1a1AnswerProof,
+} from "./pc-collection/authenticated-answer.ts";

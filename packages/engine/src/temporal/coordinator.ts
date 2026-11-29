@@ -1,6 +1,10 @@
 import {
   BoundaryIndexSchema,
   CANON_WRITE_AUTHORITY,
+  PC_COLLECTION_FINISH_TRIGGER,
+  PC_OPERATION_PUBLISH_CAPABILITY_DEVELOPMENT_CLOSE,
+  REFEREE_OP_PC_COLLECTION_EXECUTION,
+  TransactionAuthoritySchema,
   ResolutionRequestSchema,
   ResolutionTransactionSchema,
   ResolutionTransactionStoredSchema,
@@ -27,6 +31,7 @@ import {
   type DependencyDeclaration,
   type Failure,
   type OwnerFact,
+  type NativeCollectionCloseDeclaration,
   type Pcb01Evidence,
   type PendingConsequenceBarrier,
   type Publication,
@@ -55,6 +60,15 @@ import {
   TEMPORAL_PC_COLLECTION_RETIREMENT_RULE,
   factKind,
 } from "../owners/registry.ts";
+import {
+  recognizeNativeCollectionFinish,
+  type PreparedDevelopment,
+} from "../pc-collection/observation-publication.ts";
+import { addressedStoreGroup } from "../pc-collection/native-finish.ts";
+import {
+  declareNativeInitialClose,
+  nativePhysicalCommits,
+} from "../pc-collection/native-initial-close.ts";
 import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../persistence/store.ts";
 import { analyzeStageGraph, type GraphEdge, type GraphNode } from "./graph.ts";
 import {
@@ -98,6 +112,9 @@ export type TemporalErrorCode =
 export interface AdvanceOptions {
   /** execution slice points inside the advance; never persisted, never identity, never a boundary */
   readonly slices?: readonly CanonicalTime[];
+  /** From the trusted active-PC gateway, bound to the original confirmed collection. */
+  readonly nativeCollectionPc?: string;
+  readonly preparedDevelopment?: PreparedDevelopment;
   /**
    * Inspection seam: called after a stage is staged and before its group is published, so a caller
    * can observe (or, in a test, change) what the stage read. Staged work is transient and is never
@@ -587,8 +604,24 @@ export class TemporalCoordinator {
     }
 
     const instants = groupByInstant(due);
+    const existingOpen = this.#store.getFact(temporalTransactionAuthorityKey(req.transaction_id));
+    const opening = existingOpen && TransactionAuthoritySchema.safeParse(existingOpen.value);
+    const candidate =
+      req.trigger.kind === PC_COLLECTION_FINISH_TRIGGER &&
+      options.nativeCollectionPc !== undefined &&
+      req.trigger.ref.startsWith(
+        `production/pc-collection-work/pc-collect:${options.nativeCollectionPc}:`,
+      )
+        ? declareNativeInitialClose({ get: (k) => this.#store.getFact(k) }, req)
+        : undefined;
+    const nativeClose = existingOpen
+      ? opening && opening.success
+        ? opening.data.native_pc_close
+        : undefined
+      : (options.preparedDevelopment?.plan ?? candidate);
     const ctx: Run = {
       req,
+      nativeClose,
       stateTyped,
       t0,
       slices,
@@ -954,7 +987,11 @@ export class TemporalCoordinator {
       ctx.recomputed.push(node.stage);
     }
 
-    const committed = await this.#store.commit(staged.group);
+    const development = ctx.options.preparedDevelopment;
+    const committed =
+      development && canonicalEqual(development.plan.declaration.stage, node.stage)
+        ? await development.commit(staged.group)
+        : await this.#store.commit(staged.group);
     if (!committed.ok) {
       if (isStoreFatal(committed.error.code)) return committed;
       // IM-11 rejected the group: nothing was published or credited; dependents wait, independents proceed.
@@ -975,6 +1012,15 @@ export class TemporalCoordinator {
     for (const r of node.declaration.reads) {
       const fact = this.#store.getFact(r.source.fact_key);
       if (!fact) return unresolved("SOURCE_ABSENT");
+      if (
+        (fact.value as { operation?: unknown } | null)?.operation ===
+          REFEREE_OP_PC_COLLECTION_EXECUTION &&
+        (node.stage.owner_operation.operation !==
+          PC_OPERATION_PUBLISH_CAPABILITY_DEVELOPMENT_CLOSE ||
+          !ctx.nativeClose?.development ||
+          !canonicalEqual(node.stage, ctx.nativeClose.declaration.stage))
+      )
+        return unresolved("SOURCE_INVALID");
       if (fact.owner !== r.source.owner) return unresolved("SOURCE_OWNER_MISMATCH");
       if (r.mode === "AS-OF-DECLARED-CLOSE") {
         // AS-OF-DECLARED-CLOSE reads the named producer close itself, not whatever came after it.
@@ -1146,6 +1192,7 @@ export class TemporalCoordinator {
       requested: req.requested,
       context: req.context,
       publication: req.publication,
+      ...(ctx.nativeClose ? { native_pc_close: ctx.nativeClose } : {}),
     };
   }
 
@@ -1218,6 +1265,90 @@ export class TemporalCoordinator {
     const resolved = [...ctx.resolved].sort((a, b) =>
       a.entry.object_id < b.entry.object_id ? -1 : 1,
     );
+
+    const plan = ctx.nativeClose;
+    if (plan) {
+      const archived = this.#store.committedGroup(stageIntentId(plan.declaration.stage));
+      const carried = archived?.cause === transactionCause(req.transaction_id);
+      const physical =
+        stopReason === "TARGET_REACHED" &&
+        remainder === null &&
+        unresolved.length === 0 &&
+        req.continues === null &&
+        nativePhysicalCommits(plan, req.transaction_id, (id) =>
+          addressedStoreGroup(this.#store, id),
+        );
+      const object =
+        physical &&
+        resolved.find(
+          (entry) =>
+            timeEquals(entry.entry.at, stop) &&
+            plan.physical_stages.every((stage) =>
+              entry.typed.value.dependencies.some((declaration) =>
+                canonicalEqual(stage, declaration.stage),
+              ),
+            ),
+        );
+      // An earlier draft could open an optional stage without retained qualification.
+      // Preserve any stage it actually committed. Withhold an uncommitted optional stage
+      // that lacks current provenance and let the three physical owner commits seal.
+      const currentInitial =
+        plan.development || carried
+          ? undefined
+          : declareNativeInitialClose({ get: (key) => this.#store.getFact(key) }, req);
+      const initialAuthorized =
+        carried || (currentInitial !== undefined && canonicalEqual(plan, currentInitial));
+      const provider = plan.development
+        ? ctx.options.preparedDevelopment?.provider
+        : initialAuthorized
+          ? this.#providers.find(
+              plan.declaration.stage.owner_operation.owner,
+              plan.declaration.stage.owner_operation.operation,
+            )
+          : undefined;
+      const groupIds = physical && physical.map((commit) => commit.group.group_id);
+      const interacts = ctx.stages.some(
+        (stage) =>
+          stage.writes.some((w) => plan.declaration.produces.includes(w.key)) ||
+          stage.reads.some((r) => plan.declaration.produces.includes(r.source.fact_key)),
+      );
+      if (
+        object &&
+        (provider || carried) &&
+        groupIds &&
+        groupIds.every((id) => ctx.stages.some((stage) => stage.group_id === id)) &&
+        !interacts
+      ) {
+        const stages = [...plan.physical_stages, plan.declaration.stage];
+        const ids = stages.map(stageId);
+        const graph = analyzeStageGraph(
+          stages.map((stage) => ({ id: stageId(stage), stage })),
+          [
+            { from: ids[0]!, to: ids[1]!, mode: "NOW" },
+            { from: ids[1]!, to: ids[2]!, mode: "NOW" },
+            { from: ids[2]!, to: ids[3]!, mode: "NOW" },
+          ],
+        );
+        if (graph.blocked.size === 0 && new Set(ids).size === ids.length) {
+          const close = await this.#resolveStage(
+            ctx,
+            {
+              id: ids[3]!,
+              stage: plan.declaration.stage,
+              declaration: plan.declaration,
+              objectKey: object.typed.fact.key,
+              object: object.typed.value,
+              provider,
+              closeGroups: new Map(),
+            },
+            stop,
+          );
+          if (!close.ok) return close;
+        }
+      }
+      if (carried && !ctx.stages.some((s) => s.group_id === archived.group_id))
+        return failure("OBJECT_INVALID", "an original native capability stage needs its own seal");
+    }
 
     // PCB-01: the retained evidence of every reconciled due object, derived from what its COMMITTED
     // stage group wrote (the journal is the single source), so admission and load can re-derive it.
@@ -1394,6 +1525,13 @@ export class TemporalCoordinator {
     );
     const committed = await this.#store.commit(group);
     if (!committed.ok) return committed;
+    if (
+      req.trigger.kind === PC_COLLECTION_FINISH_TRIGGER &&
+      ctx.options.nativeCollectionPc !== undefined &&
+      !committed.value.replayed &&
+      ctx.adopted.length === 0
+    )
+      recognizeNativeCollectionFinish(this.#store, committed.value.receipt);
     return ok({
       transaction: checked.data,
       replayed: committed.value.replayed,
@@ -1497,6 +1635,7 @@ interface KernelWrite {
 
 /** Per-transaction working set. Transient: none of it outlives the call except what the kernel group commits. */
 interface Run {
+  readonly nativeClose: NativeCollectionCloseDeclaration | undefined;
   readonly req: ResolutionRequest;
   readonly stateTyped: Typed<TemporalState>;
   readonly t0: CanonicalTime;

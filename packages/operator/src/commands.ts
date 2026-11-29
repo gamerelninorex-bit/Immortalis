@@ -5,6 +5,7 @@ import {
   COLLECTION_OUTCOME_UNKNOWN,
   EntityId,
   PC_COLLECTION_COMMITTED,
+  PC_COLLECTION_FINISH_TRIGGER,
   PROTOCOL_OP_CEASE_CONFIRMED_PC_COLLECTION,
   PROTOCOL_OP_COMMIT_CONFIRMED_PC_COLLECTION,
   PROTOCOL_OP_GET_PC_COLLECTION_REACH_TASK,
@@ -35,6 +36,7 @@ import {
   pcCollectionCommitmentKey,
   pcMovementRequestId,
   productionReserveKey,
+  productionPcCollectionWorkKey,
   worldSourceConditionKey,
   temporalTransactionAuthorityKey,
   temporalTransactionKey,
@@ -51,6 +53,7 @@ import {
   TemporalCoordinator,
   canonicalEqual,
   type CanonicalCampaign,
+  type AdjudicatedDevelopment,
 } from "@immortalis/engine";
 import {
   advanceActivePcToTarget,
@@ -72,6 +75,7 @@ import {
   settlePcCollectionLapse,
   startConfirmedPcCollection,
   submitPcCollectionReach,
+  type NativeCollectionFinish,
 } from "@immortalis/protocol";
 import {
   consumeConfirmation,
@@ -198,6 +202,9 @@ export interface CommandContext {
    * carrying it is retained with this exact dispatch_ref in the SAME atomic version-2 ledger record. A direct command carries none.
    */
   readonly dispatchRef?: string;
+  /** Trusted live finish hook. Reconciliation never calls it. */
+  readonly nativeCollectionFinished?: (finish: NativeCollectionFinish) => void;
+  readonly development?: AdjudicatedDevelopment;
   readonly session: LocalOperatorSession;
   readonly terminal: OperatorTerminal;
   /** the source of newly minted, immutable intent identities (default: random UUIDs) */
@@ -922,34 +929,47 @@ function pcTargetGuard(ctx: CommandContext): CommandResult | string {
 async function presentPcTargetChoice(
   ctx: CommandContext,
   intent: PcTargetIntent,
+  onLiveFinish?: (finish: NativeCollectionFinish) => void,
 ): Promise<CommandResult> {
   const { session } = ctx;
   const campaign = session.campaign;
   // a record already under this identity that is not the confirmed choice is never replayed, repaired or adopted
   if (canonStanding(campaign, intent) === "DIFFERS") return result("STALE_INTENT");
   const before = campaign.store.head().revision;
-  const outcome = await advanceActivePcToTarget(
+  const completion: { finish?: NativeCollectionFinish } = {};
+  const advanceContext =
     intent.kind === "PC_TARGET_ADVANCE"
       ? bindTrustedActivePcTargetAdvanceContext({
           campaign,
           pc_id: intent.pc_id,
           target: intent.target,
           transaction: intent.transaction,
+          ...(onLiveFinish && ctx.development ? { development: ctx.development } : {}),
+          ...(onLiveFinish
+            ? {
+                onNativeFinish: (finish: NativeCollectionFinish) => {
+                  completion.finish = finish;
+                },
+              }
+            : {}),
         })
       : bindTrustedActivePcHeldTargetAdvanceContext({
           campaign,
           pc_id: intent.pc_id,
           held: intent.held,
           transaction: intent.transaction,
-        }),
-    { operation: PROTOCOL_OP_ADVANCE_ACTIVE_PC_TO_TARGET },
-  );
+        });
+  const outcome = await advanceActivePcToTarget(advanceContext, {
+    operation: PROTOCOL_OP_ADVANCE_ACTIVE_PC_TO_TARGET,
+  });
   if (outcome.ok) {
     const marked = await session.ledger.markCommitted(intent.intent_id);
     if (!marked.ok) {
       session.markAmbiguous();
       return result(PC_TARGET_ADVANCE_OUTCOME_UNKNOWN);
     }
+    const { finish } = completion;
+    if (onLiveFinish && finish?.fresh) onLiveFinish(finish);
     return result(PC_TARGET_ADVANCE_COMMITTED);
   }
   // a failure after anything may have committed is never "safely no advancement"; a refusal that left no footprint had no effect
@@ -1462,10 +1482,12 @@ export async function collectFinish(ctx: CommandContext): Promise<CommandResult>
   const adapter = new PcCollectionAdapter(campaign.store);
   const hold = adapter.hold(pcId);
   if (hold.state !== "IN_FLIGHT") return result("UNAVAILABLE");
-  const target = adapter.extraction(pcId, hold.act_id)?.value.timing.boundary.at;
+  const extraction = adapter.extraction(pcId, hold.act_id)?.value;
+  const target = extraction?.timing.boundary.at;
   const state = temporalState(campaign);
   const where = stationedAt(campaign, pcId);
-  if (!target || !state || state.continuation !== null || !where) return result("UNAVAILABLE");
+  if (!extraction || !target || !state || state.continuation !== null || !where)
+    return result("UNAVAILABLE");
 
   const ordinal = session.ledger.pcTargetChoices().length + 1;
   const subject = subjectOf({
@@ -1510,13 +1532,23 @@ export async function collectFinish(ctx: CommandContext): Promise<CommandResult>
     intent_id: `operator-intent:${uid}`,
     pc_id: pcId,
     target,
-    transaction: pcTargetTransaction("advance", uid),
+    transaction: {
+      ...pcTargetTransaction("advance", uid),
+      trigger: {
+        kind: PC_COLLECTION_FINISH_TRIGGER,
+        ref: productionPcCollectionWorkKey(extraction.extraction_id),
+      },
+    },
   });
   if (!retained.ok) {
     session.markAmbiguous();
     return result("UNAVAILABLE");
   }
-  return presentPcTargetChoice(ctx, retained.value as PcTargetAdvanceIntent);
+  return presentPcTargetChoice(
+    ctx,
+    retained.value as PcTargetAdvanceIntent,
+    ctx.nativeCollectionFinished,
+  );
 }
 
 /**

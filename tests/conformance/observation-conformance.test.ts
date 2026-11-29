@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 import { B3_SHARED_DELTAS, gitB3BaseFile } from "../support/b3-scoped-deltas.ts";
 // Referee restart repair composition: trusted wait cancellation only; exchange wire formats, authentication and all owner/spec pins remain unchanged.
 // Zero-confirmation request-evidence composition: interface digests only; owner/spec pins remain unchanged.
@@ -21,10 +22,7 @@ import {
 import { REFEREE_SOURCES } from "@immortalis/contracts";
 import { code, gates, lock, register } from "../support/f027.ts";
 
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 const verifyPinnedSource = (file: string, original: string) => {
   const successor = B3_SHARED_DELTAS[file];
   if (successor) {

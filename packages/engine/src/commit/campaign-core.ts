@@ -1,6 +1,8 @@
+import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../pc-collection/rules.ts";
 import {
   CANON_WRITE_AUTHORITY,
   CommitGroupSchema,
+  REFEREE_OP_PC_COLLECTION_EXECUTION,
   fail,
   ok,
   type CommitGroup,
@@ -19,6 +21,10 @@ import {
   registerGmWaitFence,
   type GmWaitFence,
 } from "../gm-wait-custody.ts";
+import {
+  consumeObservationWitness,
+  type ObservationWitness,
+} from "../pc-collection/observation-publication.ts";
 import { IncrementalStateDigest } from "./state-digest.ts";
 
 /**
@@ -31,12 +37,23 @@ import { IncrementalStateDigest } from "./state-digest.ts";
  */
 export type OwnerRegistry = ReadonlyMap<string, ReadonlySet<string>>;
 
+/** An exact journal address proved against the current incremental cut. */
+export interface AddressedCommit {
+  readonly group: CommitGroup;
+  readonly receipt: CommitReceipt;
+}
+
 /** Addressed evidence for one serialized admission. Only this module can construct it. */
 class AdmissionHistory {
-  readonly #read: (state: CampaignState, key: string) => number | undefined;
+  readonly #fact: (state: CampaignState, key: string) => number | undefined;
+  readonly #group: (state: CampaignState, id: string) => AddressedCommit | undefined;
 
-  constructor(read: (state: CampaignState, key: string) => number | undefined) {
-    this.#read = read;
+  constructor(
+    fact: (state: CampaignState, key: string) => number | undefined,
+    group: (state: CampaignState, id: string) => AddressedCommit | undefined,
+  ) {
+    this.#fact = fact;
+    this.#group = group;
   }
 
   static factRevision(
@@ -44,13 +61,24 @@ class AdmissionHistory {
     state: CampaignState,
     key: string,
   ): number | undefined {
-    return history && typeof history === "object" && #read in history
-      ? history.#read(state, key)
+    return history && typeof history === "object" && #fact in history
+      ? history.#fact(state, key)
+      : undefined;
+  }
+
+  static group(
+    history: AdmissionHistory | undefined,
+    state: CampaignState,
+    id: string,
+  ): AddressedCommit | undefined {
+    return history && typeof history === "object" && #group in history
+      ? history.#group(state, id)
       : undefined;
   }
 }
 export type { AdmissionHistory };
 export const admissionFactRevision = AdmissionHistory.factRevision;
+export const admissionCommittedGroup = AdmissionHistory.group;
 
 /**
  * IM-03 owner-resolution hook consulted by IM-11 before a group can commit. It receives the parsed
@@ -86,7 +114,12 @@ export interface WriteAdmission {
    * a group that writes no fact of a kind that needs it, so legacy journals replay exactly as before; it never re-runs the
    * whole of today's write admission over history. A `check` that applies the same rule keeps admission and replay one rule.
    */
-  verifyHistorical?(group: CommitGroup, state: CampaignState): Failure<CommitErrorCode> | null;
+  verifyHistorical?(
+    group: CommitGroup,
+    state: CampaignState,
+    history?: AdmissionHistory,
+    receipt?: CommitReceipt,
+  ): Failure<CommitErrorCode> | null;
   /**
    * OPTIONAL. The identity-bearing view the common W2 fence consults for a REPLAYED group. A build whose historical policy is selected
    * per recorded lineage (the workshop original-policy generations) answers with the lineage's own view, so the fence that the core
@@ -395,6 +428,35 @@ export class CampaignCore {
     this.#byGroup.set(group.group_id, group.intent_id);
   }
 
+  #admissionHistory(state: CampaignState): AdmissionHistory {
+    const current = (cut: CampaignState) => cut === state && state === this.#state;
+    return new AdmissionHistory(
+      (cut, key) => (current(cut) ? this.#factRevision(state, key) : undefined),
+      (cut, id) => (current(cut) ? this.#addressedGroup(state, id) : undefined),
+    );
+  }
+
+  #addressedGroup(state: CampaignState, id: string): AddressedCommit | undefined {
+    const group = this.lookupGroupById(id);
+    const receipt = group && this.lookupReceipt(group.intent_id);
+    if (
+      !group ||
+      !receipt ||
+      group.group_id !== id ||
+      receipt.group_id !== id ||
+      receipt.intent_id !== group.intent_id ||
+      group.campaign_id !== state.campaign_id ||
+      receipt.campaign_id !== state.campaign_id ||
+      receipt.revision < 1 ||
+      receipt.revision > state.revision ||
+      !canonicalEqual(receipt.basis.rule, group.rule) ||
+      !canonicalEqual(receipt.basis.authority, group.authority) ||
+      receipt.group_sha256 !== groupSha256(group)
+    )
+      return undefined;
+    return { group, receipt };
+  }
+
   /** Prove the current fact version against its original hot group or verified cold address. */
   #factRevision(state: CampaignState, key: string): number | undefined {
     const fact = state.facts.get(key);
@@ -442,7 +504,7 @@ export class CampaignCore {
     return revision;
   }
 
-  prepare(input: unknown): Result<Prepared, CommitErrorCode> {
+  prepare(input: unknown, witness?: ObservationWitness): Result<Prepared, CommitErrorCode> {
     const parsed = CommitGroupSchema.safeParse(input);
     if (!parsed.success) {
       return fail("SCHEMA_INVALID", "commit group failed schema validation", {
@@ -452,6 +514,20 @@ export class CampaignCore {
     const group = parsed.data;
     const state = this.#state;
     const digest = groupSha256(group);
+    const actsUnderDevelopmentAuthority = group.writes.some(
+      (w) =>
+        (w.value as { operation?: unknown } | null)?.operation ===
+          REFEREE_OP_PC_COLLECTION_EXECUTION || /^pc\/[^/]+\/capability-amendment\//.test(w.key),
+    );
+    if (actsUnderDevelopmentAuthority) {
+      if (!consumeObservationWitness(witness, group, state))
+        return fail(
+          "AUTHORITY_DENIED",
+          "an ACT-1A.1 publication requires its authenticated witness",
+        );
+      if (this.#params.specLockSha256 !== ACT_1A1_ADMISSION_SPEC_LOCK_SHA256)
+        return fail("AUTHORITY_DENIED", "an ACT-1A.1 publication requires its adopted source lock");
+    }
 
     // Idempotence / identity (RC-16, CAL-07): same identity + same intent replays; anything else is rejected.
     const cold = this.#params.history?.byIntent(group.intent_id);
@@ -496,11 +572,15 @@ export class CampaignCore {
     if (rejection) return mismatch(`entry is not a valid transition: ${rejection.code}`);
     const historical = this.#params.admission?.verifyHistorical;
     if (historical !== undefined) {
-      const failed = historical.call(this.#params.admission, entry.group, this.#state);
+      const failed = historical.call(
+        this.#params.admission,
+        entry.group,
+        this.#state,
+        this.#admissionHistory(this.#state),
+        entry.receipt,
+      );
       if (failed) return mismatch(`entry fails historical verification: ${failed.code}`);
     }
-    // The lock hash in force at commit time is recorded (and hash-chained) in the receipt; replay
-    // takes it from there so a later evidence-only lock change cannot alter history.
     // The lock hash in force at commit time is recorded (and hash-chained) in the receipt; replay
     // takes it from there so a later evidence-only lock change cannot alter history.
     // The receipt's full-state SHA-256 is re-derived over the exact same canonical bytes as at commit time. Only the cost of
@@ -673,10 +753,7 @@ export class CampaignCore {
         return bad("MISSING_DEPENDENCY", "dependency group not committed", { group_id: dep });
     }
     if (checkRegistry && this.#params.admission) {
-      const history = new AdmissionHistory((preState, key) =>
-        preState === state && state === this.#state ? this.#factRevision(state, key) : undefined,
-      );
-      return this.#params.admission.check(group, state, history);
+      return this.#params.admission.check(group, state, this.#admissionHistory(state));
     }
     return null;
   }

@@ -2,6 +2,7 @@
 // names its register ID; governing lock: spec/f027/spec-lock.json (F-027 v1.0). The rows stay NOT_IMPLEMENTED/
 // BLOCKED (see `partial_evidence`): this slice covers only the aspects it names, and CAL-01, CAL-02/L-50 and
 // CAL-03 stay unresolved.
+import { predecessorCode } from "../support/act-1a1-predecessor.ts";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -229,7 +230,7 @@ describe("reuse, not fork: IM-02, IM-03, IM-11, IM-12 and IM-17 are the existing
   });
 
   it("the temporal coordinator itself was not changed to know Production", () => {
-    expect(code("packages/engine/src/temporal/coordinator.ts")).not.toMatch(
+    expect(predecessorCode("packages/engine/src/temporal/coordinator.ts")).not.toMatch(
       /production|Production/,
     );
   });

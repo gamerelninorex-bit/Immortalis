@@ -344,6 +344,44 @@ export const WORKSHOP_GENERATION_4A2A_FORWARD: WorkshopGeneration = Object.freez
   },
 });
 
+/** The accepted WAIT-4A.2b pair on main cc9bcb9, before the ACT-1A.1 catalogue was composed with it. */
+export const WORKSHOP_4A2B_CATALOGUE_SHA256 =
+  "8558e57dd554eda3d34f9cd62e3dab797a29d4eb80c131be1d7cf365c1ed4e09";
+const WORKSHOP_4A2B_FORWARD_ATTACHMENT_SEGMENT =
+  "+WAIT-4A2B-FORWARD-ATTACHMENT-V1@2026-11-29T14:12:41.300Z";
+
+function workshop4a2bIdentity(inputs: WorkshopIdentityInputs, forward: boolean): string {
+  const workshopId = `${WORKSHOP_G0_FIXTURE_BASE}+B3-WORKSHOP-OWNER-V1:${inputs.profileSha256}${
+    inputs.noticeVerificationId !== undefined ? `:${inputs.noticeVerificationId}` : ""
+  }`;
+  if (!inputs.laneX) return workshopId;
+  return (
+    workshopId +
+    (!forward && inputs.laneX.economyDraft ? "+FIXTURE-ECONOMY-REALIZATION-DRAFT-V1" : "") +
+    (inputs.laneX.choiceSha256 !== undefined ? "+B3-CHOICE:" + inputs.laneX.choiceSha256 : "") +
+    (forward ? WORKSHOP_B3E_FORWARD_SEGMENT : "") +
+    WORKSHOP_4A2B_FORWARD_ATTACHMENT_SEGMENT +
+    WORKSHOP_4A2A_NEXT_ENROLMENT_SEGMENT +
+    WORKSHOP_4A1_QUIET_AFTERMATH_SEGMENT +
+    WORKSHOP_G1_QUIET_SEAL_SEGMENT +
+    "+" +
+    WORKSHOP_G0_IF6B_POLICY
+  );
+}
+
+export const WORKSHOP_GENERATION_4A2B_DRAFT: WorkshopGeneration = Object.freeze({
+  id: "WAIT_4A2B_DRAFT_155",
+  catalogueSha256: WORKSHOP_4A2B_CATALOGUE_SHA256,
+  identity: (inputs: WorkshopIdentityInputs) => workshop4a2bIdentity(inputs, false),
+});
+
+export const WORKSHOP_GENERATION_4A2B_FORWARD: WorkshopGeneration = Object.freeze({
+  id: "WAIT_4A2B_FORWARD_155",
+  catalogueSha256: WORKSHOP_4A2B_CATALOGUE_SHA256,
+  economyClass: "ECONOMY_REALIZED_ACCESS_FORWARD",
+  identity: (inputs: WorkshopIdentityInputs) => workshop4a2bIdentity(inputs, true),
+});
+
 /**
  * The generation a build writes NEW history under. Today it spells exactly G0's recipe from the live constants; a successor
  * generation changes THIS entry (its recipe and its catalogue pointer) in the same change that appends G0's frozen entry above
@@ -387,7 +425,7 @@ export const workshopEconomyForwardGeneration = (
  * this segment, so a checkpoint earned before the resolver existed is replayed strictly once instead of being trusted. Any change to the registry or to
  * how a lineage is bound is a change to this verifier and MUST move this version.
  */
-export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V6";
+export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V7";
 
 /** One candidate: a registry entry with its identity recomputed for THIS admission's constructed inputs. */
 export interface WorkshopGenerationCandidate {
@@ -414,6 +452,8 @@ export function workshopCandidates(
     WORKSHOP_GENERATION_B3E_DRAFT,
     WORKSHOP_GENERATION_149,
     WORKSHOP_GENERATION_G0,
+    WORKSHOP_GENERATION_4A2B_FORWARD,
+    WORKSHOP_GENERATION_4A2B_DRAFT,
   ],
 ): readonly WorkshopGenerationCandidate[] {
   const out: WorkshopGenerationCandidate[] = [];

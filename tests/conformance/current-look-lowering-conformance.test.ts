@@ -6,6 +6,13 @@
 //
 // The expectations below are written out literally from the ratified carrier (sections 2, 4 and 5), NOT derived from the constructor or the
 // checker table under test, so a drift of either one is caught here.
+import { PC_COLLECTION_EXECUTION_OBSERVATION_RULE } from "../../packages/engine/src/pc-collection/rules.ts";
+import {
+  ACT_1A1_LINEAGE,
+  ACT_1A1_LOWERING,
+  predecessorBytes,
+  predecessorHash,
+} from "../support/act-1a1-predecessor.ts";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -139,6 +146,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "ROADBED-FREIGHT-FI-LINEAGE",
       // F-014B A0 CAL-TIME T-1 clock-origin (20 November 2026), appended last
       "CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE",
+      ACT_1A1_LINEAGE,
     ]);
     expect(sha(lock["design_lineage_successors"].slice(0, 4))).toBe(
       "194d76ee5c8c50d1475fd0de4d25b54f3e827b16bb1c21ee10a579e05a17fd9d",
@@ -216,6 +224,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "MS-SETUP-V08-LOWERING",
       "ROADBED-FREIGHT-FI-LOWERING",
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
+      ACT_1A1_LOWERING,
     ]);
     // the required table lists the unconditional rows; the OPTION_A_V9 rows are checked conditionally on option_a_status
     expect(Object.keys(REQUIRED_EXECUTABLE_LOWERINGS)).toEqual([
@@ -225,12 +234,14 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "MS-SETUP-V08-LOWERING",
       "ROADBED-FREIGHT-FI-LOWERING",
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
+      ACT_1A1_LOWERING,
     ]);
     expect(Object.keys(REQUIRED_DESIGN_LINEAGE)).toEqual([
       ...lock["design_lineage_successors"].slice(0, 6).map((r: any) => r.id),
       "MS-SETUP-V08-LINEAGE",
       "ROADBED-FREIGHT-FI-LINEAGE",
       "CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE",
+      ACT_1A1_LINEAGE,
     ]);
     expect(sha(rows()[0])).toBe("1ddfb7f3773145f81ef3c2f43759682c444e636c430d428302e2440937ef51f8");
     expect(sha(rows()[1])).toBe("c9b62fd9505a5699c7a763c3b9383396be16212dc831bc96bf035326f49cad1e");
@@ -684,6 +695,7 @@ describe("the registry: the two citations are the lowering page itself, built by
       REFEREE_SCENE_RULE,
       // Initial Locality Bootstrap v0.9: the world-subject scope classification is a fourth, exclusive value class
       INITIAL_SETUP_SCOPE_RULE,
+      PC_COLLECTION_EXECUTION_OBSERVATION_RULE,
     ]);
   });
 
@@ -812,6 +824,8 @@ function lockWithoutV08Rows(): string {
     // and the F-014B A0 CAL-TIME T-1 clock-origin rows (20 November 2026)
     "CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE",
     "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
+    ACT_1A1_LINEAGE,
+    ACT_1A1_LOWERING,
   ]);
   copy["design_lineage_successors"] = copy["design_lineage_successors"].filter(
     (r: any) => r.id !== LINEAGE_ID && !v09.has(r.id),
@@ -862,10 +876,12 @@ describe("provenance: original identities are history, today's are asserted only
     expect(gitBlobOf(lf(rawLock))).not.toBe(ORIGINAL_MAIN_LOCK_BLOB);
   });
 
-  it("CURRENT composed head expectations, including MS (not original-main pins): the lock and the owner registry", () => {
-    expect(sha256Of(lf(rawLock))).toBe(CURRENT_V08_LOCK_SHA256);
-    expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(CURRENT_V08_LOCK_SHA256);
-    const registry = lf(readFileSync("packages/engine/src/owners/registry.ts", "utf8"));
+  it("preserves the composed predecessor lock and registry and validates the current build identity", () => {
+    expect(predecessorHash("spec/f027/spec-lock.json")).toBe(CURRENT_V08_LOCK_SHA256);
+    expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(sha256Of(lf(rawLock)));
+    const registry = lf(
+      predecessorBytes("packages/engine/src/owners/registry.ts").toString("utf8"),
+    );
     expect(sha256Of(registry)).toBe(CURRENT_V08_REGISTRY_SHA256);
     // the registry is no longer what main carried: PR #94 changed it on purpose, so no suite may call it unchanged since main
     expect(CURRENT_V08_REGISTRY_SHA256).not.toBe(ORIGINAL_MAIN_REGISTRY_SHA256);

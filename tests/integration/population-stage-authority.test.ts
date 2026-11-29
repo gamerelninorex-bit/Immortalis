@@ -600,22 +600,24 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
   // `spec_lock_sha256` into the genesis), and A0's two additive lock rows changed that identity. The canonical STATE hashes below are
   // exactly the ones measured on main (the seeds' state is unchanged); only the three journal heads were re-measured at the A0 head.
   // The retained pre-S-4 packages above are old journals and keep their original goldens.
+  // The ACT-1A.1 lock changes the journal chain of new seeds again. The A0 heads are
+  // retained at 5d52b82 in this test, and the Population state hashes remain identical.
   const currentGolden = {
     ordinary: [
       "ed7f4c62d0e4958b89cce8800d46125fc06eed81110636dd1ef3c8ed5f93db8e",
-      "261749e43b43c759c900a8d1f0f45b2b1432752ebed9802bf32ce54ff790d43f",
+      "c81cf5f93c32569de399226d0c64809f428e3ebc2b573116c5fbef1bdd6329bf",
     ],
     pcb: [
       "8a5a1de9c255d364117c9576aba2ad6af0d2849c49f6a46a0183be34409cd028",
-      "258dfaa591df832be84a91a90d772f7234464e0e9dfaeafe1576c1a01c450d71",
+      "e920010d8656e5068abfe227f564ed0bcb4d26e8af408325f23708daeaba78c5",
     ],
     interrupted: [
       "b863a5e1945c9ae735cc30daa88580b0edd8aa3d067f7f0b945f90acc5b22507",
-      "335308c1abbf96c9f01e111b16a8ad6e61525640d001f232507f71028473daea",
+      "debdcd1a2e0b3150840fb75aa297db4c12a0b83494ea67cb6495588369347688",
     ],
   };
   for (const mode of ["ordinary", "pcb", "interrupted"] as const) {
-    it(`keeps the post-S-4 ${mode} seed identical to pristine merged main`, async () => {
+    it(`preserves the post-S-4 ${mode} canonical seed under the current lock`, async () => {
       const dir = tempDir(),
         s = mode === "pcb" ? await seededPendingConsumer(dir) : await seededPopulationCampaign(dir);
       if (mode === "interrupted") {

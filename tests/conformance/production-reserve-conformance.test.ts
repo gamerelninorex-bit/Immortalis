@@ -1,9 +1,9 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // PR91 BLUE HOLD composition: readable review adaptation and exact private binding recovery; frozen owners/source locks unchanged.
 // Conformance evidence for the Initial Production Reserve Admission slice (@immortalis/operator `establish-reserve`).
 // Authority: BLUE v5.2-A1 bounded implementation brief (native pin 2026-10-22T04:15:36.156Z) on main
 // 6021693c1cf79e4a9c5d9216b7211fb65726c193. Governing lock: spec/f027/spec-lock.json (F-027 v1.0), unchanged. This slice adds operator
 // code, tests and a document only: no contracts, engine, protocol or testkit module, no owner, schema, source pin, gate or status moved.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { EstablishReserveInputSchema, productionReserveKey } from "@immortalis/contracts";
@@ -11,10 +11,7 @@ import * as operator from "@immortalis/operator";
 import { code, gates, register } from "../support/f027.ts";
 
 const DOC = "docs/production-reserve-admission-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 
 /** Everything the slice composes or must leave untouched, exactly as it stood at main 6021693c1cf79e4a9c5d9216b7211fb65726c193. */
 // Not listed here, on purpose: every source file PR #94 changed after this suite's base (spec/f027/spec-lock.json, packages/engine/src/owners/registry.ts

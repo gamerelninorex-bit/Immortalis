@@ -5,6 +5,7 @@
 // the R1 lineage byte-unchanged; the evaluator is pure and read-only; nothing outside the physical-source slice was built (no
 // Health, no F-014D event, receipt or packet, no operator command, no endpoint); R1 is untouched; PR #72 and PR #73 are not carried.
 // MECHANISM ONLY: no perception, no Health clearance, no individual hearing receipt.
+import { ACT_1A1_LINEAGE, ACT_1A1_LOWERING } from "../support/act-1a1-predecessor.ts";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -311,11 +312,12 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
     // + the two Initial Locality Bootstrap v0.9 lineage rows (core and the adopted OPTION_A_V9 row), appended after it, and the additive C-1/C-2 row
     // + the ROADBED R3-T25 freight lineage row, appended after it
     // + the F-014B A0 CAL-TIME T-1 lineage row (CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE), appended last
-    expect(lock["design_lineage_successors"]).toHaveLength(11);
+    expect(lock["design_lineage_successors"]).toHaveLength(12);
+    expect(lock["design_lineage_successors"][11].id).toBe(ACT_1A1_LINEAGE);
     expect(lock["design_lineage_successors"][4].id).toBe("PC-CURRENT-LOOK-PREMISE-LINEAGE");
   });
 
-  it("the R1 lowering is the first row and the P1 lowering is the one row after it; the two current-look lowerings follow and nothing else exists", () => {
+  it("the R1 lowering is the first row and the P1 lowering is the one row after it; the two current-look lowerings follow before the later additive rows", () => {
     // the S1-P1 row is byte-identical to the one this slice added (the 31 October 2026 rows are asserted by current-look-lowering-conformance)
     expect(sha(p1)).toBe("c9b62fd9505a5699c7a763c3b9383396be16212dc831bc96bf035326f49cad1e");
     expect(rows.map((r) => r.id)).toEqual([
@@ -330,12 +332,14 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
       "ROADBED-FREIGHT-FI-LOWERING",
       // F-014B A0 (20 November 2026): appended last
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
+      ACT_1A1_LOWERING,
     ]);
     expect(Object.keys(REQUIRED_EXECUTABLE_LOWERINGS)).toEqual([
       ...rows.slice(0, 5).map((r) => r.id),
       "MS-SETUP-V08-LOWERING",
       "ROADBED-FREIGHT-FI-LOWERING",
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
+      ACT_1A1_LOWERING,
     ]);
   });
 

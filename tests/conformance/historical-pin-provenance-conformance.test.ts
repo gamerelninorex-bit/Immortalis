@@ -9,6 +9,17 @@
 //      suite names a base commit, the value at THAT commit. A shallow checkout skips these and says so; it never claims them;
 //   4. present-day identities are stated only in tests/support/present-day-identities.ts, and the table matches the working tree;
 //   5. a contemporary hash substituted into a historical assertion is caught, and the genuine historical values are not flagged.
+import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../../packages/engine/src/pc-collection/rules.ts";
+import {
+  ACT_1A1_BASE,
+  ACT_1A1_INTEGRATION_BASE,
+  ACT_1A1_PACKAGE_PATHS,
+  predecessorHash,
+  predecessorBytes,
+  ACT_1A1_SOURCE_PATHS,
+  ACT_1A1_LINEAGE,
+  ACT_1A1_LOWERING,
+} from "../support/act-1a1-predecessor.ts";
 import {
   atMergedB2,
   IF6B_SHARED_DELTAS,
@@ -63,6 +74,9 @@ const pinsIn = (text: string): Pin[] =>
   }));
 
 const changed = new Set(PR94_CHANGED_SOURCE_PATHS);
+const act1a1ChangedPaths: ReadonlySet<string> = new Set(ACT_1A1_SOURCE_PATHS);
+const predecessorIdentity = (path: string): string =>
+  act1a1ChangedPaths.has(path) ? predecessorHash(path) : identityOf(path);
 const changedTrees = new Set(HISTORICAL_TREE_CLAIMS.map((c) => c.dir));
 const isChanged = (path: string): boolean => changed.has(path) || changedTrees.has(path);
 const sha256 = (v: string | Buffer): string => createHash("sha256").update(v).digest("hex");
@@ -183,9 +197,9 @@ describe("census of the examined suites as they stand: changed paths hold only h
       const successor = IF6B_SHARED_DELTAS[r.path] ?? B3_SHARED_DELTAS[r.path];
       if (successor) {
         expect(r.value, r.path).toBe(sha256(atMergedB2(r.path)));
-        expect(identityOf(r.path), r.path).toBe(successor.head);
+        expect(predecessorHash(r.path), r.path).toBe(successor.head);
       } else {
-        expect(r.value, `${r.suite} ${r.path}`).toBe(identityOf(r.path));
+        expect(r.value, `${r.suite} ${r.path}`).toBe(predecessorIdentity(r.path));
       }
     }
   });
@@ -200,7 +214,7 @@ describe("census of the examined suites as they stand: changed paths hold only h
         claim,
         `${r.suite} ${r.path}: a pin on a changed path must be its recorded history`,
       ).toBeDefined();
-      expect(r.value).not.toBe(identityOf(r.path));
+      expect(r.value).not.toBe(predecessorIdentity(r.path));
     }
     // and every "removed" claim is really gone from its suite's pins (the path is no longer asserted there)
     for (const c of HISTORICAL_PIN_CLAIMS.filter((x) => x.action === "removed"))
@@ -241,9 +255,9 @@ describe("A26-CB1 preserves the historical identities and pins the current admis
       const successor = B3_SHARED_DELTAS[path];
       if (successor) {
         expect(sha256(gitB3BaseFile(path)), path).toBe(b2Identity);
-        expect(identityOf(path), path).toBe(successor.head);
+        expect(predecessorIdentity(path), path).toBe(successor.head);
       } else {
-        expect(identityOf(path), path).toBe(if6bSuccessorIdentity(path, b2Identity));
+        expect(predecessorIdentity(path), path).toBe(if6bSuccessorIdentity(path, b2Identity));
       }
     }
   });
@@ -360,7 +374,9 @@ describe("RP-2 pins the four authorized production repairs", () => {
       expect(git("rev-parse", `${RP2_BASE_TREE}:${path}`)?.toString("utf8").trim(), path).toBe(
         delta.base,
       );
-      expect(git("hash-object", path)?.toString("utf8").trim(), path).toBe(delta.head);
+      expect(git("rev-parse", `${ACT_1A1_BASE}:${path}`)?.toString("utf8").trim(), path).toBe(
+        delta.head,
+      );
     }
     const changed: string[] = [];
     for (const [command, args] of [
@@ -387,6 +403,7 @@ describe("RP-2 pins the four authorized production repairs", () => {
         A1_2A_PACKAGE_PATHS,
         B2_PACKAGE_PATHS,
         B3_PACKAGE_PATHS,
+        ACT_1A1_PACKAGE_PATHS,
       ),
     );
     const lockPath = "spec/f027/spec-lock.json";
@@ -500,5 +517,52 @@ describe("present-day identities live in ONE table, which matches the working tr
     expect(isChanged(path)).toBe(true);
     expect(pinsIn(text)[0]!.value).toBe(identityOf(path)); // a changed path pinned at today's value: exactly what the census forbids
     expect(contemporizedIn(text)).toEqual([PRESENT_DAY_CODE_IDENTITIES[path]]);
+  });
+});
+
+describe("ACT-1A.1 source custody", () => {
+  it("keeps the contracted lock as exact history and adds only the adopted lineage and lowering", () => {
+    const path = "spec/f027/spec-lock.json";
+    expect(git("rev-parse", `${ACT_1A1_BASE}:${path}`)?.toString().trim()).toBe(
+      "ecdf06fffa647ee9165940d7de2b2487de1ba41c",
+    );
+    const source = readFileSync(path, "utf8");
+    expect(sha256(source)).toBe(ACT_1A1_ADMISSION_SPEC_LOCK_SHA256);
+    const current = JSON.parse(source);
+    expect(current.design_lineage_successors.pop().id).toBe(ACT_1A1_LINEAGE);
+    expect(current.executable_lowerings.pop().id).toBe(ACT_1A1_LOWERING);
+    expect(JSON.stringify(current, null, 2) + "\n").toBe(predecessorBytes(path).toString("utf8"));
+  });
+
+  it("limits production and authority changes to the ACT-1A.1 source paths", () => {
+    const roots = [
+      "apps",
+      "packages",
+      "spec",
+      "docs",
+      "tools",
+      ".github",
+      "package.json",
+      "pnpm-lock.yaml",
+    ];
+    const lines = (output: Buffer | null) => {
+      expect(output).not.toBeNull();
+      return output!.toString("utf8").trim().split("\n").filter(Boolean);
+    };
+    const changed = lines(
+      git(
+        "-c",
+        "core.fileMode=false",
+        "diff",
+        "--name-only",
+        ACT_1A1_INTEGRATION_BASE,
+        "--",
+        ...roots,
+      ),
+    );
+    const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
+    expect([...new Set([...changed, ...untracked])].sort()).toEqual(
+      [...ACT_1A1_SOURCE_PATHS].sort(),
+    );
   });
 });

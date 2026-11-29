@@ -1,9 +1,9 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // PR91 BLUE HOLD composition: readable review adaptation and exact private binding recovery; frozen owners/source locks unchanged.
 // Conformance evidence for the Additional Pre-Play Finite Source Admission slice (@immortalis/operator `establish-additional-source`).
 // Authority: BLUE v5.2-A1 bounded implementation brief (native pin 2026-10-21T18:33:04.910Z) on main
 // c739ec3834376dc42f7d83c827904f7d94c91911. Governing lock: spec/f027/spec-lock.json (F-027 v1.0), unchanged. This slice adds operator
 // code, tests and a document only: no contracts, engine, protocol or testkit module, no owner, schema, source pin, gate or status moved.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,10 +15,7 @@ import * as operator from "@immortalis/operator";
 import { code, gates, register } from "../support/f027.ts";
 
 const DOC = "docs/additional-source-admission-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 
 /** Everything the slice composes or must leave untouched, exactly as it stood at main c739ec3834376dc42f7d83c827904f7d94c91911. */
 // Not listed here, on purpose: every source file PR #94 changed after this suite's base (spec/f027/spec-lock.json, packages/engine/src/owners/registry.ts

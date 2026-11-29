@@ -5,6 +5,7 @@
 // Contract and open-gate snapshots are untouched. The v0.2 candidate (BLUE CPAA-C1 v0.2, pin 2026-10-16T00:31:39.142Z) lacked RED
 // re-check, consensus and ratification when built; the v0.3 design that succeeds it is ratified, this implementation is not accepted,
 // and nothing here is a spec-lock pin. PF-6/F-028 stays BLOCKED / NOT ACTIVATED.
+import { predecessorCode } from "../support/act-1a1-predecessor.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -488,14 +489,23 @@ describe("IA-03 owner exclusivity: eight kinds (six C1 + two D-1), two new facet
     expect(readdirSync("packages/engine/src/pc-collection").sort()).toEqual([
       "adapter.ts",
       "admission.ts",
+      "authenticated-answer.ts",
       "cessation.ts",
       "clarification.ts",
       "delegation.ts",
       "derive.ts",
       "determinations.ts",
+      "development.ts",
+      "execution-observation.ts",
       "integrity.ts",
       "lapse.ts",
+      "native-finish.ts",
+      "native-initial-close.ts",
+      "observation-publication.ts",
+      "qualified-cycle.ts",
+      "rules.ts",
       "state.ts",
+      "timber-basis.ts",
     ]);
     for (const f of MODULES.filter((m) => m !== "packages/engine/src/pc-collection/adapter.ts"))
       expect(code(f), f).not.toMatch(/\b(?:export )?class\s+\w+/);
@@ -648,7 +658,7 @@ describe("the BLUE repair: the exact cycle is grounded, the §11 determination i
     for (const f of readdirSync("packages/engine/src/epistemic").map(
       (n) => `packages/engine/src/epistemic/${n}`,
     ))
-      expect(code(f), f).not.toMatch(/pc-collection|PcCollection|pcCollection/);
+      expect(predecessorCode(f), f).not.toMatch(/pc-collection|PcCollection|pcCollection/);
     // The consumer now supplies a fixed qualification closure, without adding owner writes or a question selector.
     const module = code("packages/protocol/src/current-observation-glance.ts");
     const glance = module.slice(module.indexOf("export function readCurrentObservationGlance"));

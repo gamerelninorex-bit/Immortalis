@@ -3,6 +3,7 @@
 // BLOCKED and no source pin, Runtime Contract snapshot, open gate or acceptance status changed. The Sovereign-ratified and frozen
 // Active-PC Post-Handover Physical Locus Ownership & Relocation Contract (frozen pin 2026-10-08T01:25:36.611Z) supplies the ownership
 // and relocation rule and is NOT a lock pin: it is cited, never added to the lock. PF-6/F-028 stays BLOCKED / NOT ACTIVATED.
+import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -203,7 +204,11 @@ describe("IA-03 owner exclusivity: one facet and two kinds under the existing PC
         "world_state",
       ].sort(),
     );
-    expect(ALL_FACT_KINDS.filter((k) => k.owner === "pc_existence").map((k) => k.id)).toEqual([
+    expect(
+      preDevelopmentKinds(ALL_FACT_KINDS)
+        .filter((k) => k.owner === "pc_existence")
+        .map((k) => k.id),
+    ).toEqual([
       "pc_existence_contract",
       "pc_capability_basis",
       "pc_capability",

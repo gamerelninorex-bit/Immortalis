@@ -3,6 +3,7 @@
 // NOT_IMPLEMENTED/BLOCKED and no source pin, Runtime Contract snapshot, open gate or acceptance status changed. The
 // sovereign-ratified PC-CONTROL HANDOVER CONTRACT v1 (W3-CP3 Blue Repair Overlay) and the I-002 v2.1 Character Capability
 // Integration Amendment supply the seam rule and are NOT lock pins: they are cited, never added to the lock.
+import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -41,7 +42,14 @@ describe("IA-01 source/version fidelity: the composed authority lineage is cited
 
   it("the PC capability kinds' registration is unchanged, and every existing save's provenance is preserved by the one historical-rule entry of each kind", () => {
     expect(
-      PC_CAPABILITY_FACT_KINDS.map((k) => [k.id, k.owner, k.facet, k.lifecycle, k.im, k.rc]),
+      preDevelopmentKinds(PC_CAPABILITY_FACT_KINDS).map((k) => [
+        k.id,
+        k.owner,
+        k.facet,
+        k.lifecycle,
+        k.im,
+        k.rc,
+      ]),
     ).toEqual([
       [
         "pc_capability_basis",
@@ -60,7 +68,7 @@ describe("IA-01 source/version fidelity: the composed authority lineage is cited
         ["RC-02", "RC-03", "RC-04"],
       ],
     ]);
-    for (const k of PC_CAPABILITY_FACT_KINDS) {
+    for (const k of preDevelopmentKinds(PC_CAPABILITY_FACT_KINDS)) {
       expect(k.rule).toEqual(PC_CAPABILITY_RULE);
       // the thirty-second-slice citation is preserved whole, so a save written under it loads unchanged
       expect(k.legacyRule!.rule).toEqual(PC_CAPABILITY_RULE_THIRTY_SECOND_SLICE);
@@ -149,7 +157,11 @@ describe("IA-03 owner exclusivity: no new owner, facet, fact kind, key space, ad
       "pc_voluntary_commitment",
       "standing_instruction_ledger",
     ]);
-    expect(ALL_FACT_KINDS.filter((k) => k.owner === "pc_existence").map((k) => k.id)).toEqual([
+    expect(
+      preDevelopmentKinds(ALL_FACT_KINDS)
+        .filter((k) => k.owner === "pc_existence")
+        .map((k) => k.id),
+    ).toEqual([
       "pc_existence_contract",
       "pc_capability_basis",
       "pc_capability",

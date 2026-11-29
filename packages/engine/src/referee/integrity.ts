@@ -9,6 +9,8 @@ import {
   REFEREE_OP_PHYSICAL,
   REFEREE_OP_SCENE,
   RefereeDecisionRecordSchema,
+  CollectionExecutionObservationSchema,
+  REFEREE_OP_PC_COLLECTION_EXECUTION,
   ScopeDecisionRecordSchema,
   refereeDecisionCause,
   refereeDecisionGroupId,
@@ -16,6 +18,8 @@ import {
   refereeDecisionKey,
   type OwnerFact,
 } from "@immortalis/contracts";
+import { addressedStoreGroup, writtenFact } from "../pc-collection/native-finish.ts";
+import { PC_COLLECTION_EXECUTION_OBSERVATION_RULE } from "../pc-collection/rules.ts";
 import { canonicalEqual } from "../hash.ts";
 import { INITIAL_SETUP_SCOPE_RULE } from "../initial-setup/rules.ts";
 import {
@@ -47,6 +51,26 @@ export function verifyRefereeIntegrity(store: CampaignStore): readonly Integrity
     // v0.9: the world-subject scope classification is its own strict branch with its own derivation
     if ((f.value as { operation?: unknown } | null)?.operation === REFEREE_OP_INITIAL_DELEGATION) {
       verifyScopeDecision(f, store, bad);
+      continue;
+    }
+    if (
+      (f.value as { operation?: unknown } | null)?.operation === REFEREE_OP_PC_COLLECTION_EXECUTION
+    ) {
+      const r = CollectionExecutionObservationSchema.safeParse(f.value);
+      const original = addressedStoreGroup(store, f.provenance.group_id);
+      if (
+        !r.success ||
+        r.data.task_id !== r.data.decision.task_id ||
+        f.key !== refereeDecisionKey(r.data.task_id) ||
+        !canonicalEqual(f.provenance.rule, PC_COLLECTION_EXECUTION_OBSERVATION_RULE) ||
+        !original ||
+        !store.ruleCheckedGroupIds?.().has(original.group.group_id) ||
+        !canonicalEqual(f, writtenFact(original, f.key))
+      )
+        bad(
+          f.key,
+          "the observation lacks exact receipt and historically verified original admission",
+        );
       continue;
     }
     const parsed = RefereeDecisionRecordSchema.safeParse(f.value);

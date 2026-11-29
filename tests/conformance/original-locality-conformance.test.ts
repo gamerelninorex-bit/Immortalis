@@ -1,9 +1,9 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // Conformance evidence for the Confirmed Original Locality & Finite Source Admission slice (@immortalis/operator `establish-locality`,
 // `locality-status`). Governing lock: spec/f027/spec-lock.json (F-027 v1.0 composed with F-027-CD1 v1.0), unchanged. Authority: BLUE v5
 // bounded implementation brief (native pin 2026-10-10T11:45:43.936Z) on main 7fe37737165ce5085c89401cddf421a651441796. No register row,
 // status, source pin, gate or lock moved: this slice adds operator code, tests and a document only. It composes the existing World-State
 // operations and invents no simulation semantics. PF-6/F-028 stays BLOCKED / NOT ACTIVATED; IA/V rows are unpromoted.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as operator from "@immortalis/operator";
@@ -11,10 +11,7 @@ import { code, gates, register } from "../support/f027.ts";
 
 const SRC = "packages/operator/src";
 const DOC = "docs/original-locality-admission-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 const walk = (d: string): string[] =>
   readdirSync(d, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(`${d}/${e.name}`) : e.name.endsWith(".ts") ? [`${d}/${e.name}`] : [],

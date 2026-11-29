@@ -1,3 +1,4 @@
+import { verifyAct1a1Answer, type Act1a1AnswerProof } from "@immortalis/engine";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmod } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,6 +23,8 @@ import {
   SCENE_REQUEST_CLASSES,
   SCENE_VIEWING_STATES,
   REFEREE_SOURCES,
+  REFEREE_OP_PC_COLLECTION_EXECUTION,
+  REFEREE_OP_I002_DEVELOPMENT,
   RefereeOperationSchema,
   RefereeTaskIdSchema,
   canonicalJson,
@@ -80,7 +83,12 @@ export type CollectionRefereeOperation =
   (typeof COLLECTION_REFEREE_OPERATIONS)[number] | (typeof DELEGATION_REFEREE_OPERATIONS)[number];
 const ExchangeOperationSchema = z.union([
   RefereeOperationSchema,
-  z.enum([...COLLECTION_REFEREE_OPERATIONS, ...DELEGATION_REFEREE_OPERATIONS]),
+  z.enum([
+    ...COLLECTION_REFEREE_OPERATIONS,
+    ...DELEGATION_REFEREE_OPERATIONS,
+    REFEREE_OP_PC_COLLECTION_EXECUTION,
+    REFEREE_OP_I002_DEVELOPMENT,
+  ]),
 ]);
 export type ExchangeOperation = z.infer<typeof ExchangeOperationSchema>;
 
@@ -740,6 +748,46 @@ export async function publishTask(
   });
 }
 
+type DevelopmentEvidenceSelection = {
+  readonly finalCredit: string;
+  readonly predecessor: string;
+  readonly digest: string;
+};
+
+/** Keep one selected evidence digest per final occurrence and predecessor in the existing referee exchange. */
+async function bindDevelopmentEvidence(
+  p: ExchangeParams,
+  selection: DevelopmentEvidenceSelection,
+): Promise<boolean> {
+  const occurrence = {
+    operation: REFEREE_OP_I002_DEVELOPMENT,
+    campaign_id: p.campaignId,
+    final_credit_group: selection.finalCredit,
+    predecessor: selection.predecessor,
+  };
+  const id = createHash("sha256").update(canonicalJson(occurrence), "utf8").digest("hex");
+  const dir = refereeDir(p);
+  const path = join(dir, `development-evidence-${id}.json`);
+  const text = `${canonicalJson({ ...occurrence, evidence_digest: selection.digest })}\n`;
+  const fs = fsOf(p);
+  try {
+    await fs.createExclusive(path, text);
+    await fs.mkdirp(dir);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") return false;
+  }
+  try {
+    const existing = await fs.fileSize(path, { followSymlinks: false });
+    if (existing !== Buffer.byteLength(text) || (await fs.readFile(path)).toString("utf8") !== text)
+      return false;
+    await fs.mkdirp(dir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Shared authenticated exchange. Only the trusted engine adapter supplies the document. */
 export async function publishRefereeDocument(
   p: ExchangeParams,
@@ -747,10 +795,20 @@ export async function publishRefereeDocument(
     task_id: string;
     operation: ExchangeOperation;
     document: (nonce: string) => Record<string, unknown>;
+    developmentEvidence?: DevelopmentEvidenceSelection;
   },
 ): Promise<Result<RefereeTaskFile, ExchangeErrorCode>> {
   if (!RefereeTaskIdSchema.safeParse(input.task_id).success)
     return fail("TASK_MALFORMED", "the task identity is not valid");
+  if (
+    input.developmentEvidence &&
+    (input.operation !== REFEREE_OP_I002_DEVELOPMENT ||
+      !(await bindDevelopmentEvidence(p, input.developmentEvidence)))
+  )
+    return fail(
+      "TASK_CONFLICT",
+      "the final occurrence already has a different evidence selection or its selection is unavailable",
+    );
   const fs = fsOf(p);
   const nonce = randomBytes(16).toString("hex");
   const file: RefereeTaskFile = {
@@ -900,6 +958,7 @@ export interface VouchedDecision {
   readonly host_id: string;
   readonly claimed_model: string | null;
   readonly answer: unknown;
+  readonly protectedProof?: Act1a1AnswerProof;
 }
 
 /**
@@ -939,7 +998,26 @@ export async function vouchedDecision(
       "PROOF_INVALID",
       "the answer does not carry the proof of the bound host for this task",
     );
-  return ok({ host_id: d.host_id, claimed_model: d.claimed_model, answer: d.answer });
+  const decision = { host_id: d.host_id, claimed_model: d.claimed_model, answer: d.answer };
+  if (
+    task.operation === REFEREE_OP_PC_COLLECTION_EXECUTION ||
+    task.operation === REFEREE_OP_I002_DEVELOPMENT ||
+    task.operation === "PC_COLLECTION_CYCLE"
+  ) {
+    const protectedProof = verifyAct1a1Answer({
+      campaignId: p.campaignId,
+      operation: task.operation,
+      taskId: task.task_id,
+      nonce: task.nonce,
+      decision,
+      secret: host.secret,
+      proof: d.proof,
+    });
+    if (!protectedProof)
+      return fail("PROOF_INVALID", "the answer has no exact protected exchange proof");
+    return ok({ ...decision, protectedProof });
+  }
+  return ok(decision);
 }
 
 /** An answer that was vouched for but that the engine refused: it is set aside, never reused, so the question can be asked again. */

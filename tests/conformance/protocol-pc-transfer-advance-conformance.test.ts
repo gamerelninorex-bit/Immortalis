@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // PR #67 H-1 recovery: re-pin the affected event-trigger/strict-boundary implementation; no frozen artifact or gate changes.
 // Conformance evidence for the Trusted Player-Authorized Active-PC Stop-at-Delivery Temporal Advance Gateway (forty-third bounded
 // slice, IM-15 / IM-16 over the existing Temporal kernel and the forty-first/forty-second relocation gateway). Governing lock:
@@ -6,7 +7,6 @@
 // Contract (pin 2026-10-08T01:25:36.611Z) is cited, never added to the lock. Authentication, sessions and the confirmation
 // interaction are neither implemented nor claimed. Local success is NOT provider/recovery acceptance (IA-07 BLOCKED).
 // PF-6/F-028 stays BLOCKED / NOT ACTIVATED.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { gates, lock, register, code } from "../support/f027.ts";
@@ -16,10 +16,7 @@ import { expectNotALockPin } from "../support/lock.ts";
 const MODULE = "packages/protocol/src/pc-transfer-advance.ts";
 const CONTRACT = "packages/contracts/src/protocol-advance.ts";
 const DOC = "docs/protocol-pc-transfer-advance-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 /** Source with comments AND string literals removed: only the identifiers and operators of the code remain. */
 const identifiers = (file: string): string =>
   code(file)

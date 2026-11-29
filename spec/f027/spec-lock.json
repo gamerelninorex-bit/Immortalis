@@ -454,6 +454,26 @@
       "supersedes": null,
       "superseded_by": null,
       "note": "Additive CAL-TIME T-1 design lineage only: the adopted Unified Clock-Origin Source v1.0 sections the A0 mechanism lowers, ratified by the Sovereign (five grants) at the pin in section 6. It is design authority, not implementation authority; it never replaces, narrows or silently supersedes a frozen pin, and the CORE_V9 and MS v3 rules it composes with are unchanged."
+    },
+    {
+      "id": "ACT-1A.1-L1-RETENTION-V0.3-LINEAGE",
+      "of_frozen_source": null,
+      "url": "https://app.notion.com/p/42720af901e08193ba4aedc3acc73986",
+      "native_pin": "2026-11-29T01:11:27.032Z",
+      "sections": [
+        "Adoptable replacement text",
+        "Acceptance and limitations"
+      ],
+      "status": "DESIGN_RATIFIED",
+      "executable": false,
+      "narrows_frozen_pin": false,
+      "supersedes": null,
+      "superseded_by": null,
+      "ratification": {
+        "url": "https://app.notion.com/p/42720af901e0812bab36caff4e7a2cec",
+        "native_pin": "2026-11-29T08:58:06.890Z"
+      },
+      "note": "Only items 1–5 of the adoptable replacement text and Acceptance and limitations were adopted. The proposed v0.1 and v0.2 grants remain historical. Frozen source pins are preserved."
     }
   ],
   "executable_lowerings": [
@@ -953,6 +973,66 @@
         "edit the ten-clause MS manifest or MS_SOURCE, extend MS_PRE_CLOCK_KINDS, or generalize the MS clock-step pair beyond the temporal/state phase key under a qualified v2 MS Input",
         "make an authentic production capture, original-message intake, GM admission or waiting reachable: A1, B1/W2 and B2 stay held"
       ]
+    },
+    {
+      "id": "ACT-1A.1-V1-LOWERING",
+      "title": "ACT-1A.1 Final Engineering Qualification — Executable Construction Contract",
+      "version": "v1",
+      "url": "https://app.notion.com/p/42720af901e0817e9688cc59c590629c",
+      "native_pin": "2026-11-29T09:21:47.349Z",
+      "section": "Sections 1–4 and binding BLUE construction guards",
+      "status": "FROZEN_EXECUTABLE_LOWERING",
+      "executable": true,
+      "relation": "COMPOSES_WITH",
+      "composed_with": {
+        "id": "F-027",
+        "version": "v1.0",
+        "package_native_pin": "2026-09-29T00:40:44.707Z"
+      },
+      "cites_design_lineage": [
+        "ACT-1A.1-L1-RETENTION-V0.3-LINEAGE"
+      ],
+      "supersedes": null,
+      "superseded_by": null,
+      "baseline": {
+        "commit": "5d52b82a39172f715af02c3152d54f1f47c58068",
+        "spec_lock_blob": "ecdf06fffa647ee9165940d7de2b2487de1ba41c"
+      },
+      "authority_lineage": [
+        "L-1 v0.3 adopted text — https://app.notion.com/p/42720af901e08193ba4aedc3acc73986 @ 2026-11-29T01:11:27.032Z",
+        "Sovereign ratification — https://app.notion.com/p/42720af901e0812bab36caff4e7a2cec @ 2026-11-29T08:58:06.890Z",
+        "Consolidated v0.3 — https://app.notion.com/p/42720af901e081e78d52d5a118e2ccf7 @ 2026-11-29T00:36:35.137Z",
+        "Binding BLUE safeguards — https://app.notion.com/p/42720af901e0819b9b2cd61924c11818 @ 2026-11-29T09:25:06.386Z"
+      ],
+      "primary_im": "IM-07",
+      "composing_im": [
+        "IM-02",
+        "IM-03",
+        "IM-11",
+        "IM-12",
+        "IM-17"
+      ],
+      "runtime_contracts": [
+        "RC-02",
+        "RC-04",
+        "RC-05",
+        "RC-07",
+        "RC-09",
+        "RC-10",
+        "RC-16"
+      ],
+      "fact_kinds": [
+        "referee_decision",
+        "pc_intrinsic_amendment",
+        "pc_capability"
+      ],
+      "rule_map": {
+        "referee_decision/PC_COLLECTION_EXECUTION_OBSERVATION": "PC_COLLECTION_EXECUTION_OBSERVATION_RULE",
+        "pc_intrinsic_amendment+pc_capability/pc-publish-capability-development-close": "PC_CAPABILITY_DEVELOPMENT_CLOSE_RULE"
+      },
+      "checkpoint_verifier_suffix": "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z",
+      "history_verification": "Verify the original admitted journal or matching verified checkpoint and recorded receipt basis. Re-derive the exact indexed pre-state, original causal receipt chain and exclusive branch rules without reconstructing live host secrets or capture lifetime. Earlier registry paths and GM-wait generation identities retain their original meaning.",
+      "scope": "Native CPAA-C1 timber-handling v1 establishment, one authenticated optional execution observation per eligible completed native work, and a separately adjudicated ungraded-to-C v2 close on a later native finish."
     }
   ],
   "snapshot_files": {

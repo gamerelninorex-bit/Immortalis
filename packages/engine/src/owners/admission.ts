@@ -1,3 +1,4 @@
+import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../pc-collection/rules.ts";
 import {
   B3_ECONOMY_FORWARD_HISTORY_SEGMENT,
   IF6B_POLICY,
@@ -60,6 +61,10 @@ import {
   PlayerCharacterBindingSchema,
   WorldCorridorSchema,
   WorldLocusSchema,
+  type CommitReceipt,
+  PcIntrinsicAmendmentSchema,
+  TemporalObjectSchema,
+  REFEREE_OP_PC_COLLECTION_EXECUTION,
   PLAYER_CHARACTER_BINDING_KEY,
   pcExistenceContractKey,
   actorSetupPlacementKey,
@@ -72,7 +77,17 @@ import {
   type OwnerFact,
   type PlayerCharacterBinding,
 } from "@immortalis/contracts";
-import type { CampaignState, WriteAdmission } from "../commit/campaign-core.ts";
+import {
+  admissionCommittedGroup,
+  type CampaignState,
+  type WriteAdmission,
+} from "../commit/campaign-core.ts";
+import {
+  checkCollectionObservation,
+  isCollectionObservationGroup,
+} from "../pc-collection/execution-observation.ts";
+import { developmentGroupViolation, isDevelopmentGroup } from "../pc-collection/development.ts";
+import { nativeInitialCloseViolation } from "../pc-collection/native-initial-close.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { classifyGoverningRule } from "./governing-rule.ts";
 import { namedActorGroupCheck } from "../actor/admission.ts";
@@ -105,7 +120,10 @@ import { cultureAdjudicationGroupCheck } from "../culture-adjudication/admission
 import { refereeGroupCheck, refereeQualificationViolation } from "../referee/admission.ts";
 import { ktiGroupCheck } from "../kti/admission.ts";
 import { logisticsGroupCheck } from "../logistics/admission.ts";
-import { pcCapabilityGroupCheck } from "../pc-capability/admission.ts";
+import {
+  pcCapabilityGroupCheck,
+  qualifiedTimberBasisHistoricalCheck,
+} from "../pc-capability/admission.ts";
 import {
   pcCollectionGroupCheck,
   sceneClosureGroupCheck,
@@ -556,6 +574,81 @@ function checkBindingBase(group: CommitGroup, state: CampaignState, value: unkno
  *
  * Pure: a function of (group, state) only.
  */
+function nativeCloseCheck(
+  group: CommitGroup,
+  state: CampaignState,
+  history: Parameters<WriteAdmission["check"]>[2],
+  historical = false,
+): Rejection | null {
+  const violation = nativeInitialCloseViolation(
+    group,
+    state,
+    (id) => admissionCommittedGroup(history, state, id),
+    historical,
+  );
+  return violation === null ? null : reject("REFERENCE_INVALID", violation);
+}
+
+function qualifiedCycleHistoricalCheck(
+  group: CommitGroup,
+  state: CampaignState,
+  receipt?: CommitReceipt,
+) {
+  const qualified = group.writes.some(
+    (w) =>
+      resolveKey(w.key)?.kind.id === "pc_collection_cycle_attestation" &&
+      (w.value as { timber_handling?: unknown } | null)?.timber_handling !== undefined,
+  );
+  if (!qualified) return null;
+  if (
+    receipt?.basis.spec_lock_sha256 !== ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 ||
+    group.owner !== OWNER_PC_EXISTENCE ||
+    group.facet !== FACET_PC_COLLECTION_MECHANISM
+  )
+    return reject(
+      "REFERENCE_INVALID",
+      "the qualified attestation requires its original I-002 source and owner",
+    );
+  return pcCollectionGroupCheck(group, state, true);
+}
+
+function developmentCheck(
+  group: CommitGroup,
+  state: CampaignState,
+  history: Parameters<WriteAdmission["check"]>[2],
+  receipt?: CommitReceipt,
+): Rejection | null {
+  const at = (id: string) => admissionCommittedGroup(history, state, id);
+  if (isDevelopmentGroup(group)) {
+    if (receipt && receipt.basis.spec_lock_sha256 !== ACT_1A1_ADMISSION_SPEC_LOCK_SHA256)
+      return reject(
+        "REFERENCE_INVALID",
+        "the development close requires its adopted source-lock lineage",
+      );
+    const violation = developmentGroupViolation(group, state.facts, at, receipt !== undefined);
+    return violation === null ? null : reject("REFERENCE_INVALID", violation);
+  }
+  const observation = (key: string) =>
+    (state.facts.get(key)?.value as { operation?: unknown } | undefined)?.operation ===
+    REFEREE_OP_PC_COLLECTION_EXECUTION;
+  if (
+    group.reads.some((read) => observation(read.key)) ||
+    group.writes.some((w) => {
+      if (resolveKey(w.key)?.kind.id !== "temporal_object") return false;
+      const object = TemporalObjectSchema.safeParse(w.value);
+      return (
+        object.success &&
+        object.data.dependencies.some((d) => d.reads.some((r) => observation(r.source.fact_key)))
+      );
+    })
+  )
+    return reject(
+      "REFERENCE_INVALID",
+      "only the exact I-002 development stage may consume an execution observation",
+    );
+  return null;
+}
+
 function buildCanonicalAdmission(
   policy: InitialSetupPolicy,
   idSuffix: string,
@@ -657,19 +750,14 @@ function buildCanonicalAdmission(
     // verifier must change this identity (and force strict replay): see the composition above.
     historyVerificationId: selectedHistoryId,
     // F-014B (BLUE F1): the verifier changed, the RECORDED identity above did not, so checkpoint reuse is keyed on its own version
-    ...(workshop
-      ? {
-          checkpointVerifierId:
-            selectedHistoryId +
-            WORKSHOP_RESOLVER_VERIFIER_SEGMENT +
-            ":" +
-            sha256Canonical(candidates),
-        }
-      : {}),
+    checkpointVerifierId:
+      selectedHistoryId +
+      (workshop ? WORKSHOP_RESOLVER_VERIFIER_SEGMENT + ":" + sha256Canonical(candidates) : "") +
+      "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1",
     historicalFenceAdmission(group, state) {
       return judgedFor(group, state).view;
     },
-    verifyHistorical(group, state) {
+    verifyHistorical(group, state, history, receipt) {
       // F-014B replay prerequisite: a workshop lineage is judged under the ORIGINAL generation its committed charter recomputes to.
       const lineage = workshop ? bindWorkshopLineage(candidates, group, state) : undefined;
       if (lineage?.status === "UNKNOWN" && touchesWorkshop(group))
@@ -699,6 +787,11 @@ function buildCanonicalAdmission(
           workshop,
           judged.context.binding?.historyId ?? selectedHistoryId,
         ) ??
+        qualifiedCycleHistoricalCheck(group, state, receipt) ??
+        qualifiedTimberBasisHistoricalCheck(group, state) ??
+        nativeCloseCheck(group, state, history, true) ??
+        checkCollectionObservation(group, state, history, receipt) ??
+        developmentCheck(group, state, history, receipt) ??
         msActorGroupCheck(group, state) ??
         // A01: every close, including an earlier one later overwritten, earns authority at its actual pre-state.
         populationHistoricalCheck(group, state) ??
@@ -751,6 +844,10 @@ function buildCanonicalAdmission(
         currentCandidate?.binding.historyId ?? selectedHistoryId,
       );
       if (b3Temporal) return b3Temporal;
+      const nativeClose = nativeCloseCheck(group, state, history);
+      if (nativeClose) return nativeClose;
+      const development = developmentCheck(group, state, history);
+      if (development) return development;
       for (const w of group.writes) {
         const resolved = resolveKey(w.key);
         if (!resolved) {
@@ -770,7 +867,11 @@ function buildCanonicalAdmission(
             facet: kind.facet,
           });
         }
-        if (kind.lifecycle === "SEALED" && w.expected_version !== 0) {
+        if (
+          kind.lifecycle === "SEALED" &&
+          w.expected_version !== 0 &&
+          !(kind.id === "pc_capability" && w.expected_version === 1 && isDevelopmentGroup(group))
+        ) {
           return reject(
             "AMENDMENT_NOT_SUPPORTED",
             "sealed canon cannot be overwritten; no amendment mechanism is implemented",
@@ -836,7 +937,7 @@ function buildCanonicalAdmission(
       if (group.owner === OWNER_NAMED_ACTOR) return namedActorGroupCheck(group, state);
       // IM-07 PC capability profile groups (a facet of the one I-002 PC owner): a received basis and a PC Capability Close are each re-derived.
       if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_CAPABILITY_PROFILE)
-        return pcCapabilityGroupCheck(group, state);
+        return isDevelopmentGroup(group) ? null : pcCapabilityGroupCheck(group, state);
       // S-4 initial Standing Instruction ledger (a fifth facet of the one PC owner): head + sealed version, initialization only.
       if (
         group.owner === OWNER_PC_EXISTENCE &&
@@ -875,7 +976,9 @@ function buildCanonicalAdmission(
           (w) => resolveKey(w.key)?.kind.id === "pc_collection_reach_decision",
         )
           ? pcReachGroupCheck(group, state)
-          : refereeGroupCheck(group, state);
+          : isCollectionObservationGroup(group)
+            ? checkCollectionObservation(group, state, history)
+            : refereeGroupCheck(group, state);
       // IM-03 World-State fallback physical-entity custody: an acceptance is re-derived from the completion, and an
       // entity transition from its causing result and the accepted entity.
       if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_FALLBACK_ENTITY)
@@ -1090,8 +1193,10 @@ export function legacyContractAdmission(base: WriteAdmission): WriteAdmission {
       : {}),
     check: (group, state, history) =>
       legacyContractSurface(group) ?? base.check(group, state, history),
-    verifyHistorical: (group, state) =>
-      legacyContractSurface(group) ?? base.verifyHistorical?.(group, state) ?? null,
+    verifyHistorical: (group, state, history, receipt) =>
+      legacyContractSurface(group) ??
+      base.verifyHistorical?.(group, state, history, receipt) ??
+      null,
   };
 }
 
@@ -1311,6 +1416,14 @@ export function identityMismatch(
       return v["actor_id"] === ids[0] && v["capability_id"] === ids[1]
         ? null
         : "actor and capability identity does not match the key";
+    case "pc_intrinsic_amendment": {
+      const event = PcIntrinsicAmendmentSchema.parse(value);
+      return event.new_intrinsic_state.pc_id === ids[0] &&
+        event.new_intrinsic_state.capability_id === ids[1] &&
+        event.causal_basis.process_id === ids[2]
+        ? null
+        : "intrinsic amendment identity does not match the key";
+    }
     case "pc_capability_basis":
     case "pc_capability":
       return v["pc_id"] === ids[0] && v["capability_id"] === ids[1]

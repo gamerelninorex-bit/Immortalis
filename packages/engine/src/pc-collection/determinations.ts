@@ -609,6 +609,23 @@ export function interpretCycleAnswer(
   return ok(a.data);
 }
 
+/** The optional qualification can only select the exact distinct released claims delivered in the task. */
+export function cycleTimberQualification(
+  task: PcCollectionCycleTask,
+  answer: PcCollectionCycleAnswer,
+) {
+  const selected = answer.timber_handling;
+  if (
+    selected &&
+    !canonicalEqual(selected.faculty, selected.limitation) &&
+    [selected.faculty, selected.limitation].every((locator) =>
+      task.claims.some((claim) => canonicalEqual(claim.locator, locator)),
+    )
+  )
+    return selected;
+  return undefined;
+}
+
 export const pcCycleHookId = (pcId: string, mechanismId: string): string =>
   `pc-collect-hook:${pcId}:${mechanismId}`;
 
@@ -657,8 +674,11 @@ export function pcCycleAttestationViolation(
     actuator_ground: a.actuator_ground,
     cycle_ground: a.cycle_ground,
     grounds: a.grounds,
+    ...(a.timber_handling ? { timber_handling: a.timber_handling } : {}),
   });
   if (!checked.ok) return checked.error.message;
+  if (a.timber_handling && !cycleTimberQualification(task.value, checked.value))
+    return "a timber qualification selects distinct faculty and limitation claims from the attested task";
   if (a.meaning !== PC_CYCLE_MEANING) return "the accepted meaning is the one serial cycle";
   const now = clockOf(facts);
   if (!now) return "no canonical temporal basis is established";
