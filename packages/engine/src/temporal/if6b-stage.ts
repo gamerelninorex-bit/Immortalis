@@ -4,6 +4,7 @@ import {
   FACET_ECONOMY_STATE,
   FACET_PRODUCTION_STATE,
   GM_WAIT_IF6B_POLICY,
+  GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
   FACET_WORLD_LOCUS,
   FACET_WORLD_FALLBACK_ENTITY,
@@ -230,6 +231,15 @@ export interface If6bAdmission {
     seal: GmWaitStagedTransaction,
   ) => boolean;
   readonly verifyAftermath?: (group: CommitGroup, state: CampaignState) => boolean;
+  /**
+   * WAIT-4A.1: the World-State owner terminal of an ORDINARY quiet seal. Returns the marker of the wait it terminates only when the group is, byte for byte,
+   * what the owner independently re-derives over a zero-stage TARGET_REACHED seal and its reconciled index, under a history identity that carries the
+   * quiet-aftermath segment. The caller (custody) additionally requires the same-X original proof when the commit is live.
+   */
+  readonly verifyQuietAftermath?: (
+    group: CommitGroup,
+    state: CampaignState,
+  ) => import("@immortalis/contracts").GmWaitMarker | undefined;
   readonly permitsReconcile?: (
     marker: import("@immortalis/contracts").GmWaitMarker,
     state: CampaignState,
@@ -260,6 +270,13 @@ export function installIf6b<T extends HistoryAdmission>(admission: T, policy: If
       (historyId.endsWith(B3_ECONOMY_FORWARD_HISTORY_SEGMENT + "+" + IF6B_POLICY) ||
         historyId.endsWith(
           B3_ECONOMY_FORWARD_HISTORY_SEGMENT + GM_WAIT_IF6B_QUIET_SEAL_SEGMENT + "+" + IF6B_POLICY,
+        ) ||
+        historyId.endsWith(
+          B3_ECONOMY_FORWARD_HISTORY_SEGMENT +
+            GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT +
+            GM_WAIT_IF6B_QUIET_SEAL_SEGMENT +
+            "+" +
+            IF6B_POLICY,
         )) ||
     (forward && policy.fixtureEconomyDraft)
   )

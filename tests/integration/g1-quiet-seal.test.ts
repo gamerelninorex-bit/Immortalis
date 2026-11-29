@@ -5,8 +5,8 @@
 // live GM wait, an AI GM, a named client or a retained-storage result. The quiet wait is the real Lane X route with ONE change, the wait target:
 // it lies before every indexed boundary, so what is due is derived from the actual index, never declared by the test.
 //
-// What is and is not claimed (see the PR): the seal and the Temporal reconciliation are proven. The World-State owner terminal that must follow
-// (R-5(2) SETTLED_NOT_OCCURRED) is REFUSED by the W2 stage-claim rule; that is pinned below as a labelled characterisation, not hidden.
+// What is and is not claimed (see the PR): the seal and the Temporal reconciliation are proven. The World-State owner terminal that follows
+// (R-5(2) SETTLED_NOT_OCCURRED) is WAIT-4A.1 (tests/integration/wait-4a1-quiet-aftermath.test.ts); a RAW commit of it is pinned below as a labelled characterisation.
 import { describe, expect, it } from "vitest";
 import {
   GmWaitMarkerSchema,
@@ -614,11 +614,10 @@ describe("G1 the quiet aftermath", () => {
     },
   );
 
-  // KNOWN BLOCKER (BLUE brief "Quiet aftermath", RED C-2 / C-5): characterisation, not a requirement. The existing World-State owner terminal
-  // (R-5(2) SETTLED_NOT_OCCURRED) derives, but the W2 stage-claim rule refuses it: its dependency names the Temporal reconcile group and
-  // `verifyAftermath` recognises only the Health close and the Epistemic access event. This holds for any X, so it is not caused by G1. It flips
-  // when BLUE clears an owner-terminal change; until then the enrolment stays PENDING and no further INITIAL can be enrolled for the PC.
-  it("characterisation: the World-State owner terminal for the quiet X is refused (open owner-terminal blocker)", async () => {
+  // WAIT-4A.1: this characterisation used to pin that the W2 stage-claim rule refused the World-State owner terminal (R-5(2) SETTLED_NOT_OCCURRED) for the
+  // quiet X. It still holds for a RAW commit: the terminal is now admitted only through the trusted custody invoker with the verified original proof of the same
+  // X, so an identical group committed without that proof is held. The positive path, and every refusal around it, is tests/integration/wait-4a1-quiet-aftermath.test.ts.
+  it("characterisation: a RAW commit of the World-State owner terminal for the quiet X is held (the terminal needs the verified original proof; see WAIT-4A.1)", async () => {
     const r = await laneRig(QUIET);
     try {
       const { store, clock, x, proof, enrolment, object } = r;
@@ -629,7 +628,7 @@ describe("G1 the quiet aftermath", () => {
       const head = store.head();
       expect(await store.commit(settle!)).toMatchObject({
         ok: false,
-        error: { details: { reason: "GM_WAIT_STAGE_CLAIM_UNSOURCED" } }, // ...and W2 refuses it
+        error: { details: { reason: "GM_WAIT_PROOF_MISSING" } }, // ...and W2 holds a raw commit that carries no verified original proof
       });
       expect(store.head()).toEqual(head);
       const status = (

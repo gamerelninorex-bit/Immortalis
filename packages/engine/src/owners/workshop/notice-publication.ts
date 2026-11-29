@@ -5,6 +5,7 @@ import {
   FACET_WORLD_LOCUS,
   GmWaitByPcIndexSchema,
   GmWaitMarkerSchema,
+  GmWaitStagedTransactionSchema,
   GmWaitStoredTransactionSchema,
   GmWaitTransactionAuthoritySchema,
   OWNER_WORLD_STATE,
@@ -409,6 +410,32 @@ export function deriveNoticeSettlement(view: WorkshopView, key: string, abort: b
     ),
     [occurrenceKey, `production/completion/${operationId}`],
   );
+}
+
+/**
+ * WAIT-4A.1: whether the SETTLED_NOT_OCCURRED terminal of this pending enrolment would rest on the ORDINARY quiet seal (a zero-stage staged seal of its
+ * own X). That terminal exists only under a history identity that carries the quiet-aftermath segment; the owner admission refuses it under any other.
+ */
+export function noticeSettlementIsQuiet(view: WorkshopView, key: string): boolean {
+  const p = pending(view, key);
+  if (!p) return false;
+  const seal = GmWaitStagedTransactionSchema.safeParse(
+    view.get(temporalTransactionKey(gmWaitTransactionId(p.b.x)))?.value,
+  );
+  return seal.success && seal.data.x === p.b.x && seal.data.stages.length === 0;
+}
+
+/**
+ * WAIT-4A.1: the original commit of a SETTLED_NOT_OCCURRED terminal, for a same-X retry. The enrolment's own provenance names the group that settled it, and an
+ * owner group's intent identity is its group identity; the Temporal custody invoker answers the retry from the original receipt and writes nothing.
+ */
+export function noticeSettlementReceipt(view: WorkshopView, key: string): string | undefined {
+  const fact = view.get(key);
+  const e = WorkshopNoticeEnrolmentSchema.safeParse(fact?.value);
+  if (!fact || !e.success || e.data.state.status !== "SETTLED_NOT_OCCURRED") return undefined;
+  const groupId = fact.provenance.group_id;
+  if (!groupId.startsWith("workshop-group:")) return undefined;
+  return groupId.replace("workshop-group:", "workshop-intent:");
 }
 
 export class WorkshopNoticeAdapter {

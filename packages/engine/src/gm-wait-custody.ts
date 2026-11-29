@@ -19,7 +19,10 @@ import {
   ResolutionTransactionSchema,
   TransactionAuthoritySchema,
   compareTime,
+  FACET_WORLD_LOCUS,
+  OWNER_WORLD_STATE,
   fail,
+  gmWaitHistoryCarriesQuietAftermath,
   gmWaitIndexIsTerminal,
   ok,
   temporalGmWaitByPcKey,
@@ -529,6 +532,13 @@ export function gmWaitFenceViolation(
         if6bAdmissionOf(admission)?.verifyAftermath?.(group, state)
       )
         return null;
+      // WAIT-4A.1: the one World-State owner terminal of an ordinary quiet seal. Only the selected generation's verifier names the wait it ends (and
+      // only after the seal is reconciled, so never while ACTIVE); a LIVE commit also needs the verified original proof of that same X (a raw,
+      // identical group without it is held); replay judges the recorded group and needs no ephemeral proof.
+      if (state && !fence.active && fence.unknown === null) {
+        const quiet = if6bAdmissionOf(admission)?.verifyQuietAftermath?.(group, state);
+        if (quiet) return live ? proofViolation(group, quiet, live) : null;
+      }
       return refuse(
         "KEY_NOT_ADMITTED",
         "GM_WAIT_STAGE_CLAIM_UNSOURCED",
@@ -1984,6 +1994,107 @@ export class GmWaitCustody {
     if (!group.ok) return group;
     const committed = await this.#publish(group.value, undefined);
     return committed.ok ? ok(this.#result(committed.value, x)) : committed;
+  }
+
+  /**
+   * WAIT-4A.1: the answer of an aftermath intent that already committed. A receipt is returned ONLY when the persisted committed group is, independently
+   * re-read from the store, the quiet terminal of THIS proof's own X: World-State's owner and facet, this campaign, the marker's PC and X, the PC's by-X
+   * seal as its terminal (a zero-stage TARGET_REACHED seal), the marker's recorded policy carrying the quiet-aftermath segment and its recorded
+   * original digests equal to the proof's, and the enrolment fact still being that very group's write. Any other receipt, however it was committed, and
+   * any caller group that differs from the committed one, is a conflict: a receipt is never labelled with a caller-supplied identity.
+   */
+  #settledQuiet(
+    intentId: string,
+    d: { x: string; session_ref_sha256: string; rpc_id_serialized_sha256: string },
+    expected?: CommitGroup,
+  ): Result<GmWaitCommitted, GmWaitWriteError> | null {
+    const receipt = this.#store.lookupReceipt(intentId);
+    if (!receipt) return null;
+    const conflict = (why: string) => fail("GM_WAIT_X_CONFLICT", why);
+    const committed = this.#store.committedGroup(intentId);
+    const marker = parseMarker(this.#store.getFact(temporalGmWaitMarkerKey(d.x)));
+    const campaign = this.#store.head().campaign_id;
+    if (!committed || !marker)
+      return conflict("this receipt is not the aftermath of a wait this proof opened");
+    if (expected && !canonicalEqual(committed, expected))
+      return conflict("the supplied aftermath is not the one that committed under this identity");
+    const seal = GmWaitStagedTransactionSchema.safeParse(
+      this.#store.getFact(temporalTransactionKey(gmWaitTransactionId(d.x)))?.value,
+    );
+    const sealKey = temporalTransactionKey(gmWaitTransactionId(d.x));
+    const field = (v: unknown, ...path: string[]): unknown =>
+      path.reduce<unknown>(
+        (o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined),
+        v,
+      );
+    const enrolment = committed.writes.find(
+      (w) =>
+        field(w.value, "binding", "x") === d.x &&
+        field(w.value, "state", "status") === "SETTLED_NOT_OCCURRED",
+    );
+    const persisted = enrolment ? this.#store.getFact(enrolment.key) : undefined;
+    if (
+      receipt.intent_id !== intentId ||
+      receipt.group_id !== committed.group_id ||
+      receipt.campaign_id !== campaign ||
+      committed.campaign_id !== campaign ||
+      committed.intent_id !== intentId ||
+      committed.owner !== OWNER_WORLD_STATE ||
+      committed.facet !== FACET_WORLD_LOCUS ||
+      committed.writes.length !== 2 ||
+      committed.writes.some(
+        (w) => w.owner !== OWNER_WORLD_STATE || w.facet !== FACET_WORLD_LOCUS,
+      ) ||
+      !enrolment ||
+      field(enrolment.value, "binding", "campaign_id") !== campaign ||
+      field(enrolment.value, "binding", "pc_id") !== marker.pc_id ||
+      field(enrolment.value, "state", "terminal", "key") !== sealKey ||
+      !committed.reads.some((r) => r.key === temporalGmWaitMarkerKey(d.x)) ||
+      !committed.reads.some((r) => r.key === sealKey) ||
+      !persisted ||
+      persisted.provenance.group_id !== committed.group_id ||
+      !seal.success ||
+      seal.data.x !== d.x ||
+      seal.data.stages.length > 0 ||
+      seal.data.outcome.stop_reason !== "TARGET_REACHED" ||
+      marker.x !== d.x ||
+      marker.campaign_id !== campaign ||
+      !gmWaitHistoryCarriesQuietAftermath(marker.policy.history_verification_id) ||
+      marker.original.session_ref_sha256 !== d.session_ref_sha256 ||
+      marker.original.rpc_id_serialized_sha256 !== d.rpc_id_serialized_sha256
+    )
+      return conflict("this receipt is not the quiet terminal of the wait this proof opened");
+    return ok(this.#result({ receipt, replayed: true }, d.x));
+  }
+
+  /**
+   * WAIT-4A.1: publishes the owner's quiet-aftermath group (World-State SETTLED_NOT_OCCURRED) under the verified original proof of its own X. The
+   * proof is the only addition: admission still re-derives the group from committed facts and refuses anything but the exact quiet terminal, so
+   * this is not a general way to publish an owner group. A retry of a group that already committed is answered only under `#settledQuiet`.
+   */
+  async publishAftermath(
+    proof: GmWaitOriginProof,
+    group: CommitGroup,
+  ): Promise<Result<GmWaitCommitted, GmWaitWriteError>> {
+    const d = GmWaitOriginProof.derive(proof);
+    if (!d) return fail("GM_WAIT_IDENTITY_INVALID", "the original proof does not derive an X");
+    const done = this.#settledQuiet(group.intent_id, d, group);
+    if (done) return done;
+    const committed = await this.#publish(group, proof);
+    return committed.ok ? ok(this.#result(committed.value, d.x)) : committed;
+  }
+
+  /** WAIT-4A.1: the original receipt of an aftermath that already committed, for the proof's own X only (the X comes from the proof, never from the caller). */
+  originalAftermath(
+    proof: GmWaitOriginProof,
+    intentId: string,
+  ): Result<GmWaitCommitted, GmWaitWriteError> {
+    const d = GmWaitOriginProof.derive(proof);
+    if (!d) return fail("GM_WAIT_IDENTITY_INVALID", "the original proof does not derive an X");
+    return (
+      this.#settledQuiet(intentId, d) ??
+      fail("GM_WAIT_X_CONFLICT", "no aftermath committed under this identity")
+    );
   }
 
   async markNoOpen(proof: GmWaitOriginProof): Promise<Result<GmWaitCommitted, GmWaitWriteError>> {

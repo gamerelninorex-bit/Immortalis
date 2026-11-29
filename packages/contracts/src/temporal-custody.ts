@@ -304,6 +304,23 @@ export const GM_WAIT_IF6B_POLICY = "F-014B-IF-6b-D2-AD5@2026-11-23T11:42:34.869Z
  * identity that does not carry it refuses that seal and every earlier history replays unchanged. Pinned to BLUE's G1 brief (native pin).
  */
 export const GM_WAIT_IF6B_QUIET_SEAL_SEGMENT = "+G1-QUIET-SEAL-V1@2026-11-26T23:55:57.797Z";
+/**
+ * WAIT-4A.1: the distinct prospective history segment under which the World-State owner terminal of an ORDINARY quiet seal (R-5(2)
+ * SETTLED_NOT_OCCURRED over a zero-stage TARGET_REACHED seal) may be committed. It sits immediately before the G1 quiet-seal segment, so the
+ * G1 quiet seal itself is unchanged and every identity that does not carry it (G0, B3-E, G1) refuses the terminal and replays unchanged.
+ * Pinned to BLUE's WAIT-4A.1 brief (native pin 2026-11-28T15:14:39.412Z).
+ */
+export const GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT =
+  "+WAIT-4A1-QUIET-AFTERMATH-V1@2026-11-28T15:14:39.412Z";
+/** Whether a history identity carries the quiet-aftermath segment in its one lawful position (immediately before the G1 segment and terminal IF-6b segment). */
+export const gmWaitHistoryCarriesQuietAftermath = (historyId: string | undefined): boolean =>
+  historyId !== undefined &&
+  historyId.endsWith(
+    GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT +
+      GM_WAIT_IF6B_QUIET_SEAL_SEGMENT +
+      "+" +
+      GM_WAIT_IF6B_POLICY,
+  );
 export const GmWaitStagedTransactionSchema = z
   .strictObject({
     ...GmWaitResolutionTransactionSchema.shape,

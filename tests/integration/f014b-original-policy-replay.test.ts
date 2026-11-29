@@ -19,7 +19,10 @@ import {
   factKind,
   sha256Canonical,
 } from "@immortalis/engine";
-import { GM_WAIT_IF6B_QUIET_SEAL_SEGMENT } from "@immortalis/contracts";
+import {
+  GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
+  GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
+} from "@immortalis/contracts";
 import { generateFixtureRunnerKeys } from "@immortalis/testkit";
 import {
   WORKSHOP_SECOND,
@@ -33,6 +36,7 @@ import { workshopNoticeTemporalObject } from "../../packages/engine/src/owners/w
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
   WORKSHOP_B3E_CATALOGUE_SHA256,
+  WORKSHOP_G1_CATALOGUE_SHA256,
   WORKSHOP_B3E_FORWARD_SEGMENT,
   WORKSHOP_G0_CATALOGUE_SHA256,
   WORKSHOP_GENERATION_G0,
@@ -135,38 +139,64 @@ describe("the generation registry is finite and exact", () => {
   it("retains every accepted generation, frozen, and keeps each Economy class on its own candidates", async () => {
     const { inputs } = await inputsOf(JOURNALS.staged);
     const draft = workshopCandidates(inputs, workshopCurrentGeneration(IF6B_POLICY));
-    // the current generation (G1) first, then every accepted draft-class pair; no forward-class entry is a draft candidate
-    expect(draft.map((c) => c.id)).toEqual(["CURRENT", "B3E_DRAFT_146", "G0_RESOLVER_149", "G0"]);
+    // the current generation (WAIT-4A.1) first, then every accepted draft-class pair, G1 included; no forward-class entry is a draft candidate
+    expect(draft.map((c) => c.id)).toEqual([
+      "CURRENT",
+      "G1_DRAFT_148",
+      "B3E_DRAFT_146",
+      "G0_RESOLVER_149",
+      "G0",
+    ]);
     expect(draft[0]!.binding.catalogueSha256).toBe(GM_WAIT_CATALOGUE_CURRENT_SHA256);
-    expect(draft[1]!.binding.catalogueSha256).toBe(WORKSHOP_B3E_CATALOGUE_SHA256);
-    expect(draft[2]!.binding.catalogueSha256).toBe(WORKSHOP_GENERATION_149.catalogueSha256);
-    expect(draft[3]!.binding.catalogueSha256).toBe(WORKSHOP_G0_CATALOGUE_SHA256);
+    expect(draft[1]!.binding.catalogueSha256).toBe(WORKSHOP_G1_CATALOGUE_SHA256);
+    expect(draft[2]!.binding.catalogueSha256).toBe(WORKSHOP_B3E_CATALOGUE_SHA256);
+    expect(draft[3]!.binding.catalogueSha256).toBe(WORKSHOP_GENERATION_149.catalogueSha256);
+    expect(draft[4]!.binding.catalogueSha256).toBe(WORKSHOP_G0_CATALOGUE_SHA256);
     expect(draft.some((c) => c.economyClass)).toBe(false);
-    // the three accepted draft pairs share G0's identity recipe; the current one is the same identity plus the G1 segment immediately before the terminal one
-    const g0Id = draft[3]!.binding.historyId;
-    expect(draft[1]!.binding.historyId).toBe(g0Id);
+    // the three accepted pre-G1 draft pairs share G0's identity recipe; G1 is the same identity plus the G1 segment immediately before the terminal one; the current
+    // one adds the quiet-aftermath segment immediately before the G1 segment
+    const g0Id = draft[4]!.binding.historyId;
     expect(draft[2]!.binding.historyId).toBe(g0Id);
-    expect(draft[0]!.binding.historyId).toBe(
-      g0Id.replace("+" + IF6B_POLICY, GM_WAIT_IF6B_QUIET_SEAL_SEGMENT + "+" + IF6B_POLICY),
+    expect(draft[3]!.binding.historyId).toBe(g0Id);
+    const g1Id = g0Id.replace(
+      "+" + IF6B_POLICY,
+      GM_WAIT_IF6B_QUIET_SEAL_SEGMENT + "+" + IF6B_POLICY,
     );
-    expect(new Set(draft.map((c) => c.binding.catalogueSha256)).size).toBe(4);
+    expect(draft[1]!.binding.historyId).toBe(g1Id);
+    expect(draft[0]!.binding.historyId).toBe(
+      g1Id.replace(
+        GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
+        GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT + GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
+      ),
+    );
+    expect(new Set(draft.map((c) => c.binding.catalogueSha256)).size).toBe(5);
 
     const forward = workshopCandidates(
       inputs,
       workshopEconomyForwardGeneration(IF6B_POLICY, B3_ECONOMY_FORWARD_HISTORY_SEGMENT),
     );
     // the forward constructor lists only forward-class candidates: the draft entries are not candidates of a forward build (no class laundering)
-    expect(forward.map((c) => c.id)).toEqual(["CURRENT", "B3E_FORWARD_146"]);
+    expect(forward.map((c) => c.id)).toEqual(["CURRENT", "G1_FORWARD_148", "B3E_FORWARD_146"]);
     expect(forward.every((c) => c.economyClass === "ECONOMY_REALIZED_ACCESS_FORWARD")).toBe(true);
-    expect(forward[1]!.binding.catalogueSha256).toBe(WORKSHOP_B3E_CATALOGUE_SHA256);
-    expect(forward[1]!.binding.historyId).toContain(WORKSHOP_B3E_FORWARD_SEGMENT);
-    expect(forward[1]!.binding.historyId).not.toContain("FIXTURE-ECONOMY-REALIZATION-DRAFT");
+    expect(forward[1]!.binding.catalogueSha256).toBe(WORKSHOP_G1_CATALOGUE_SHA256);
+    expect(forward[2]!.binding.catalogueSha256).toBe(WORKSHOP_B3E_CATALOGUE_SHA256);
+    expect(forward[2]!.binding.historyId).toContain(WORKSHOP_B3E_FORWARD_SEGMENT);
+    expect(forward[2]!.binding.historyId).not.toContain("FIXTURE-ECONOMY-REALIZATION-DRAFT");
     expect(
-      forward[1]!.binding.historyId.endsWith(WORKSHOP_B3E_FORWARD_SEGMENT + "+" + IF6B_POLICY),
+      forward[2]!.binding.historyId.endsWith(WORKSHOP_B3E_FORWARD_SEGMENT + "+" + IF6B_POLICY),
+    ).toBe(true);
+    expect(
+      forward[1]!.binding.historyId.endsWith(
+        B3_ECONOMY_FORWARD_HISTORY_SEGMENT + GM_WAIT_IF6B_QUIET_SEAL_SEGMENT + "+" + IF6B_POLICY,
+      ),
     ).toBe(true);
     expect(
       forward[0]!.binding.historyId.endsWith(
-        B3_ECONOMY_FORWARD_HISTORY_SEGMENT + GM_WAIT_IF6B_QUIET_SEAL_SEGMENT + "+" + IF6B_POLICY,
+        B3_ECONOMY_FORWARD_HISTORY_SEGMENT +
+          GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT +
+          GM_WAIT_IF6B_QUIET_SEAL_SEGMENT +
+          "+" +
+          IF6B_POLICY,
       ),
     ).toBe(true);
     // the frozen forward segment is exactly the live one today, and is a literal
@@ -178,6 +208,7 @@ describe("the generation registry is finite and exact", () => {
     const withSuccessor = workshopCandidates(inputs, SUCCESSOR);
     expect(withSuccessor.map((c) => c.id)).toEqual([
       "SYNTHETIC-SUCCESSOR",
+      "G1_DRAFT_148",
       "B3E_DRAFT_146",
       "G0_RESOLVER_149",
       "G0",
