@@ -22,6 +22,7 @@ import {
   FACET_WORLD_LOCUS,
   OWNER_WORLD_STATE,
   fail,
+  gmWaitHistoryCarriesNextEnrolment,
   gmWaitHistoryCarriesQuietAftermath,
   gmWaitIndexIsTerminal,
   ok,
@@ -528,6 +529,27 @@ export function gmWaitFenceViolation(
       "GM_WAIT_INTERRUPTED_RESUME_UNAUTHORIZED",
       "the interrupted remainder requires a separately authenticated choice at its decision opportunity",
     );
+  // WAIT-4A.2a: the next-enrolment invoker is that one operation's alone. A group it publishes must be the exact next enrolment the selected generation's owner
+  // verifier admits over a settled predecessor: a first enrolment, the quiet terminal, a stage, a custody write or anything else holding the same-X proof is refused
+  // here, and a missing state or verifier fails closed. Every other route (the store, the other invokers) is judged exactly as before.
+  if (live && publishedAsNextEnrolment(group)) {
+    const next =
+      !custody &&
+      resume !== true &&
+      state &&
+      !fence.active &&
+      fence.unknown === null &&
+      gmWaitClaimOf(group, live) !== null
+        ? if6bAdmissionOf(admission)?.verifyNextEnrolment?.(group, state)
+        : undefined;
+    if (!next)
+      return refuse(
+        "KEY_NOT_ADMITTED",
+        "GM_WAIT_NEXT_ENROLMENT_ONLY",
+        "the next-enrolment invoker publishes only the exact next enrolment over a settled predecessor under the selected generation",
+      );
+    return nextEnrolmentProofViolation(group, next.x, live);
+  }
   if (!custody && resume !== true) {
     const claim = gmWaitClaimOf(group, live);
     if (claim !== null) {
@@ -640,9 +662,15 @@ export function gmWaitOriginProof(input: {
       );
 }
 
-const liveProofs = new Map<string, GmWaitOriginProof>();
+/** `nextEnrolmentOnly`: the group is being published by the next-enrolment invoker, which is that one operation's alone (see `gmWaitFenceViolation`). */
+const liveProofs = new Map<
+  string,
+  { readonly proof: GmWaitOriginProof; readonly nextEnrolmentOnly: boolean }
+>();
 const proofFor = (group: CommitGroup): GmWaitOriginProof | undefined =>
-  liveProofs.get(sha256Canonical(group));
+  liveProofs.get(sha256Canonical(group))?.proof;
+const publishedAsNextEnrolment = (group: CommitGroup): boolean =>
+  liveProofs.size > 0 && liveProofs.get(sha256Canonical(group))?.nextEnrolmentOnly === true;
 
 // ---------------------------------------------------------------------------------------------
 // Custody policy (what qualifies a preparation)
@@ -1955,9 +1983,10 @@ export class GmWaitCustody {
   async #publish(
     group: CommitGroup,
     proof: GmWaitOriginProof | undefined,
+    nextEnrolmentOnly = false,
   ): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
     const digest = sha256Canonical(group);
-    if (proof) liveProofs.set(digest, proof);
+    if (proof) liveProofs.set(digest, { proof, nextEnrolmentOnly });
     try {
       return await this.#store.commit(group);
     } finally {
@@ -2204,6 +2233,79 @@ export class GmWaitCustody {
       persisted.version < 1
     )
       return conflict("this receipt is not the next enrolment of the wait this proof opened");
+    // The receipt is a NEXT enrolment, never a first one: it replaced a prior reservation, it was published under the selected next-enrolment generation, and the
+    // predecessor it pinned is read back from the ORIGINAL committed history (the current slot and index have advanced past it by now): the one X it names is a
+    // settled ordinary quiet wait whose reconciliation wrote the exact index version, and whose terminal wrote the exact reservation version, it read.
+    const pc = field(enrolment.value, "binding", "pc_id");
+    const indexKey = typeof pc === "string" ? temporalGmWaitByPcKey(pc) : undefined;
+    const slotRead = committed.reads.find((r) => r.key === reservation.key);
+    const indexRead = indexKey ? committed.reads.find((r) => r.key === indexKey) : undefined;
+    const reconcilePrefix = "gm-wait-reconcile-group:";
+    const reconciles = committed.depends_on.filter((dep) => dep.startsWith(reconcilePrefix));
+    const previous =
+      reconciles.length === 1 ? reconciles[0]!.slice(reconcilePrefix.length) : undefined;
+    const sealKey = previous ? temporalTransactionKey(gmWaitTransactionId(previous)) : undefined;
+    const marker = previous
+      ? parseMarker(this.#store.getFact(temporalGmWaitMarkerKey(previous)))
+      : undefined;
+    const seal = sealKey
+      ? GmWaitStagedTransactionSchema.safeParse(this.#store.getFact(sealKey)?.value)
+      : undefined;
+    const reconciled =
+      previous && indexKey
+        ? this.#store.committedGroup(gmWaitReconcileIntentId(previous))
+        : undefined;
+    const reconciledIndex = reconciled?.writes.find((w) => w.key === indexKey);
+    const settledEnrolment = marker ? this.#store.getFact(marker.preparation.fact.key) : undefined;
+    const settledGroup = settledEnrolment?.provenance.group_id.startsWith("workshop-group:")
+      ? this.#store.committedGroup(
+          settledEnrolment.provenance.group_id.replace("workshop-group:", "workshop-intent:"),
+        )
+      : undefined;
+    const settledSlot = settledGroup?.writes.find((w) => w.key === reservation.key);
+    const named = new Set([
+      previous ? gmWaitReconcileGroupId(previous) : "",
+      previous ? transactionGroupId(gmWaitTransactionId(previous)) : "",
+    ]);
+    if (
+      !previous ||
+      previous === d.x ||
+      reservation.expected_version < 1 ||
+      !slotRead ||
+      slotRead.version !== reservation.expected_version ||
+      !gmWaitHistoryCarriesNextEnrolment(
+        field(enrolment.value, "binding", "policy", "history_verification_id") as
+          string | undefined,
+      ) ||
+      committed.depends_on.some((dep) => gmWaitGroupIdNamesX(dep, true) && !named.has(dep)) ||
+      !marker ||
+      marker.x !== previous ||
+      marker.campaign_id !== campaign ||
+      marker.pc_id !== pc ||
+      !gmWaitHistoryCarriesQuietAftermath(marker.policy.history_verification_id) ||
+      !seal?.success ||
+      seal.data.x !== previous ||
+      seal.data.stages.length > 0 ||
+      seal.data.outcome.stop_reason !== "TARGET_REACHED" ||
+      seal.data.outcome.remainder !== null ||
+      !indexRead ||
+      !reconciled ||
+      reconciled.group_id !== gmWaitReconcileGroupId(previous) ||
+      !reconciledIndex ||
+      indexRead.version !== reconciledIndex.expected_version + 1 ||
+      !settledEnrolment ||
+      field(settledEnrolment.value, "state", "status") !== "SETTLED_NOT_OCCURRED" ||
+      field(settledEnrolment.value, "state", "terminal", "key") !== sealKey ||
+      field(settledEnrolment.value, "binding", "x") !== previous ||
+      !settledGroup ||
+      !settledSlot ||
+      field(settledSlot.value, "x") !== previous ||
+      field(settledSlot.value, "state", "status") !== "SETTLED_NOT_OCCURRED" ||
+      slotRead.version !== settledSlot.expected_version + 1
+    )
+      return conflict(
+        "this receipt is not a next enrolment over a settled ordinary quiet wait of the same PC",
+      );
     return ok(this.#result({ receipt, replayed: true }, d.x));
   }
 
@@ -2231,7 +2333,7 @@ export class GmWaitCustody {
         "GM_WAIT_X_CONFLICT",
         "this group is not an enrolment of the wait this proof opened",
       );
-    const committed = await this.#publish(group, proof);
+    const committed = await this.#publish(group, proof, true);
     return committed.ok ? ok(this.#result(committed.value, d.x)) : committed;
   }
 

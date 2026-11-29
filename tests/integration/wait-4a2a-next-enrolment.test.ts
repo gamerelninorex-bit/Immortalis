@@ -366,10 +366,13 @@ describe("WAIT-4A.2a the next enrolment: baseline refusal, and the exact admitte
           error: { details: { reason: "GM_WAIT_STAGE_CLAIM_UNSOURCED" } },
         };
         expect(await store.commit(group)).toMatchObject(refused);
-        // even through the trusted invoker with the verified original proof of the new X
+        // even through the trusted invoker with the verified original proof of the new X: the selected generation has no next-enrolment verifier, so it fails closed
         expect(
           await custody.publishNextEnrolment(proofOf("session-original-1", "2"), group),
-        ).toMatchObject(refused);
+        ).toMatchObject({
+          ok: false,
+          error: { details: { reason: "GM_WAIT_NEXT_ENROLMENT_ONLY" } },
+        });
         expect(store.head()).toEqual(head);
         // the frozen entry recomputes to exactly what #152 recorded
         expect(
@@ -1057,6 +1060,211 @@ describe("WAIT-4A.2a the next enrolment: every existing prohibition stands", () 
       expect(await store.commit(group)).toMatchObject({ ok: true, value: { replayed: true } });
       expect(store.head()).toEqual(head);
       void x;
+    } finally {
+      await s.h.campaign.close().catch(() => undefined);
+    }
+  });
+});
+
+describe("WAIT-4A.2a AMEND: the next-enrolment invoker is that one operation's alone", () => {
+  /** the opening harness taken to the point at which the FIRST enrolment of a PC is the one thing left to publish */
+  async function firstEnrolRig(forward = false) {
+    let signed!: ReturnType<typeof signedWorkshopLaneX>;
+    const keys = deterministicFixtureKeys(generateFixtureRunnerKeys().keyId);
+    const h = await openWorkshop("glassbell", {
+      ...(forward ? { laneXAdmission: fixtureMsEconomyForwardAdmission } : {}),
+      fixedKeys: keys,
+      laneX(k) {
+        signed = signedWorkshopLaneX(k, !forward);
+        return signed.fixture;
+      },
+    });
+    const proof = proofOf();
+    const x = (gmWaitX("session-original-1", "1") as { x: string }).x;
+    const policy = {
+      catalogueSha256: GM_WAIT_CATALOGUE_CURRENT_SHA256,
+      historyVerificationId: h.admission.historyVerificationId!,
+      kernelRule,
+    };
+    const store = h.campaign.store;
+    const clock = new GmWaitCustody(store, policy);
+    const duty = store.listFacts().find((f) => WorkshopDutySchema.safeParse(f.value).success)!;
+    signed.authorize(workshopView(store), x, duty.key);
+    const publisher = new WorkshopNoticeAdapter(
+      store,
+      policy.historyVerificationId,
+      signed.fixture.noticeSource,
+    );
+    const group = deriveNoticeEnrolment(
+      workshopView(store),
+      x,
+      duty.key,
+      policy.historyVerificationId,
+      signed.fixture.noticeSource,
+    )!;
+    return { h, signed, proof, x, policy, store, clock, duty, publisher, group };
+  }
+  const WRONG_INVOKER = {
+    ok: false,
+    error: { details: { reason: "GM_WAIT_NEXT_ENROLMENT_ONLY" } },
+  };
+
+  it.each([[false], [true]] as const)(
+    "(forward=%s) a lawful FIRST enrolment with the correct same-X proof is refused by the next-enrolment invoker, lands through its own route, and its receipt is never answered as a next enrolment",
+    async (forward) => {
+      const r = await firstEnrolRig(forward);
+      try {
+        expect(r.group).toBeDefined();
+        const head = r.store.head();
+        // the wrong invoker: the exact group, the exact proof of its own X, a lawful group of the original route. The store fence holds it, and nothing moves.
+        expect(await r.clock.publishNextEnrolment(r.proof, r.group)).toMatchObject(WRONG_INVOKER);
+        expect(r.store.head()).toEqual(head);
+        expect(r.store.getFact(r.group.writes[0]!.key)).toBeUndefined();
+        // its own route is untouched: the owner publishes it through the store
+        const landed = await must(r.publisher.enrol(r.x, r.duty.key)!);
+        expect(landed.replayed).toBe(false);
+        const after = r.store.head();
+        // the receipt exists, the group is the committed one, the proof is the right one, and neither entry point answers it as a next enrolment
+        const both = (custody: GmWaitCustody) => {
+          expect(custody.originalNextEnrolment(r.proof, r.group.intent_id)).toMatchObject(CONFLICT);
+          return custody.publishNextEnrolment(r.proof, r.group);
+        };
+        expect(await both(r.clock)).toMatchObject(CONFLICT);
+        expect(r.store.head()).toEqual(after);
+        await r.h.campaign.close();
+        const reopened = await must(r.h.reopen());
+        const clock2 = new GmWaitCustody(reopened.store, r.policy);
+        expect(reopened.store.head()).toEqual(after);
+        expect(await both(clock2)).toMatchObject(CONFLICT);
+        expect(reopened.store.head()).toEqual(after);
+      } finally {
+        await r.h.campaign.close().catch(() => undefined);
+      }
+    },
+  );
+
+  it.each([[false], [true]] as const)(
+    "(forward=%s) the exact quiet-aftermath terminal with the correct same-X proof is refused by the next-enrolment invoker, lands through publishAftermath, and its receipt is never answered as a next enrolment",
+    async (forward) => {
+      const r = await laneRig(QUIET, forward);
+      try {
+        await must(r.clock.sealOwn(r.x));
+        await must(r.clock.reconcile(r.proof));
+        const terminal = deriveNoticeSettlement(workshopView(r.store), r.enrolment.key, false)!;
+        expect(terminal).toBeDefined();
+        const head = r.store.head();
+        expect(await r.clock.publishNextEnrolment(r.proof, terminal)).toMatchObject(WRONG_INVOKER);
+        expect(r.store.head()).toEqual(head);
+        expect(
+          WorkshopNoticeEnrolmentSchema.parse(r.store.getFact(r.enrolment.key)!.value).state,
+        ).toMatchObject({ status: "PENDING" });
+        // its own route is untouched
+        const done = await must1(r.clock.publishAftermath(r.proof, terminal));
+        expect(done.replayed).toBe(false);
+        const after = r.store.head();
+        const sweep = async (custody: GmWaitCustody) => {
+          expect(custody.originalNextEnrolment(r.proof, terminal.intent_id)).toMatchObject(
+            CONFLICT,
+          );
+          expect(await custody.publishNextEnrolment(r.proof, terminal)).toMatchObject(CONFLICT);
+          // every other operation's receipt of this wait is just as foreign to the next-enrolment entry points
+          for (const intent of [
+            gmWaitMarkerIntentId(r.x),
+            gmWaitReconcileIntentId(r.x),
+            r.enrolment.provenance.group_id.replace("workshop-group:", "workshop-intent:"),
+          ])
+            expect(custody.originalNextEnrolment(r.proof, intent), intent).toMatchObject(CONFLICT);
+        };
+        await sweep(r.clock);
+        expect(r.store.head()).toEqual(after);
+        await r.h.campaign.close();
+        const reopened = await must(r.h.reopen());
+        expect(reopened.store.head()).toEqual(after);
+        await sweep(new GmWaitCustody(reopened.store, r.policy));
+        expect(reopened.store.head()).toEqual(after);
+        // and the genuine next enrolment still goes through ITS invoker afterwards, once, and answers its own retry
+        const x2 = (gmWaitX("session-original-1", "2") as { x: string }).x;
+        r.signed.authorize(workshopView(reopened.store), x2, r.duty.key);
+        const next = deriveNoticeEnrolment(
+          workshopView(reopened.store),
+          x2,
+          r.duty.key,
+          r.policy.historyVerificationId,
+          r.signed.fixture.noticeSource,
+        )!;
+        const clock3 = new GmWaitCustody(reopened.store, r.policy);
+        const first = await must1(
+          clock3.publishNextEnrolment(proofOf("session-original-1", "2"), next),
+        );
+        expect(first.replayed).toBe(false);
+        const retried = await must1(
+          clock3.publishNextEnrolment(proofOf("session-original-1", "2"), next),
+        );
+        expect(retried.replayed).toBe(true);
+        expect(retried.receipt).toEqual(first.receipt);
+      } finally {
+        await r.h.campaign.close().catch(() => undefined);
+      }
+    },
+  );
+
+  it("the next enrolment's own receipt is answered by the proof of its own X only, from the original history, after the slot and the index have advanced past it", async () => {
+    const s = await settled();
+    try {
+      s.authorize();
+      const group = s.derive()!;
+      const first = await must1(s.clock.publishNextEnrolment(s.proof2, group));
+      // advance the current slot and index past the committed group: x2's marker rewrites the index (MARKED), and the reservation is x2's, not the predecessor's
+      const root2 = s.authorize();
+      const enrolment2 = s.store
+        .listFacts()
+        .find(
+          (f) =>
+            f.provenance.group_id === first.receipt.group_id &&
+            WorkshopNoticeEnrolmentSchema.safeParse(f.value).success,
+        )!;
+      await must1(
+        s.clock.publishMarker({
+          proof: s.proof2,
+          initialRequestSha256: root2,
+          request: {
+            cause: "fixture:addressed-notice",
+            triggerRef: "fixture:request-2",
+            target: { unit: WORKSHOP_SECOND, value: 250 },
+            publication: { basis: "fixture-basis", secrecy: "fixture-sealed" },
+          },
+          preparation: {
+            kind: "OWNER_PENDING_ENROLMENT" as const,
+            owner: enrolment2.owner,
+            fact: {
+              key: enrolment2.key,
+              version: enrolment2.version,
+              group_id: enrolment2.provenance.group_id,
+            },
+            digest: sha256Canonical(enrolment2.value),
+          },
+        }),
+      );
+      const head = s.store.head();
+      const check = async (custody: GmWaitCustody) => {
+        expect((await must1(custody.publishNextEnrolment(s.proof2, group))).receipt).toEqual(
+          first.receipt,
+        );
+        expect(custody.originalNextEnrolment(s.proof2, group.intent_id)).toMatchObject({
+          ok: true,
+        });
+        // the predecessor's proof and a third wait's proof are still refused
+        expect(custody.originalNextEnrolment(s.proof, group.intent_id)).toMatchObject(CONFLICT);
+        expect(
+          custody.originalNextEnrolment(proofOf("session-original-1", "3"), group.intent_id),
+        ).toMatchObject(CONFLICT);
+      };
+      await check(s.clock);
+      await s.h.campaign.close();
+      const reopened = await must(s.h.reopen());
+      expect(reopened.store.head()).toEqual(head);
+      await check(new GmWaitCustody(reopened.store, s.policy));
+      expect(reopened.store.head()).toEqual(head);
     } finally {
       await s.h.campaign.close().catch(() => undefined);
     }
