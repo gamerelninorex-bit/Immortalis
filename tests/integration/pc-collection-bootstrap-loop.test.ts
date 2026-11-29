@@ -945,7 +945,10 @@ it.each([
         const write = record.group.writes[0]!;
         for (const group of [
           { ...record.group, reads: record.group.reads.slice(0, -1) },
-          { ...record.group, rule: { ...record.group.rule, native_pin: null } },
+          {
+            ...record.group,
+            rule: { ...record.group.rule, native_pin: "2026-11-29T09:21:47.350Z" },
+          },
           {
             ...record.group,
             writes: [
