@@ -70,9 +70,9 @@ export const ACT_1A1_CHECKPOINT_SUFFIX = "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z"
 const predecessorPaths: ReadonlySet<string> = new Set(ACT_1A1_SOURCE_PATHS);
 
 /** Compare an earlier slice's byte pin at the last reviewed cut for a path changed by ACT-1A.1. */
-export function predecessorBytes(path: string): Buffer {
+export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
   return predecessorPaths.has(path)
-    ? execFileSync("git", ["show", `${ACT_1A1_BASE}:${path}`], { maxBuffer: 16 * 1024 * 1024 })
+    ? execFileSync("git", ["show", `${base}:${path}`], { maxBuffer: 16 * 1024 * 1024 })
     : readFileSync(path);
 }
 

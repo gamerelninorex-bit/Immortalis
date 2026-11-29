@@ -22,7 +22,6 @@ import {
   type TrustedObservationCapture,
 } from "@immortalis/engine";
 import {
-  bindDevelopmentEvidence,
   publishRefereeDocument,
   readConfig,
   type ProtectedRefereeExchange,
@@ -103,10 +102,11 @@ export function collectionObservationBroker(
             keyDigest: refereeHostKeyDigest(configured.secret),
           });
           if (!question) return unavailable;
-          if (!(await bindDevelopmentEvidence(exchange, question)) || closed) return unavailable;
+          if (closed) return unavailable;
           const task = await publishRefereeDocument(exchange, {
             task_id: question.taskId,
             operation: REFEREE_OP_I002_DEVELOPMENT,
+            developmentEvidence: question,
             document: (nonce) => ({
               task_id: question.taskId,
               operation: REFEREE_OP_I002_DEVELOPMENT,

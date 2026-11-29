@@ -748,14 +748,16 @@ export async function publishTask(
   });
 }
 
+type DevelopmentEvidenceSelection = {
+  readonly finalCredit: string;
+  readonly predecessor: string;
+  readonly digest: string;
+};
+
 /** Keep one selected evidence digest per final occurrence and predecessor in the existing referee exchange. */
-export async function bindDevelopmentEvidence(
+async function bindDevelopmentEvidence(
   p: ExchangeParams,
-  selection: {
-    readonly finalCredit: string;
-    readonly predecessor: string;
-    readonly digest: string;
-  },
+  selection: DevelopmentEvidenceSelection,
 ): Promise<boolean> {
   const occurrence = {
     operation: REFEREE_OP_I002_DEVELOPMENT,
@@ -793,10 +795,20 @@ export async function publishRefereeDocument(
     task_id: string;
     operation: ExchangeOperation;
     document: (nonce: string) => Record<string, unknown>;
+    developmentEvidence?: DevelopmentEvidenceSelection;
   },
 ): Promise<Result<RefereeTaskFile, ExchangeErrorCode>> {
   if (!RefereeTaskIdSchema.safeParse(input.task_id).success)
     return fail("TASK_MALFORMED", "the task identity is not valid");
+  if (
+    input.developmentEvidence &&
+    (input.operation !== REFEREE_OP_I002_DEVELOPMENT ||
+      !(await bindDevelopmentEvidence(p, input.developmentEvidence)))
+  )
+    return fail(
+      "TASK_CONFLICT",
+      "the final occurrence already has a different evidence selection or its selection is unavailable",
+    );
   const fs = fsOf(p);
   const nonce = randomBytes(16).toString("hex");
   const file: RefereeTaskFile = {

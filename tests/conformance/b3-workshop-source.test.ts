@@ -1,5 +1,6 @@
 import {
   ACT_1A1_BASE_CATALOGUE,
+  ACT_1A1_INTEGRATION_BASE,
   ACT_1A1_SOURCE_PATHS,
   preDevelopmentKinds,
   predecessorBytes,
@@ -175,7 +176,7 @@ describe("B3 catalogue and historical source custody", () => {
     const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
     for (const [path, pin] of Object.entries(B3_SHARED_DELTAS)) {
       expect(sha(gitB3BaseFile(path)), path).toBe(pin.base);
-      expect(sha(predecessorBytes(path)), path).toBe(pin.head);
+      expect(sha(predecessorBytes(path, ACT_1A1_INTEGRATION_BASE)), path).toBe(pin.head);
       expect(pin.base, path).not.toBe(pin.head);
     }
   });

@@ -1,5 +1,5 @@
 import {
-  ACT_1A1_BASE,
+  ACT_1A1_INTEGRATION_BASE,
   ACT_1A1_BASE_CATALOGUE,
   ACT_1A1_SOURCE_PATHS,
   predecessorBytes,
@@ -33,7 +33,7 @@ describe("IF-6b independent draft scope", () => {
         "diff",
         "--name-only",
         IF6B_BASE_COMMIT,
-        ACT_1A1_BASE,
+        ACT_1A1_INTEGRATION_BASE,
         "--",
         ...roots,
       ),
