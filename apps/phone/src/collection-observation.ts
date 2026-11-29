@@ -62,6 +62,7 @@ export function collectionObservationBroker(
   const exchange = { stateDir: config.operatorDir, campaignId: config.campaignId };
   let sequence = 0;
   let active: TrustedObservationCapture | undefined;
+  const submitting = new Set<string>();
   let interaction: string | undefined;
   function serial() {
     let tail: Promise<unknown> = Promise.resolve();
@@ -86,45 +87,46 @@ export function collectionObservationBroker(
           (pendingDevelopment && hasAdjudicatedDevelopment(pendingDevelopment))
         )
           return unavailable;
+        const registry = await readConfig(exchange, uid);
+        const configured =
+          registry.ok &&
+          registry.value.hosts.find(
+            (host) =>
+              host.host_id === hostId && host.operations.includes(REFEREE_OP_I002_DEVELOPMENT),
+          );
+        if (closed || !configured) return unavailable;
         const opened = await CanonicalCampaign.open(config.campaignDir);
         if (!opened.ok) return unavailable;
+        let question: Awaited<ReturnType<typeof openDevelopmentJudgment>>;
         try {
           if (opened.value.store.head().campaign_id !== config.campaignId) return unavailable;
-          const registry = await readConfig(exchange, uid);
-          const configured =
-            registry.ok &&
-            registry.value.hosts.find(
-              (h) => h.host_id === hostId && h.operations.includes(REFEREE_OP_I002_DEVELOPMENT),
-            );
-          if (!configured) return unavailable;
-          const question = await openDevelopmentJudgment(opened.value.store, ids, {
+          question = await openDevelopmentJudgment(opened.value.store, ids, {
             id: hostId,
             keyDigest: refereeHostKeyDigest(configured.secret),
           });
-          if (!question) return unavailable;
-          if (closed) return unavailable;
-          const task = await publishRefereeDocument(exchange, {
-            task_id: question.taskId,
-            operation: REFEREE_OP_I002_DEVELOPMENT,
-            developmentEvidence: question,
-            document: (nonce) => ({
-              task_id: question.taskId,
-              operation: REFEREE_OP_I002_DEVELOPMENT,
-              nonce,
-              context_digest: question.digest,
-              context: question.context,
-              response_shape: z.toJSONSchema(PcDevelopmentJudgmentAnswerSchema),
-              purpose:
-                "Judge I-002/WS-016 §18.B development only from the delivered, immutable retained observations and owner records. A C development requires durable personal adaptation and independently sustained execution compared with the earlier affirmative limitation. Repeated quantities, mere success, elapsed time or external aid do not establish development. Distinguish revelation, expression constraint and insufficient evidence. Cite only supported delivered observations. Give your qualitative grounds and no grade.",
-            }),
-          });
-          if (!task.ok || closed) return unavailable;
-          question.bindNonce(task.value.nonce);
-          judgment = { question, host: hostId };
-          return { ok: true, message: `material reassessment task ${question.taskId}` };
         } finally {
           await opened.value.close();
         }
+        if (closed || !question) return unavailable;
+        const task = await publishRefereeDocument(exchange, {
+          task_id: question.taskId,
+          operation: REFEREE_OP_I002_DEVELOPMENT,
+          developmentEvidence: question,
+          document: (nonce) => ({
+            task_id: question.taskId,
+            operation: REFEREE_OP_I002_DEVELOPMENT,
+            nonce,
+            context_digest: question.digest,
+            context: question.context,
+            response_shape: z.toJSONSchema(PcDevelopmentJudgmentAnswerSchema),
+            purpose:
+              "Judge I-002/WS-016 §18.B development only from the delivered, immutable retained observations and owner records. A C development requires durable personal adaptation and independently sustained execution compared with the earlier affirmative limitation. Repeated quantities, mere success, elapsed time or external aid do not establish development. Distinguish revelation, expression constraint and insufficient evidence. Cite only supported delivered observations. Give your qualitative grounds and no grade.",
+          }),
+        });
+        if (!task.ok || closed) return unavailable;
+        question.bindNonce(task.value.nonce);
+        judgment = { question, host: hostId };
+        return { ok: true, message: `material reassessment task ${question.taskId}` };
       });
     },
     available(taskId, hostId) {
@@ -159,32 +161,41 @@ export function collectionObservationBroker(
       }
       if (!hosts.has(hostId) || task.operation !== REFEREE_OP_PC_COLLECTION_EXECUTION)
         return unavailable;
+      if (submitting.has(task.task_id)) return unavailable;
       const capture = active;
       if (capture?.taskId === task.task_id && capture.isOpen()) {
         if (task.document["context_digest"] !== capture.digest) return unavailable;
-        const result = await capture.submit(
-          (publish) =>
-            atDispatchCut(async () => {
-              if (closed || active !== capture)
-                return fail("AUTHORITY_DENIED", unavailable.message);
-              const opened = await CanonicalCampaign.open(config.campaignDir);
-              if (!opened.ok) return fail("AUTHORITY_DENIED", unavailable.message);
-              try {
-                return await publish(opened.value.store);
-              } finally {
-                await opened.value.close();
+        submitting.add(capture.taskId);
+        try {
+          const result = await capture.submit(
+            (publish) =>
+              atDispatchCut(async () => {
+                if (closed || active !== capture)
+                  return fail("AUTHORITY_DENIED", unavailable.message);
+                const opened = await CanonicalCampaign.open(config.campaignDir);
+                if (!opened.ok) return fail("AUTHORITY_DENIED", unavailable.message);
+                try {
+                  const store = opened.value.store;
+                  return store.head().campaign_id === config.campaignId
+                    ? await publish(store)
+                    : fail("AUTHORITY_DENIED", unavailable.message);
+                } finally {
+                  await opened.value.close();
+                }
+              }),
+            vouch,
+          );
+          if (result.ok) return retained;
+          return result.error.code === "UNKNOWN_OUTCOME"
+            ? {
+                ok: false,
+                message:
+                  "the observation outcome is unknown; retry the identical answer to reconcile",
               }
-            }),
-          vouch,
-        );
-        if (result.ok) return retained;
-        return result.error.code === "UNKNOWN_OUTCOME"
-          ? {
-              ok: false,
-              message:
-                "the observation outcome is unknown; retry the identical answer to reconcile",
-            }
-          : unavailable;
+            : unavailable;
+        } finally {
+          submitting.delete(capture.taskId);
+        }
       }
       const opened = await CanonicalCampaign.open(config.campaignDir);
       if (!opened.ok) return unavailable;

@@ -28,7 +28,7 @@ import {
   openDevelopmentJudgment,
   nativeDevelopmentPlan,
   refereeHostKeyDigest,
-  type CanonicalCampaign,
+  CanonicalCampaign,
 } from "@immortalis/engine";
 import {
   REFEREE_OP_PC_COLLECTION_EXECUTION,
@@ -638,6 +638,13 @@ it.each([
                 throw new Error("submission stopped before the controlled cut");
               }),
             ]);
+            const reopen = vi.spyOn(CanonicalCampaign, "open");
+            try {
+              expect((await broker.referee.submit({ task, hostId, vouch })).ok).toBe(false);
+              expect(reopen).not.toHaveBeenCalled();
+            } finally {
+              reopen.mockRestore();
+            }
             let dispatched = false;
             const next =
               race === "session-ended"
