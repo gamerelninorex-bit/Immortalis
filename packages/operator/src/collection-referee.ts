@@ -14,6 +14,8 @@ import {
 } from "@immortalis/contracts";
 import {
   interpretCycleAnswer,
+  vouchedCycleReading,
+  refereeHostKeyDigest,
   interpretDelegatedSelection,
   interpretPcCollectionReachAnswer,
 } from "@immortalis/engine";
@@ -136,6 +138,7 @@ export type CollectionAsked =
       readonly task_id: string;
       readonly answer: unknown;
       readonly host: { readonly host_id: string; readonly claimed_model: string | null };
+      readonly vouched_cycle?: object;
     }
   | { readonly kind: "PENDING"; readonly task_id: string }
   | { readonly kind: "UNAVAILABLE"; readonly message: string }
@@ -176,13 +179,30 @@ export async function askCollection(
       return { kind: "UNAVAILABLE", message: "the referee has not supplied a valid reading" };
     if (got.value === null) return { kind: "PENDING", task_id: id };
     const invalid = validateCollectionReading(operation, task, got.value.answer);
-    if (invalid === null)
+    if (invalid === null) {
+      const answeringHost = binding.value.hosts.find((h) => h.host_id === got.value?.host_id);
+      const vouched =
+        operation === "PC_COLLECTION_CYCLE" &&
+        answeringHost &&
+        PcCollectionCycleAnswerSchema.safeParse(got.value.answer).data?.timber_handling
+          ? vouchedCycleReading(
+              got.value,
+              {
+                campaignId: p.campaignId,
+                taskId: id,
+                nonce: published.value.nonce,
+              },
+              refereeHostKeyDigest(answeringHost.secret),
+            )
+          : undefined;
       return {
         kind: "ANSWERED",
         task_id: id,
         answer: got.value.answer,
         host: { host_id: got.value.host_id, claimed_model: got.value.claimed_model },
+        ...(vouched ? { vouched_cycle: vouched } : {}),
       };
+    }
     await setAsideDecision(p, id, invalid);
   }
   return { kind: "REFUSED", message: "the bounded referee attempts are exhausted" };
@@ -202,7 +222,7 @@ export function collectionRefereeHosts(p: CollectionExchange): {
     task: CollectionTask,
   ): Promise<unknown> => {
     const got = await askCollection(p, operation, task);
-    if (got.kind === "ANSWERED") return got.answer;
+    if (got.kind === "ANSWERED") return got.vouched_cycle ?? got.answer;
     if (got.kind === "PENDING") throw new Error("the referee has not supplied a valid reading");
     throw new Error(got.message);
   };

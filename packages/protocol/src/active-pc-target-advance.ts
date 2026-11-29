@@ -43,6 +43,7 @@ import {
   pcCollectionCrossingClear,
   namedActorCapabilityCloseProvider,
   nativeDevelopmentPlan,
+  publishNativeTimberBasis,
   type AdjudicatedDevelopment,
   pcCapabilityCloseProvider,
   populationBarrierEvaluator,
@@ -473,11 +474,17 @@ export async function advanceActivePcToTarget(
         return refusal();
     }
     const resolution = { ...transaction, continues: heldId, requested } satisfies ResolutionRequest;
-    const preparedDevelopment =
+    const freshFinish =
       isNativeFinish &&
-      bound.development &&
       !existing &&
-      !store.getFact(temporalTransactionAuthorityKey(transaction.transaction_id))
+      !store.getFact(temporalTransactionAuthorityKey(transaction.transaction_id));
+    if (freshFinish) {
+      const basis = await publishNativeTimberBasis(store, resolution);
+      if (basis && !basis.ok && basis.error.code === "UNKNOWN_OUTCOME") return unknownOutcome();
+      before = store.head().revision;
+    }
+    const preparedDevelopment =
+      freshFinish && bound.development
         ? await nativeDevelopmentPlan(store, resolution, bound.development)
         : undefined;
     const advanced = await coordinator.advance(

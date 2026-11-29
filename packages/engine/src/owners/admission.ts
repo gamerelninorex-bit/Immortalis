@@ -120,7 +120,10 @@ import { cultureAdjudicationGroupCheck } from "../culture-adjudication/admission
 import { refereeGroupCheck, refereeQualificationViolation } from "../referee/admission.ts";
 import { ktiGroupCheck } from "../kti/admission.ts";
 import { logisticsGroupCheck } from "../logistics/admission.ts";
-import { pcCapabilityGroupCheck } from "../pc-capability/admission.ts";
+import {
+  pcCapabilityGroupCheck,
+  qualifiedTimberBasisHistoricalCheck,
+} from "../pc-capability/admission.ts";
 import {
   pcCollectionGroupCheck,
   sceneClosureGroupCheck,
@@ -575,11 +578,38 @@ function nativeCloseCheck(
   group: CommitGroup,
   state: CampaignState,
   history: Parameters<WriteAdmission["check"]>[2],
+  historical = false,
 ): Rejection | null {
-  const violation = nativeInitialCloseViolation(group, state, (id) =>
-    admissionCommittedGroup(history, state, id),
+  const violation = nativeInitialCloseViolation(
+    group,
+    state,
+    (id) => admissionCommittedGroup(history, state, id),
+    historical,
   );
   return violation === null ? null : reject("REFERENCE_INVALID", violation);
+}
+
+function qualifiedCycleHistoricalCheck(
+  group: CommitGroup,
+  state: CampaignState,
+  receipt?: CommitReceipt,
+) {
+  const qualified = group.writes.some(
+    (w) =>
+      resolveKey(w.key)?.kind.id === "pc_collection_cycle_attestation" &&
+      (w.value as { timber_handling?: unknown } | null)?.timber_handling !== undefined,
+  );
+  if (!qualified) return null;
+  if (
+    receipt?.basis.spec_lock_sha256 !== ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 ||
+    group.owner !== OWNER_PC_EXISTENCE ||
+    group.facet !== FACET_PC_COLLECTION_MECHANISM
+  )
+    return reject(
+      "REFERENCE_INVALID",
+      "the qualified attestation requires its original I-002 source and owner",
+    );
+  return pcCollectionGroupCheck(group, state, true);
 }
 
 function developmentCheck(
@@ -595,7 +625,7 @@ function developmentCheck(
         "REFERENCE_INVALID",
         "the development close requires its adopted source-lock lineage",
       );
-    const violation = developmentGroupViolation(group, state.facts, at);
+    const violation = developmentGroupViolation(group, state.facts, at, receipt !== undefined);
     return violation === null ? null : reject("REFERENCE_INVALID", violation);
   }
   const observation = (key: string) =>
@@ -723,7 +753,7 @@ function buildCanonicalAdmission(
     checkpointVerifierId:
       selectedHistoryId +
       (workshop ? WORKSHOP_RESOLVER_VERIFIER_SEGMENT + ":" + sha256Canonical(candidates) : "") +
-      "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z",
+      "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1",
     historicalFenceAdmission(group, state) {
       return judgedFor(group, state).view;
     },
@@ -757,7 +787,9 @@ function buildCanonicalAdmission(
           workshop,
           judged.context.binding?.historyId ?? selectedHistoryId,
         ) ??
-        nativeCloseCheck(group, state, history) ??
+        qualifiedCycleHistoricalCheck(group, state, receipt) ??
+        qualifiedTimberBasisHistoricalCheck(group, state) ??
+        nativeCloseCheck(group, state, history, true) ??
         checkCollectionObservation(group, state, history, receipt) ??
         developmentCheck(group, state, history, receipt) ??
         msActorGroupCheck(group, state) ??

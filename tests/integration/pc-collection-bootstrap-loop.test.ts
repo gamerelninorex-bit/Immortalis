@@ -17,6 +17,8 @@ import {
   entryHash,
   groupSha256,
 } from "../../packages/engine/src/commit/campaign-core.ts";
+import { pcCapabilityGroupCheck } from "../../packages/engine/src/pc-capability/admission.ts";
+import { PC_CAPABILITY_RULE } from "../../packages/engine/src/owners/registry.ts";
 import { collectionObservationBroker } from "../../apps/phone/src/collection-observation.ts";
 import {
   CANONICAL_OWNER_REGISTRY,
@@ -33,6 +35,12 @@ import {
 import {
   REFEREE_OP_PC_COLLECTION_EXECUTION,
   BUILD_SPEC_IDENTITY,
+  CANON_WRITE_AUTHORITY,
+  OWNER_PC_EXISTENCE,
+  FACET_PC_CAPABILITY_PROFILE,
+  PC_ESTABLISHMENT_ACCEPTED_GENERATION_HISTORY,
+  pcCapabilityBasisKey,
+  type CommitGroup,
   type JournalEntry,
   pcExistenceContractKey,
   pcCapabilityKey,
@@ -48,6 +56,8 @@ import {
   earnedNativeCollection,
 } from "../../packages/engine/src/pc-collection/native-finish.ts";
 import {
+  askCollection,
+  collectionRefereeHosts,
   attestCycle,
   bindHost,
   readConfig,
@@ -341,7 +351,18 @@ describe("the original-campaign bootstrap and the first consequential loop, by t
 });
 
 it.each([
-  { name: "supported development", develops: true, lostAcknowledgment: null, race: null },
+  {
+    name: "supported development after interruption at attestation",
+    develops: true,
+    lostAcknowledgment: null,
+    race: null,
+  },
+  {
+    name: "ordinary timber with an unvouched classification",
+    develops: false,
+    lostAcknowledgment: null,
+    race: null,
+  },
   { name: "aided execution", develops: false, lostAcknowledgment: null, race: null },
   {
     name: "lost acknowledgment before amendment",
@@ -375,7 +396,7 @@ it.each([
   },
 ] as const)(
   "preserves physical credit through $name",
-  async ({ develops, lostAcknowledgment, race }) => {
+  async ({ name, develops, lostAcknowledgment, race }) => {
     const faculty = { section: "embodiment_topology", index: 0 };
     const limitation = { section: "identity_agency", index: 0 };
     const { dirs } = await observationCampaign({
@@ -413,21 +434,136 @@ it.each([
       expect((await declareClosedSetting(confirm("closed"), fileOf(declaration))).status).toBe(
         "SETTING_DECLARED",
       );
+      const ordinary = name === "ordinary timber with an unvouched classification";
+      const interrupted = name === "supported development after interruption at attestation";
+      const collection = new PcCollectionAdapter(store);
+      const cycle = collection.cycleTask(PC_ID, SALT.mechanism)!;
+      const answer = { ...cycleAnswer(cycle), timber_handling: { faculty, limitation } };
+      let attestHost: (task: typeof cycle) => Promise<unknown> = async () => answer;
+      if (!ordinary) {
+        const p = {
+          stateDir: dirs.operatorDir,
+          campaignId: LOCALITY_CAMPAIGN,
+          operatorUid: s.operator.uid,
+          polls: 0,
+          pollMs: 0,
+        };
+        const binding = await bindHost({
+          ...p,
+          hostId: "gm-cycle",
+          operations: ["PC_COLLECTION_CYCLE"],
+        });
+        if (!binding.ok) throw new Error(binding.error.message);
+        const config = await readConfig(p, s.operator.uid);
+        if (!config.ok) throw new Error(config.error.message);
+        const pending = await askCollection(p, "PC_COLLECTION_CYCLE", cycle);
+        if (pending.kind !== "PENDING") throw new Error(JSON.stringify(pending));
+        expect(
+          (
+            await submitDecision(p, {
+              host_id: "gm-cycle",
+              secret: config.value.hosts.find((h) => h.host_id === "gm-cycle")!.secret,
+              task_id: pending.task_id,
+              claimed_model: null,
+              answer,
+            })
+          ).ok,
+        ).toBe(true);
+        if (interrupted) {
+          // Model termination after the attestation's durable write and before optional basis publication.
+          expect(
+            (
+              await collection.attestCycle({
+                pc_id: PC_ID,
+                mechanism_id: SALT.mechanism,
+                answer: await collectionRefereeHosts(p).attestHost(cycle),
+              })
+            ).ok,
+          ).toBe(true);
+        }
+        attestHost = collectionRefereeHosts(p).attestHost;
+      }
+      const basisKey = pcCapabilityBasisKey(PC_ID, "timber-handling");
+      if (interrupted) {
+        expect(collection.attestation(PC_ID, SALT.mechanism)).toBeDefined();
+        expect(store.getFact(basisKey)).toBeUndefined();
+        await s.close();
+        s = await open(dirs);
+        store = s.campaign.store;
+        attestHost = async () => {
+          throw new Error("the retained attestation already answers this task");
+        };
+      }
       expect(
-        (
-          await attestCycle(
-            {
-              ...confirm("attest"),
-              attestHost: async (task) => ({
-                ...cycleAnswer(task),
-                timber_handling: { faculty, limitation },
-              }),
-            },
-            { mechanism_id: SALT.mechanism },
-          )
-        ).status,
+        (await attestCycle({ ...confirm("attest"), attestHost }, { mechanism_id: SALT.mechanism }))
+          .status,
       ).toBe("COLLECTION_COMMITTED");
+      const attestation = new PcCollectionAdapter(store).attestation(PC_ID, SALT.mechanism)!;
+      expect(attestation.value.timber_handling).toEqual(
+        ordinary ? undefined : { faculty, limitation },
+      );
+      expect(store.getFact(basisKey)).toBeUndefined();
       expect(capability()).toBeUndefined();
+
+      if (ordinary || interrupted) {
+        // An accepted but unrelated claim cannot substitute for the referee's classified limitation.
+        // Both the old claim-only form and a pinned attestation with substituted content are refused.
+        const contract = store.getFact(pcExistenceContractKey(PC_ID))!;
+        const pinned = ordinary
+          ? [contract]
+          : [contract, attestation.fact, store.getFact(PLAYER_CHARACTER_BINDING_KEY)!];
+        const claimSubstitution: CommitGroup = {
+          campaign_id: LOCALITY_CAMPAIGN,
+          owner: OWNER_PC_EXISTENCE,
+          facet: FACET_PC_CAPABILITY_PROFILE,
+          group_id: `pc-timber-basis-group:${PC_ID}`,
+          intent_id: `pc-timber-basis-intent:${PC_ID}`,
+          cause: `pc-timber-basis-cause:${PC_ID}`,
+          rule: PC_CAPABILITY_RULE,
+          authority: CANON_WRITE_AUTHORITY,
+          reads: pinned.map((fact) => ({ key: fact.key, version: fact.version })),
+          depends_on: [...new Set(pinned.map((fact) => fact.provenance.group_id))],
+          writes: [
+            {
+              key: basisKey,
+              owner: OWNER_PC_EXISTENCE,
+              facet: FACET_PC_CAPABILITY_PROFILE,
+              expected_version: 0,
+              unit: null,
+              basis: "referee-host-decision",
+              secrecy: "engine-internal",
+              value: {
+                pc_id: PC_ID,
+                capability_id: "timber-handling",
+                marker: null,
+                establishment: {
+                  method: PC_ESTABLISHMENT_ACCEPTED_GENERATION_HISTORY,
+                  contract: { fact_key: contract.key, version: contract.version },
+                  claims: [faculty, { section: "continuity_rule", index: 0 }],
+                  ...(ordinary
+                    ? {}
+                    : {
+                        timber_qualification: {
+                          attestation: {
+                            fact_key: attestation.fact.key,
+                            version: attestation.fact.version,
+                          },
+                          binding: {
+                            fact_key: PLAYER_CHARACTER_BINDING_KEY,
+                            version: pinned[2]!.version,
+                          },
+                        },
+                      }),
+                },
+              },
+            },
+          ],
+        };
+        expect(pcCapabilityGroupCheck(claimSubstitution, store.canonicalState())).toMatchObject({
+          code: "REFERENCE_INVALID",
+          message: expect.stringContaining("exact retained GM cycle qualification"),
+        });
+      }
 
       async function start(id: string) {
         expect((await collect(confirm(id), INPUT(3))).status).toBe("COLLECTION_COMMITTED");
@@ -439,8 +575,26 @@ it.each([
       expect((await collectFinish(confirm("initial-finish"))).status).toBe(
         "PC_TARGET_ADVANCE_COMMITTED",
       );
+      expect(reserveOf(s.campaign)).toBe(3);
+      if (ordinary) {
+        expect(store.getFact(basisKey)).toBeUndefined();
+        expect(capability()).toBeUndefined();
+        return;
+      }
       expect(capability()?.value.marker).toBeNull();
       expect(capability()?.fact.version).toBe(1);
+      expect(store.getFact(basisKey)?.value).toMatchObject({
+        establishment: {
+          claims: [faculty, limitation],
+          timber_qualification: {
+            attestation: { fact_key: attestation.fact.key, version: attestation.fact.version },
+            binding: {
+              fact_key: PLAYER_CHARACTER_BINDING_KEY,
+              version: store.getFact(PLAYER_CHARACTER_BINDING_KEY)!.version,
+            },
+          },
+        },
+      });
 
       const exchange = {
         stateDir: dirs.operatorDir,

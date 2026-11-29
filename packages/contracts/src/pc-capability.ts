@@ -148,6 +148,15 @@ export const PcAcceptedGenerationHistoryEstablishmentSchema = z
     method: z.literal(PC_ESTABLISHMENT_ACCEPTED_GENERATION_HISTORY),
     contract: z.strictObject({ fact_key: Id, version: Version.min(1) }),
     claims: z.array(PcClaimLocatorSchema).min(1),
+    timber_qualification: z
+      .strictObject({
+        attestation: z.strictObject({ fact_key: Id, version: Version.min(1) }),
+        binding: z.strictObject({
+          fact_key: z.literal(PLAYER_CHARACTER_BINDING_KEY),
+          version: Version.min(1),
+        }),
+      })
+      .optional(),
   })
   .superRefine((e, ctx) => {
     const seen = new Set(e.claims.map((c) => `${c.section}#${c.index}`));

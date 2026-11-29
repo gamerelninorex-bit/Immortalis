@@ -698,6 +698,7 @@ export const PcCollectionCycleAttestationSchema = z.strictObject({
     permission: z.literal("permission.rule.adjudicate"),
   }),
   meaning: z.literal(PC_CYCLE_MEANING),
+  timber_handling: PcTimberHandlingQualificationSchema.optional(),
   actuator_ground: Text,
   cycle_ground: Text,
   grounds: z.array(Text),

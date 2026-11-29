@@ -1,4 +1,6 @@
+import { consumeQualifiedCycle } from "./qualified-cycle.ts";
 import {
+  CANON_WRITE_AUTHORITY,
   FACET_PC_COLLECTION_MECHANISM,
   FACET_PC_INTRINSIC_CLARIFICATION,
   PcDelegatedClarificationSchema,
@@ -142,7 +144,11 @@ const need = (
 };
 
 /** Groups of the PC owner's collection facets: the commitment-of-record, the PC-owned request and the P-1 mechanism. */
-export function pcCollectionGroupCheck(group: CommitGroup, state: CampaignState): Rejection | null {
+export function pcCollectionGroupCheck(
+  group: CommitGroup,
+  state: CampaignState,
+  historical = false,
+): Rejection | null {
   if (group.writes.length !== 1)
     return reject("VALUE_INVALID", "one publication establishes exactly one PC collection fact");
   const w = group.writes[0]!;
@@ -189,7 +195,43 @@ export function pcCollectionGroupCheck(group: CommitGroup, state: CampaignState)
     return v ? ref(v, { key: w.key }) : null;
   }
   if (kind === "pc_collection_cycle_attestation" && group.facet === FACET_PC_COLLECTION_MECHANISM) {
-    const a = PcCollectionCycleAttestationSchema.parse(w.value);
+    const parsed = PcCollectionCycleAttestationSchema.safeParse(w.value);
+    if (!parsed.success) return ref("invalid cycle attestation", { key: w.key });
+    const a = parsed.data;
+    if (a.timber_handling) {
+      if (!historical && !consumeQualifiedCycle(group))
+        return ref("the timber classification requires the exact authenticated cycle answer");
+      const mechanism = state.facts.get(a.mechanism.fact_key);
+      const mechanismId = PcCollectionMechanismSchema.safeParse(mechanism?.value).data
+        ?.mechanism_id;
+      const slot = `${a.pc_id}:${mechanismId}`;
+      const facts = [
+        mechanism,
+        state.facts.get(a.contract.fact_key),
+        state.facts.get(TEMPORAL_STATE_KEY),
+        ...(a.clarified ?? []).map((claim) => state.facts.get(claim.clarification.fact_key)),
+      ];
+      if (
+        !mechanismId ||
+        !facts.every((fact) => fact !== undefined) ||
+        group.group_id !== `pc-attest-group:${slot}` ||
+        group.intent_id !== `pc-attest-intent:${slot}` ||
+        group.cause !== `pc-attest-cause:${slot}` ||
+        w.expected_version !== 0 ||
+        w.unit !== null ||
+        w.basis !== REFEREE_DECISION_BASIS ||
+        w.secrecy !== REFEREE_SECRECY ||
+        !canonicalEqual(group.authority, CANON_WRITE_AUTHORITY) ||
+        !canonicalEqual(
+          group.reads,
+          facts.map((fact) => ({ key: fact!.key, version: fact!.version })),
+        ) ||
+        !canonicalEqual(group.depends_on, [
+          ...new Set(facts.map((fact) => fact!.provenance.group_id)),
+        ])
+      )
+        return ref("the timber classification is issued once in the I-002 cycle attestation");
+    }
     // v0.3 F-2: the I-002 owner's versioned attestation, created once and re-derived
     if (!canonicalEqual(group.rule, PC_COLLECTION_ATTESTATION_RULE))
       return ref("an attestation is governed by the ratified v0.3 P-1 attestation rule", {

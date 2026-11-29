@@ -21,6 +21,7 @@ import {
   pcCapabilityEstablishmentViolation,
 } from "./derive.ts";
 import { isPcRandomizedBasis, pcCapabilityDrawStateExists } from "./randomized.ts";
+import { timberBasisViolation } from "../pc-collection/timber-basis.ts";
 
 /**
  * IM-11 admission for the PC capability profile facet of the one I-002 PC owner (IM-03 owner resolution; WS-016 §§2, 3,
@@ -72,6 +73,19 @@ export function pcCapabilityGroupCheck(group: CommitGroup, state: CampaignState)
   );
 }
 
+/** Old accepted-history records retain their original reading. A qualified basis is replayed at its actual pre-state. */
+export function qualifiedTimberBasisHistoricalCheck(group: CommitGroup, state: CampaignState) {
+  const write = group.writes.find((w) => resolveKey(w.key)?.kind.id === "pc_capability_basis");
+  if (
+    !write ||
+    !(write.value as { establishment?: { timber_qualification?: unknown } } | null)?.establishment
+      ?.timber_qualification
+  )
+    return null;
+  const parsed = PcCapabilityBasisSchema.safeParse(write.value);
+  return parsed.success ? checkBasis(group, state, write) : ref("invalid qualified timber basis");
+}
+
 type Write = CommitGroup["writes"][number];
 
 const bad = (message: string, details?: Record<string, unknown>) =>
@@ -108,6 +122,8 @@ function checkBasis(group: CommitGroup, state: CampaignState, w: Write): Rejecti
       );
     }
   }
+  const qualification = timberBasisViolation(group, b, state.facts);
+  if (qualification) return ref(qualification, { key: w.key });
   const established = pcCapabilityEstablishmentViolation(b, state.facts);
   if (established) return ref(established, { key: w.key });
   const boundary = pcCapabilityBoundaryViolation(

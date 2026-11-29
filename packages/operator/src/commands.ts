@@ -4,9 +4,6 @@ import {
   CanonicalTimeSchema,
   COLLECTION_OUTCOME_UNKNOWN,
   EntityId,
-  ORIGINAL_ACTIVATION,
-  PC_ESTABLISHMENT_ACCEPTED_GENERATION_HISTORY,
-  PcCollectionCycleAnswerSchema,
   PC_COLLECTION_COMMITTED,
   PC_COLLECTION_FINISH_TRIGGER,
   PROTOCOL_OP_CEASE_CONFIRMED_PC_COLLECTION,
@@ -52,7 +49,6 @@ import {
 import {
   LogisticsAdapter,
   PcCollectionAdapter,
-  PcCapabilityAdapter,
   StageProviderRegistry,
   TemporalCoordinator,
   canonicalEqual,
@@ -1416,43 +1412,7 @@ export async function attestCycle(ctx: CommandContext, input: unknown): Promise<
     mechanism_id: parsed.data.mechanism_id,
     answer,
   });
-  if (written.ok) {
-    const reading = PcCollectionCycleAnswerSchema.safeParse(answer);
-    const qualification = reading.success ? reading.data.timber_handling : undefined;
-    const attestation = adapter.attestation(pcId, parsed.data.mechanism_id)?.value;
-    if (
-      qualification &&
-      attestation &&
-      campaign.binding()?.value.transition.type === ORIGINAL_ACTIVATION &&
-      !canonicalEqual(qualification.faculty, qualification.limitation) &&
-      [qualification.faculty, qualification.limitation].every((locator) =>
-        attestation.claims.some((claim) => canonicalEqual(claim, locator)),
-      )
-    ) {
-      const basis = await new PcCapabilityAdapter(campaign.store).receiveCapabilityBasis({
-        group_id: `pc-timber-basis-group:${pcId}`,
-        intent_id: `pc-timber-basis-intent:${pcId}`,
-        cause: `pc-timber-basis-cause:${pcId}`,
-        basis: "referee-host-decision",
-        secrecy: "engine-internal",
-        capability: {
-          pc_id: pcId,
-          capability_id: "timber-handling",
-          marker: null,
-          establishment: {
-            method: PC_ESTABLISHMENT_ACCEPTED_GENERATION_HISTORY,
-            contract: attestation.contract,
-            claims: [qualification.faculty, qualification.limitation],
-          },
-        },
-      });
-      if (!basis.ok && basis.error.code === "UNKNOWN_OUTCOME") {
-        session.markAmbiguous();
-        return result(COLLECTION_OUTCOME_UNKNOWN);
-      }
-    }
-    return result(PC_COLLECTION_COMMITTED);
-  }
+  if (written.ok) return result(PC_COLLECTION_COMMITTED);
   if (written.error.code === "UNKNOWN_OUTCOME") {
     session.markAmbiguous();
     return result(COLLECTION_OUTCOME_UNKNOWN);

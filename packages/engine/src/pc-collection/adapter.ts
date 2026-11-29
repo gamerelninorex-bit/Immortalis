@@ -1,3 +1,4 @@
+import { commitQualifiedCycle, readVouchedCycle } from "./qualified-cycle.ts";
 import {
   BUILD_SPEC_IDENTITY,
   CANON_WRITE_AUTHORITY,
@@ -126,6 +127,7 @@ import {
   deriveWorkforceAccounting,
   liveSceneCoverage,
   buildCycleTask,
+  cycleTimberQualification,
   buildSceneEvidence,
   derivePcRepresentation,
   interpretCycleAnswer,
@@ -564,7 +566,8 @@ export class PcCollectionAdapter {
     const task = this.cycleTask(input.pc_id, input.mechanism_id);
     if (!mech || !task)
       return fail("PREREQUISITE_MISSING", "the premises of the attestation are not committed");
-    const interpreted = interpretCycleAnswer(task, input.answer);
+    const vouched = readVouchedCycle(input.answer, this.#store.head().campaign_id);
+    const interpreted = interpretCycleAnswer(task, vouched?.answer ?? input.answer);
     if (!interpreted.ok) return fail("ANSWER_INVALID", interpreted.error.message);
     const now = this.#view().get(TEMPORAL_STATE_KEY);
     const clock = now
@@ -573,6 +576,7 @@ export class PcCollectionAdapter {
       : undefined;
     if (!clock) return fail("PREREQUISITE_MISSING", "no canonical temporal basis is established");
     const m = mech.value;
+    const timber = vouched && cycleTimberQualification(task, interpreted.value);
     const value = PcCollectionCycleAttestationSchema.safeParse({
       attestation_id: id,
       pc_id: input.pc_id,
@@ -584,6 +588,7 @@ export class PcCollectionAdapter {
         : {}),
       attestor: { role: "role.gm", permission: "permission.rule.adjudicate" },
       meaning: PC_CYCLE_MEANING,
+      ...(timber ? { timber_handling: timber } : {}),
       actuator_ground: interpreted.value.actuator_ground,
       cycle_ground: interpreted.value.cycle_ground,
       grounds: interpreted.value.grounds,
@@ -610,6 +615,8 @@ export class PcCollectionAdapter {
         TEMPORAL_STATE_KEY,
         ...(m.authored_from.clarified ?? []).map((c) => c.clarification.fact_key),
       ],
+      undefined,
+      timber ? commitQualifiedCycle : undefined,
     );
   }
 
@@ -1474,6 +1481,7 @@ export class PcCollectionAdapter {
     expectedVersion: number,
     readKeys: readonly string[],
     rule?: CommitGroup["rule"],
+    commit = (store: CampaignStore, group: CommitGroup) => store.commit(group),
   ): Promise<Result<CommitOutcome, PcCollectionErrorCode>> {
     const replay = this.#store.committedGroup(p.intent_id);
     if (replay) return this.#store.commit(replay);
@@ -1504,6 +1512,6 @@ export class PcCollectionAdapter {
         },
       ],
     };
-    return this.#store.commit(group);
+    return commit(this.#store, group);
   }
 }

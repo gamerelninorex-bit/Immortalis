@@ -219,8 +219,9 @@ export function declareDevelopmentClose(
   facts: Facts,
   carrier: Carrier,
   evidence: DevelopmentEvidence,
+  historical = false,
 ) {
-  const qualified = timberCollectionAssociation(facts, carrier);
+  const qualified = timberCollectionAssociation(facts, carrier, historical);
   const { work: eventWork } = evidence;
   if (
     !qualified ||
@@ -324,6 +325,7 @@ export function developmentGroupViolation(
   group: CommitGroup,
   facts: Facts,
   at: GroupAt,
+  historical = false,
 ): string | null {
   const [eventWrite, profileWrite] = group.writes;
   const event = PcIntrinsicAmendmentSchema.safeParse(eventWrite?.value);
@@ -356,7 +358,7 @@ export function developmentGroupViolation(
     at,
     p.development!.request_id,
   );
-  const exact = evidence && declareDevelopmentClose(facts, a, evidence);
+  const exact = evidence && declareDevelopmentClose(facts, a, evidence, historical);
   const physical = exact && nativePhysicalCommits(exact, id, at);
   const judgment =
     evidence && acceptedDevelopmentJudgment(evidence, event.data.provenance.judgment);

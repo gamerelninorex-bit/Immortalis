@@ -425,7 +425,25 @@ export function pcBasisPrerequisites(basis: PcCapabilityBasis): readonly {
 }[] {
   const e = basis.establishment;
   if (e.method === PC_ESTABLISHMENT_ACCEPTED_GENERATION_HISTORY) {
-    return [{ key: e.contract.fact_key, what: "the PC's released Existence Contract" }];
+    return [
+      { key: e.contract.fact_key, what: "the PC's released Existence Contract" },
+      ...(e.timber_qualification
+        ? [
+            {
+              key: e.timber_qualification.attestation.fact_key,
+              what: "the exact qualified cycle attestation",
+            },
+            {
+              key: e.timber_qualification.binding.fact_key,
+              what: "the original PC binding",
+              cause: {
+                owner: OWNER_ROLE_REGISTRY,
+                version: e.timber_qualification.binding.version,
+              },
+            },
+          ]
+        : []),
+    ];
   }
   const handover = [
     {

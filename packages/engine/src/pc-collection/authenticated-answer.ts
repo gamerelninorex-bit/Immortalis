@@ -9,7 +9,10 @@ export interface Act1a1AnswerProof {
   readonly act1a1AnswerProof: never;
 }
 
-type Operation = typeof REFEREE_OP_PC_COLLECTION_EXECUTION | typeof REFEREE_OP_I002_DEVELOPMENT;
+type Operation =
+  | typeof REFEREE_OP_PC_COLLECTION_EXECUTION
+  | typeof REFEREE_OP_I002_DEVELOPMENT
+  | "PC_COLLECTION_CYCLE";
 interface Answer {
   readonly host_id: string;
   readonly claimed_model: string | null;
@@ -31,7 +34,7 @@ const accepted = new WeakMap<
 export const refereeHostKeyDigest = (key: string): string =>
   createHash("sha256").update(key, "utf8").digest("hex");
 
-/** Only the two protected exchanges carry a proof across the trusted process boundary. */
+/** Protected referee exchanges carry a proof across the trusted process boundary. */
 export function verifyAct1a1Answer(input: {
   readonly campaignId: string;
   readonly operation: Operation;

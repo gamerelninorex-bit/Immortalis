@@ -7,7 +7,10 @@ import { gitB3BaseFile } from "../support/b3-scoped-deltas.ts";
 // Non-tautology rules: the counts and the independent id list come from sources the helper does not use (the Codex census, the `*_FACT_KIND_IDS`
 // arrays read by an AST, the repo's own directory listing); every negative is a perturbation the test builds (an in-memory overlay, a throwaway
 // directory, a mutated manifest) and the helper never receives the expected violation.
-import { ACT_1A1_PR154_CATALOGUE } from "../support/act-1a1-predecessor.ts";
+import {
+  ACT_1A1_INTEGRATED_CATALOGUE,
+  ACT_1A1_PR154_CATALOGUE,
+} from "../support/act-1a1-predecessor.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -610,6 +613,7 @@ describe("[S2] [mechanism only] byte custody of the retained manifest", () => {
     for (const predecessor of [
       "1dd0d3cd037383dc5964e0dbc4288acde002b80b4b7b5e79767c77c654976574",
       ACT_1A1_PR154_CATALOGUE,
+      ACT_1A1_INTEGRATED_CATALOGUE,
     ])
       expect(verifySuppliedDigest(predecessor, authority)).toBe("DIGEST_STALE_RETAINED");
     expect(verifySuppliedDigest("0".repeat(64), authority)).toBe("DIGEST_UNKNOWN");

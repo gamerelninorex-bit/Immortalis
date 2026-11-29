@@ -1001,7 +1001,8 @@ export async function vouchedDecision(
   const decision = { host_id: d.host_id, claimed_model: d.claimed_model, answer: d.answer };
   if (
     task.operation === REFEREE_OP_PC_COLLECTION_EXECUTION ||
-    task.operation === REFEREE_OP_I002_DEVELOPMENT
+    task.operation === REFEREE_OP_I002_DEVELOPMENT ||
+    task.operation === "PC_COLLECTION_CYCLE"
   ) {
     const protectedProof = verifyAct1a1Answer({
       campaignId: p.campaignId,

@@ -37,6 +37,9 @@ import {
 } from "@immortalis/contracts";
 import type { AddressedCommit, CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
+import type { CampaignStore } from "../persistence/store.ts";
+import { PcCapabilityAdapter } from "../pc-capability/adapter.ts";
+import { qualifiedTimberBasis, timberBasisPublication } from "./timber-basis.ts";
 import { PC_CAPABILITY_RULE, resolveKey } from "../owners/registry.ts";
 import { pcCapabilityDeclaration } from "../pc-capability/declaration.ts";
 import { derivePcCapability, pcClaimAt } from "../pc-capability/derive.ts";
@@ -58,8 +61,7 @@ import { sameNativeStageReceipt, type GroupAt } from "./native-finish.ts";
 type Facts = Pick<ReadonlyMap<string, OwnerFact>, "get">;
 type NativeCarrier = Pick<TransactionAuthority, "trigger" | "requested" | "continues" | "context">;
 
-/** This association never guesses its PC, capability, scope or locator from a label or a duration. */
-export function timberCollectionAssociation(facts: Facts, carrier: NativeCarrier) {
+function timberCollectionPremises(facts: Facts, carrier: NativeCarrier) {
   const { trigger, requested, continues, context } = carrier;
   if (
     trigger.kind !== PC_COLLECTION_FINISH_TRIGGER ||
@@ -141,13 +143,49 @@ export function timberCollectionAssociation(facts: Facts, carrier: NativeCarrier
   )
     return undefined;
 
+  return {
+    pcId,
+    readPin,
+    cycle,
+    attestation: attestation.data,
+    mechanism: mechanism.data,
+    workFact,
+    work: w,
+    object: extractionTemporalObject(extraction.data, source.data.locality.world.entity_id),
+  };
+}
+
+/** Adopt the setup attestation at the first exact native finish, before its durable OPEN. */
+export async function publishNativeTimberBasis(store: CampaignStore, carrier: NativeCarrier) {
+  const facts = { get: (key: string) => store.getFact(key) };
+  const premises = timberCollectionPremises(facts, carrier);
+  if (!premises || facts.get(pcCapabilityBasisKey(premises.pcId, "timber-handling"))) return;
+  const basis = qualifiedTimberBasis(facts, premises.pcId, premises.cycle.attestation.fact_key);
+  if (basis) {
+    return new PcCapabilityAdapter(store).receiveCapabilityBasis({
+      ...timberBasisPublication(premises.pcId),
+      capability: basis,
+    });
+  }
+}
+
+/** This association never guesses its PC, capability, scope or locator from a label or a duration. */
+export function timberCollectionAssociation(
+  facts: Facts,
+  carrier: NativeCarrier,
+  historical = false,
+) {
+  const premises = timberCollectionPremises(facts, carrier);
+  if (!premises) return undefined;
+  const { pcId, cycle, readPin, attestation, mechanism } = premises;
   const basisFact = facts.get(pcCapabilityBasisKey(pcId, "timber-handling"));
   const basis = PcCapabilityBasisSchema.safeParse(basisFact?.value);
+  const publication = timberBasisPublication(pcId);
   if (
     !basisFact ||
     basisFact.version !== 1 ||
-    basisFact.provenance.group_id !== `pc-timber-basis-group:${pcId}` ||
-    basisFact.provenance.intent_id !== `pc-timber-basis-intent:${pcId}` ||
+    basisFact.provenance.group_id !== publication.group_id ||
+    basisFact.provenance.intent_id !== publication.intent_id ||
     !basis.success ||
     basis.data.pc_id !== pcId ||
     basis.data.capability_id !== "timber-handling" ||
@@ -156,8 +194,24 @@ export function timberCollectionAssociation(facts: Facts, carrier: NativeCarrier
     return undefined;
   const establishment = basis.data.establishment;
   if (
+    establishment.method === PC_ESTABLISHMENT_ACCEPTED_GENERATION_HISTORY &&
+    establishment.timber_qualification
+  ) {
+    const qualified = qualifiedTimberBasis(facts, pcId, cycle.attestation.fact_key);
+    if (!qualified || !canonicalEqual(qualified, basis.data)) return undefined;
+    return {
+      ...premises,
+      basisFact,
+      basis: basis.data,
+      limitation: qualified.establishment.claims[1]!,
+    };
+  }
+  // An already recorded draft-era carrier can be read against its old policy during replay.
+  // An unqualified basis never selects a fresh stage or earns new evidence.
+  if (!historical || attestation.timber_handling) return undefined;
+  if (
     establishment.method !== PC_ESTABLISHMENT_ACCEPTED_GENERATION_HISTORY ||
-    !canonicalEqual(establishment.contract, attestation.data.contract) ||
+    !canonicalEqual(establishment.contract, attestation.contract) ||
     establishment.claims.length !== 2
   )
     return undefined;
@@ -171,18 +225,15 @@ export function timberCollectionAssociation(facts: Facts, carrier: NativeCarrier
     !pcClaimAt(contract.data, faculty) ||
     !pcClaimAt(contract.data, limitation) ||
     canonicalEqual(faculty, limitation) ||
-    !mechanism.data.authored_from.claims.some((c) => canonicalEqual(c, faculty)) ||
-    !attestation.data.claims.some((c) => canonicalEqual(c, faculty))
+    !mechanism.authored_from.claims.some((c) => canonicalEqual(c, faculty)) ||
+    !attestation.claims.some((c) => canonicalEqual(c, faculty))
   )
     return undefined;
   return {
-    pcId,
-    workFact,
-    work: w,
+    ...premises,
     basisFact,
     basis: basis.data,
     limitation,
-    object: extractionTemporalObject(extraction.data, source.data.locality.world.entity_id),
   };
 }
 
@@ -190,8 +241,9 @@ export function timberCollectionAssociation(facts: Facts, carrier: NativeCarrier
 export function declareNativeInitialClose(
   facts: Facts,
   carrier: NativeCarrier,
+  historical = false,
 ): NativeCollectionCloseDeclaration | undefined {
-  const qualified = timberCollectionAssociation(facts, carrier);
+  const qualified = timberCollectionAssociation(facts, carrier, historical);
   if (!qualified || facts.get(pcCapabilityKey(qualified.pcId, qualified.basis.capability_id)))
     return undefined;
   const object = TemporalObjectSchema.safeParse(
@@ -249,6 +301,7 @@ export function nativeInitialCloseViolation(
   group: CommitGroup,
   state: CampaignState,
   groupAt: GroupAt,
+  historical = false,
 ): string | null {
   const opening = group.writes.find((w) => w.key.startsWith("temporal/transaction-authority/"));
   if (opening) {
@@ -259,8 +312,8 @@ export function nativeInitialCloseViolation(
       selection &&
       developmentEvidence(state.facts, selection.observation_keys, groupAt, selection.request_id);
     const proposed = selection
-      ? evidence && declareDevelopmentClose(state.facts, a.data, evidence)
-      : declareNativeInitialClose(state.facts, a.data);
+      ? evidence && declareDevelopmentClose(state.facts, a.data, evidence, historical)
+      : declareNativeInitialClose(state.facts, a.data, historical);
     return canonicalEqual(proposed, a.data.native_pc_close)
       ? null
       : "a native finish opens only its source-derived transaction-local PC Capability Close";
@@ -284,7 +337,7 @@ export function nativeInitialCloseViolation(
   const close = groupAt(stageGroupId(plannedStage));
   if (capability) {
     if (plan.development) return null; // the two-write I-002 branch checks its exact plan
-    const expected = declareNativeInitialClose(state.facts, a.data);
+    const expected = declareNativeInitialClose(state.facts, a.data, historical);
     if (
       !physical ||
       !canonicalEqual(plan, expected) ||
@@ -301,7 +354,7 @@ export function nativeInitialCloseViolation(
       state.facts.has(temporalTransactionKey(id))
     )
       return "the declared PC Capability Close follows the original three physical owner stages";
-    const qualification = timberCollectionAssociation(state.facts, a.data);
+    const qualification = timberCollectionAssociation(state.facts, a.data, historical);
     const first =
       qualification &&
       derivePcCapability({

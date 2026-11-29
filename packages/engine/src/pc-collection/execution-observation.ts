@@ -65,6 +65,7 @@ export function collectionExecutionCut(
   getFact: FactAt,
   groupAt: GroupAt,
   issuedAt: FactRevision,
+  historical = false,
 ) {
   const settlementFact = getFact(settlementKey);
   const settlement = settlementFact && groupAt(settlementFact.provenance.group_id);
@@ -76,7 +77,7 @@ export function collectionExecutionCut(
   const finish = workGroup && earnedNativeCollection(settlement, settlementKey, workGroup, groupAt);
   if (!work || !finish) return undefined;
 
-  const bound = timberCollectionAssociation({ get: getFact }, t.data);
+  const bound = timberCollectionAssociation({ get: getFact }, t.data, historical);
   if (!bound || !canonicalEqual(bound.workFact, finish.workFact)) return undefined;
   const { pcId, basisFact } = bound;
   const original = pcCapabilityStage(pcId, "timber-handling");
@@ -308,6 +309,7 @@ export function checkCollectionObservation(
     (key) => state.facts.get(key),
     (id) => admissionCommittedGroup(history, state, id),
     (key) => admissionFactRevision(history, state, key),
+    receipt !== undefined,
   );
   if (
     !cut ||
