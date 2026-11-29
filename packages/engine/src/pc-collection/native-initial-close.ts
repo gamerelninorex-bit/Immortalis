@@ -314,7 +314,7 @@ export function nativeInitialCloseViolation(
     const proposed = selection
       ? evidence && declareDevelopmentClose(state.facts, a.data, evidence, historical)
       : declareNativeInitialClose(state.facts, a.data, historical);
-    return canonicalEqual(proposed, a.data.native_pc_close)
+    return proposed !== undefined && canonicalEqual(proposed, a.data.native_pc_close)
       ? null
       : "a native finish opens only its source-derived transaction-local PC Capability Close";
   }
@@ -340,6 +340,7 @@ export function nativeInitialCloseViolation(
     const expected = declareNativeInitialClose(state.facts, a.data, historical);
     if (
       !physical ||
+      !expected ||
       !canonicalEqual(plan, expected) ||
       group.group_id !== stageGroupId(plannedStage) ||
       group.intent_id !== stageIntentId(plannedStage) ||

@@ -1292,13 +1292,12 @@ export class TemporalCoordinator {
       // An earlier draft could open an optional stage without retained qualification.
       // Preserve any stage it actually committed. Withhold an uncommitted optional stage
       // that lacks current provenance and let the three physical owner commits seal.
+      const currentInitial =
+        plan.development || carried
+          ? undefined
+          : declareNativeInitialClose({ get: (key) => this.#store.getFact(key) }, req);
       const initialAuthorized =
-        !plan.development &&
-        (carried ||
-          canonicalEqual(
-            plan,
-            declareNativeInitialClose({ get: (key) => this.#store.getFact(key) }, req),
-          ));
+        carried || (currentInitial !== undefined && canonicalEqual(plan, currentInitial));
       const provider = plan.development
         ? ctx.options.preparedDevelopment?.provider
         : initialAuthorized

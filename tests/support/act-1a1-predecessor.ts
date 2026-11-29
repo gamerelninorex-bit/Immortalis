@@ -11,6 +11,8 @@ export const ACT_1A1_INTEGRATED_CATALOGUE =
   "1317aed0c35a7bb348a23de7fb47052526df2ca1a9cff47d95d4562177a4b8a9";
 export const ACT_1A1_QUALIFICATION_CATALOGUE =
   "d4713343346d8759d850a952c85d286642232aab48f8e3381741a3ef7309af9c";
+export const ACT_1A1_COMPATIBILITY_CATALOGUE =
+  "faad2644eed242b6cee712c12e948c9f6b4aea419782f89d09c4e57b48df007f";
 export const ACT_1A1_BASE_CATALOGUE =
   "77158b1d13be14b7df00a58297e8413021c463e20d3a8542f38e8f9a8bf633f8";
 
@@ -68,6 +70,7 @@ export const ACT_1A1_SOURCE_PATHS = [
   `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_PR154_CATALOGUE}.json`,
   `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_INTEGRATED_CATALOGUE}.json`,
   `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_QUALIFICATION_CATALOGUE}.json`,
+  `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_COMPATIBILITY_CATALOGUE}.json`,
   `packages/engine/gm-wait-catalogue/manifests/${GM_WAIT_CATALOGUE_CURRENT_SHA256}.json`,
 ] as const;
 
