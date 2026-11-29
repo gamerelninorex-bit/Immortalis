@@ -8,6 +8,7 @@ import {
   FACET_WORLD_LOCUS,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
   GmWaitByPcIndexSchema,
+  gmWaitHistoryCarriesNextEnrolment,
   gmWaitHistoryCarriesQuietAftermath,
   OWNER_EPISTEMIC_ACCESS,
   GmWaitMarkerSchema,
@@ -21,6 +22,7 @@ import {
   ProductionOperationSchema,
   productionProcessId,
   StageKeySchema,
+  TEMPORAL_STATE_KEY,
   TemporalObjectSchema,
   temporalGmWaitByPcKey,
   temporalGmWaitMarkerKey,
@@ -48,7 +50,8 @@ import {
 import { groupSha256, type CampaignState } from "../../commit/campaign-core.ts";
 import { economyGroupCheck } from "../../economy/admission.ts";
 import { economyRealizationProvider } from "../../economy/provider.ts";
-import { gmWaitTransactionId } from "../../gm-wait-identity.ts";
+import { gmWaitGroupIdNamesX } from "../../gm-wait-custody.ts";
+import { gmWaitReconcileGroupId, gmWaitTransactionId } from "../../gm-wait-identity.ts";
 import { canonicalEqual, sha256Canonical } from "../../hash.ts";
 import type { CampaignStore } from "../../persistence/store.ts";
 import { productionGroupCheck, productionObjectViolation } from "../../production/admission.ts";
@@ -59,7 +62,12 @@ import {
   type If6bAdmission,
   type If6bOwnerVerifier,
 } from "../../temporal/if6b-stage.ts";
-import { stageGroupId, stageIntentId, transactionCause } from "../../temporal/identity.ts";
+import {
+  stageGroupId,
+  stageIntentId,
+  transactionCause,
+  transactionGroupId,
+} from "../../temporal/identity.ts";
 import { StageUnresolvedError, type StageProvider } from "../../temporal/providers.ts";
 import {
   worldEntityGroupCheck,
@@ -71,6 +79,7 @@ import {
   workshopHealthRecoveryProvider,
 } from "./health-sensory.ts";
 import {
+  deriveNoticeEnrolment,
   deriveNoticeOccurrence,
   deriveNoticeSettlement,
   WORKSHOP_OCCURRENCE_OPERATION,
@@ -414,6 +423,110 @@ export function workshopLaneXAdmission(
         return marker.data;
       }
       return undefined;
+    },
+    verifyNextEnrolment(group, state) {
+      // the selected generation is the one this admission was constructed under: only an identity that carries the next-enrolment segment qualifies
+      if (
+        state.campaign_id !== profile.campaignId ||
+        group.owner !== OWNER_WORLD_STATE ||
+        !gmWaitHistoryCarriesNextEnrolment(workshopHistoryIdOf(historyId))
+      )
+        return undefined;
+      const view = viewOf(state);
+      const write = group.writes.find(
+        (w) => WorkshopNoticeEnrolmentSchema.safeParse(w.value).success,
+      );
+      const fresh = WorkshopNoticeEnrolmentSchema.safeParse(write?.value);
+      if (
+        !write ||
+        !fresh.success ||
+        group.writes.length !== 2 ||
+        write.expected_version !== 0 ||
+        fresh.data.state.status !== "PENDING" ||
+        fresh.data.binding.campaign_id !== state.campaign_id
+      )
+        return undefined;
+      const { x, pc_id: pc } = fresh.data.binding;
+      // the owner's own re-derivation (signed original preparation, every T0 witness, current source refs, absent marker and occurrence): nothing else qualifies
+      const expected = deriveNoticeEnrolment(
+        view,
+        x,
+        fresh.data.binding.duty.key,
+        historyId,
+        notice,
+      );
+      if (!expected || !canonicalEqual(group, expected)) return undefined;
+      // the predecessor: the same PC's previous ORDINARY quiet wait, sealed with nothing credited, reconciled, and settled by its owner terminal. Nothing else is one.
+      const indexFact = view.get(temporalGmWaitByPcKey(pc));
+      const index = GmWaitByPcIndexSchema.safeParse(indexFact?.value);
+      if (!indexFact || !index.success || index.data.state !== "SEALED_RECONCILED")
+        return undefined;
+      const previous = index.data.x;
+      if (previous === x) return undefined;
+      const sealKey = temporalTransactionKey(gmWaitTransactionId(previous));
+      const marker = GmWaitMarkerSchema.safeParse(
+        view.get(temporalGmWaitMarkerKey(previous))?.value,
+      );
+      const seal = GmWaitStagedTransactionSchema.safeParse(view.get(sealKey)?.value);
+      const slotFact = view.get(workshopReservationKey(state.campaign_id, pc));
+      const slot = WorkshopNoticeReservationSchema.safeParse(slotFact?.value);
+      const settledFact = slot.success ? view.get(slot.data.enrolment_key) : undefined;
+      const settled = WorkshopNoticeEnrolmentSchema.safeParse(settledFact?.value);
+      if (
+        !marker.success ||
+        marker.data.x !== previous ||
+        marker.data.campaign_id !== state.campaign_id ||
+        marker.data.pc_id !== pc ||
+        !gmWaitHistoryCarriesQuietAftermath(marker.data.policy.history_verification_id) ||
+        !seal.success ||
+        seal.data.x !== previous ||
+        seal.data.stages.length > 0 ||
+        seal.data.outcome.stop_reason !== "TARGET_REACHED" ||
+        seal.data.outcome.remainder !== null ||
+        !slotFact ||
+        !slot.success ||
+        slot.data.state.status !== "SETTLED_NOT_OCCURRED" ||
+        slot.data.state.terminal.key !== sealKey ||
+        slot.data.x !== previous ||
+        slot.data.pc_id !== pc ||
+        !settledFact ||
+        !settled.success ||
+        settled.data.state.status !== "SETTLED_NOT_OCCURRED" ||
+        settled.data.state.terminal.key !== sealKey ||
+        settled.data.binding.x !== previous ||
+        settled.data.binding.pc_id !== pc ||
+        settled.data.binding.campaign_id !== state.campaign_id ||
+        slot.data.binding_sha256 !== sha256Canonical(settled.data.binding)
+      )
+        return undefined;
+      // D-3: an X-named dependency is admitted only as the canonical pinned read of THIS predecessor: the by-PC index is always pinned and was last written by its
+      // reconciliation; the clock is pinned and may still be last written by its seal. A lawful intervening clock writer leaves the index dependency alone. Any other
+      // X-named dependency, or one that no pinned read of the predecessor justifies, is a claim to be a stage of an X and refuses the group.
+      const pinned = (key: string) => {
+        const read = group.reads.find((r) => r.key === key);
+        const fact = view.get(key);
+        return read && fact && fact.version === read.version ? fact : undefined;
+      };
+      const index_ = pinned(temporalGmWaitByPcKey(pc));
+      const clock_ = pinned(TEMPORAL_STATE_KEY);
+      const reconcile = gmWaitReconcileGroupId(previous);
+      const seal_ = transactionGroupId(gmWaitTransactionId(previous));
+      if (
+        !index_ ||
+        index_.provenance.group_id !== reconcile ||
+        !group.depends_on.includes(reconcile) ||
+        !clock_ ||
+        (gmWaitGroupIdNamesX(clock_.provenance.group_id, true) &&
+          clock_.provenance.group_id !== seal_)
+      )
+        return undefined;
+      const justified = new Set([
+        reconcile,
+        ...(clock_.provenance.group_id === seal_ ? [seal_] : []),
+      ]);
+      if (group.depends_on.some((dep) => gmWaitGroupIdNamesX(dep, true) && !justified.has(dep)))
+        return undefined;
+      return { x, pc, previousX: previous };
     },
     permitsReconcile(marker, state) {
       const view = viewOf(state);

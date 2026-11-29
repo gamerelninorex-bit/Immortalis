@@ -321,6 +321,23 @@ export const gmWaitHistoryCarriesQuietAftermath = (historyId: string | undefined
       "+" +
       GM_WAIT_IF6B_POLICY,
   );
+/**
+ * WAIT-4A.2a: the distinct prospective history segment under which a fresh INITIAL enrolment may follow the settled ordinary quiet wait of the same PC (R-5(2),
+ * R-6, R-7e(4)). It sits immediately before the quiet-aftermath segment, so an identity that carries it also carries the quiet aftermath, and every identity that
+ * does not (G0, B3-E, G1 and the WAIT-4A.1 pair) refuses the shape and replays unchanged. Pinned to BLUE's WAIT-4A.2a brief (native pin 2026-11-29T08:58:21.833Z).
+ */
+export const GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT =
+  "+WAIT-4A2A-NEXT-ENROLMENT-V1@2026-11-29T08:58:21.833Z";
+/** Whether a history identity carries the next-enrolment segment in its one lawful position (immediately before the quiet-aftermath, G1 and terminal IF-6b segments). */
+export const gmWaitHistoryCarriesNextEnrolment = (historyId: string | undefined): boolean =>
+  historyId !== undefined &&
+  historyId.endsWith(
+    GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT +
+      GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT +
+      GM_WAIT_IF6B_QUIET_SEAL_SEGMENT +
+      "+" +
+      GM_WAIT_IF6B_POLICY,
+  );
 export const GmWaitStagedTransactionSchema = z
   .strictObject({
     ...GmWaitResolutionTransactionSchema.shape,

@@ -17,6 +17,11 @@ export const G1_HEAD_COMMIT = "e86608212e81505fe416b404ba19d23ea1015ca3";
 /** if6b-stage.ts at WAIT-4A.1: the forward-class identity check also accepts the quiet-aftermath segment between the forward segment and the G1 one. */
 export const WAIT_4A1_IF6B_ENGINE_SHA256 =
   "edc930e0640955cc6764354328bfd4bf7e0362f55d2a6263a45f434a1ee5b526";
+/** The merged WAIT-4A.1 (#152) head: the immutable end of its slice (if6b-stage.ts at this commit has the WAIT_4A1 sha256 above). */
+export const WAIT_4A1_HEAD_COMMIT = "5d52b82a39172f715af02c3152d54f1f47c58068";
+/** if6b-stage.ts at WAIT-4A.2a: adds the optional `verifyNextEnrolment` seam, and the forward-class identity check also accepts the next-enrolment segment before the quiet-aftermath one. */
+export const WAIT_4A2A_IF6B_ENGINE_SHA256 =
+  "0fa0bb8798b7234c73f55120ae2f695d73fc49bf17ec3ed08b7133d0c2080568";
 export const atB3EconomyBase = (path: string): Buffer =>
   execFileSync("git", ["show", `${B3_E_BASE_COMMIT}:${path}`]);
 export const IF6B_SETTLEMENT_PATH = "packages/engine/src/temporal/if6b-settlement.ts";
