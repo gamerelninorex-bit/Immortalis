@@ -27,7 +27,12 @@ import {
 import type { NativeCollectionFinish } from "@immortalis/protocol";
 import type { PhoneConfig } from "./config.ts";
 
-export function collectionObservationBroker(config: PhoneConfig) {
+export function collectionObservationBroker(
+  config: Pick<
+    PhoneConfig,
+    "campaignDir" | "campaignId" | "operatorDir" | "collectionDevelopment" | "refereeBindings"
+  >,
+) {
   // Explicit opt-in is a statement that this Phone process owns the player-dispatch lane.
   const hosts = new Set(
     config.collectionDevelopment === true

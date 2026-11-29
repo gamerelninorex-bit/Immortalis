@@ -11,7 +11,9 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { collectionObservationBroker } from "../../apps/phone/src/collection-observation.ts";
 import {
+  type FileCampaignStore,
   PcCapabilityAdapter,
   PcCollectionAdapter,
   openCollectionObservation,
@@ -33,6 +35,8 @@ import {
   attestCycle,
   bindHost,
   readConfig,
+  pendingTasks,
+  readTask,
   publishRefereeDocument,
   submitDecision,
   vouchedDecision,
@@ -43,6 +47,7 @@ import {
   initializeTime,
   pcTargetAdvance,
   prepareCollection,
+  reconcile,
 } from "@immortalis/operator";
 import {
   ACCESS,
@@ -307,9 +312,14 @@ describe("the original-campaign bootstrap and the first consequential loop, by t
   }, 300_000);
 });
 
-it.each([true, false])(
-  "preserves physical credit with or without supported development (%s)",
-  async (develops) => {
+it.each([
+  { name: "supported development", develops: true, lostAcknowledgment: null },
+  { name: "aided execution", develops: false, lostAcknowledgment: null },
+  { name: "lost acknowledgment before amendment", develops: true, lostAcknowledgment: "before" },
+  { name: "lost acknowledgment after amendment", develops: true, lostAcknowledgment: "after" },
+] as const)(
+  "preserves physical credit through $name",
+  async ({ develops, lostAcknowledgment }) => {
     const faculty = { section: "embodiment_topology", index: 0 };
     const limitation = { section: "identity_agency", index: 0 };
     const { dirs } = await observationCampaign({
@@ -325,10 +335,11 @@ it.each([true, false])(
           "I am a person who used to keep an extra support under rough pieces of timber because I could not hold a steady grip on them alone.",
       },
     });
-    const s = await open(dirs);
-    const store = s.campaign.store;
+    let s = await open(dirs);
+    let store = s.campaign.store;
     const confirm = (id: string) => ctxOf(s, scriptedTerminal("confirm"), fixedIds(id));
-    const capability = () => new PcCapabilityAdapter(store).capability(PC_ID, "timber-handling");
+    const capability = () =>
+      new PcCapabilityAdapter(s.campaign.store).capability(PC_ID, "timber-handling");
     const timberSetup = {
       ...preparation,
       mechanism: { ...preparation.mechanism, claims: [faculty, limitation] },
@@ -467,18 +478,96 @@ it.each([true, false])(
       expect(secondAttempt).not.toHaveBeenCalled();
       expect(store.getFact(refereeDecisionKey(empty.taskId))).toBeUndefined();
 
-      const silent = await finishAndCapture("silent-observation");
-      const afterDeadline = performance.now() + 60_000;
-      const clock = vi.spyOn(performance, "now").mockReturnValue(afterDeadline);
-      try {
-        expect(silent.isOpen()).toBe(false);
-        const lateAnswer = vi.fn(async () => undefined);
-        expect((await silent.submit(store, lateAnswer)).ok).toBe(false);
-        expect(lateAnswer).not.toHaveBeenCalled();
-      } finally {
-        clock.mockRestore();
+      if (lostAcknowledgment) {
+        const config = {
+          ...dirs,
+          campaignId: LOCALITY_CAMPAIGN,
+          collectionDevelopment: true,
+          refereeBindings: [{ hostId, operations: [REFEREE_OP_PC_COLLECTION_EXECUTION] }],
+        } as const;
+        const broker = collectionObservationBroker(config);
+        await start("observation-ack");
+        expect(
+          (
+            await collectFinish({
+              ...confirm("observation-ack-finish"),
+              nativeCollectionFinished: (finish) =>
+                broker.finished(store, finish, "original-player"),
+            })
+          ).status,
+        ).toBe("PC_TARGET_ADVANCE_COMMITTED");
+        const task = await vi.waitFor(async () => {
+          const pending = await pendingTasks(exchange);
+          const selected = pending.find((entry) => broker.referee.available(entry.task_id, hostId));
+          if (!selected) throw new Error("the native finish did not open an observation");
+          const task = await readTask(exchange, selected.task_id);
+          if (!task.ok) throw new Error("the bound observation task is unavailable");
+          return task.value;
+        });
+        await s.close();
+        const answer = {
+          ...emptyAnswer,
+          task_id: task.task_id,
+          initial_execution: "A single rough piece shifted before the grip.",
+        };
+        const vouch = async () => {
+          const result = await submitDecision(exchange, {
+            host_id: hostId,
+            secret,
+            task_id: task.task_id,
+            claimed_model: null,
+            answer,
+          });
+          if (!result.ok && result.error.code !== "ANSWERED") return undefined;
+          const proof = await vouchedDecision(exchange, task);
+          return proof.ok ? (proof.value ?? undefined) : undefined;
+        };
+        const prototype: Pick<FileCampaignStore, "commitCollectionObservation"> =
+          Object.getPrototypeOf(store);
+        const original = prototype.commitCollectionObservation;
+        const fault = vi
+          .spyOn(prototype, "commitCollectionObservation")
+          .mockImplementationOnce(async function (this: FileCampaignStore, group, witness) {
+            if (lostAcknowledgment === "after")
+              expect((await original.call(this, group, witness)).ok).toBe(true);
+            return { ok: false, error: { code: "UNKNOWN_OUTCOME", message: "reply lost" } };
+          });
+        try {
+          expect(await broker.referee.submit({ task, hostId, vouch })).toMatchObject({
+            ok: false,
+            message: expect.stringContaining("unknown"),
+          });
+          expect(fault).toHaveBeenCalledTimes(1);
+        } finally {
+          fault.mockRestore();
+          broker.close();
+        }
+        const restarted = collectionObservationBroker(config);
+        const retry = vi.fn(vouch);
+        expect((await restarted.referee.submit({ task, hostId, vouch: retry })).ok).toBe(
+          lostAcknowledgment === "after",
+        );
+        expect(retry).toHaveBeenCalledTimes(lostAcknowledgment === "after" ? 1 : 0);
+        restarted.close();
+        s = await open(dirs);
+        store = s.campaign.store;
+        expect(store.getFact(refereeDecisionKey(task.task_id))?.version).toBe(
+          lostAcknowledgment === "after" ? 1 : undefined,
+        );
+      } else {
+        const silent = await finishAndCapture("silent-observation");
+        const afterDeadline = performance.now() + 60_000;
+        const clock = vi.spyOn(performance, "now").mockReturnValue(afterDeadline);
+        try {
+          expect(silent.isOpen()).toBe(false);
+          const lateAnswer = vi.fn(async () => undefined);
+          expect((await silent.submit(store, lateAnswer)).ok).toBe(false);
+          expect(lateAnswer).not.toHaveBeenCalled();
+        } finally {
+          clock.mockRestore();
+        }
+        expect(store.getFact(refereeDecisionKey(silent.taskId))).toBeUndefined();
       }
-      expect(store.getFact(refereeDecisionKey(silent.taskId))).toBeUndefined();
       expect(capability()?.fact.version).toBe(1);
       expect(reserveOf(s.campaign)).toBe(9);
 
@@ -569,17 +658,50 @@ it.each([true, false])(
       );
       expect(selected !== undefined).toBe(develops);
       await start("later");
-      expect(
-        (
-          await collectFinish({
-            ...confirm("later-finish"),
-            nativeCollectionFinished() {},
-            ...(selected ? { development: selected } : {}),
-          })
-        ).status,
-      ).toBe("PC_TARGET_ADVANCE_COMMITTED");
-      expect(capability()?.value.marker).toBe(develops ? "C" : null);
-      expect(capability()?.fact.version).toBe(develops ? 2 : 1);
+      const publish = store.commitNativeDevelopment.bind(store);
+      let originalAmendment: string | undefined;
+      const fault = lostAcknowledgment
+        ? vi
+            .spyOn(store, "commitNativeDevelopment")
+            .mockImplementationOnce(async (group, witness) => {
+              if (lostAcknowledgment === "after") {
+                const committed = await publish(group, witness);
+                expect(committed.ok).toBe(true);
+                originalAmendment = group.group_id;
+              }
+              return { ok: false, error: { code: "UNKNOWN_OUTCOME", message: "reply lost" } };
+            })
+        : undefined;
+      const finished = await collectFinish({
+        ...confirm("later-finish"),
+        nativeCollectionFinished() {},
+        ...(selected ? { development: selected } : {}),
+      });
+      fault?.mockRestore();
+      const amendmentExpected = develops && lostAcknowledgment !== "before";
+      if (lostAcknowledgment) {
+        expect(finished.status).toBe("PC_TARGET_ADVANCE_OUTCOME_UNKNOWN");
+        expect(capability()?.fact.version).toBe(lostAcknowledgment === "before" ? 1 : undefined);
+        await s.close();
+        s = await open(dirs);
+        expect(capability()?.fact.version).toBe(lostAcknowledgment === "before" ? 1 : undefined);
+        const recoveryHook = vi.fn();
+        expect(
+          (
+            await reconcile({
+              ...ctxOf(s, scriptedTerminal(), fixedIds("no-new-finish")),
+              nativeCollectionFinished: recoveryHook,
+            })
+          ).map((result) => result.status),
+        ).toEqual(["PC_TARGET_ADVANCE_COMMITTED"]);
+        expect(recoveryHook).not.toHaveBeenCalled();
+        if (originalAmendment)
+          expect(capability()?.fact.provenance.group_id).toBe(originalAmendment);
+      } else {
+        expect(finished.status).toBe("PC_TARGET_ADVANCE_COMMITTED");
+      }
+      expect(capability()?.value.marker).toBe(amendmentExpected ? "C" : null);
+      expect(capability()?.fact.version).toBe(amendmentExpected ? 2 : 1);
       expect(reserveOf(s.campaign)).toBe(15);
     } finally {
       await s.close();
@@ -588,7 +710,7 @@ it.each([true, false])(
     try {
       expect(
         new PcCapabilityAdapter(reopened.store).capability(PC_ID, "timber-handling")?.value.marker,
-      ).toBe(develops ? "C" : null);
+      ).toBe(develops && lostAcknowledgment !== "before" ? "C" : null);
     } finally {
       await reopened.close();
     }

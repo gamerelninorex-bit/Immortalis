@@ -27,6 +27,7 @@ export const ACT_1A1_SOURCE_PATHS = [
   "packages/engine/src/gm-wait-catalogue-current.ts",
   "packages/engine/src/index.ts",
   "packages/engine/src/owners/admission.ts",
+  "packages/engine/src/owners/extension.ts",
   "packages/engine/src/owners/governing-rule.ts",
   "packages/engine/src/owners/registry.ts",
   "packages/engine/src/pc-capability/adapter.ts",

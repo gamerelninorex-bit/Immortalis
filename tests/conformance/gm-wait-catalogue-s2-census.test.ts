@@ -308,7 +308,8 @@ describe("[S2] [mechanism only] policy and source pins are bound", () => {
     expect(returns).toEqual([
       ...originalReturns.slice(0, 7),
       'verifyHistorical: return reject("KEY_NOT_ADMITTED", "extension history cannot interpret a reserved workshop key");',
-      ...originalReturns.slice(7),
+      originalReturns[7],
+      "verifyHistorical: return base.verifyHistorical?.(group, state, history, receipt) ?? null;",
     ]);
     expect(manifest.extension_dispatch.early_return_count).toBe(10);
     expect(manifest.extension_dispatch.historical_verification_of_extension_groups).toBe("SKIPPED");
