@@ -49,6 +49,7 @@ import {
   workshopHealthRecoveryProvider,
   workshopHealthTemporalObject,
 } from "../../packages/engine/src/owners/workshop/index.ts";
+import { gmWaitHistoryCarriesForwardAttachment } from "@immortalis/contracts";
 import { compileContract, EMPTY_DRAFT } from "@immortalis/operator";
 import { economyProviders } from "@immortalis/testkit";
 import { msHarness } from "./ms-setup.ts";
@@ -56,6 +57,13 @@ import { plainPolicy } from "./original-pc.ts";
 import { must } from "./temporal.ts";
 import { tempDir } from "./tmp.ts";
 import type { fixtureMsEconomyForwardAdmission } from "../../packages/engine/src/owners/admission.ts";
+
+/**
+ * WAIT-4A.2b: whether a rig under this history identity registers the LEGACY copied-time notice object. The forward-attachment generation default-denies that
+ * registration (the genuine Production cue is attached from committed state), so only an identity that does not carry the successor segment registers it.
+ */
+export const registersLegacyNoticeObject = (historyId: string | undefined): boolean =>
+  !gmWaitHistoryCarriesForwardAttachment(historyId);
 
 export const workshopRawProfile = (mode: "quiet" | "glassbell") =>
   readFileSync(

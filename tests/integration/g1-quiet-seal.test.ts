@@ -54,7 +54,11 @@ import { if6bSettlement } from "../../packages/engine/src/temporal/if6b-settleme
 import { IF6B_POLICY } from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { fixtureMsEconomyForwardAdmission } from "../../packages/engine/src/owners/admission.ts";
 import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
-import { openWorkshop, openingPublication } from "../support/b3-opening.ts";
+import {
+  openWorkshop,
+  openingPublication,
+  registersLegacyNoticeObject,
+} from "../support/b3-opening.ts";
 import { must } from "../support/temporal.ts";
 import { proofOf, seededRig, lifecycle, tempDir, txOf } from "./b2-support.ts";
 
@@ -99,7 +103,8 @@ async function laneRig(value: number, forward = false) {
     )!;
   const operation = store.getFact(h.charterInput.production_operation)!;
   const object = workshopNoticeTemporalObject(enrolment, operation)!;
-  await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
+  if (registersLegacyNoticeObject(h.admission.historyVerificationId))
+    await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
   await must(
     clock.publishMarker({
       proof,
@@ -157,6 +162,20 @@ const ctxOf = (r: LaneRig) => ({
 });
 const versions = (r: LaneRig) =>
   new Map(r.store.listFacts().map((f) => [f.key, f.version] as const));
+
+/**
+ * The Temporal object whose indexed boundary is the cue of the wait: the legacy copied-time notice object where the identity registers one, and under the
+ * forward-attachment generation the genuine Production object (the cue is attached from committed state; there is no notice object).
+ */
+const cueObjectId = (
+  state: any,
+  r: { x: string; h: { admission: { historyVerificationId?: string } } },
+) =>
+  registersLegacyNoticeObject(r.h.admission.historyVerificationId)
+    ? "obj-workshop-notice-" + r.x
+    : ((state.facts.get(TEMPORAL_BOUNDARY_INDEX_KEY).value as any).entries as any[]).find((e) =>
+        e.object_id.startsWith("obj-production-"),
+      ).object_id;
 
 describe("G1 the quiet IF-6b seal: T94", () => {
   it.each([[false], [true]])(
@@ -372,7 +391,7 @@ describe("G1 something due, or no proof of nothing due, never seals as quiet", (
     try {
       const state = r.store.canonicalState!();
       const { authority, marker } = settlementArgs(r, state);
-      const key = temporalObjectKey("obj-workshop-notice-" + r.x);
+      const key = temporalObjectKey(cueObjectId(state, r));
       const idx = state.facts.get(TEMPORAL_BOUNDARY_INDEX_KEY)!;
       const gone = copyOf(state, (f) => {
         f.delete(key);
@@ -380,7 +399,7 @@ describe("G1 something due, or no proof of nothing due, never seals as quiet", (
           ...idx,
           value: {
             entries: (idx.value as any).entries.filter(
-              (e: any) => e.object_id !== "obj-workshop-notice-" + r.x,
+              (e: any) => e.object_id !== cueObjectId(state, r),
             ),
           },
         });
@@ -454,7 +473,7 @@ describe("G1 a quiet seal cannot be forged, widened or turned into another outco
       const txKey = temporalTransactionKey(txOf(r.x));
       const clockWrite = group.writes.find((w) => w.key === TEMPORAL_STATE_KEY)!;
       const idx = state.facts.get(TEMPORAL_BOUNDARY_INDEX_KEY)!;
-      const objectKey = temporalObjectKey("obj-workshop-notice-" + r.x);
+      const objectKey = temporalObjectKey(cueObjectId(state, r));
       const object = state.facts.get(objectKey)!;
       const mutate = (name: string, g: CommitGroup) =>
         expect(temporalGroupCheck(g, state, ctxOf(r)), name).not.toBeNull();
@@ -620,7 +639,7 @@ describe("G1 the quiet aftermath", () => {
   it("characterisation: a RAW commit of the World-State owner terminal for the quiet X is held (the terminal needs the verified original proof; see WAIT-4A.1)", async () => {
     const r = await laneRig(QUIET);
     try {
-      const { store, clock, x, proof, enrolment, object } = r;
+      const { store, clock, x, proof, enrolment } = r;
       await must(clock.sealOwn(x));
       await must(clock.reconcile(proof));
       const settle = deriveNoticeSettlement(workshopView(store), enrolment.key, false);
@@ -635,13 +654,12 @@ describe("G1 the quiet aftermath", () => {
         WorkshopNoticeEnrolmentSchema.parse(store.getFact(enrolment.key)!.value).state as any
       ).status;
       expect(status).toBe("PENDING");
-      // the still-future notice object tied to the closed X is neither retired nor altered
-      expect(
-        (store.getFact(temporalObjectKey(object.object_id))!.value as any).next_boundary,
-      ).not.toBeNull();
+      // the still-future cue tied to the closed X (its notice object, or under the forward-attachment generation the genuine Production object) is neither retired nor altered
+      const cueId = cueObjectId(store.canonicalState!(), r);
+      expect((store.getFact(temporalObjectKey(cueId))!.value as any).next_boundary).not.toBeNull();
       expect(
         ((store.getFact(TEMPORAL_BOUNDARY_INDEX_KEY)!.value as any).entries as any[]).some(
-          (e) => e.object_id === object.object_id,
+          (e) => e.object_id === cueId,
         ),
       ).toBe(true);
       // and no second enrolment can be derived while the first is not settled

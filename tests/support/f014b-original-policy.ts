@@ -33,7 +33,12 @@ import {
 } from "../../packages/engine/src/owners/workshop/generation.ts";
 import { IF6B_POLICY } from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { signedWorkshopLaneX, type RetainedLaneXAuthorizations } from "./b3-lane-x.ts";
-import { openWorkshop, openingPublication, workshopRawProfile } from "./b3-opening.ts";
+import {
+  openWorkshop,
+  openingPublication,
+  registersLegacyNoticeObject,
+  workshopRawProfile,
+} from "./b3-opening.ts";
 import { deterministicFixtureKeys } from "./deterministic-keys.ts";
 import { copyPackage, proofOf } from "../integration/b2-support.ts";
 
@@ -231,15 +236,16 @@ export async function writeLaneXLineage(opts: {
         f.provenance.group_id === enrolled.receipt.group_id &&
         WorkshopNoticeEnrolmentSchema.safeParse(f.value).success,
     )!;
-  await must(
-    h.register.registerObject({
-      ...openingPublication("notice-object"),
-      object: workshopNoticeTemporalObject(
-        enrolment,
-        store.getFact(h.charterInput.production_operation)!,
-      )!,
-    }),
-  );
+  if (registersLegacyNoticeObject(pair(id).historyId))
+    await must(
+      h.register.registerObject({
+        ...openingPublication("notice-object"),
+        object: workshopNoticeTemporalObject(
+          enrolment,
+          store.getFact(h.charterInput.production_operation)!,
+        )!,
+      }),
+    );
   await must(
     clock.publishMarker({
       proof,

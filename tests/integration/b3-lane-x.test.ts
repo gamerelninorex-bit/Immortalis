@@ -64,7 +64,12 @@ import { fixtureMsEconomyForwardAdmission } from "../../packages/engine/src/owne
 import * as if6b from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { economyProviders } from "@immortalis/testkit";
 import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
-import { openWorkshop, openingPublication, workshopRawProfile } from "../support/b3-opening.ts";
+import {
+  openWorkshop,
+  openingPublication,
+  workshopRawProfile,
+  registersLegacyNoticeObject,
+} from "../support/b3-opening.ts";
 import { must } from "../support/temporal.ts";
 import { foreignGroup, proofOf, txOf } from "./b2-support.ts";
 
@@ -275,7 +280,8 @@ describe("B3 Lane X with signed disposable owner sources", () => {
         }
         const operation = store.getFact(h.charterInput.production_operation)!;
         const object = workshopNoticeTemporalObject(enrolment, operation)!;
-        await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
+        if (registersLegacyNoticeObject(h.admission.historyVerificationId))
+          await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
         let laterKey: string | undefined;
         if (future || collision) {
           const demand = { ...h.source.demand, demand_envelope_id: "independent-bracket-job" };
@@ -547,7 +553,11 @@ describe("B3 Lane X with signed disposable owner sources", () => {
           store.getFact(temporalTransactionKey(txOf(x)))!.value,
         );
         expect(seal.stages.map((r) => r.group_id)).toEqual(credited);
-        expect(seal.boundaries_crossed).toHaveLength(3);
+        // Health, the genuine Production boundary and, only where a copied-time notice object is registered, that object's boundary: under the forward-attachment
+        // generation the attached notice is a credited STAGE and never a boundary of its own
+        expect(seal.boundaries_crossed).toHaveLength(
+          registersLegacyNoticeObject(h.admission.historyVerificationId) ? 3 : 2,
+        );
         if (interrupted && !contrary) {
           expect(seal.outcome).toMatchObject({
             stop_reason: "INTERRUPTED",
@@ -555,7 +565,24 @@ describe("B3 Lane X with signed disposable owner sources", () => {
             remainder: { from: earned, to: target },
             unresolved_dependents: [],
           });
-          expect(seal.boundaries_crossed.map((b) => b.at.value)).toEqual([300, 600, 600]);
+          expect(seal.boundaries_crossed.map((b) => b.at.value)).toEqual(
+            registersLegacyNoticeObject(h.admission.historyVerificationId)
+              ? [300, 600, 600]
+              : [300, 600],
+          );
+          // the interruption names a genuinely crossed boundary: the notice object where one is registered, otherwise the genuine Production object
+          const interruption = (
+            seal.outcome as { interruption: { object_id: string; boundary_id: string } }
+          ).interruption;
+          expect(
+            seal.boundaries_crossed.some(
+              (b) =>
+                b.object_id === interruption.object_id &&
+                b.boundary_id === interruption.boundary_id,
+            ),
+          ).toBe(true);
+          if (!registersLegacyNoticeObject(h.admission.historyVerificationId))
+            expect(interruption.object_id).toMatch(/^obj-production-/);
           if (laterKey) expect(store.getFact(laterKey)).toEqual(laterBefore);
           expect(workshopDecisionOpportunity(workshopView(store), x)).toBeUndefined();
         } else {
