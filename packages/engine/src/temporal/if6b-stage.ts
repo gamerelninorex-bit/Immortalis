@@ -40,6 +40,8 @@ import {
 } from "@immortalis/contracts";
 import { groupSha256, type CampaignState } from "../commit/campaign-core.ts";
 import { deriveGmWaitFence, gmWaitFenceOf, type GmWaitFence } from "../gm-wait-custody.ts";
+/** The one definition of "a group identity only the kernel's own X groups carry", for owner verifiers that must tell a pinned read of a settled X from a claim. */
+export { gmWaitGroupIdNamesX } from "../gm-wait-custody.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { stageGroupId, stageIntentId } from "./identity.ts";
 

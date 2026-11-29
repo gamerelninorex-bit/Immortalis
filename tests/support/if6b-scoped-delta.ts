@@ -21,7 +21,7 @@ export const WAIT_4A1_IF6B_ENGINE_SHA256 =
 export const WAIT_4A1_HEAD_COMMIT = "5d52b82a39172f715af02c3152d54f1f47c58068";
 /** if6b-stage.ts at WAIT-4A.2a: adds the optional `verifyNextEnrolment` seam, and the forward-class identity check also accepts the next-enrolment segment before the quiet-aftermath one. */
 export const WAIT_4A2A_IF6B_ENGINE_SHA256 =
-  "0fa0bb8798b7234c73f55120ae2f695d73fc49bf17ec3ed08b7133d0c2080568";
+  "d469dbb1d0660a56d2a12983a93e53859b81da2859cbd78c1d3fae43bb0150d2";
 export const atB3EconomyBase = (path: string): Buffer =>
   execFileSync("git", ["show", `${B3_E_BASE_COMMIT}:${path}`]);
 export const IF6B_SETTLEMENT_PATH = "packages/engine/src/temporal/if6b-settlement.ts";

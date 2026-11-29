@@ -50,7 +50,6 @@ import {
 import { groupSha256, type CampaignState } from "../../commit/campaign-core.ts";
 import { economyGroupCheck } from "../../economy/admission.ts";
 import { economyRealizationProvider } from "../../economy/provider.ts";
-import { gmWaitGroupIdNamesX } from "../../gm-wait-custody.ts";
 import { gmWaitReconcileGroupId, gmWaitTransactionId } from "../../gm-wait-identity.ts";
 import { canonicalEqual, sha256Canonical } from "../../hash.ts";
 import type { CampaignStore } from "../../persistence/store.ts";
@@ -58,6 +57,7 @@ import { productionGroupCheck, productionObjectViolation } from "../../productio
 import { productionCompletionProvider } from "../../production/provider.ts";
 import {
   IF6B_POLICY,
+  gmWaitGroupIdNamesX,
   if6bDueForOpenWait,
   type If6bAdmission,
   type If6bOwnerVerifier,
