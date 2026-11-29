@@ -9,6 +9,7 @@
 //      suite names a base commit, the value at THAT commit. A shallow checkout skips these and says so; it never claims them;
 //   4. present-day identities are stated only in tests/support/present-day-identities.ts, and the table matches the working tree;
 //   5. a contemporary hash substituted into a historical assertion is caught, and the genuine historical values are not flagged.
+import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../../packages/engine/src/pc-collection/rules.ts";
 import {
   ACT_1A1_BASE,
   ACT_1A1_PACKAGE_PATHS,
@@ -524,7 +525,9 @@ describe("ACT-1A.1 source custody", () => {
     expect(git("rev-parse", `${ACT_1A1_BASE}:${path}`)?.toString().trim()).toBe(
       "ecdf06fffa647ee9165940d7de2b2487de1ba41c",
     );
-    const current = JSON.parse(readFileSync(path, "utf8"));
+    const source = readFileSync(path, "utf8");
+    expect(sha256(source)).toBe(ACT_1A1_ADMISSION_SPEC_LOCK_SHA256);
+    const current = JSON.parse(source);
     expect(current.design_lineage_successors.pop().id).toBe(ACT_1A1_LINEAGE);
     expect(current.executable_lowerings.pop().id).toBe(ACT_1A1_LOWERING);
     expect(JSON.stringify(current, null, 2) + "\n").toBe(predecessorBytes(path).toString("utf8"));

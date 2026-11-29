@@ -1,3 +1,4 @@
+import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../pc-collection/rules.ts";
 import {
   B3_ECONOMY_FORWARD_HISTORY_SEGMENT,
   IF6B_POLICY,
@@ -60,7 +61,6 @@ import {
   PlayerCharacterBindingSchema,
   WorldCorridorSchema,
   WorldLocusSchema,
-  BUILD_SPEC_IDENTITY,
   type CommitReceipt,
   PcIntrinsicAmendmentSchema,
   TemporalObjectSchema,
@@ -590,7 +590,7 @@ function developmentCheck(
 ): Rejection | null {
   const at = (id: string) => admissionCommittedGroup(history, state, id);
   if (isDevelopmentGroup(group)) {
-    if (receipt && receipt.basis.spec_lock_sha256 !== BUILD_SPEC_IDENTITY.spec_lock_sha256)
+    if (receipt && receipt.basis.spec_lock_sha256 !== ACT_1A1_ADMISSION_SPEC_LOCK_SHA256)
       return reject(
         "REFERENCE_INVALID",
         "the development close requires its adopted source-lock lineage",

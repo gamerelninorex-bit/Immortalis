@@ -1,3 +1,4 @@
+import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../pc-collection/rules.ts";
 import {
   CANON_WRITE_AUTHORITY,
   CommitGroupSchema,
@@ -513,15 +514,20 @@ export class CampaignCore {
     const group = parsed.data;
     const state = this.#state;
     const digest = groupSha256(group);
-    if (
-      group.writes.some(
-        (w) =>
-          (w.value as { operation?: unknown } | null)?.operation ===
-            REFEREE_OP_PC_COLLECTION_EXECUTION || /^pc\/[^/]+\/capability-amendment\//.test(w.key),
-      ) &&
-      !consumeObservationWitness(witness, group, state)
-    )
-      return fail("AUTHORITY_DENIED", "an ACT-1A.1 publication requires its authenticated witness");
+    const actsUnderDevelopmentAuthority = group.writes.some(
+      (w) =>
+        (w.value as { operation?: unknown } | null)?.operation ===
+          REFEREE_OP_PC_COLLECTION_EXECUTION || /^pc\/[^/]+\/capability-amendment\//.test(w.key),
+    );
+    if (actsUnderDevelopmentAuthority) {
+      if (!consumeObservationWitness(witness, group, state))
+        return fail(
+          "AUTHORITY_DENIED",
+          "an ACT-1A.1 publication requires its authenticated witness",
+        );
+      if (this.#params.specLockSha256 !== ACT_1A1_ADMISSION_SPEC_LOCK_SHA256)
+        return fail("AUTHORITY_DENIED", "an ACT-1A.1 publication requires its adopted source lock");
+    }
 
     // Idempotence / identity (RC-16, CAL-07): same identity + same intent replays; anything else is rejected.
     const cold = this.#params.history?.byIntent(group.intent_id);
@@ -575,8 +581,6 @@ export class CampaignCore {
       );
       if (failed) return mismatch(`entry fails historical verification: ${failed.code}`);
     }
-    // The lock hash in force at commit time is recorded (and hash-chained) in the receipt; replay
-    // takes it from there so a later evidence-only lock change cannot alter history.
     // The lock hash in force at commit time is recorded (and hash-chained) in the receipt; replay
     // takes it from there so a later evidence-only lock change cannot alter history.
     // The receipt's full-state SHA-256 is re-derived over the exact same canonical bytes as at commit time. Only the cost of

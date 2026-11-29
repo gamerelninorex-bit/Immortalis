@@ -1,5 +1,4 @@
 import {
-  BUILD_SPEC_IDENTITY,
   CollectionExecutionObservationSchema,
   ExistenceContractSchema,
   FACET_REFEREE_PROVENANCE,
@@ -46,7 +45,10 @@ import {
   type GroupAt,
 } from "./native-finish.ts";
 import { timberCollectionAssociation } from "./native-initial-close.ts";
-import { PC_COLLECTION_EXECUTION_OBSERVATION_RULE } from "./rules.ts";
+import {
+  ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
+  PC_COLLECTION_EXECUTION_OBSERVATION_RULE,
+} from "./rules.ts";
 
 export const factPin = (f: OwnerFact): RefereeInputRef => ({
   fact_key: f.key,
@@ -295,7 +297,7 @@ export function checkCollectionObservation(
     w.owner !== group.owner ||
     w.facet !== group.facet ||
     !canonicalEqual(group.rule, PC_COLLECTION_EXECUTION_OBSERVATION_RULE) ||
-    (receipt && receipt.basis.spec_lock_sha256 !== BUILD_SPEC_IDENTITY.spec_lock_sha256)
+    (receipt && receipt.basis.spec_lock_sha256 !== ACT_1A1_ADMISSION_SPEC_LOCK_SHA256)
   )
     return refuse("the observation is one sealed record under its exclusive adopted rule");
 
