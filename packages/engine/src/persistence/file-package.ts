@@ -34,6 +34,7 @@ import {
   type WriteAdmission,
 } from "../commit/campaign-core.ts";
 import { COMPATIBLE_RUNTIME_CONTRACT_SHA256S } from "../compat.ts";
+import type { ObservationWitness } from "../pc-collection/observation-publication.ts";
 import { ENGINE_PACKAGE, ENGINE_VERSION } from "../version.ts";
 import { sha256Canonical } from "../hash.ts";
 import { gmWaitAdmissionInstalled, gmWaitIsCustodyGroup } from "../gm-wait-custody.ts";
@@ -128,6 +129,16 @@ export interface Residue {
 }
 
 export interface FileCampaignStore extends CampaignStore {
+  canonicalState(): CampaignState;
+  commitCollectionObservation(
+    group: CommitGroup,
+    witness: ObservationWitness,
+  ): Promise<Result<CommitOutcome, StoreCommitErrorCode>>;
+  commitNativeDevelopment(
+    group: CommitGroup,
+    witness: ObservationWitness,
+  ): Promise<Result<CommitOutcome, StoreCommitErrorCode>>;
+
   readonly residue: Residue;
   /**
    * True when the spec line of the last save differs from this build's. Provenance only: the load
@@ -824,12 +835,26 @@ class FilePackageStore implements FileCampaignStore {
   }
 
   commit(group: unknown): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
-    const run = this.#queue.then(() => this.#commit(group));
+    return this.#enqueue(group);
+  }
+
+  commitCollectionObservation(group: CommitGroup, witness: ObservationWitness) {
+    return this.#enqueue(group, witness);
+  }
+
+  commitNativeDevelopment(group: CommitGroup, witness: ObservationWitness) {
+    return this.#enqueue(group, witness);
+  }
+  #enqueue(group: unknown, witness?: ObservationWitness) {
+    const run = this.#queue.then(() => this.#commit(group, witness));
     this.#queue = run.catch(() => undefined);
     return run;
   }
 
-  async #commit(group: unknown): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
+  async #commit(
+    group: unknown,
+    witness?: ObservationWitness,
+  ): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
     if (this.#closed) return fail("STORE_CLOSED", "campaign is closed");
     if (this.#poisoned) {
       return fail(
@@ -850,7 +875,7 @@ class FilePackageStore implements FileCampaignStore {
         reason: owned === "lost" ? "WRITER_LOCK_LOST" : "WRITER_LOCK_UNVERIFIED",
       });
     }
-    const prepared = this.#core.prepare(group);
+    const prepared = this.#core.prepare(group, witness);
     if (!prepared.ok) return prepared;
     if (prepared.value.kind === "replay") {
       return ok({ receipt: prepared.value.receipt, replayed: true });

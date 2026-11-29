@@ -227,3 +227,18 @@ export * from "./freight/production.ts";
 export * from "./freight/route.ts";
 export * from "./freight/world.ts";
 export * from "./freight/bridge.ts";
+
+export {
+  openCollectionObservation,
+  nativeDevelopmentPlan,
+  hasAdjudicatedDevelopment,
+  openDevelopmentJudgment,
+  type AdjudicatedDevelopment,
+  type TrustedObservationCapture,
+} from "./pc-collection/observation-publication.ts";
+
+export {
+  refereeHostKeyDigest,
+  verifyAct1a1Answer,
+  type Act1a1AnswerProof,
+} from "./pc-collection/authenticated-answer.ts";

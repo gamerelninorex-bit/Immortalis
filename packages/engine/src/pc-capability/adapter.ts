@@ -4,6 +4,11 @@ import {
   PC_ESTABLISHMENT_ACCEPTED_GENERATION_HISTORY,
   PcCapabilityBasisSchema,
   PcCapabilityCarryForwardInputSchema,
+  PC_COLLECTION_FINISH_TRIGGER,
+  TransactionAuthoritySchema,
+  ResolutionTransactionSchema,
+  temporalTransactionAuthorityKey,
+  temporalTransactionKey,
   PcCapabilitySchema,
   PcExistingActorEstablishmentInputSchema,
   PcExistingActorRandomizedEstablishmentInputSchema,
@@ -345,6 +350,19 @@ export class PcCapabilityAdapter {
     capabilityId: string,
   ): { fact: OwnerFact; value: PcCapability; close_group: string } | undefined {
     const fact = this.#store.getFact(pcCapabilityKey(pcId, capabilityId));
+    if (fact?.provenance.cause.startsWith("transaction:")) {
+      const id = fact.provenance.cause.slice("transaction:".length);
+      const open = TransactionAuthoritySchema.safeParse(
+        this.#store.getFact(temporalTransactionAuthorityKey(id))?.value,
+      );
+      if (open.success && open.data.trigger.kind === PC_COLLECTION_FINISH_TRIGGER) {
+        const seal = ResolutionTransactionSchema.safeParse(
+          this.#store.getFact(temporalTransactionKey(id))?.value,
+        );
+        if (!seal.success || !seal.data.stages.some((s) => s.group_id === fact.provenance.group_id))
+          return undefined;
+      }
+    }
     return fact
       ? {
           fact,

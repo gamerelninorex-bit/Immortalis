@@ -78,10 +78,15 @@ export const screenScene = (): Mutate => (doc) => {
   );
 };
 
-export const responderOf = (words: { embodiment?: string; presence?: string } = {}): Responder => ({
+export const responderOf = (
+  words: { embodiment?: string; presence?: string; identity?: string } = {},
+): Responder => ({
   ...STANDARD,
   presence: words.presence ?? PC_WORDS.presence,
-  override: { "embodiment>": words.embodiment ?? PC_WORDS.embodiment },
+  override: {
+    "embodiment>": words.embodiment ?? PC_WORDS.embodiment,
+    ...(words.identity ? { "identity>": words.identity } : {}),
+  },
 });
 
 // -- a SCRIPTED observation host (plumbing only) ---------------------------------------------------------------------------------
@@ -253,7 +258,7 @@ export interface ObservationCampaign {
 export async function observationCampaign(
   o: {
     scene?: Mutate;
-    words?: { embodiment?: string; presence?: string };
+    words?: { embodiment?: string; presence?: string; identity?: string };
     time?: boolean;
   } = {},
 ): Promise<ObservationCampaign> {

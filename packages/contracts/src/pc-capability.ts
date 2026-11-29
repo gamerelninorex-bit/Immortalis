@@ -6,9 +6,10 @@ import {
   ComparativeMarkerSchema,
 } from "./actor-capability.ts";
 import type { CausalDrawKey } from "./causal-draw.ts";
-import { Id, Version } from "./ids.ts";
+import { Id, Sha256, Version } from "./ids.ts";
+import { PcDevelopmentJudgmentAnswerSchema, RefereeInputRefSchema } from "./referee.ts";
 import type { StageKey } from "./temporal.ts";
-import { StageKeySchema } from "./temporal.ts";
+import { CanonicalTimeSchema, StageKeySchema } from "./temporal.ts";
 import { EntityId, OWNER_PC_EXISTENCE, PLAYER_CHARACTER_BINDING_KEY } from "./world-foundation.ts";
 
 /**
@@ -362,3 +363,40 @@ export const PcCapabilitySchema = z.strictObject({
   }),
 });
 export type PcCapability = z.infer<typeof PcCapabilitySchema>;
+
+export const PC_OPERATION_PUBLISH_CAPABILITY_DEVELOPMENT_CLOSE =
+  "pc-publish-capability-development-close";
+export const pcCapabilityAmendmentKey = (pcId: string, capabilityId: string, causalId: string) =>
+  `pc/${pcId}/capability-amendment/${capabilityId}/${causalId}`;
+
+export const PcIntrinsicAmendmentSchema = z.strictObject({
+  producer: z.strictObject({
+    owner: z.literal(OWNER_PC_EXISTENCE),
+    operation: z.literal(PC_OPERATION_PUBLISH_CAPABILITY_DEVELOPMENT_CLOSE),
+  }),
+  causal_basis: z.strictObject({
+    process_id: Sha256,
+    final_credit_group: Id,
+    final_settlement: RefereeInputRefSchema,
+    work: z.array(RefereeInputRefSchema).min(1),
+  }),
+  effective_time: CanonicalTimeSchema,
+  old_intrinsic_state: RefereeInputRefSchema,
+  new_intrinsic_state: z.strictObject({
+    pc_id: EntityId,
+    capability_id: z.literal("timber-handling"),
+    marker: z.literal("C"),
+  }),
+  provenance: z.strictObject({
+    evidence_digest: Sha256,
+    request_id: EntityId,
+    observations: z.array(RefereeInputRefSchema).min(1),
+    limitation: z.strictObject({
+      contract: RefereeInputRefSchema,
+      locator: PcClaimLocatorSchema,
+    }),
+    host: z.strictObject({ host_id: Id, claimed_model: z.string().min(1).max(160).nullable() }),
+    judgment: PcDevelopmentJudgmentAnswerSchema,
+  }),
+});
+export type PcIntrinsicAmendment = z.infer<typeof PcIntrinsicAmendmentSchema>;

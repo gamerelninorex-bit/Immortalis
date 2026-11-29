@@ -90,6 +90,7 @@ import {
   type RecoveryDeps,
 } from "./recovery.ts";
 import { callRefereeTool } from "./referee-tools.ts";
+import { collectionObservationBroker } from "./collection-observation.ts";
 import { RequestCommitments } from "./request-commitments.ts";
 import { stageEvidence as acceptedStageEvidence, entryEvidence } from "./review-sources.ts";
 import type { OpeningSources } from "./reviews.ts";
@@ -293,13 +294,18 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
     void work.finally(() => inflight.delete(work)).catch(() => undefined);
     return work;
   };
+  const collectionObservation = collectionObservationBroker(config);
   const refereeTool: typeof callRefereeTool = (c, body) => {
     if (closing)
       return Promise.resolve({
         status: 503,
         result: { content: [{ type: "text", text: "the server is closing" }], isError: true },
       });
-    return track((deps.chat?.callReferee ?? callRefereeTool)(c, body));
+    return track(
+      deps.chat?.callReferee
+        ? deps.chat.callReferee(c, body)
+        : callRefereeTool(c, body, undefined, collectionObservation.referee),
+    );
   };
   let referee: Run | null = null;
   let refereeCalls = 0;
@@ -1098,7 +1104,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   function launchPlayer(
     request: { command: unknown; options?: unknown; setup?: unknown },
     lane: "page" | "chat",
-    authority?: Pick<ToolContext, "scopes" | "client" | "grant">,
+    authority?: Pick<ToolContext, "scopes" | "client" | "grant" | "request">,
     review?: ReviewLaunch,
     delayed?: DelayedLaunch,
   ): Promise<Launch> {
@@ -1107,7 +1113,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   async function launchPlayerWork(
     request: { command: unknown; options?: unknown; setup?: unknown },
     lane: "page" | "chat",
-    authority?: Pick<ToolContext, "scopes" | "client" | "grant">,
+    authority?: Pick<ToolContext, "scopes" | "client" | "grant" | "request">,
     review?: ReviewLaunch,
     delayed?: DelayedLaunch,
   ): Promise<Launch> {
@@ -1302,6 +1308,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         return refuse(503, "the recovery record could not be maintained; nothing was dispatched");
       }
       pending = record;
+      await collectionObservation.beforeDispatch();
       return {
         ok: true,
         run: startRun(
@@ -1317,7 +1324,11 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           (env) => {
             const execution = accepted ? { ...env, ordinaryAction: accepted } : env;
             return COLLECTION_COMMANDS.has(command)
-              ? rec.runCollection(config, record, execution)
+              ? rec.runCollection(config, record, execution, false, {
+                  nativeFinish: (store, finish) =>
+                    collectionObservation.finished(store, finish, authority?.request?.session),
+                  development: collectionObservation.development,
+                })
               : cli(built.value.argv, execution);
           },
         ),
@@ -1903,6 +1914,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
               entryEvidence(source, request),
           }
         : undefined;
+      await collectionObservation.beforeDispatch();
       const run = startRun(
         id,
         CHARACTER_COMMAND,
@@ -2311,6 +2323,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             },
           }
         : undefined;
+      await collectionObservation.beforeDispatch();
       const run = startRun(
         id,
         planned.command,
@@ -2890,6 +2903,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       oauthLedger,
     );
     mcp = createMcpHttp({
+      onSessionEnd: collectionObservation.endInteraction,
       oauth,
       now,
       serverInfo: { name: "immortalis-chat", version: "0.1.0" },
@@ -3198,6 +3212,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
     close: () => {
       if (closePromise) return closePromise;
       closing = true;
+      collectionObservation.close();
       reviews.decline();
       closePromise = (async () => {
         player?.terminal.abort();

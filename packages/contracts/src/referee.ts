@@ -817,6 +817,72 @@ export const RefereeDecisionRecordSchema = z.discriminatedUnion("operation", [
 ]);
 export type RefereeDecisionRecord = z.infer<typeof RefereeDecisionRecordSchema>;
 
+/** The two closed ACT-1A.1 exchanges. Only execution observation has a canonical referee value. */
+export const REFEREE_OP_PC_COLLECTION_EXECUTION = "PC_COLLECTION_EXECUTION_OBSERVATION";
+export const REFEREE_OP_I002_DEVELOPMENT = "I002_PC_DEVELOPMENT_JUDGMENT";
+
+const ObservationText = z
+  .string()
+  .min(1)
+  .max(600)
+  .refine((text) => text.trim().length > 0);
+export const CollectionExecutionObservationAnswerSchema = z
+  .strictObject({
+    task_id: RefereeTaskIdSchema,
+    initial_execution: ObservationText.nullable(),
+    observed_variation: ObservationText.nullable(),
+    observed_adjustment: ObservationText.nullable(),
+    subsequent_execution: ObservationText.nullable(),
+    aids_or_constraints: ObservationText.nullable(),
+  })
+  .refine(
+    (answer) => Object.entries(answer).some(([key, value]) => key !== "task_id" && value !== null),
+    "at least one material observation is required",
+  );
+
+export const CollectionExecutionObservationSchema = z.strictObject({
+  ...RecordCore,
+  operation: z.literal(REFEREE_OP_PC_COLLECTION_EXECUTION),
+  attempt: z.literal(0),
+  input: z.strictObject({
+    digest: Sha256,
+    candidate_digest: z.null(),
+    candidate: z.null(),
+    statement_digest: z.null(),
+    statement: z.null(),
+    refs: z.tuple([
+      RefereeInputRefSchema,
+      RefereeInputRefSchema,
+      RefereeInputRefSchema,
+      RefereeInputRefSchema,
+    ]),
+    capability_id: z.literal("timber-handling"),
+    observed_at: CanonicalTimeSchema,
+  }),
+  decision: CollectionExecutionObservationAnswerSchema,
+  verdict: z.literal("OBSERVATION_RETAINED"),
+});
+export type CollectionExecutionObservation = z.infer<typeof CollectionExecutionObservationSchema>;
+
+export const PcDevelopmentJudgmentAnswerSchema = z
+  .strictObject({
+    task_id: RefereeTaskIdSchema,
+    classification: z.enum(["DEVELOPMENT", "REVELATION", "EXPRESSION_CONSTRAINT", "INSUFFICIENT"]),
+    supported_observation_task_ids: z.array(RefereeTaskIdSchema),
+    grounds: z
+      .string()
+      .min(1)
+      .max(1800)
+      .refine((text) => text.trim().length > 0),
+  })
+  .refine(
+    (answer) =>
+      new Set(answer.supported_observation_task_ids).size ===
+      answer.supported_observation_task_ids.length,
+    "each supported observation must be cited once",
+  );
+export type PcDevelopmentJudgmentAnswer = z.infer<typeof PcDevelopmentJudgmentAnswerSchema>;
+
 /** Why an answer, or a request, is refused. None of these writes anything. */
 export type RefereeRefusalCode =
   | "AUTHORITY_DENIED"

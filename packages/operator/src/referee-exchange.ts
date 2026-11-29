@@ -1,3 +1,4 @@
+import { verifyAct1a1Answer, type Act1a1AnswerProof } from "@immortalis/engine";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmod } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,6 +23,8 @@ import {
   SCENE_REQUEST_CLASSES,
   SCENE_VIEWING_STATES,
   REFEREE_SOURCES,
+  REFEREE_OP_PC_COLLECTION_EXECUTION,
+  REFEREE_OP_I002_DEVELOPMENT,
   RefereeOperationSchema,
   RefereeTaskIdSchema,
   canonicalJson,
@@ -80,7 +83,12 @@ export type CollectionRefereeOperation =
   (typeof COLLECTION_REFEREE_OPERATIONS)[number] | (typeof DELEGATION_REFEREE_OPERATIONS)[number];
 const ExchangeOperationSchema = z.union([
   RefereeOperationSchema,
-  z.enum([...COLLECTION_REFEREE_OPERATIONS, ...DELEGATION_REFEREE_OPERATIONS]),
+  z.enum([
+    ...COLLECTION_REFEREE_OPERATIONS,
+    ...DELEGATION_REFEREE_OPERATIONS,
+    REFEREE_OP_PC_COLLECTION_EXECUTION,
+    REFEREE_OP_I002_DEVELOPMENT,
+  ]),
 ]);
 export type ExchangeOperation = z.infer<typeof ExchangeOperationSchema>;
 
@@ -900,6 +908,7 @@ export interface VouchedDecision {
   readonly host_id: string;
   readonly claimed_model: string | null;
   readonly answer: unknown;
+  readonly protectedProof?: Act1a1AnswerProof;
 }
 
 /**
@@ -939,7 +948,25 @@ export async function vouchedDecision(
       "PROOF_INVALID",
       "the answer does not carry the proof of the bound host for this task",
     );
-  return ok({ host_id: d.host_id, claimed_model: d.claimed_model, answer: d.answer });
+  const decision = { host_id: d.host_id, claimed_model: d.claimed_model, answer: d.answer };
+  if (
+    task.operation === REFEREE_OP_PC_COLLECTION_EXECUTION ||
+    task.operation === REFEREE_OP_I002_DEVELOPMENT
+  ) {
+    const protectedProof = verifyAct1a1Answer({
+      campaignId: p.campaignId,
+      operation: task.operation,
+      taskId: task.task_id,
+      nonce: task.nonce,
+      decision,
+      secret: host.secret,
+      proof: d.proof,
+    });
+    if (!protectedProof)
+      return fail("PROOF_INVALID", "the answer has no exact protected exchange proof");
+    return ok({ ...decision, protectedProof });
+  }
+  return ok(decision);
 }
 
 /** An answer that was vouched for but that the engine refused: it is set aside, never reused, so the question can be asked again. */

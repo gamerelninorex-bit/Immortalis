@@ -96,6 +96,7 @@ import {
   FACET_REFEREE_PROVENANCE,
   OWNER_REFEREE_KERNEL,
   RefereeDecisionRecordSchema,
+  CollectionExecutionObservationSchema,
   FACET_ADJUDICATION_PROVENANCE,
   OWNER_CULTURE_ADJUDICATION_KERNEL,
   CausalDrawPrecommitSchema,
@@ -127,6 +128,8 @@ import {
   PcCapabilityBasisHistoricalSchema,
   PcCapabilityBasisSchema,
   PcCapabilitySchema,
+  PcIntrinsicAmendmentSchema,
+  PC_OPERATION_PUBLISH_CAPABILITY_DEVELOPMENT_CLOSE,
   DurableCompletionEnvelopeSchema,
   EconomyDemandEnvelopeSchema,
   EconomyEncumbranceSchema,
@@ -232,6 +235,11 @@ import {
   INITIAL_SETUP_SCOPE_RULE,
   TEMPORAL_CAPTURED_V2_GENESIS_RULE,
 } from "../initial-setup/rules.ts";
+
+import {
+  PC_COLLECTION_EXECUTION_OBSERVATION_RULE,
+  PC_CAPABILITY_DEVELOPMENT_CLOSE_RULE,
+} from "../pc-collection/rules.ts";
 
 /**
  * IM-03 Owner Resolver Layer — the specification-backed owner/facet assignments for the Canonical
@@ -441,7 +449,11 @@ export const NAMED_ACTOR_FACT_KIND_IDS = [
   "named_actor_capability_basis",
   "named_actor_capability",
 ] as const;
-export const PC_CAPABILITY_FACT_KIND_IDS = ["pc_capability_basis", "pc_capability"] as const;
+export const PC_CAPABILITY_FACT_KIND_IDS = [
+  "pc_capability_basis",
+  "pc_capability",
+  "pc_intrinsic_amendment",
+] as const;
 export const PC_MOVEMENT_FACT_KIND_IDS = ["pc_movement_commitment", "pc_movement_request"] as const;
 /** S-4 initial Standing Instruction ledger (a fifth facet of the one PC owner): see `PC_STANDING_LEDGER_FACT_KINDS`. */
 export const PC_STANDING_LEDGER_FACT_KIND_IDS = [
@@ -1851,12 +1863,36 @@ export const PC_CAPABILITY_FACT_KINDS: readonly FactKind[] = [
       new RegExp(`^pc/${ID}/capability/${ID}$`),
       PcCapabilitySchema,
     ),
+    alternateRules: [
+      {
+        rule: PC_CAPABILITY_DEVELOPMENT_CLOSE_RULE,
+        admits: (value) => {
+          const profile = PcCapabilitySchema.safeParse(value);
+          return (
+            profile.success &&
+            profile.data.capability_id === "timber-handling" &&
+            profile.data.marker === "C" &&
+            profile.data.close.stage.owner_operation.operation ===
+              PC_OPERATION_PUBLISH_CAPABILITY_DEVELOPMENT_CLOSE
+          );
+        },
+      },
+    ],
     // the capability record is unchanged; the load verifier ties it to a historical basis (a close of a world-prior basis
     // never carries the superseded citation)
     legacyRule: {
       rule: PC_CAPABILITY_RULE_THIRTY_SECOND_SLICE,
       admits: (value) => PcCapabilitySchema.safeParse(value).success,
     },
+  },
+  {
+    ...pcCapabilityKind(
+      "pc_intrinsic_amendment",
+      ["RC-02", "RC-04", "RC-09", "RC-16"],
+      new RegExp(`^pc/${ID}/capability-amendment/(timber-handling)/([0-9a-f]{64})$`),
+      PcIntrinsicAmendmentSchema,
+    ),
+    rule: PC_CAPABILITY_DEVELOPMENT_CLOSE_RULE,
   },
 ];
 
@@ -2799,9 +2835,17 @@ export const REFEREE_FACT_KINDS: readonly FactKind[] = [
     lifecycle: "SEALED",
     keyPattern: /^referee\/([0-9a-f]{64})\/decision$/,
     // the PC-subject record, or the world-subject WG_INITIAL_DELEGATION_CLASSIFY branch (v0.9): one strict alternate value branch
-    valueSchema: z.union([RefereeDecisionRecordSchema, ScopeDecisionRecordSchema]),
+    valueSchema: z.union([
+      RefereeDecisionRecordSchema,
+      ScopeDecisionRecordSchema,
+      CollectionExecutionObservationSchema,
+    ]),
     rule: REFEREE_RULE,
     alternateRules: [
+      {
+        rule: PC_COLLECTION_EXECUTION_OBSERVATION_RULE,
+        admits: (value) => CollectionExecutionObservationSchema.safeParse(value).success,
+      },
       {
         rule: REFEREE_PHYSICAL_RULE,
         admits: (value) => {

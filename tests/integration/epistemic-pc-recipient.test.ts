@@ -145,6 +145,25 @@ describe("the active PC receives a packet whose intelligibility rests on the PC 
     // no Named-Actor capability state was created or consulted for the PC
     expect(s.campaign.store.listFacts().filter((f) => f.key.startsWith("actor/"))).toEqual([]);
     expect(s.campaign.verify()).toEqual([]);
+
+    // The packet's cold verifier must resolve the read's dependency group once the current
+    // profile advances. This view isolates the historical reader from the successor's owner.
+    const store = s.campaign.store;
+    const latest = {
+      ...cap,
+      version: 2,
+      value: { ...(cap.value as Record<string, unknown>), marker: "C" },
+    };
+    const after = Object.create(store) as CampaignStore;
+    after.listFacts = () => store.listFacts().map((fact) => (fact.key === capKey ? latest : fact));
+    after.lookupReceipt = (id) => store.lookupReceipt(id);
+    after.committedGroup = (id) => store.committedGroup(id);
+    after.committedGroupById = (id) => store.committedGroupById?.(id) ?? null;
+    after.head = () => store.head();
+    expect(verifyEpistemicIntegrity(after)).toEqual([]);
+    after.committedGroupById = (id) =>
+      id === cap.provenance.group_id ? null : (store.committedGroupById?.(id) ?? null);
+    expect(verifyEpistemicIntegrity(after).some((v) => v.key === packetKey)).toBe(true);
   });
 
   it("a PC payload whose form depends on no capability forms a plain packet and reads no capability", async () => {

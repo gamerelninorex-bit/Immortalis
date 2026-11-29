@@ -1,3 +1,5 @@
+import type { NativeCollectionFinish } from "@immortalis/protocol";
+import type { AdjudicatedDevelopment, FileCampaignStore } from "@immortalis/engine";
 import { createHash } from "node:crypto";
 import {
   CanonicalTimeSchema,
@@ -364,7 +366,10 @@ export async function runCollectionOperation(
   p: PendingOperation,
   env: CliEnvironment,
   recovering = false,
-  options: Options = {},
+  options: Options & {
+    nativeFinish?: (store: FileCampaignStore, finish: NativeCollectionFinish) => void;
+    development?: () => AdjudicatedDevelopment | undefined;
+  } = {},
 ): Promise<number> {
   const blocked = (why: string) => {
     env.out?.(`RECOVERY BLOCKED: ${why}`);
@@ -388,12 +393,22 @@ export async function runCollectionOperation(
     // the trusted dispatch_ref of a DELAYED collection rides only with the capability minted for it; recovery never starts a collection
     if (p.dispatch && (recovering || !env.ordinaryAction || p.command !== "collect"))
       return blocked("a delayed dispatch can only be started by its own capability");
+    const development =
+      !recovering && p.command === "collect-finish" ? options.development?.() : undefined;
     const ctx = {
       session,
+      ...(development ? { development } : {}),
       ...(!recovering && env.ordinaryAction ? { ordinaryAction: env.ordinaryAction } : {}),
       ...(!recovering && p.dispatch ? { dispatchRef: p.dispatch.dispatch_ref } : {}),
       terminal: env.terminal!,
       newId: () => p.collection!.uid,
+      ...(!recovering && options.nativeFinish
+        ? {
+            nativeCollectionFinished: (finish: NativeCollectionFinish) =>
+              options.nativeFinish!(session.campaign.store, finish),
+          }
+        : {}),
+
       ...(recovering
         ? {}
         : collectionRefereeHosts({

@@ -1,3 +1,4 @@
+import type { ObservationWitness } from "../pc-collection/observation-publication.ts";
 /** H-07 S1 internal format v2. The manifest rename remains the sole commit point.
  * Checkpoints/indexes are derived verified evidence, never independent canonical owners.
  * Dormant prefix corruption is detected on lookup or explicit strict audit, not every ordinary open.
@@ -840,11 +841,23 @@ class CheckpointStore implements FileCampaignStore {
     return view;
   }
   commit(group: unknown): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
-    const run = this.#queue.then(() => this.#apply(group));
+    return this.#enqueue(group);
+  }
+  commitCollectionObservation(group: CommitGroup, witness: ObservationWitness) {
+    return this.#enqueue(group, witness);
+  }
+  commitNativeDevelopment(group: CommitGroup, witness: ObservationWitness) {
+    return this.#enqueue(group, witness);
+  }
+  #enqueue(group: unknown, witness?: ObservationWitness) {
+    const run = this.#queue.then(() => this.#apply(group, witness));
     this.#queue = run.catch(() => undefined);
     return run;
   }
-  async #apply(group: unknown): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
+  async #apply(
+    group: unknown,
+    witness?: ObservationWitness,
+  ): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
     if (this.#closed || this.#lost)
       return fail("STORE_CLOSED", "campaign is closed or writer lock lost");
     if (this.#poisoned) return fail("STORE_POISONED", "reopen and reconcile original intent");
@@ -857,7 +870,7 @@ class CheckpointStore implements FileCampaignStore {
     }
     let prepared;
     try {
-      prepared = this.#core.prepare(group);
+      prepared = this.#core.prepare(group, witness);
     } catch (e) {
       this.#poisoned = true;
       return fail("STORE_POISONED", "historical evidence unavailable", { cause: String(e) });

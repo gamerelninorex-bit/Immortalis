@@ -25,6 +25,7 @@ import {
 } from "@immortalis/contracts";
 import { WorkshopNoticeOccurrenceSchema } from "../../../contracts/src/workshop-opening.ts";
 import { canonicalEqual } from "../hash.ts";
+import { addressedStoreGroup, originalRead } from "../pc-collection/native-finish.ts";
 import {
   EPISTEMIC_ACCESS_BROADCAST_RULE,
   EPISTEMIC_ACCESS_RULE_TENTH_SLICE,
@@ -282,7 +283,21 @@ export function verifyEpistemicIntegrity(
     let capability = null;
     const required = requiredCapability(event.data);
     if (required) {
-      const capFact = byKey.get(required.key);
+      const current = byKey.get(required.key);
+      const packetGroup = store.committedGroup(pf.provenance.intent_id);
+      const pin = packetGroup?.reads.find((r) => r.key === required.key);
+      // An evolved PC profile cannot stand in for the close this older packet actually read.
+      // Recover that value through the packet's original dependency, never a version/range scan.
+      let capFact = current;
+      if (isPcRecipientEvent(event.data) && current && current.version > 1) {
+        const packetCommit = addressedStoreGroup(store, pf.provenance.group_id);
+        capFact =
+          packetCommit && pin
+            ? originalRead(packetCommit, required.key, pin.version, (id) =>
+                addressedStoreGroup(store, id),
+              )
+            : undefined;
+      }
       const cap = capFact
         ? (isPcRecipientEvent(event.data)
             ? PcCapabilitySchema

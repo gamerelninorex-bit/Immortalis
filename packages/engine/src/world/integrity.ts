@@ -1,3 +1,4 @@
+import { PC_CAPABILITY_DEVELOPMENT_CLOSE_RULE } from "../pc-collection/rules.ts";
 import { resolveWorkshopKey } from "../owners/workshop/registry.ts";
 import {
   CANON_WRITE_AUTHORITY,
@@ -229,7 +230,15 @@ export function verifyCanonicalIntegrity(
       bad(fact.key, "WRONG_OWNER_FACET", `owner/facet is not ${kind.owner}/${kind.facet}`);
       continue;
     }
-    if (kind.lifecycle === "SEALED" && fact.version !== 1) {
+    if (
+      kind.lifecycle === "SEALED" &&
+      fact.version !== 1 &&
+      !(
+        kind.id === "pc_capability" &&
+        fact.version === 2 &&
+        canonicalEqual(fact.provenance.rule, PC_CAPABILITY_DEVELOPMENT_CLOSE_RULE)
+      )
+    ) {
       bad(fact.key, "UNSUPPORTED_AMENDMENT", "sealed canon was overwritten");
     }
     if (!governingRuleLawful(kind, fact)) {

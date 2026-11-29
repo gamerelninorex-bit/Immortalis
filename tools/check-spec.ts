@@ -224,6 +224,13 @@ export const REQUIRED_DESIGN_LINEAGE: Readonly<
     }
   >
 > = {
+  "ACT-1A.1-L1-RETENTION-V0.3-LINEAGE": {
+    of: null,
+    url: "https://app.notion.com/p/42720af901e08193ba4aedc3acc73986",
+    pin: "2026-11-29T01:11:27.032Z",
+    sections: 2,
+    titles: ["Adoptable replacement text", "Acceptance and limitations"],
+  },
   "R1-WG-LINEAGE": {
     of: "WG",
     url: "https://app.notion.com/p/3e120af901e081ec9de8fea870221a0d",
@@ -332,6 +339,12 @@ export const REQUIRED_EXECUTABLE_LOWERINGS: Readonly<
     }
   >
 > = {
+  "ACT-1A.1-V1-LOWERING": {
+    url: "https://app.notion.com/p/42720af901e0817e9688cc59c590629c",
+    pin: "2026-11-29T09:21:47.349Z",
+    kinds: ["referee_decision", "pc_intrinsic_amendment", "pc_capability"],
+    lineage: ["ACT-1A.1-L1-RETENTION-V0.3-LINEAGE"],
+  },
   "R1-STAGE-ONE-V1.1-LOWERING": {
     url: "https://app.notion.com/p/3e120af901e081ec9de8fea870221a0d",
     pin: "2026-10-23T09:27:39.157Z",

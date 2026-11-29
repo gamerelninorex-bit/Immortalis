@@ -11,9 +11,31 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PcCollectionAdapter, type CanonicalCampaign } from "@immortalis/engine";
+import {
+  PcCapabilityAdapter,
+  PcCollectionAdapter,
+  openCollectionObservation,
+  openDevelopmentJudgment,
+  refereeHostKeyDigest,
+  type CanonicalCampaign,
+} from "@immortalis/engine";
+import {
+  REFEREE_OP_PC_COLLECTION_EXECUTION,
+  pcExistenceContractKey,
+  refereeDecisionKey,
+  REFEREE_OP_I002_DEVELOPMENT,
+} from "@immortalis/contracts";
+import {
+  addressedStoreGroup,
+  earnedNativeCollection,
+} from "../../packages/engine/src/pc-collection/native-finish.ts";
 import {
   attestCycle,
+  bindHost,
+  readConfig,
+  publishRefereeDocument,
+  submitDecision,
+  vouchedDecision,
   collect,
   collectContinue,
   collectFinish,
@@ -31,7 +53,7 @@ import {
   WORLD_ID,
   openOrdinary,
 } from "../support/locality.ts";
-import { BASIS, PC_ID, PC_WORDS, observationCampaign } from "../support/observation.ts";
+import { BASIS, PC_ID, PC_WORDS, observationCampaign, redScene } from "../support/observation.ts";
 import {
   ACTUATOR_WORDS,
   TRAVERSAL_CANNOT,
@@ -223,9 +245,35 @@ describe("the original-campaign bootstrap and the first consequential loop, by t
 
     // 8. the player's separately confirmed FINISH: no horizon, the target derived from the admitted work
     const finish = scriptedTerminal("confirm");
-    expect((await collectFinish(ctxOf(s, finish, fixedIds("f1")))).status).toBe(
-      "PC_TARGET_ADVANCE_COMMITTED",
-    );
+    const received: { work: string; settlement: string; group: string }[] = [];
+    expect(
+      (
+        await collectFinish({
+          ...ctxOf(s, finish, fixedIds("f1")),
+          nativeCollectionFinished(completion) {
+            received.push({
+              work: completion.workKey,
+              settlement: completion.settlementKey,
+              group: completion.receipt.group_id,
+            });
+          },
+        })
+      ).status,
+    ).toBe("PC_TARGET_ADVANCE_COMMITTED");
+    expect(received).toHaveLength(1);
+    const captured = received[0]!;
+    const store = s.campaign.store;
+    const groupAt = (id: string) => addressedStoreGroup(store, id);
+    const settlement = groupAt(captured.group)!;
+    const work = groupAt(store.getFact(captured.work)!.provenance.group_id)!;
+    const earned = earnedNativeCollection(settlement, captured.settlement, work, groupAt);
+    expect(earned?.work.pc_id).toBe(PC_ID);
+    expect(earned?.physical).toHaveLength(3);
+    expect(
+      earnedNativeCollection(settlement, captured.settlement, work, (id) =>
+        id === earned?.credit.group.group_id ? undefined : groupAt(id),
+      ),
+    ).toBeUndefined();
     expect(finish.said.join("\n")).toContain(`${BASIS.value + 3 * SALT_TAU} ${BASIS.unit}`);
     expect(amountOf(s.campaign)).toBe(117);
     expect(reserveOf(s.campaign)).toBe(3);
@@ -258,3 +306,250 @@ describe("the original-campaign bootstrap and the first consequential loop, by t
     await r.close();
   }, 300_000);
 });
+
+it.each([true, false])(
+  "preserves physical credit with or without supported development (%s)",
+  async (develops) => {
+    const faculty = { section: "embodiment_topology", index: 0 };
+    const limitation = { section: "identity_agency", index: 0 };
+    const { dirs } = await observationCampaign({
+      time: false,
+      scene: (doc) => {
+        redScene()(doc);
+        doc.source.material_class = "timber";
+        doc.source.statement = "The clearing holds exactly 120 pieces of loose timber.";
+      },
+      words: {
+        embodiment: `${PC_WORDS.embodiment}; ${ACTUATOR_WORDS}; ${cycleWords(TAU_UNIT)}; ${TRAVERSAL_CANNOT}; I have practiced handling timber one piece at a time with these hands.`,
+        identity:
+          "I am a person who used to keep an extra support under rough pieces of timber because I could not hold a steady grip on them alone.",
+      },
+    });
+    const s = await open(dirs);
+    const store = s.campaign.store;
+    const confirm = (id: string) => ctxOf(s, scriptedTerminal("confirm"), fixedIds(id));
+    const capability = () => new PcCapabilityAdapter(store).capability(PC_ID, "timber-handling");
+    const timberSetup = {
+      ...preparation,
+      mechanism: { ...preparation.mechanism, claims: [faculty, limitation] },
+      extraction_basis: { ...preparation.extraction_basis, material_class: "timber" },
+      reserve: { ...preparation.reserve, material_class: "timber" },
+    };
+    try {
+      expect((await initializeTime(confirm("time"), fileOf(chronology))).status).toBe(
+        "TIME_ESTABLISHED",
+      );
+      expect((await prepareCollection(confirm("prep"), fileOf(timberSetup))).status).toBe(
+        "COLLECTION_COMMITTED",
+      );
+      expect((await declareClosedSetting(confirm("closed"), fileOf(declaration))).status).toBe(
+        "SETTING_DECLARED",
+      );
+      expect(
+        (
+          await attestCycle(
+            {
+              ...confirm("attest"),
+              attestHost: async (task) => ({
+                ...cycleAnswer(task),
+                timber_handling: { faculty, limitation },
+              }),
+            },
+            { mechanism_id: SALT.mechanism },
+          )
+        ).status,
+      ).toBe("COLLECTION_COMMITTED");
+      expect(capability()).toBeUndefined();
+
+      async function start(id: string) {
+        expect((await collect(confirm(id), INPUT(3))).status).toBe("COLLECTION_COMMITTED");
+        expect((await collectContinue({ ...confirm(id), reachHost: gm })).status).toBe(
+          "COLLECTION_COMMITTED",
+        );
+      }
+      await start("initial");
+      expect((await collectFinish(confirm("initial-finish"))).status).toBe(
+        "PC_TARGET_ADVANCE_COMMITTED",
+      );
+      expect(capability()?.value.marker).toBeNull();
+      expect(capability()?.fact.version).toBe(1);
+
+      const exchange = {
+        stateDir: dirs.operatorDir,
+        campaignId: LOCALITY_CAMPAIGN,
+        operatorUid: s.operator.uid,
+      };
+      const hostId = "gm-timber";
+      const bound = await bindHost({
+        ...exchange,
+        hostId,
+        operations: [REFEREE_OP_PC_COLLECTION_EXECUTION, REFEREE_OP_I002_DEVELOPMENT],
+      });
+      expect(bound.ok, JSON.stringify(bound.ok ? { ok: true } : bound.error)).toBe(true);
+      if (!bound.ok) return;
+      const config = await readConfig(exchange, s.operator.uid);
+      expect(config.ok).toBe(true);
+      if (!config.ok) return;
+      const secret = config.value.hosts.find((h) => h.host_id === hostId)!.secret;
+      async function authenticated(
+        operation: typeof REFEREE_OP_PC_COLLECTION_EXECUTION | typeof REFEREE_OP_I002_DEVELOPMENT,
+        taskId: string,
+        answer: unknown,
+        bindNonce: (nonce: string) => void,
+      ) {
+        const task = await publishRefereeDocument(exchange, {
+          operation,
+          task_id: taskId,
+          document: (nonce) => ({ operation, task_id: taskId, nonce }),
+        });
+        expect(task.ok).toBe(true);
+        if (!task.ok) return undefined;
+        bindNonce(task.value.nonce);
+        const submitted = await submitDecision(exchange, {
+          host_id: hostId,
+          secret,
+          task_id: taskId,
+          claimed_model: null,
+          answer,
+        });
+        expect(submitted.ok).toBe(true);
+        const proof = await vouchedDecision(exchange, task.value);
+        return proof.ok ? (proof.value ?? undefined) : undefined;
+      }
+
+      await start("practice");
+      const captures: Promise<Awaited<ReturnType<typeof openCollectionObservation>>>[] = [];
+      expect(
+        (
+          await collectFinish({
+            ...confirm("practice-finish"),
+            nativeCollectionFinished(finish) {
+              captures.push(
+                openCollectionObservation(
+                  store,
+                  {
+                    settlementKey: finish.settlementKey,
+                    receipt: finish.receipt,
+                  },
+                  new Map([[hostId, refereeHostKeyDigest(secret)]]),
+                ),
+              );
+            },
+          })
+        ).status,
+      ).toBe("PC_TARGET_ADVANCE_COMMITTED");
+      const captured = await captures[0];
+      expect(captured).toBeDefined();
+      if (!captured) return;
+      const contractKey = pcExistenceContractKey(PC_ID);
+      const contract = store.getFact(contractKey)!;
+      const unrelated = await new PcCapabilityAdapter(store).receiveCapabilityBasis({
+        group_id: "fixture-unrelated-basis-group",
+        intent_id: "fixture-unrelated-basis-intent",
+        cause: "fixture-unrelated-basis",
+        basis: "fixture",
+        secrecy: "engine-internal",
+        capability: {
+          pc_id: PC_ID,
+          capability_id: "separate-accepted-faculty",
+          marker: null,
+          establishment: {
+            method: "ACCEPTED_GENERATION_HISTORY",
+            contract: { fact_key: contractKey, version: contract.version },
+            claims: [faculty],
+          },
+        },
+      });
+      expect(unrelated.ok).toBe(true);
+      const observed = await captured.submit(store, () =>
+        authenticated(
+          REFEREE_OP_PC_COLLECTION_EXECUTION,
+          captured.taskId,
+          {
+            task_id: captured.taskId,
+            initial_execution: "At first the rough end rolled away from her.",
+            observed_variation: "One piece tapered sharply compared with the others.",
+            observed_adjustment: "She shifted her initial grip to balance the tapered piece.",
+            subsequent_execution: develops
+              ? "She repeated that grip steadily through later handling of the tapered piece."
+              : "She finished with a fixed extra support helping on every piece.",
+            aids_or_constraints: develops
+              ? "She managed the grip unaided."
+              : "The extra support carried the load.",
+          },
+          captured.bindNonce,
+        ),
+      );
+      expect(observed.ok, JSON.stringify(observed)).toBe(true);
+      expect(capability()?.fact.version).toBe(1);
+      if (!observed.ok) return;
+      const retained = store.committedGroup(observed.value.receipt.intent_id);
+      expect((await store.commit(retained)).ok).toBe(false);
+      expect((await captured.submit(store, async () => undefined)).ok).toBe(false);
+      const observation = store.getFact(refereeDecisionKey(captured.taskId))!;
+      const ownerGroup = store.committedGroup(
+        unrelated.ok ? unrelated.value.receipt.intent_id : "",
+      )!;
+      const blockedConsumer = await store.commit({
+        ...ownerGroup,
+        group_id: "fixture-unrelated-consumer-group",
+        intent_id: "fixture-unrelated-consumer-intent",
+        reads: [...ownerGroup.reads, { key: observation.key, version: observation.version }],
+        depends_on: [...ownerGroup.depends_on, observation.provenance.group_id],
+        writes: ownerGroup.writes.map((w) => ({ ...w, expected_version: 1 })),
+      });
+      expect(blockedConsumer).toMatchObject({
+        ok: false,
+        error: {
+          message: "only the exact I-002 development stage may consume an execution observation",
+        },
+      });
+      const question = await openDevelopmentJudgment(store, [captured.taskId], {
+        id: hostId,
+        keyDigest: refereeHostKeyDigest(secret),
+      });
+      expect(question).toBeDefined();
+      if (!question) return;
+      const selected = await question.judge(() =>
+        authenticated(
+          REFEREE_OP_I002_DEVELOPMENT,
+          question.taskId,
+          {
+            task_id: question.taskId,
+            classification: develops ? "DEVELOPMENT" : "INSUFFICIENT",
+            supported_observation_task_ids: [captured.taskId],
+            grounds: !develops
+              ? "The same credited quantity still depended on the extra support and shows no durable independent change."
+              : "The earlier affirmative limitation required an extra support. The retained handling distinguishes a balance adjustment on a tapered piece from the initial slip and records independent sustained use of the adapted grip.",
+          },
+          question.bindNonce,
+        ),
+      );
+      expect(selected !== undefined).toBe(develops);
+      await start("later");
+      expect(
+        (
+          await collectFinish({
+            ...confirm("later-finish"),
+            nativeCollectionFinished() {},
+            ...(selected ? { development: selected } : {}),
+          })
+        ).status,
+      ).toBe("PC_TARGET_ADVANCE_COMMITTED");
+      expect(capability()?.value.marker).toBe(develops ? "C" : null);
+      expect(capability()?.fact.version).toBe(develops ? 2 : 1);
+      expect(reserveOf(s.campaign)).toBe(9);
+    } finally {
+      await s.close();
+    }
+    const reopened = await openOrdinary(dirs.campaignDir);
+    try {
+      expect(
+        new PcCapabilityAdapter(reopened.store).capability(PC_ID, "timber-handling")?.value.marker,
+      ).toBe(develops ? "C" : null);
+    } finally {
+      await reopened.close();
+    }
+  },
+  300_000,
+);

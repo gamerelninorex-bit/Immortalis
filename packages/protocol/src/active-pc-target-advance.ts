@@ -2,6 +2,8 @@ import {
   AdvanceActivePcToTargetRequestSchema,
   CanonicalTimeSchema,
   EntityId,
+  PC_COLLECTION_FINISH_TRIGGER,
+  ProductionPcCollectionWorkSchema,
   ORIGINAL_ACTIVATION,
   PC_TARGET_ADVANCE_COMMITTED,
   PC_TARGET_ADVANCE_OUTCOME_UNKNOWN,
@@ -15,6 +17,11 @@ import {
   logisticsProcessId,
   ok,
   pcMovementRequestId,
+  pcCollectionRequestId,
+  productionPcCollectionWorkKey,
+  temporalTransactionAuthorityKey,
+  temporalTransactionKey,
+  type CommitReceipt,
   type CanonicalTime,
   type PcTargetAdvanceReceipt,
   type ResolutionRequest,
@@ -35,6 +42,8 @@ import {
   logisticsRetirementProvider,
   pcCollectionCrossingClear,
   namedActorCapabilityCloseProvider,
+  nativeDevelopmentPlan,
+  type AdjudicatedDevelopment,
   pcCapabilityCloseProvider,
   populationBarrierEvaluator,
   populationStageProvider,
@@ -154,9 +163,32 @@ interface ActivePcTargetBinding {
   /** the held transaction this choice continues; `null` for the initial branch */
   readonly held_transaction: string | null;
   readonly transaction: TrustedTransaction;
+  readonly development?: AdjudicatedDevelopment;
 }
 
 const bindings = new WeakMap<object, ActivePcTargetBinding>();
+
+/** Server-side completion metadata. The player-facing gateway result continues to carry only its status. */
+export interface NativeCollectionFinish {
+  readonly pcId: string;
+  readonly actId: string;
+  readonly workKey: string;
+  readonly authorityKey: string;
+  readonly settlementKey: string;
+  readonly receipt: CommitReceipt;
+  readonly fresh: boolean;
+}
+
+const nativeFinishes = new WeakMap<object, NativeCollectionFinish>();
+
+/** Only the holder of the original trusted context can take its one completion. */
+export function takeNativeCollectionFinish(
+  context: TrustedActivePcTargetAdvanceContext,
+): NativeCollectionFinish | undefined {
+  const finish = nativeFinishes.get(context);
+  nativeFinishes.delete(context);
+  return finish;
+}
 
 /** The identities the PC's relocation derives: they name the movement, not a progression instruction. */
 const isMovementIdentity = (id: string, pcId: string): boolean => {
@@ -175,6 +207,7 @@ function bind(
     readonly campaign: ActivePcCampaign;
     readonly pc_id: string;
     readonly transaction: TrustedTransaction;
+    readonly development?: AdjudicatedDevelopment;
   },
   target: unknown,
   heldTransaction: unknown | null,
@@ -207,6 +240,7 @@ function bind(
     target: time.data,
     held_transaction: heldId !== null && heldId.success ? heldId.data : null,
     transaction: a,
+    ...(trusted.development ? { development: trusted.development } : {}),
   });
   return handle;
 }
@@ -227,6 +261,7 @@ export function bindTrustedActivePcTargetAdvanceContext(trusted: {
   readonly pc_id: string;
   readonly target: CanonicalTime;
   readonly transaction: TrustedTransaction;
+  readonly development?: AdjudicatedDevelopment;
 }): TrustedActivePcTargetAdvanceContext {
   return bind(trusted, trusted.target, null);
 }
@@ -432,12 +467,61 @@ export async function advanceActivePcToTarget(
       if (carried === undefined) return refusal();
       requested = carried;
     }
-    const advanced = await coordinator.advance({
-      ...transaction,
-      continues: heldId,
-      requested,
-    } satisfies ResolutionRequest);
-    if (advanced.ok) return ok({ status: PC_TARGET_ADVANCE_COMMITTED });
+    const isNativeFinish = transaction.trigger.kind === PC_COLLECTION_FINISH_TRIGGER;
+    if (isNativeFinish) {
+      const key = transaction.trigger.ref;
+      const work = ProductionPcCollectionWorkSchema.safeParse(store.getFact(key)?.value);
+      if (
+        heldId !== null ||
+        !work.success ||
+        work.data.pc_id !== pcId ||
+        key !== productionPcCollectionWorkKey(pcCollectionRequestId(pcId, work.data.act_id))
+      )
+        return refusal();
+    }
+    const resolution = { ...transaction, continues: heldId, requested } satisfies ResolutionRequest;
+    const preparedDevelopment =
+      isNativeFinish &&
+      bound.development &&
+      !existing &&
+      !store.getFact(temporalTransactionAuthorityKey(transaction.transaction_id))
+        ? await nativeDevelopmentPlan(store, resolution, bound.development)
+        : undefined;
+    const advanced = await coordinator.advance(
+      resolution,
+      isNativeFinish
+        ? { nativeCollectionPc: pcId, ...(preparedDevelopment ? { preparedDevelopment } : {}) }
+        : undefined,
+    );
+    if (advanced.ok) {
+      const { transaction: sealed, receipt, replayed, adopted } = advanced.value;
+      if (sealed.trigger.kind === PC_COLLECTION_FINISH_TRIGGER && heldId === null) {
+        const workKey = sealed.trigger.ref;
+        const work = ProductionPcCollectionWorkSchema.safeParse(store.getFact(workKey)?.value);
+        const settlementKey = temporalTransactionKey(sealed.transaction_id);
+        const authorityKey = temporalTransactionAuthorityKey(sealed.transaction_id);
+        if (
+          work.success &&
+          work.data.pc_id === pcId &&
+          workKey ===
+            productionPcCollectionWorkKey(pcCollectionRequestId(pcId, work.data.act_id)) &&
+          store.getFact(authorityKey) !== undefined &&
+          store.getFact(settlementKey)?.provenance.group_id === receipt.group_id &&
+          canonicalEqual(store.lookupReceipt(receipt.intent_id), receipt)
+        ) {
+          nativeFinishes.set(context, {
+            pcId,
+            actId: work.data.act_id,
+            workKey,
+            authorityKey,
+            settlementKey,
+            receipt,
+            fresh: !replayed && adopted.length === 0,
+          });
+        }
+      }
+      return ok({ status: PC_TARGET_ADVANCE_COMMITTED });
+    }
     // anything short of success is "unavailable" only if nothing at all was committed; otherwise only reconciliation can say
     return AMBIGUOUS.has(advanced.error.code) || store.head().revision !== before
       ? unknownOutcome()
