@@ -10,7 +10,7 @@
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   PcCapabilityAdapter,
   PcCollectionAdapter,
@@ -417,30 +417,72 @@ it.each([true, false])(
         return proof.ok ? (proof.value ?? undefined) : undefined;
       }
 
-      await start("practice");
-      const captures: Promise<Awaited<ReturnType<typeof openCollectionObservation>>>[] = [];
+      async function finishAndCapture(id: string) {
+        await start(id);
+        const openings: Promise<Awaited<ReturnType<typeof openCollectionObservation>>>[] = [];
+        expect(
+          (
+            await collectFinish({
+              ...confirm(`${id}-finish`),
+              nativeCollectionFinished(finish) {
+                openings.push(
+                  openCollectionObservation(
+                    store,
+                    { settlementKey: finish.settlementKey, receipt: finish.receipt },
+                    new Map([[hostId, refereeHostKeyDigest(secret)]]),
+                  ),
+                );
+              },
+            })
+          ).status,
+        ).toBe("PC_TARGET_ADVANCE_COMMITTED");
+        expect(openings).toHaveLength(1);
+        const opened = await openings[0];
+        expect(opened).toBeDefined();
+        return opened!;
+      }
+      const empty = await finishAndCapture("empty-observation");
+      const emptyAnswer = {
+        task_id: empty.taskId,
+        initial_execution: null,
+        observed_variation: null,
+        observed_adjustment: null,
+        subsequent_execution: null,
+        aids_or_constraints: null,
+      };
       expect(
         (
-          await collectFinish({
-            ...confirm("practice-finish"),
-            nativeCollectionFinished(finish) {
-              captures.push(
-                openCollectionObservation(
-                  store,
-                  {
-                    settlementKey: finish.settlementKey,
-                    receipt: finish.receipt,
-                  },
-                  new Map([[hostId, refereeHostKeyDigest(secret)]]),
-                ),
-              );
-            },
-          })
-        ).status,
-      ).toBe("PC_TARGET_ADVANCE_COMMITTED");
-      const captured = await captures[0];
-      expect(captured).toBeDefined();
-      if (!captured) return;
+          await empty.submit(store, () =>
+            authenticated(
+              REFEREE_OP_PC_COLLECTION_EXECUTION,
+              empty.taskId,
+              emptyAnswer,
+              empty.bindNonce,
+            ),
+          )
+        ).ok,
+      ).toBe(false);
+      const secondAttempt = vi.fn(async () => undefined);
+      expect((await empty.submit(store, secondAttempt)).ok).toBe(false);
+      expect(secondAttempt).not.toHaveBeenCalled();
+      expect(store.getFact(refereeDecisionKey(empty.taskId))).toBeUndefined();
+
+      const silent = await finishAndCapture("silent-observation");
+      const afterDeadline = performance.now() + 60_000;
+      const clock = vi.spyOn(performance, "now").mockReturnValue(afterDeadline);
+      try {
+        expect(silent.isOpen()).toBe(false);
+        const lateAnswer = vi.fn(async () => undefined);
+        expect((await silent.submit(store, lateAnswer)).ok).toBe(false);
+        expect(lateAnswer).not.toHaveBeenCalled();
+      } finally {
+        clock.mockRestore();
+      }
+      expect(store.getFact(refereeDecisionKey(silent.taskId))).toBeUndefined();
+      expect(capability()?.fact.version).toBe(1);
+      expect(reserveOf(s.campaign)).toBe(9);
+
+      const captured = await finishAndCapture("practice");
       const contractKey = pcExistenceContractKey(PC_ID);
       const contract = store.getFact(contractKey)!;
       const unrelated = await new PcCapabilityAdapter(store).receiveCapabilityBasis({
@@ -538,7 +580,7 @@ it.each([true, false])(
       ).toBe("PC_TARGET_ADVANCE_COMMITTED");
       expect(capability()?.value.marker).toBe(develops ? "C" : null);
       expect(capability()?.fact.version).toBe(develops ? 2 : 1);
-      expect(reserveOf(s.campaign)).toBe(9);
+      expect(reserveOf(s.campaign)).toBe(15);
     } finally {
       await s.close();
     }

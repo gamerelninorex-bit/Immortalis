@@ -72,6 +72,9 @@ const pinsIn = (text: string): Pin[] =>
   }));
 
 const changed = new Set(PR94_CHANGED_SOURCE_PATHS);
+const act1a1ChangedPaths: ReadonlySet<string> = new Set(ACT_1A1_SOURCE_PATHS);
+const predecessorIdentity = (path: string): string =>
+  act1a1ChangedPaths.has(path) ? predecessorHash(path) : identityOf(path);
 const changedTrees = new Set(HISTORICAL_TREE_CLAIMS.map((c) => c.dir));
 const isChanged = (path: string): boolean => changed.has(path) || changedTrees.has(path);
 const sha256 = (v: string | Buffer): string => createHash("sha256").update(v).digest("hex");
@@ -194,7 +197,7 @@ describe("census of the examined suites as they stand: changed paths hold only h
         expect(r.value, r.path).toBe(sha256(atMergedB2(r.path)));
         expect(predecessorHash(r.path), r.path).toBe(successor.head);
       } else {
-        expect(r.value, `${r.suite} ${r.path}`).toBe(predecessorHash(r.path));
+        expect(r.value, `${r.suite} ${r.path}`).toBe(predecessorIdentity(r.path));
       }
     }
   });
@@ -209,7 +212,7 @@ describe("census of the examined suites as they stand: changed paths hold only h
         claim,
         `${r.suite} ${r.path}: a pin on a changed path must be its recorded history`,
       ).toBeDefined();
-      expect(r.value).not.toBe(predecessorHash(r.path));
+      expect(r.value).not.toBe(predecessorIdentity(r.path));
     }
     // and every "removed" claim is really gone from its suite's pins (the path is no longer asserted there)
     for (const c of HISTORICAL_PIN_CLAIMS.filter((x) => x.action === "removed"))
@@ -250,9 +253,9 @@ describe("A26-CB1 preserves the historical identities and pins the current admis
       const successor = B3_SHARED_DELTAS[path];
       if (successor) {
         expect(sha256(gitB3BaseFile(path)), path).toBe(b2Identity);
-        expect(predecessorHash(path), path).toBe(successor.head);
+        expect(predecessorIdentity(path), path).toBe(successor.head);
       } else {
-        expect(predecessorHash(path), path).toBe(if6bSuccessorIdentity(path, b2Identity));
+        expect(predecessorIdentity(path), path).toBe(if6bSuccessorIdentity(path, b2Identity));
       }
     }
   });

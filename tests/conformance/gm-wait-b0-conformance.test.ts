@@ -14,7 +14,11 @@
 //   B0-72  every B0 test file labels every test title with one of the three permitted prefixes, carries its header comment, and uses none of the
 //          forbidden words in a title or in code.
 // Each scanner is first run on a specimen that it must flag and a specimen that it must not, so a scanner that matched nothing could not pass.
-import { ACT_1A1_PACKAGE_PATHS, predecessorBytes } from "../support/act-1a1-predecessor.ts";
+import {
+  ACT_1A1_BASE,
+  ACT_1A1_PACKAGE_PATHS,
+  predecessorBytes,
+} from "../support/act-1a1-predecessor.ts";
 import {
   atMergedB2,
   IF6B_SHARED_DELTAS,
@@ -198,9 +202,11 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         if6bSuccessorIdentity(integrity, B2_SCOPED_DELTAS[integrity]!.head),
       );
       for (const path of b2Edits.filter((p) => p.startsWith("tests/"))) {
-        const stat = lines(git("diff", "--numstat", BASE, "--", path)).map((l) => l.split("\t"));
+        const stat = lines(git("diff", "--numstat", BASE, ACT_1A1_BASE, "--", path)).map((l) =>
+          l.split("\t"),
+        );
         expect(stat, `${path} numstat`).toEqual([["1", "2", path]]);
-        const removed = lines(git("diff", "-U0", BASE, "--", path))
+        const removed = lines(git("diff", "-U0", BASE, ACT_1A1_BASE, "--", path))
           .filter((l) => /^-[^-]/.test(l))
           .map((l) => l.slice(1).trim());
         expect(removed, path).toEqual([

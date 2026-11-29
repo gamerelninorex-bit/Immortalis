@@ -234,12 +234,14 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "MS-SETUP-V08-LOWERING",
       "ROADBED-FREIGHT-FI-LOWERING",
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
+      ACT_1A1_LOWERING,
     ]);
     expect(Object.keys(REQUIRED_DESIGN_LINEAGE)).toEqual([
       ...lock["design_lineage_successors"].slice(0, 6).map((r: any) => r.id),
       "MS-SETUP-V08-LINEAGE",
       "ROADBED-FREIGHT-FI-LINEAGE",
       "CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE",
+      ACT_1A1_LINEAGE,
     ]);
     expect(sha(rows()[0])).toBe("1ddfb7f3773145f81ef3c2f43759682c444e636c430d428302e2440937ef51f8");
     expect(sha(rows()[1])).toBe("c9b62fd9505a5699c7a763c3b9383396be16212dc831bc96bf035326f49cad1e");

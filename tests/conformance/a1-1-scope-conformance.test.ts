@@ -11,6 +11,7 @@
 // Custody is the bytes at the pinned base commit (tests/support/a1-1-scoped-deltas.ts), never ancestry. Where that commit is not retrievable (a
 // shallow checkout) the comparisons are SKIPPED and reported as skipped, never claimed.
 import {
+  ACT_1A1_BASE,
   ACT_1A1_PACKAGE_PATHS,
   ACT_1A1_NON_PACKAGE_PATHS,
   predecessorBytes,
@@ -256,12 +257,30 @@ describe("A1-T08 [mechanism only] the legacy controls and the version 1 direct r
       // (declared in tests/support/a1-2a-scoped-deltas.ts); every other byte of the file is the base commit's.
       const bridge = "tests/integration/phone-bridge.test.ts";
       const stat = lines(
-        git("-c", "core.fileMode=false", "diff", "--numstat", A1_1_BASE_COMMIT, "--", bridge),
+        git(
+          "-c",
+          "core.fileMode=false",
+          "diff",
+          "--numstat",
+          A1_1_BASE_COMMIT,
+          ACT_1A1_BASE,
+          "--",
+          bridge,
+        ),
       );
       expect(stat).toEqual([`1\t0\t${bridge}`]);
       expect(
         lines(
-          git("-c", "core.fileMode=false", "diff", "-U0", A1_1_BASE_COMMIT, "--", bridge),
+          git(
+            "-c",
+            "core.fileMode=false",
+            "diff",
+            "-U0",
+            A1_1_BASE_COMMIT,
+            ACT_1A1_BASE,
+            "--",
+            bridge,
+          ),
         ).filter((l) => /^[+-][^+-]/.test(l)),
       ).toEqual(['+      "gm-wait-tool.ts",']);
       // not vacuous: one byte of difference is told apart
