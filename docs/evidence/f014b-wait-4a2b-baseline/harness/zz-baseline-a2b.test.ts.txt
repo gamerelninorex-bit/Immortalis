@@ -1,0 +1,113 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// TEMPORARY LOCAL — A2b: (1) is the post-settlement registration refusal specific to the x2 object, or generic? (probe through the SAME original route)
+// (2) HYPOTHETICAL IN-MEMORY evaluation of the engine's own read-only selectors on a state COPY that contains the x2 object. Nothing here is committed or
+// admitted; it is NOT a lawful history and NOT a characterization of an executable path. It only isolates which selector would object to the stale x1
+// declaration if an x2 object ever existed. Labelled accordingly in the report.
+import { describe, expect, it } from "vitest";
+import { GmWaitCustody, StageProviderRegistry, TemporalCoordinator } from "@immortalis/engine";
+import { BoundaryIndexSchema, GmWaitMarkerSchema, GmWaitTransactionAuthoritySchema, TEMPORAL_BOUNDARY_INDEX_KEY, temporalGmWaitMarkerKey, temporalObjectKey, temporalTransactionAuthorityKey } from "@immortalis/contracts";
+import { WORKSHOP_SECOND, WorkshopNoticeEnrolmentSchema } from "../../packages/contracts/src/workshop-opening.ts";
+import { gmWaitTransactionId } from "../../packages/engine/src/gm-wait-identity.ts";
+import { deriveNoticeOccurrence } from "../../packages/engine/src/owners/workshop/notice-publication.ts";
+import * as if6b from "../../packages/engine/src/temporal/if6b-stage.ts";
+import { if6bSettlement } from "../../packages/engine/src/temporal/if6b-settlement.ts";
+import {
+  X2,
+  deriveNoticeEnrolment,
+  kernelRule,
+  must,
+  must1,
+  openingPublication,
+  proof2,
+  record,
+  settledX1,
+  sha256Canonical,
+  workshopNoticeTemporalObject,
+  workshopView,
+} from "./zz-baseline-support.ts";
+
+const viewOf = (state: any) => ({ campaign_id: state.campaign_id, revision: state.revision, get: (k: string) => state.facts.get(k) });
+
+describe("WAIT-4A.2b A2b: generic-vs-specific registration probe, and hypothetical-state selector evaluation", () => {
+  it.each([[false], [true]] as const)("(forward=%s) A2b", async (forward) => {
+    const r = await settledX1(forward);
+    const out: any = { label: "A2b", forward, hypotheticalOnly: true };
+    try {
+      await r.h.campaign.close();
+      const reopened = await must(r.h.reopen());
+      const store = reopened.store;
+      const clock = new GmWaitCustody(store, r.policy);
+      const root2 = r.signed.authorize(workshopView(store), X2, r.duty.key);
+      const group = deriveNoticeEnrolment(workshopView(store), X2, r.duty.key, r.policy.historyVerificationId, r.signed.fixture.noticeSource)!;
+      const enrolled = await must1(clock.publishNextEnrolment(proof2(), group));
+      const enrolment2: any = store.listFacts().find((f) => f.provenance.group_id === enrolled.receipt.group_id && WorkshopNoticeEnrolmentSchema.safeParse(f.value).success)!;
+      const route = new TemporalCoordinator(store, new StageProviderRegistry());
+
+      // (1) PROBE: an UNRELATED synthetic object (no reference to x1/x2 anywhere) through the same original route, still after x1's quiet seal
+      const probe: any = structuredClone(r.object);
+      probe.object_id = "obj-probe-unrelated-after-settlement";
+      probe.owning_ref = { ...probe.owning_ref, process_id: "probe/unrelated" };
+      probe.next_boundary = { ...probe.next_boundary, boundary_id: "probe-boundary-unrelated" };
+      probe.dependencies = [];
+      const probed: any = await route.registerObject({ ...openingPublication("probe-unrelated"), object: probe });
+      out.unrelatedRegistrationProbe = { ok: probed.ok, error: probed.ok ? undefined : { code: probed.error.code, reason: probed.error.details?.reason, claim: probed.error.details?.claim?.slice(0, 80) } };
+      out.clockLastWriterGroup = store.getFact("temporal/state")?.provenance.group_id ?? "(see TEMPORAL_STATE_KEY)";
+
+      // x2 marker + OPEN (both lawful with no x2 object, per A1) so the hypothetical state has x2's real marker and authority
+      const marked: any = await clock.publishMarker({
+        proof: proof2(),
+        initialRequestSha256: root2,
+        request: { cause: "fixture:addressed-notice", triggerRef: "fixture:request-2", target: { unit: WORKSHOP_SECOND, value: 600 }, publication: { basis: "fixture-basis", secrecy: "fixture-sealed" } },
+        preparation: {
+          kind: "OWNER_PENDING_ENROLMENT" as const,
+          owner: enrolment2.owner,
+          fact: { key: enrolment2.key, version: enrolment2.version, group_id: enrolment2.provenance.group_id },
+          digest: sha256Canonical(enrolment2.value),
+        },
+      });
+      expect(marked.ok).toBe(true);
+      expect((await clock.open(proof2())).ok).toBe(true);
+
+      // (2) HYPOTHETICAL in-memory state: the REAL committed state + the copied-x2 object and its index entry (NOT committed, NOT admitted)
+      const real = store.canonicalState!();
+      const operation = store.getFact(r.h.charterInput.production_operation)!;
+      const object2: any = workshopNoticeTemporalObject(enrolment2, operation)!;
+      const facts = new Map(real.facts);
+      const x1ObjFact: any = facts.get(temporalObjectKey(r.object.object_id));
+      facts.set(temporalObjectKey(object2.object_id), { ...x1ObjFact, key: temporalObjectKey(object2.object_id), value: object2, version: 1 });
+      const idxFact: any = facts.get(TEMPORAL_BOUNDARY_INDEX_KEY);
+      const entries = [...(idxFact.value as any).entries, { object_id: object2.object_id, boundary_id: object2.next_boundary.boundary_id, at: object2.next_boundary.at }].sort((a: any, b: any) => (a.at.value !== b.at.value ? a.at.value - b.at.value : a.object_id < b.object_id ? -1 : a.object_id > b.object_id ? 1 : 0)); // the coordinator's own entryOrder: (time, object_id)
+      facts.set(TEMPORAL_BOUNDARY_INDEX_KEY, { ...idxFact, value: { entries } });
+      const hyp: any = { ...real, facts };
+      out.hyp_indexSchemaValid = BoundaryIndexSchema.safeParse((hyp.facts.get(TEMPORAL_BOUNDARY_INDEX_KEY) as any).value).success;
+      expect(out.hyp_indexSchemaValid).toBe(true);
+
+      const marker2 = GmWaitMarkerSchema.parse(hyp.facts.get(temporalGmWaitMarkerKey(X2)).value);
+      const auth2 = GmWaitTransactionAuthoritySchema.parse(hyp.facts.get(temporalTransactionAuthorityKey(gmWaitTransactionId(X2))).value);
+      const target = auth2.requested.target;
+      const boundary = if6b.if6bOccurrenceBoundary(hyp, marker2);
+      out.hyp_occurrenceBoundaryDefined = !!boundary;
+      out.hyp_due = if6b.if6bDueObjects(hyp, target).map(({ entry, object }: any) => ({
+        at: entry.at.value,
+        object: entry.object_id.slice(0, 44),
+        declarations: (object?.dependencies ?? []).map((d: any) => ({ operation: d.stage.owner_operation.operation, stageSha: sha256Canonical(d.stage).slice(0, 12) })),
+      }));
+      const stageSha = (o: any) => sha256Canonical(o.dependencies[0].stage).slice(0, 12);
+      out.hyp_x1VsX2NoticeStageIdentical = stageSha(x1ObjFact.value) === stageSha(object2);
+      const dueForOpen = if6b.if6bDueForOpenWait(hyp, marker2, target);
+      out.hyp_if6bDueForOpenWait = dueForOpen ? dueForOpen.map(({ entry }: any) => entry.at.value + ":" + entry.object_id.slice(4, 30)) : "undefined";
+      // can the ORIGINAL OWNER derive an occurrence group for each enrolment? (x1's is SETTLED_NOT_OCCURRED)
+      const noticeSource = r.signed.fixture.noticeSource;
+      const occ1 = deriveNoticeOccurrence(viewOf(hyp), r.enrolment.key, noticeSource);
+      const occ2 = deriveNoticeOccurrence(viewOf(hyp), enrolment2.key, noticeSource);
+      out.hyp_ownerOccurrenceGroup = { forX1StaleEnrolment: occ1 ? "derivable" : "undefined", forX2Enrolment: occ2 ? "derivable" : "undefined" };
+      // the staged seal needs EVERY due declaration credited (if6b-settlement.ts:113-118); zero credited stages -> quiet settlement path (line 94)
+      const settlementZero: any = if6bSettlement(hyp, auth2, marker2, [], kernelRule);
+      out.hyp_if6bSettlement_zeroStages = settlementZero ? { stopReason: settlementZero.transaction?.outcome?.stop_reason, stages: settlementZero.transaction?.stages?.length, writes: settlementZero.writes?.length } : "undefined";
+      record(`A2b-forward-${forward}`, out);
+      await reopened.close?.();
+    } finally {
+      await r.h.campaign.close().catch(() => undefined);
+    }
+  });
+});

@@ -1,0 +1,177 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// TEMPORARY LOCAL BASELINE INSTRUMENTATION — WAIT-4A.2b A1/A2/N-1 characterization of the UNCHANGED engine at d475229.
+// Untracked, never committed or pushed. It reuses #153's deterministic signed Lane X testkit exactly as the #153 suite composes it
+// (copied helpers: laneRig / settleQuiet / settled), and only OBSERVES: no engine file is edited, no admission is bypassed.
+import {
+  GmWaitMarkerSchema,
+  TEMPORAL_BOUNDARY_INDEX_KEY,
+  TEMPORAL_STATE_KEY,
+  temporalGmWaitByPcKey,
+  temporalGmWaitMarkerKey,
+  temporalObjectKey,
+  temporalTransactionAuthorityKey,
+  temporalTransactionKey,
+} from "@immortalis/contracts";
+import {
+  WORKSHOP_SECOND,
+  WorkshopDutySchema,
+  WorkshopNoticeEnrolmentSchema,
+  workshopReservationKey,
+} from "../../packages/contracts/src/workshop-opening.ts";
+import { GmWaitCustody, factKind, sha256Canonical } from "@immortalis/engine";
+import { generateFixtureRunnerKeys } from "@immortalis/testkit";
+import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { gmWaitTransactionId, gmWaitX } from "../../packages/engine/src/gm-wait-identity.ts";
+import { fixtureMsEconomyForwardAdmission } from "../../packages/engine/src/owners/admission.ts";
+import {
+  WorkshopNoticeAdapter,
+  deriveNoticeEnrolment,
+  deriveNoticeSettlement,
+  noticeSettlementReceipt,
+} from "../../packages/engine/src/owners/workshop/notice-publication.ts";
+import { workshopNoticeTemporalObject } from "../../packages/engine/src/owners/workshop/notice-temporal.ts";
+import { workshopView } from "../../packages/engine/src/owners/workshop/publication.ts";
+import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
+import { openWorkshop, openingPublication } from "../support/b3-opening.ts";
+import { must } from "../support/temporal.ts";
+import { deterministicFixtureKeys } from "../support/deterministic-keys.ts";
+import { proofOf } from "./b2-support.ts";
+import { mkdirSync, writeFileSync } from "node:fs";
+
+export const EVIDENCE_DIR = process.env.BASELINE_EVIDENCE_DIR ?? "/tmp/baseline-evidence";
+mkdirSync(EVIDENCE_DIR, { recursive: true });
+export const record = (name: string, body: unknown) =>
+  writeFileSync(`${EVIDENCE_DIR}/${name}.json`, JSON.stringify(body, null, 2) + "\n");
+
+export const QUIET = 200; // x1's ordinary quiet target: before the earliest indexed boundary (Health recovery, 300) of the Lane X route; the x1 NOTICE cue is the Production completion at 600
+export const kernelRule = factKind("temporal_state").rule;
+
+/** The genuine Lane X IF-6b rig (copied from the #153 suite), taken to OPEN for x1 = session-original-1/"1". */
+export async function laneRig(value: number, forward = false) {
+  let signed!: ReturnType<typeof signedWorkshopLaneX>;
+  const keys = deterministicFixtureKeys(generateFixtureRunnerKeys().keyId);
+  const h = await openWorkshop("glassbell", {
+    ...(forward ? { laneXAdmission: fixtureMsEconomyForwardAdmission } : {}),
+    fixedKeys: keys,
+    laneX(k) {
+      signed = signedWorkshopLaneX(k, !forward);
+      return signed.fixture;
+    },
+  });
+  const proof = proofOf();
+  const x = (gmWaitX("session-original-1", "1") as { x: string }).x;
+  const target = { unit: WORKSHOP_SECOND, value };
+  const policy = {
+    catalogueSha256: GM_WAIT_CATALOGUE_CURRENT_SHA256,
+    historyVerificationId: h.admission.historyVerificationId!,
+    kernelRule,
+  };
+  const store = h.campaign.store;
+  const clock = new GmWaitCustody(store, policy);
+  const duty = store.listFacts().find((f) => WorkshopDutySchema.safeParse(f.value).success)!;
+  const root = signed.authorize(workshopView(store), x, duty.key);
+  const publisher = new WorkshopNoticeAdapter(
+    store,
+    policy.historyVerificationId,
+    signed.fixture.noticeSource,
+  );
+  const enrolled = await must(publisher.enrol(x, duty.key)!);
+  const enrolment = store
+    .listFacts()
+    .find(
+      (f) =>
+        f.provenance.group_id === enrolled.receipt.group_id &&
+        WorkshopNoticeEnrolmentSchema.safeParse(f.value).success,
+    )!;
+  const operation = store.getFact(h.charterInput.production_operation)!;
+  const object = workshopNoticeTemporalObject(enrolment, operation)!;
+  await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
+  await must(
+    clock.publishMarker({
+      proof,
+      initialRequestSha256: root,
+      request: {
+        cause: "fixture:addressed-notice",
+        triggerRef: "fixture:request",
+        target,
+        publication: { basis: "fixture-basis", secrecy: "fixture-sealed" },
+      },
+      preparation: {
+        kind: "OWNER_PENDING_ENROLMENT" as const,
+        owner: enrolment.owner,
+        fact: {
+          key: enrolment.key,
+          version: enrolment.version,
+          group_id: enrolment.provenance.group_id,
+        },
+        digest: sha256Canonical(enrolment.value),
+      },
+    }),
+  );
+  await must(clock.open(proof));
+  return { h, signed, keys, proof, x, target, policy, store, clock, enrolment, object, publisher, duty, operation };
+}
+export type LaneRig = Awaited<ReturnType<typeof laneRig>>;
+
+export const must1 = async <T>(
+  call: Promise<{ ok: true; value: T } | { ok: false; error: unknown } | undefined>,
+): Promise<T> => {
+  const r = await call;
+  if (!r || !r.ok) throw new Error(JSON.stringify(r));
+  return r.value;
+};
+
+export const settleQuiet = async (r: LaneRig) => {
+  const view = workshopView(r.store);
+  const group = deriveNoticeSettlement(view, r.enrolment.key, false);
+  if (group) return r.clock.publishAftermath(r.proof, group);
+  const done = noticeSettlementReceipt(view, r.enrolment.key);
+  return done ? r.clock.originalAftermath(r.proof, done) : undefined;
+};
+
+/** x1: quiet seal + reconcile + owner settlement (#153's `settled`), left with its stale indexed notice entry. */
+export async function settledX1(forward = false) {
+  const r = await laneRig(QUIET, forward);
+  await must(r.clock.sealOwn(r.x));
+  await must(r.clock.reconcile(r.proof));
+  await must1(settleQuiet(r));
+  return r;
+}
+
+export const X2 = (gmWaitX("session-original-1", "2") as { x: string }).x;
+export const proof2 = () => proofOf("session-original-1", "2");
+
+/** a compact, deterministic fingerprint of the facts that matter to the stale-cue question */
+export function snapshot(r: Pick<LaneRig, "store" | "h" | "x" | "object" | "enrolment">, x2 = X2) {
+  const { store } = r;
+  const allFacts = sha256Canonical(store.listFacts().map((f) => [f.key, f.version, sha256Canonical(f.value)]).sort());
+  const fact = (key: string) => {
+    const f = store.getFact(key);
+    return f
+      ? { version: f.version, group: f.provenance.group_id, sha256: sha256Canonical(f.value) }
+      : null;
+  };
+  const clock = store.getFact(TEMPORAL_STATE_KEY);
+  const index = store.getFact(TEMPORAL_BOUNDARY_INDEX_KEY);
+  const pc = r.h.source.pc.id;
+  return {
+    allFactsSha256: allFacts,
+    factCount: store.listFacts().length,
+    head: store.head(),
+    clock: clock ? { version: clock.version, group: clock.provenance.group_id, value: clock.value } : null,
+    boundaryIndex: index ? { version: index.version, group: index.provenance.group_id, value: index.value } : null,
+    x1Object: fact(temporalObjectKey(r.object.object_id)),
+    x2Object: fact(temporalObjectKey("obj-workshop-notice-" + x2)),
+    x1Enrolment: fact(r.enrolment.key),
+    reservation: store.getFact(workshopReservationKey(store.head().campaign_id, pc))?.value ?? null,
+    byPc: store.getFact(temporalGmWaitByPcKey(pc))?.value ?? null,
+    markerX1: fact(temporalGmWaitMarkerKey(r.x)),
+    markerX2: fact(temporalGmWaitMarkerKey(x2)),
+    authorityX1: fact(temporalTransactionAuthorityKey(gmWaitTransactionId(r.x))),
+    authorityX2: fact(temporalTransactionAuthorityKey(gmWaitTransactionId(x2))),
+    sealX1: fact(temporalTransactionKey(gmWaitTransactionId(r.x))),
+    sealX2: fact(temporalTransactionKey(gmWaitTransactionId(x2))),
+    productionOperation: fact(r.h.charterInput.production_operation),
+  };
+}
+export { GmWaitMarkerSchema, deriveNoticeEnrolment, workshopView, must, openingPublication, workshopNoticeTemporalObject, sha256Canonical };

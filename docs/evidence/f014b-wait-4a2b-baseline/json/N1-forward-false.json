@@ -1,0 +1,227 @@
+{
+  "label": "N-1",
+  "forward": false,
+  "multiPcFixture": "UNRUN — not fabricated",
+  "own": {
+    "x": "bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+  },
+  "foreign": {
+    "objectKey": "temporal/object/obj-production-request:independent-bracket-job",
+    "dueAt": 450,
+    "factKeys": [
+      "economy/demand/independent-bracket-job",
+      "economy/request/request:independent-bracket-job",
+      "production/claim/claim:request:independent-bracket-job",
+      "production/operation/request:independent-bracket-job",
+      "production/reserve/independent-bracket-reserve",
+      "temporal/object/obj-production-request:independent-bracket-job"
+    ]
+  },
+  "before": {
+    "rev": 49,
+    "clock": 0,
+    "watched": {
+      "economy/demand/independent-bracket-job": {
+        "v": 1,
+        "sha": "be9821171322038c"
+      },
+      "economy/request/request:independent-bracket-job": {
+        "v": 1,
+        "sha": "0ac12e4f36a744f3"
+      },
+      "production/claim/claim:request:independent-bracket-job": {
+        "v": 1,
+        "sha": "524be291bc4b5307"
+      },
+      "production/operation/request:independent-bracket-job": {
+        "v": 1,
+        "sha": "1d14822edd606cc1"
+      },
+      "production/reserve/independent-bracket-reserve": {
+        "v": 2,
+        "sha": "1a51076ba46a7a43"
+      },
+      "temporal/object/obj-production-request:independent-bracket-job": {
+        "v": 1,
+        "sha": "09491b5ccf78aca7"
+      },
+      "production/operation/request:b3-qualification-bracket-job": {
+        "v": 1,
+        "sha": "d2b23dcdaf77308d"
+      },
+      "world-state/addressed-notice/campaign/fixture:workshop-opening-glassbell": {
+        "v": 1,
+        "sha": "6a64f32d650c0310"
+      },
+      "temporal/state": {
+        "v": 1,
+        "sha": "64e98e47bfdbeb24"
+      },
+      "temporal/boundary-index": {
+        "v": 4,
+        "sha": "01f010cf0f52b7b1"
+      },
+      "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v": {
+        "v": 1,
+        "sha": "f1973b3d0f9f4f4f"
+      },
+      "temporal/object/obj-workshop-notice-bfb9587f82785729c057f8559845132206b9": {
+        "v": 1,
+        "sha": "8cb3786c081d4550"
+      }
+    }
+  },
+  "driven": [
+    {
+      "n": 0,
+      "status": "STAGE",
+      "operation": "health-retire-glassbell-condition",
+      "owner": "health",
+      "commit": {
+        "ok": true
+      },
+      "groupWrites": [
+        "health/pc/pc-workshop-visitor/condition/996cdb9ce3bed05fc14b17c879e829"
+      ],
+      "rev": 50
+    },
+    {
+      "n": 1,
+      "status": "STAGE",
+      "operation": "production-complete-operation",
+      "owner": "production",
+      "commit": {
+        "ok": false,
+        "code": "KEY_NOT_ADMITTED",
+        "reason": "GM_WAIT_STAGE_CLAIM_UNSOURCED"
+      },
+      "groupWrites": [
+        "production/operation/request:independent-bracket-job",
+        "production/reserve/independent-bracket-reserve",
+        "production/claim/claim:request:independent-bracket-job",
+        "production/completion/request:independent-bracket-job"
+      ],
+      "rev": 50
+    }
+  ],
+  "afterRefusal": {
+    "rev": 50,
+    "clock": 0,
+    "watched": {
+      "economy/demand/independent-bracket-job": {
+        "v": 1,
+        "sha": "be9821171322038c"
+      },
+      "economy/request/request:independent-bracket-job": {
+        "v": 1,
+        "sha": "0ac12e4f36a744f3"
+      },
+      "production/claim/claim:request:independent-bracket-job": {
+        "v": 1,
+        "sha": "524be291bc4b5307"
+      },
+      "production/operation/request:independent-bracket-job": {
+        "v": 1,
+        "sha": "1d14822edd606cc1"
+      },
+      "production/reserve/independent-bracket-reserve": {
+        "v": 2,
+        "sha": "1a51076ba46a7a43"
+      },
+      "temporal/object/obj-production-request:independent-bracket-job": {
+        "v": 1,
+        "sha": "09491b5ccf78aca7"
+      },
+      "production/operation/request:b3-qualification-bracket-job": {
+        "v": 1,
+        "sha": "d2b23dcdaf77308d"
+      },
+      "world-state/addressed-notice/campaign/fixture:workshop-opening-glassbell": {
+        "v": 1,
+        "sha": "6a64f32d650c0310"
+      },
+      "temporal/state": {
+        "v": 1,
+        "sha": "64e98e47bfdbeb24"
+      },
+      "temporal/boundary-index": {
+        "v": 4,
+        "sha": "01f010cf0f52b7b1"
+      },
+      "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v": {
+        "v": 1,
+        "sha": "f1973b3d0f9f4f4f"
+      },
+      "temporal/object/obj-workshop-notice-bfb9587f82785729c057f8559845132206b9": {
+        "v": 1,
+        "sha": "8cb3786c081d4550"
+      }
+    }
+  },
+  "sealAfterRefusal": {
+    "ok": false,
+    "error": {
+      "code": "GM_WAIT_NOT_IN_STATE",
+      "message": "the due owner stages are incomplete"
+    }
+  },
+  "statusAfterSeal": {
+    "state": "ACTIVE"
+  },
+  "revAfterSealAttempt": 50,
+  "sealRecordPresent": false,
+  "refusedGroup": {
+    "writes": [
+      "production/operation/request:independent-bracket-job",
+      "production/reserve/independent-bracket-reserve",
+      "production/claim/claim:request:independent-bracket-job",
+      "production/completion/request:independent-bracket-job"
+    ],
+    "error": {
+      "code": "KEY_NOT_ADMITTED",
+      "reason": "GM_WAIT_STAGE_CLAIM_UNSOURCED",
+      "claim": "cause transaction:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fb"
+    },
+    "ownerVerifiersThatQualifyIt": []
+  },
+  "admittedOwnGroups": [
+    {
+      "writes": [
+        "health/pc/pc-workshop-visitor/condition/996cdb9ce3bed05fc14b"
+      ]
+    }
+  ],
+  "cueBinding": {
+    "enrolledCueOperationKey": "production/operation/request:b3-qualification-bracket-job",
+    "perDueObject": [
+      {
+        "at": 300,
+        "object": "obj-health-glassbell-996cdb9ce3bed05fc14b17c879e",
+        "branchA_owningProcessIsCue": false,
+        "branchB_declarationReadsCue": false,
+        "passesD3Check": false
+      },
+      {
+        "at": 450,
+        "object": "obj-production-request:independent-bracket-job",
+        "branchA_owningProcessIsCue": false,
+        "branchB_declarationReadsCue": false,
+        "passesD3Check": false
+      },
+      {
+        "at": 600,
+        "object": "obj-production-request:b3-qualification-bracket-",
+        "branchA_owningProcessIsCue": false,
+        "branchB_declarationReadsCue": true,
+        "passesD3Check": true
+      },
+      {
+        "at": 600,
+        "object": "obj-workshop-notice-bfb9587f82785729c057f8559845",
+        "branchA_owningProcessIsCue": false,
+        "branchB_declarationReadsCue": false,
+        "passesD3Check": false
+      }
+    ]
+  }
+}

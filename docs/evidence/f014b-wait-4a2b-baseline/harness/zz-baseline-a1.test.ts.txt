@@ -1,0 +1,156 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// TEMPORARY LOCAL — WAIT-4A.2b A1: x2 with NO own notice object, crossing the stale x1 cue. Characterization of OLD policy only (not R-7(2) qualification).
+import { describe, expect, it, vi } from "vitest";
+import { GmWaitCustody } from "@immortalis/engine";
+import { WORKSHOP_SECOND, WorkshopNoticeEnrolmentSchema } from "../../packages/contracts/src/workshop-opening.ts";
+import { advanceWorkshopWaitStage } from "../../packages/engine/src/owners/workshop/lane-x.ts";
+import * as if6b from "../../packages/engine/src/temporal/if6b-stage.ts";
+import * as settlement from "../../packages/engine/src/temporal/if6b-settlement.ts";
+import {
+  X2,
+  deriveNoticeEnrolment,
+  must,
+  must1,
+  proof2,
+  record,
+  settledX1,
+  sha256Canonical,
+  snapshot,
+  workshopView,
+} from "./zz-baseline-support.ts";
+
+const brief = (v: any) =>
+  v === undefined
+    ? "undefined"
+    : v === null
+      ? "null"
+      : Array.isArray(v)
+        ? `array(${v.length})`
+        : typeof v === "object"
+          ? Object.keys(v).slice(0, 8).join(",")
+          : String(v);
+
+/** pass-through spies: observe who is asked what and what comes back, without altering any return */
+function trace() {
+  const calls: any[] = [];
+  const wrap = (mod: any, name: string, label = name) => {
+    const original = mod[name];
+    return vi.spyOn(mod, name).mockImplementation((...args: any[]) => {
+      const out = original(...args);
+      calls.push({ fn: label, returned: brief(out), detail: summarize(name, out) });
+      return out;
+    });
+  };
+  const summarize = (name: string, out: any) => {
+    if (name === "if6bDueForOpenWait" && Array.isArray(out))
+      return out.map((d) => ({ at: d.entry?.at?.value, object: d.entry?.object_id, deps: d.object?.dependencies?.length }));
+    if (name === "if6bOccurrenceBoundary" && out) return { at: out.entry.at.value, object: out.entry.object_id };
+    if (name === "if6bSettlement" && out) return brief(out);
+    return undefined;
+  };
+  const spies = [
+    wrap(if6b, "if6bOccurrenceBoundary"),
+    wrap(if6b, "if6bDueForOpenWait"),
+    wrap(if6b, "if6bStageFor"),
+    wrap(if6b, "recordIf6bStage"),
+    wrap(settlement, "if6bSettlement"),
+  ];
+  return { calls, restore: () => spies.forEach((s) => s.mockRestore()) };
+}
+
+describe("WAIT-4A.2b A1 baseline: signed x2 enrolment + marker after lawful x1 quiet settlement, cold reopen; NO x2 own notice object; stale x1 entry crossed", () => {
+  it.each([
+    [false, 600, "A1"],
+    [true, 600, "A1"],
+    [false, 250, "A1q-supplementary-quiet-x2"],
+    [true, 250, "A1q-supplementary-quiet-x2"],
+  ] as const)("(forward=%s, x2 target=%s) %s", async (forward, targetValue, label) => {
+    const r = await settledX1(forward);
+    const out: any = { label, forward, targetValue, x1: r.x, x2: X2, steps: [] as any[] };
+    const step = (name: string, extra: any = {}) =>
+      out.steps.push({ name, ...extra, snapshot: snapshot({ ...r, store: curStore() }) });
+    let curStoreRef = r.store;
+    const curStore = () => curStoreRef;
+    try {
+      step("x1 settled (quiet seal, reconcile, owner settlement; stale x1 entry retained)");
+      // cold reopen of the settled history
+      const headBefore = r.store.head();
+      await r.h.campaign.close();
+      const reopened = await must(r.h.reopen());
+      curStoreRef = reopened.store;
+      expect(reopened.store.head()).toEqual(headBefore);
+      const clock = new GmWaitCustody(reopened.store, r.policy);
+      step("cold reopen after x1 settlement");
+
+      // signed x2 enrolment (#153's admitted group)
+      const root2 = r.signed.authorize(workshopView(reopened.store), X2, r.duty.key);
+      const group = deriveNoticeEnrolment(
+        workshopView(reopened.store),
+        X2,
+        r.duty.key,
+        r.policy.historyVerificationId,
+        r.signed.fixture.noticeSource,
+      )!;
+      expect(group).toBeDefined();
+      const enrolled = await must1(clock.publishNextEnrolment(proof2(), group));
+      const enrolment2 = reopened.store
+        .listFacts()
+        .find(
+          (f) =>
+            f.provenance.group_id === enrolled.receipt.group_id &&
+            WorkshopNoticeEnrolmentSchema.safeParse(f.value).success,
+        )!;
+      step("x2 signed enrolment committed (#153 admitted group)", { enrolmentGroup: enrolled.receipt.group_id });
+
+      const target = { unit: WORKSHOP_SECOND, value: targetValue }; // 600 = exactly the stale x1 notice cue (inclusive at target); 250 = before every indexed boundary
+      const marked = await clock.publishMarker({
+        proof: proof2(),
+        initialRequestSha256: root2,
+        request: {
+          cause: "fixture:addressed-notice",
+          triggerRef: "fixture:request-2",
+          target,
+          publication: { basis: "fixture-basis", secrecy: "fixture-sealed" },
+        },
+        preparation: {
+          kind: "OWNER_PENDING_ENROLMENT" as const,
+          owner: enrolment2.owner,
+          fact: { key: enrolment2.key, version: enrolment2.version, group_id: enrolment2.provenance.group_id },
+          digest: sha256Canonical(enrolment2.value),
+        },
+      });
+      out.marker = { ok: (marked as any).ok, error: (marked as any).error };
+      expect((marked as any).ok, JSON.stringify(marked)).toBe(true);
+      step("x2 marker published (target " + targetValue + ")");
+
+      const t = trace();
+      try {
+        // ATTEMPT 1: OPEN
+        const opened = await clock.open(proof2());
+        out.open = { ok: (opened as any).ok, error: (opened as any).error, value: (opened as any).value && { slot: (opened as any).value.slot, replayed: (opened as any).value.replayed } };
+        step("after OPEN attempt", { result: out.open, trace: structuredClone(t.calls) });
+        if ((opened as any).ok) {
+          t.calls.length = 0;
+          // ATTEMPT 2: native stage publication under x2's OPEN fence (the trusted stage driver)
+          const staged = await advanceWorkshopWaitStage(reopened.store, X2, r.signed.fixture.noticeSource);
+          out.stage = { status: staged.status, result: (staged as any).result && { ok: (staged as any).result.ok, error: (staged as any).result.error } };
+          step("after stage attempt (advanceWorkshopWaitStage)", { result: out.stage, trace: structuredClone(t.calls) });
+          t.calls.length = 0;
+          // ATTEMPT 3: x2's own zero-stage seal
+          const sealed = await clock.sealOwn(X2);
+          out.seal = { ok: (sealed as any).ok, error: (sealed as any).error };
+          step("after sealOwn attempt", { result: out.seal, trace: structuredClone(t.calls) });
+          out.status = clock.status(r.h.source.pc.id);
+        }
+      } finally {
+        t.restore();
+      }
+      record(`${label}-forward-${forward}-target-${targetValue}`, out);
+      // characterization: print the one-line verdict
+      console.log(`${label}(forward=${forward},target=${targetValue}) ->`, JSON.stringify({ open: out.open, stage: out.stage, seal: out.seal, status: out.status }));
+      await reopened.close?.();
+    } finally {
+      await r.h.campaign.close().catch(() => undefined);
+    }
+  });
+});

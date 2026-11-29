@@ -1,0 +1,1209 @@
+{
+  "label": "A1",
+  "forward": true,
+  "targetValue": 600,
+  "x1": "bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+  "x2": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+  "steps": [
+    {
+      "name": "x1 settled (quiet seal, reconcile, owner settlement; stale x1 entry retained)",
+      "snapshot": {
+        "allFactsSha256": "1fa501b3fc047c4ca6ed7f9c2fdebfd2c6801658b8f55182ed565da93d6b9993",
+        "factCount": 53,
+        "head": {
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "revision": 48,
+          "state_sha256": "610b7e7d5a15a34fb50dc21dce194152c7de7a3275e3be6e599d041b4ca078f3",
+          "journal_entries": 48,
+          "journal_head_sha256": "df821f3a6de0e8df1c670f8399fdc753617d80df433f1b91e69ff92d4ec8aa09",
+          "spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503",
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec"
+            }
+          },
+          "last_saved_spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec",
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503"
+            }
+          },
+          "created_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": "workshop-b3-qualification"
+          },
+          "last_saved_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": "workshop-b3-qualification"
+          }
+        },
+        "clock": {
+          "version": 2,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "value": {
+            "canonical_time": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 200
+            },
+            "last_transaction": "gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "continuation": null
+          }
+        },
+        "boundaryIndex": {
+          "version": 3,
+          "group": "b3-opening:notice-object",
+          "value": {
+            "entries": [
+              {
+                "object_id": "obj-health-glassbell-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9",
+                "boundary_id": "health-recovery-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9",
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 300
+                }
+              },
+              {
+                "object_id": "obj-production-request:b3-qualification-bracket-job",
+                "boundary_id": "boundary-production-completion-request:b3-qualification-bracket-job",
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                }
+              },
+              {
+                "object_id": "obj-workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+                "boundary_id": "workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                }
+              }
+            ]
+          }
+        },
+        "x1Object": {
+          "version": 1,
+          "group": "b3-opening:notice-object",
+          "sha256": "8cb3786c081d45505aa05d31505c29bea5c51438ff816bc9ef7597503720f55a"
+        },
+        "x2Object": null,
+        "x1Enrolment": {
+          "version": 2,
+          "group": "workshop-group:fc0caf0aa8fa2e65f2a72c321bc6b5f0660c3963d6ec3a5f839f43de6a9f5ee4",
+          "sha256": "486044d6a88a8917df381548883babd407cdd5c3cb4e0ac313441cfc37037b50"
+        },
+        "reservation": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "notice_id": "72a33445884cfa827465c07004fbed5ddabc8c1305c250f20dbda6e7731b7657",
+          "enrolment_key": "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v4/addressed-notice/enrolment/bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "binding_sha256": "8ba7e2484287092ce224cc8e795dfcd1914b7a95cc9f1ff1493741a13024ae86",
+          "state": {
+            "status": "SETTLED_NOT_OCCURRED",
+            "terminal": {
+              "owner": "temporal_kernel",
+              "facet": "temporal_coordination",
+              "key": "temporal/transaction/gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+              "version": 1,
+              "group_id": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+            }
+          }
+        },
+        "byPc": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "marker": {
+            "key": "temporal/gm-wait/marker/bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "version": 1,
+            "group_id": "gm-wait-marker-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+          },
+          "predecessor_index_version": 2,
+          "state": "SEALED_RECONCILED",
+          "open_authority": {
+            "key": "temporal/transaction-authority/gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "version": 1,
+            "group_id": "gm-wait-open-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+          },
+          "sealed_result": {
+            "key": "temporal/transaction/gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "version": 1,
+            "group_id": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+          },
+          "terminal_proof": null
+        },
+        "markerX1": {
+          "version": 1,
+          "group": "gm-wait-marker-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "3ea140a8784350d8eeeffbb21199823bbaead3d4eb1c0a4b89c640489c946a55"
+        },
+        "markerX2": null,
+        "authorityX1": {
+          "version": 1,
+          "group": "gm-wait-open-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "5b8ffc2bf53b21d37dadb64f476d859e8ed53203354aa0f1c7d29152e0f94176"
+        },
+        "authorityX2": null,
+        "sealX1": {
+          "version": 1,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "6f159fb1c7a7dc7e19af78dec4381cce5e05a6a96edb94a0e56dea01d4d385f1"
+        },
+        "sealX2": null,
+        "productionOperation": {
+          "version": 1,
+          "group": "b3-opening:production",
+          "sha256": "d2b23dcdaf77308dabacdb31a056aa99a82f4be0b0fc007d7e4826ed5b7b24ac"
+        }
+      }
+    },
+    {
+      "name": "cold reopen after x1 settlement",
+      "snapshot": {
+        "allFactsSha256": "1fa501b3fc047c4ca6ed7f9c2fdebfd2c6801658b8f55182ed565da93d6b9993",
+        "factCount": 53,
+        "head": {
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "revision": 48,
+          "state_sha256": "610b7e7d5a15a34fb50dc21dce194152c7de7a3275e3be6e599d041b4ca078f3",
+          "journal_entries": 48,
+          "journal_head_sha256": "df821f3a6de0e8df1c670f8399fdc753617d80df433f1b91e69ff92d4ec8aa09",
+          "spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503",
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec"
+            }
+          },
+          "last_saved_spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503",
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec"
+            }
+          },
+          "created_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": "workshop-b3-qualification"
+          },
+          "last_saved_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": "workshop-b3-qualification"
+          }
+        },
+        "clock": {
+          "version": 2,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "value": {
+            "canonical_time": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 200
+            },
+            "continuation": null,
+            "last_transaction": "gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+          }
+        },
+        "boundaryIndex": {
+          "version": 3,
+          "group": "b3-opening:notice-object",
+          "value": {
+            "entries": [
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 300
+                },
+                "boundary_id": "health-recovery-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9",
+                "object_id": "obj-health-glassbell-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "boundary-production-completion-request:b3-qualification-bracket-job",
+                "object_id": "obj-production-request:b3-qualification-bracket-job"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+                "object_id": "obj-workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+              }
+            ]
+          }
+        },
+        "x1Object": {
+          "version": 1,
+          "group": "b3-opening:notice-object",
+          "sha256": "8cb3786c081d45505aa05d31505c29bea5c51438ff816bc9ef7597503720f55a"
+        },
+        "x2Object": null,
+        "x1Enrolment": {
+          "version": 2,
+          "group": "workshop-group:fc0caf0aa8fa2e65f2a72c321bc6b5f0660c3963d6ec3a5f839f43de6a9f5ee4",
+          "sha256": "486044d6a88a8917df381548883babd407cdd5c3cb4e0ac313441cfc37037b50"
+        },
+        "reservation": {
+          "binding_sha256": "8ba7e2484287092ce224cc8e795dfcd1914b7a95cc9f1ff1493741a13024ae86",
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "enrolment_key": "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v4/addressed-notice/enrolment/bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "notice_id": "72a33445884cfa827465c07004fbed5ddabc8c1305c250f20dbda6e7731b7657",
+          "pc_id": "pc-workshop-visitor",
+          "schema_version": 1,
+          "state": {
+            "status": "SETTLED_NOT_OCCURRED",
+            "terminal": {
+              "facet": "temporal_coordination",
+              "group_id": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+              "key": "temporal/transaction/gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+              "owner": "temporal_kernel",
+              "version": 1
+            }
+          },
+          "x": "bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+        },
+        "byPc": {
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "marker": {
+            "group_id": "gm-wait-marker-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "key": "temporal/gm-wait/marker/bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "version": 1
+          },
+          "open_authority": {
+            "group_id": "gm-wait-open-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "key": "temporal/transaction-authority/gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "version": 1
+          },
+          "pc_id": "pc-workshop-visitor",
+          "predecessor_index_version": 2,
+          "schema_version": 1,
+          "sealed_result": {
+            "group_id": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "key": "temporal/transaction/gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "version": 1
+          },
+          "state": "SEALED_RECONCILED",
+          "terminal_proof": null,
+          "x": "bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+        },
+        "markerX1": {
+          "version": 1,
+          "group": "gm-wait-marker-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "3ea140a8784350d8eeeffbb21199823bbaead3d4eb1c0a4b89c640489c946a55"
+        },
+        "markerX2": null,
+        "authorityX1": {
+          "version": 1,
+          "group": "gm-wait-open-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "5b8ffc2bf53b21d37dadb64f476d859e8ed53203354aa0f1c7d29152e0f94176"
+        },
+        "authorityX2": null,
+        "sealX1": {
+          "version": 1,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "6f159fb1c7a7dc7e19af78dec4381cce5e05a6a96edb94a0e56dea01d4d385f1"
+        },
+        "sealX2": null,
+        "productionOperation": {
+          "version": 1,
+          "group": "b3-opening:production",
+          "sha256": "d2b23dcdaf77308dabacdb31a056aa99a82f4be0b0fc007d7e4826ed5b7b24ac"
+        }
+      }
+    },
+    {
+      "name": "x2 signed enrolment committed (#153 admitted group)",
+      "enrolmentGroup": "workshop-group:2134545e78afdcd0c2351f8f924d0300edf3eee8e224f8b678d90489a79e10d1",
+      "snapshot": {
+        "allFactsSha256": "361607b2fa01ab0017a7112d5ad7df6fa1981eb9ba61628e112a1b7ed6292be9",
+        "factCount": 54,
+        "head": {
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "revision": 49,
+          "state_sha256": "c67fe5b95775f7abd658f52f36646dd070af8d27ca6da57f022549ff2477677c",
+          "journal_entries": 49,
+          "journal_head_sha256": "aa4b02a48f5bf2bba2c205db69cf1dbc0b0e965303b7c1ed4c98a39f917226e1",
+          "spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503",
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec"
+            }
+          },
+          "last_saved_spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec",
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503"
+            }
+          },
+          "created_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": "workshop-b3-qualification"
+          },
+          "last_saved_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": null
+          }
+        },
+        "clock": {
+          "version": 2,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "value": {
+            "canonical_time": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 200
+            },
+            "continuation": null,
+            "last_transaction": "gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+          }
+        },
+        "boundaryIndex": {
+          "version": 3,
+          "group": "b3-opening:notice-object",
+          "value": {
+            "entries": [
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 300
+                },
+                "boundary_id": "health-recovery-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9",
+                "object_id": "obj-health-glassbell-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "boundary-production-completion-request:b3-qualification-bracket-job",
+                "object_id": "obj-production-request:b3-qualification-bracket-job"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+                "object_id": "obj-workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+              }
+            ]
+          }
+        },
+        "x1Object": {
+          "version": 1,
+          "group": "b3-opening:notice-object",
+          "sha256": "8cb3786c081d45505aa05d31505c29bea5c51438ff816bc9ef7597503720f55a"
+        },
+        "x2Object": null,
+        "x1Enrolment": {
+          "version": 2,
+          "group": "workshop-group:fc0caf0aa8fa2e65f2a72c321bc6b5f0660c3963d6ec3a5f839f43de6a9f5ee4",
+          "sha256": "486044d6a88a8917df381548883babd407cdd5c3cb4e0ac313441cfc37037b50"
+        },
+        "reservation": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "notice_id": "72a33445884cfa827465c07004fbed5ddabc8c1305c250f20dbda6e7731b7657",
+          "enrolment_key": "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v4/addressed-notice/enrolment/1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "binding_sha256": "4b9b37e0408b0d0702f0ee2dd4cf83db05a7cd9ca53c6fa6230978d25280e1a1",
+          "state": {
+            "status": "PENDING"
+          }
+        },
+        "byPc": {
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "marker": {
+            "group_id": "gm-wait-marker-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "key": "temporal/gm-wait/marker/bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "version": 1
+          },
+          "open_authority": {
+            "group_id": "gm-wait-open-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "key": "temporal/transaction-authority/gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "version": 1
+          },
+          "pc_id": "pc-workshop-visitor",
+          "predecessor_index_version": 2,
+          "schema_version": 1,
+          "sealed_result": {
+            "group_id": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "key": "temporal/transaction/gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "version": 1
+          },
+          "state": "SEALED_RECONCILED",
+          "terminal_proof": null,
+          "x": "bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+        },
+        "markerX1": {
+          "version": 1,
+          "group": "gm-wait-marker-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "3ea140a8784350d8eeeffbb21199823bbaead3d4eb1c0a4b89c640489c946a55"
+        },
+        "markerX2": null,
+        "authorityX1": {
+          "version": 1,
+          "group": "gm-wait-open-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "5b8ffc2bf53b21d37dadb64f476d859e8ed53203354aa0f1c7d29152e0f94176"
+        },
+        "authorityX2": null,
+        "sealX1": {
+          "version": 1,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "6f159fb1c7a7dc7e19af78dec4381cce5e05a6a96edb94a0e56dea01d4d385f1"
+        },
+        "sealX2": null,
+        "productionOperation": {
+          "version": 1,
+          "group": "b3-opening:production",
+          "sha256": "d2b23dcdaf77308dabacdb31a056aa99a82f4be0b0fc007d7e4826ed5b7b24ac"
+        }
+      }
+    },
+    {
+      "name": "x2 marker published (target 600)",
+      "snapshot": {
+        "allFactsSha256": "34d82bb556fde2e8fd8cc7c3f0cdb6c8e04fdc1f2691a7637b2ed107958fefd5",
+        "factCount": 55,
+        "head": {
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "revision": 50,
+          "state_sha256": "3976c30a0cf347612510fefcd79b3c44576fd3c5bfa74e1d4153b72b9d2a79e8",
+          "journal_entries": 50,
+          "journal_head_sha256": "dce4a629a76a33ca4c1e209fa80538de3db6de4e59023a6897b5b9b524e8e9c1",
+          "spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503",
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec"
+            }
+          },
+          "last_saved_spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec",
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503"
+            }
+          },
+          "created_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": "workshop-b3-qualification"
+          },
+          "last_saved_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": null
+          }
+        },
+        "clock": {
+          "version": 2,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "value": {
+            "canonical_time": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 200
+            },
+            "continuation": null,
+            "last_transaction": "gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+          }
+        },
+        "boundaryIndex": {
+          "version": 3,
+          "group": "b3-opening:notice-object",
+          "value": {
+            "entries": [
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 300
+                },
+                "boundary_id": "health-recovery-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9",
+                "object_id": "obj-health-glassbell-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "boundary-production-completion-request:b3-qualification-bracket-job",
+                "object_id": "obj-production-request:b3-qualification-bracket-job"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+                "object_id": "obj-workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+              }
+            ]
+          }
+        },
+        "x1Object": {
+          "version": 1,
+          "group": "b3-opening:notice-object",
+          "sha256": "8cb3786c081d45505aa05d31505c29bea5c51438ff816bc9ef7597503720f55a"
+        },
+        "x2Object": null,
+        "x1Enrolment": {
+          "version": 2,
+          "group": "workshop-group:fc0caf0aa8fa2e65f2a72c321bc6b5f0660c3963d6ec3a5f839f43de6a9f5ee4",
+          "sha256": "486044d6a88a8917df381548883babd407cdd5c3cb4e0ac313441cfc37037b50"
+        },
+        "reservation": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "notice_id": "72a33445884cfa827465c07004fbed5ddabc8c1305c250f20dbda6e7731b7657",
+          "enrolment_key": "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v4/addressed-notice/enrolment/1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "binding_sha256": "4b9b37e0408b0d0702f0ee2dd4cf83db05a7cd9ca53c6fa6230978d25280e1a1",
+          "state": {
+            "status": "PENDING"
+          }
+        },
+        "byPc": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "marker": {
+            "key": "temporal/gm-wait/marker/1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+            "version": 1,
+            "group_id": "gm-wait-marker-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d"
+          },
+          "predecessor_index_version": 3,
+          "state": "MARKED",
+          "open_authority": null,
+          "sealed_result": null,
+          "terminal_proof": null
+        },
+        "markerX1": {
+          "version": 1,
+          "group": "gm-wait-marker-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "3ea140a8784350d8eeeffbb21199823bbaead3d4eb1c0a4b89c640489c946a55"
+        },
+        "markerX2": {
+          "version": 1,
+          "group": "gm-wait-marker-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "sha256": "8f80d530605f699c4c51becc0703a3e510f498f6d04864c99c3dbaff74accf94"
+        },
+        "authorityX1": {
+          "version": 1,
+          "group": "gm-wait-open-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "5b8ffc2bf53b21d37dadb64f476d859e8ed53203354aa0f1c7d29152e0f94176"
+        },
+        "authorityX2": null,
+        "sealX1": {
+          "version": 1,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "6f159fb1c7a7dc7e19af78dec4381cce5e05a6a96edb94a0e56dea01d4d385f1"
+        },
+        "sealX2": null,
+        "productionOperation": {
+          "version": 1,
+          "group": "b3-opening:production",
+          "sha256": "d2b23dcdaf77308dabacdb31a056aa99a82f4be0b0fc007d7e4826ed5b7b24ac"
+        }
+      }
+    },
+    {
+      "name": "after OPEN attempt",
+      "result": {
+        "ok": true,
+        "value": {
+          "slot": "ACTIVE",
+          "replayed": false
+        }
+      },
+      "trace": [],
+      "snapshot": {
+        "allFactsSha256": "27e52d85b16cc4b105c814a8bacc933e3506ea56f118113e61df695c34fae57c",
+        "factCount": 56,
+        "head": {
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "revision": 51,
+          "state_sha256": "a29e8031a0899b65603889e7b95e431ebedb05c1474025df4e43866fdc9af050",
+          "journal_entries": 51,
+          "journal_head_sha256": "ff620f03ef00cea87f38476ef76884786d0d75c2b2b1f504778700fc996a80d4",
+          "spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503",
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec"
+            }
+          },
+          "last_saved_spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec",
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503"
+            }
+          },
+          "created_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": "workshop-b3-qualification"
+          },
+          "last_saved_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": null
+          }
+        },
+        "clock": {
+          "version": 2,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "value": {
+            "canonical_time": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 200
+            },
+            "continuation": null,
+            "last_transaction": "gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+          }
+        },
+        "boundaryIndex": {
+          "version": 3,
+          "group": "b3-opening:notice-object",
+          "value": {
+            "entries": [
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 300
+                },
+                "boundary_id": "health-recovery-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9",
+                "object_id": "obj-health-glassbell-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "boundary-production-completion-request:b3-qualification-bracket-job",
+                "object_id": "obj-production-request:b3-qualification-bracket-job"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+                "object_id": "obj-workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+              }
+            ]
+          }
+        },
+        "x1Object": {
+          "version": 1,
+          "group": "b3-opening:notice-object",
+          "sha256": "8cb3786c081d45505aa05d31505c29bea5c51438ff816bc9ef7597503720f55a"
+        },
+        "x2Object": null,
+        "x1Enrolment": {
+          "version": 2,
+          "group": "workshop-group:fc0caf0aa8fa2e65f2a72c321bc6b5f0660c3963d6ec3a5f839f43de6a9f5ee4",
+          "sha256": "486044d6a88a8917df381548883babd407cdd5c3cb4e0ac313441cfc37037b50"
+        },
+        "reservation": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "notice_id": "72a33445884cfa827465c07004fbed5ddabc8c1305c250f20dbda6e7731b7657",
+          "enrolment_key": "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v4/addressed-notice/enrolment/1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "binding_sha256": "4b9b37e0408b0d0702f0ee2dd4cf83db05a7cd9ca53c6fa6230978d25280e1a1",
+          "state": {
+            "status": "PENDING"
+          }
+        },
+        "byPc": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "marker": {
+            "key": "temporal/gm-wait/marker/1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+            "version": 1,
+            "group_id": "gm-wait-marker-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d"
+          },
+          "predecessor_index_version": 4,
+          "state": "OPEN",
+          "open_authority": {
+            "key": "temporal/transaction-authority/gm-wait:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+            "version": 1,
+            "group_id": "gm-wait-open-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d"
+          },
+          "sealed_result": null,
+          "terminal_proof": null
+        },
+        "markerX1": {
+          "version": 1,
+          "group": "gm-wait-marker-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "3ea140a8784350d8eeeffbb21199823bbaead3d4eb1c0a4b89c640489c946a55"
+        },
+        "markerX2": {
+          "version": 1,
+          "group": "gm-wait-marker-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "sha256": "8f80d530605f699c4c51becc0703a3e510f498f6d04864c99c3dbaff74accf94"
+        },
+        "authorityX1": {
+          "version": 1,
+          "group": "gm-wait-open-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "5b8ffc2bf53b21d37dadb64f476d859e8ed53203354aa0f1c7d29152e0f94176"
+        },
+        "authorityX2": {
+          "version": 1,
+          "group": "gm-wait-open-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "sha256": "60c89f6d71a9f0b75ef99057c8ee7d8d043e943181cac2019ea7f8d963ef0268"
+        },
+        "sealX1": {
+          "version": 1,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "6f159fb1c7a7dc7e19af78dec4381cce5e05a6a96edb94a0e56dea01d4d385f1"
+        },
+        "sealX2": null,
+        "productionOperation": {
+          "version": 1,
+          "group": "b3-opening:production",
+          "sha256": "d2b23dcdaf77308dabacdb31a056aa99a82f4be0b0fc007d7e4826ed5b7b24ac"
+        }
+      }
+    },
+    {
+      "name": "after stage attempt (advanceWorkshopWaitStage)",
+      "result": {
+        "status": "UNRESOLVED"
+      },
+      "trace": [
+        {
+          "fn": "if6bDueForOpenWait",
+          "returned": "undefined"
+        }
+      ],
+      "snapshot": {
+        "allFactsSha256": "27e52d85b16cc4b105c814a8bacc933e3506ea56f118113e61df695c34fae57c",
+        "factCount": 56,
+        "head": {
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "revision": 51,
+          "state_sha256": "a29e8031a0899b65603889e7b95e431ebedb05c1474025df4e43866fdc9af050",
+          "journal_entries": 51,
+          "journal_head_sha256": "ff620f03ef00cea87f38476ef76884786d0d75c2b2b1f504778700fc996a80d4",
+          "spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503",
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec"
+            }
+          },
+          "last_saved_spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec",
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503"
+            }
+          },
+          "created_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": "workshop-b3-qualification"
+          },
+          "last_saved_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": null
+          }
+        },
+        "clock": {
+          "version": 2,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "value": {
+            "canonical_time": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 200
+            },
+            "continuation": null,
+            "last_transaction": "gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+          }
+        },
+        "boundaryIndex": {
+          "version": 3,
+          "group": "b3-opening:notice-object",
+          "value": {
+            "entries": [
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 300
+                },
+                "boundary_id": "health-recovery-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9",
+                "object_id": "obj-health-glassbell-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "boundary-production-completion-request:b3-qualification-bracket-job",
+                "object_id": "obj-production-request:b3-qualification-bracket-job"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+                "object_id": "obj-workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+              }
+            ]
+          }
+        },
+        "x1Object": {
+          "version": 1,
+          "group": "b3-opening:notice-object",
+          "sha256": "8cb3786c081d45505aa05d31505c29bea5c51438ff816bc9ef7597503720f55a"
+        },
+        "x2Object": null,
+        "x1Enrolment": {
+          "version": 2,
+          "group": "workshop-group:fc0caf0aa8fa2e65f2a72c321bc6b5f0660c3963d6ec3a5f839f43de6a9f5ee4",
+          "sha256": "486044d6a88a8917df381548883babd407cdd5c3cb4e0ac313441cfc37037b50"
+        },
+        "reservation": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "notice_id": "72a33445884cfa827465c07004fbed5ddabc8c1305c250f20dbda6e7731b7657",
+          "enrolment_key": "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v4/addressed-notice/enrolment/1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "binding_sha256": "4b9b37e0408b0d0702f0ee2dd4cf83db05a7cd9ca53c6fa6230978d25280e1a1",
+          "state": {
+            "status": "PENDING"
+          }
+        },
+        "byPc": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "marker": {
+            "key": "temporal/gm-wait/marker/1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+            "version": 1,
+            "group_id": "gm-wait-marker-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d"
+          },
+          "predecessor_index_version": 4,
+          "state": "OPEN",
+          "open_authority": {
+            "key": "temporal/transaction-authority/gm-wait:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+            "version": 1,
+            "group_id": "gm-wait-open-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d"
+          },
+          "sealed_result": null,
+          "terminal_proof": null
+        },
+        "markerX1": {
+          "version": 1,
+          "group": "gm-wait-marker-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "3ea140a8784350d8eeeffbb21199823bbaead3d4eb1c0a4b89c640489c946a55"
+        },
+        "markerX2": {
+          "version": 1,
+          "group": "gm-wait-marker-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "sha256": "8f80d530605f699c4c51becc0703a3e510f498f6d04864c99c3dbaff74accf94"
+        },
+        "authorityX1": {
+          "version": 1,
+          "group": "gm-wait-open-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "5b8ffc2bf53b21d37dadb64f476d859e8ed53203354aa0f1c7d29152e0f94176"
+        },
+        "authorityX2": {
+          "version": 1,
+          "group": "gm-wait-open-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "sha256": "60c89f6d71a9f0b75ef99057c8ee7d8d043e943181cac2019ea7f8d963ef0268"
+        },
+        "sealX1": {
+          "version": 1,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "6f159fb1c7a7dc7e19af78dec4381cce5e05a6a96edb94a0e56dea01d4d385f1"
+        },
+        "sealX2": null,
+        "productionOperation": {
+          "version": 1,
+          "group": "b3-opening:production",
+          "sha256": "d2b23dcdaf77308dabacdb31a056aa99a82f4be0b0fc007d7e4826ed5b7b24ac"
+        }
+      }
+    },
+    {
+      "name": "after sealOwn attempt",
+      "result": {
+        "ok": false,
+        "error": {
+          "code": "GM_WAIT_NOT_IN_STATE",
+          "message": "the due owner stages are incomplete"
+        }
+      },
+      "trace": [
+        {
+          "fn": "if6bOccurrenceBoundary",
+          "returned": "undefined"
+        },
+        {
+          "fn": "if6bSettlement",
+          "returned": "undefined"
+        }
+      ],
+      "snapshot": {
+        "allFactsSha256": "27e52d85b16cc4b105c814a8bacc933e3506ea56f118113e61df695c34fae57c",
+        "factCount": 56,
+        "head": {
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "revision": 51,
+          "state_sha256": "a29e8031a0899b65603889e7b95e431ebedb05c1474025df4e43866fdc9af050",
+          "journal_entries": 51,
+          "journal_head_sha256": "ff620f03ef00cea87f38476ef76884786d0d75c2b2b1f504778700fc996a80d4",
+          "spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503",
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec"
+            }
+          },
+          "last_saved_spec_identity": {
+            "line": "f027",
+            "package_version": "v1.0",
+            "package_native_pin": "2026-09-29T00:40:44.707Z",
+            "spec_lock_sha256": "8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc",
+            "snapshot_files": {
+              "spec/f027/runtime-contract.md": "663f61f7da7e95bda4a2fa9191f9e001f45e7fabd48b8ff3d5fa8f6bef48fdec",
+              "spec/f027/acceptance-register.yaml": "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
+              "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503"
+            }
+          },
+          "created_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": "workshop-b3-qualification"
+          },
+          "last_saved_with": {
+            "package": "@immortalis/engine",
+            "version": "0.0.0",
+            "build_id": null
+          }
+        },
+        "clock": {
+          "version": 2,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "value": {
+            "canonical_time": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 200
+            },
+            "continuation": null,
+            "last_transaction": "gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+          }
+        },
+        "boundaryIndex": {
+          "version": 3,
+          "group": "b3-opening:notice-object",
+          "value": {
+            "entries": [
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 300
+                },
+                "boundary_id": "health-recovery-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9",
+                "object_id": "obj-health-glassbell-996cdb9ce3bed05fc14b17c879e829bbf289e5e13c087f06e93c6ae831a437a9"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "boundary-production-completion-request:b3-qualification-bracket-job",
+                "object_id": "obj-production-request:b3-qualification-bracket-job"
+              },
+              {
+                "at": {
+                  "unit": "b3-qualification-in-world-second-v1",
+                  "value": 600
+                },
+                "boundary_id": "workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+                "object_id": "obj-workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+              }
+            ]
+          }
+        },
+        "x1Object": {
+          "version": 1,
+          "group": "b3-opening:notice-object",
+          "sha256": "8cb3786c081d45505aa05d31505c29bea5c51438ff816bc9ef7597503720f55a"
+        },
+        "x2Object": null,
+        "x1Enrolment": {
+          "version": 2,
+          "group": "workshop-group:fc0caf0aa8fa2e65f2a72c321bc6b5f0660c3963d6ec3a5f839f43de6a9f5ee4",
+          "sha256": "486044d6a88a8917df381548883babd407cdd5c3cb4e0ac313441cfc37037b50"
+        },
+        "reservation": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "notice_id": "72a33445884cfa827465c07004fbed5ddabc8c1305c250f20dbda6e7731b7657",
+          "enrolment_key": "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v4/addressed-notice/enrolment/1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "binding_sha256": "4b9b37e0408b0d0702f0ee2dd4cf83db05a7cd9ca53c6fa6230978d25280e1a1",
+          "state": {
+            "status": "PENDING"
+          }
+        },
+        "byPc": {
+          "schema_version": 1,
+          "campaign_id": "fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+          "pc_id": "pc-workshop-visitor",
+          "x": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "marker": {
+            "key": "temporal/gm-wait/marker/1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+            "version": 1,
+            "group_id": "gm-wait-marker-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d"
+          },
+          "predecessor_index_version": 4,
+          "state": "OPEN",
+          "open_authority": {
+            "key": "temporal/transaction-authority/gm-wait:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+            "version": 1,
+            "group_id": "gm-wait-open-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d"
+          },
+          "sealed_result": null,
+          "terminal_proof": null
+        },
+        "markerX1": {
+          "version": 1,
+          "group": "gm-wait-marker-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "3ea140a8784350d8eeeffbb21199823bbaead3d4eb1c0a4b89c640489c946a55"
+        },
+        "markerX2": {
+          "version": 1,
+          "group": "gm-wait-marker-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "sha256": "8f80d530605f699c4c51becc0703a3e510f498f6d04864c99c3dbaff74accf94"
+        },
+        "authorityX1": {
+          "version": 1,
+          "group": "gm-wait-open-group:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "5b8ffc2bf53b21d37dadb64f476d859e8ed53203354aa0f1c7d29152e0f94176"
+        },
+        "authorityX2": {
+          "version": 1,
+          "group": "gm-wait-open-group:1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+          "sha256": "60c89f6d71a9f0b75ef99057c8ee7d8d043e943181cac2019ea7f8d963ef0268"
+        },
+        "sealX1": {
+          "version": 1,
+          "group": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+          "sha256": "6f159fb1c7a7dc7e19af78dec4381cce5e05a6a96edb94a0e56dea01d4d385f1"
+        },
+        "sealX2": null,
+        "productionOperation": {
+          "version": 1,
+          "group": "b3-opening:production",
+          "sha256": "d2b23dcdaf77308dabacdb31a056aa99a82f4be0b0fc007d7e4826ed5b7b24ac"
+        }
+      }
+    }
+  ],
+  "marker": {
+    "ok": true
+  },
+  "open": {
+    "ok": true,
+    "value": {
+      "slot": "ACTIVE",
+      "replayed": false
+    }
+  },
+  "stage": {
+    "status": "UNRESOLVED"
+  },
+  "seal": {
+    "ok": false,
+    "error": {
+      "code": "GM_WAIT_NOT_IN_STATE",
+      "message": "the due owner stages are incomplete"
+    }
+  },
+  "status": {
+    "state": "ACTIVE"
+  }
+}
