@@ -18,7 +18,10 @@ import { workshopFixtureIdentity } from "../../packages/engine/src/owners/worksh
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { gmWaitX } from "../../packages/engine/src/gm-wait-identity.ts";
 import { advanceWorkshopWaitStage } from "../../packages/engine/src/owners/workshop/lane-x.ts";
-import { WorkshopNoticeAdapter } from "../../packages/engine/src/owners/workshop/notice-publication.ts";
+import {
+  WorkshopNoticeAdapter,
+  deriveNoticeSettlement,
+} from "../../packages/engine/src/owners/workshop/notice-publication.ts";
 import { workshopNoticeTemporalObject } from "../../packages/engine/src/owners/workshop/notice-temporal.ts";
 import { workshopView } from "../../packages/engine/src/owners/workshop/publication.ts";
 import { must } from "./temporal.ts";
@@ -51,6 +54,9 @@ export const JOURNALS = {
   /** written by the pristine G1 build (main e866082): ordinary quiet seal, reconciled, enrolment still PENDING */
   g1Draft: "g1-draft-quiet-reconciled-200",
   g1Forward: "g1-forward-quiet-reconciled-200",
+  /** written by the pristine #152 build (main 5d52b82): ordinary quiet seal, reconciled, enrolment SETTLED_NOT_OCCURRED (the WAIT-4A.1 terminal) */
+  w4a1Draft: "wait4a1-draft-quiet-settled-200",
+  w4a1Forward: "wait4a1-forward-quiet-settled-200",
 } as const;
 export const LANE_X = [
   JOURNALS.active,
@@ -151,6 +157,8 @@ export async function writeLaneXLineage(opts: {
   readonly target?: number;
   /** after the own seal, publish the Temporal reconciliation too (SEALED_RECONCILED) */
   readonly reconcile?: true;
+  /** after the reconciliation, publish the World-State quiet terminal (WAIT-4A.1: SETTLED_NOT_OCCURRED) under the verified original proof */
+  readonly settleQuiet?: true;
   /** forge the pair the MARKER records, while the owner facts keep their own (marker forgery negatives) */
   readonly markerPair?: {
     readonly historyVerificationId?: string;
@@ -253,6 +261,11 @@ export async function writeLaneXLineage(opts: {
   }
   if (opts.advance === "seal") await must(clock.sealOwn(x));
   if (opts.reconcile) await must(clock.reconcile(proof));
+  if (opts.settleQuiet) {
+    const terminal = deriveNoticeSettlement(workshopView(store), enrolment.key, false);
+    if (!terminal) throw new Error("the quiet terminal does not derive");
+    await must(clock.publishAftermath(proof, terminal));
+  }
   const head = store.head();
   const dir = h.dir as string;
   const slot = clock.status(h.source.pc.id).state;
