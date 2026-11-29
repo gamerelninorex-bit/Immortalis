@@ -1,10 +1,10 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // PR #67 H-1 recovery: re-pin the affected event-trigger/strict-boundary implementation; no frozen artifact or gate changes.
 // Conformance evidence for the Trusted Player-Authorized NULL-PC OOC Target-Only Temporal Advance Gateway (forty-fifth bounded
 // slice, IM-15 / IM-16 over the existing Temporal kernel and the real shipped owner stage providers). Governing lock:
 // spec/f027/spec-lock.json (F-027 v1.0 composed with F-027-CD1 v1.0), unchanged. No register row, status, source pin, gate or lock
 // moved; this slice adds code, tests and a document only. Authentication, sessions and the OOC choice interaction are neither
 // implemented nor claimed. Local success is NOT provider/recovery acceptance (IA-07 BLOCKED). PF-6/F-028 stays BLOCKED / NOT ACTIVATED.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { gates, lock, register, code } from "../support/f027.ts";
@@ -13,10 +13,7 @@ import { protocolIndexExports, PROTOCOL_ONLY_EVENT_SIGNAL_READ } from "../suppor
 const MODULE = "packages/protocol/src/null-pc-ooc-advance.ts";
 const CONTRACT = "packages/contracts/src/protocol-null-pc-advance.ts";
 const DOC = "docs/protocol-null-pc-ooc-advance-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 /** Source with comments AND string literals removed: only the identifiers and operators of the code remain. */
 const identifiers = (file: string): string =>
   code(file)

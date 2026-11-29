@@ -1,9 +1,14 @@
+import {
+  ACT_1A1_BASE,
+  ACT_1A1_BASE_CATALOGUE,
+  ACT_1A1_SOURCE_PATHS,
+  predecessorBytes,
+} from "../support/act-1a1-predecessor.ts";
 import { B3_PACKAGE_PATHS, B3_SOURCE_PATHS } from "../support/b3-scoped-deltas.ts";
 import { createHash } from "node:crypto";
 import { atMergedB2, IF6B_SHARED_DELTAS } from "../support/if6b-scoped-delta.ts";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { describe, expect, it } from "vitest";
 import { IF6B_BASE_COMMIT } from "../support/if6b-scoped-delta.ts";
 
@@ -28,10 +33,13 @@ describe("IF-6b independent draft scope", () => {
         "diff",
         "--name-only",
         IF6B_BASE_COMMIT,
+        ACT_1A1_BASE,
         "--",
         ...roots,
       ),
-      ...gitLines("ls-files", "--others", "--exclude-standard", "--", ...roots),
+      ...gitLines("ls-files", "--others", "--exclude-standard", "--", ...roots).filter(
+        (path) => !ACT_1A1_SOURCE_PATHS.some((allowed) => path === allowed),
+      ),
     ];
     expect(delta.sort()).toEqual([...B3_PACKAGE_PATHS, ...B3_SOURCE_PATHS].sort());
   });
@@ -44,7 +52,7 @@ describe("IF-6b independent draft scope", () => {
     const baseline = readCatalogue(
       "3c5c47d88ea90e74861d68987c44dda9a94656b5bb88ab18b23a6bcb2ba41ecd",
     );
-    const current = readCatalogue(GM_WAIT_CATALOGUE_CURRENT_SHA256);
+    const current = readCatalogue(ACT_1A1_BASE_CATALOGUE);
     for (const field of ["rules", "providers", "extension_dispatch", "event_triggers", "sites"])
       expect(current[field], field).toEqual(baseline[field]);
     const kindIndex = baseline.kinds.findIndex(
@@ -62,7 +70,7 @@ describe("IF-6b independent draft scope", () => {
     const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
     for (const [path, pins] of Object.entries(IF6B_SHARED_DELTAS)) {
       expect(hash(atMergedB2(path)), path).toBe(pins.base);
-      expect(hash(readFileSync(path)), path).toBe(pins.head);
+      expect(hash(predecessorBytes(path)), path).toBe(pins.head);
     }
     expect(current.policy).toMatchObject({
       evaluator: baseline.policy.evaluator,

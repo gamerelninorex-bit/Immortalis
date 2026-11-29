@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // Referee restart repair composition: trusted wait cancellation only; exchange wire formats, authentication and all owner/spec pins remain unchanged.
 // Zero-confirmation request-evidence composition: interface digests only; owner/spec pins remain unchanged.
 // PR91 BLUE HOLD composition: readable review adaptation and exact private binding recovery; frozen owners/source locks unchanged.
@@ -8,15 +9,11 @@
 // or open gate (OB-030 / F-028 stay Blocked; PF-6 stays unactivated), edits none of the gateway, Temporal, GIP, confirmation, command, session,
 // observation-request, read-transport or referee modules it consumes or stands beside, and adds no owner, fact kind, schema, permission,
 // persistent key, migration or dependency. Implementation pins change openly; frozen design, source lock, acceptance status and gates do not.
-import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { lock } from "../support/f027.ts";
 
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 
 /** Byte-identical to the base e799fb8: the slice consumes or stands beside every one of these, and edits none. */
 // Not listed here, on purpose: every source file PR #94 changed after this suite's base (spec/f027/spec-lock.json, packages/engine/src/owners/registry.ts

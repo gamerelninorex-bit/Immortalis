@@ -3,6 +3,7 @@
 // space, governing citation), nothing outside it was built (no operator command, no adapter, no movement), the F-027 lock records
 // the section-scoped design lineage and the executable lowering SEPARATELY from each other and from the 23 frozen pins (which are
 // byte-unchanged), and the checker enforces that distinction. MECHANISM ONLY: no perception, faculty, Health or W2 evidence.
+import { ACT_1A1_LOWERING } from "../support/act-1a1-predecessor.ts";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -199,7 +200,8 @@ describe("the F-027 lock: design lineage and executable lowering, apart from the
     // + the two Initial Locality Bootstrap v0.9 lowerings (core and the adopted OPTION_A_V9 row) and the additive C-1/C-2 clarification row
     // + the M-S v0.8 row and the ROADBED R3-T25 freight row, each appended after it
     // + the F-014B A0 CAL-TIME T-1 clock-origin row (CAL-TIME-T1-CLOCK-ORIGIN-LOWERING), appended last
-    expect(lock.executable_lowerings).toHaveLength(10);
+    expect(lock.executable_lowerings).toHaveLength(11);
+    expect(lock.executable_lowerings[10].id).toBe(ACT_1A1_LOWERING);
     expect(low.id).toBe("R1-STAGE-ONE-V1.1-LOWERING");
     expect(low.executable).toBe(true);
     expect(low.relation).toBe("COMPOSES_WITH");

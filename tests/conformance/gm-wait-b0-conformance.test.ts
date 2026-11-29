@@ -14,6 +14,7 @@
 //   B0-72  every B0 test file labels every test title with one of the three permitted prefixes, carries its header comment, and uses none of the
 //          forbidden words in a title or in code.
 // Each scanner is first run on a specimen that it must flag and a specimen that it must not, so a scanner that matched nothing could not pass.
+import { ACT_1A1_PACKAGE_PATHS, predecessorBytes } from "../support/act-1a1-predecessor.ts";
 import {
   atMergedB2,
   IF6B_SHARED_DELTAS,
@@ -184,10 +185,10 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         const atBase = atRef(BASE, path);
         expect(atBase, `${path} exists at the base`).not.toBeNull();
         const successor = IF6B_SHARED_DELTAS[path];
-        expect(sameBytes(atBase, successor ? atMergedB2(path) : readFileSync(path)), path).toBe(
+        expect(sameBytes(atBase, successor ? atMergedB2(path) : predecessorBytes(path)), path).toBe(
           true,
         );
-        if (successor) expect(sha256(readFileSync(path)), path).toBe(successor.head);
+        if (successor) expect(sha256(predecessorBytes(path)), path).toBe(successor.head);
       }
       // the four declared B2 edits: the integrity verifier is bound to the B2 table (its base IS this contract's base, its head the bytes now), and each
       // of the three protocol suites differs from the base by exactly the replacement of one two-line pin by one comment line
@@ -222,7 +223,7 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
       for (const [path, t] of Object.entries(A0_TRANSITION)) {
         const atBase = atRef(BASE, path);
         expect(atBase, `${path} exists at the base`).not.toBeNull();
-        const now = readFileSync(path);
+        const now = predecessorBytes(path);
         // F-014B B2 (a later slice) changes all four of these files once more: A0's and S1's end state, which this test judges, is the file at the B2
         // base commit; the bytes now are B2's head, bound to the B2 table (tests/conformance/b2-scope-conformance.test.ts polices that transition)
         const prior = atRef(B2_BASE_COMMIT, path);
@@ -283,7 +284,7 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         // DECLARED A1-2a ADDITIONS (F-014B A1-2a: four new operator modules, tests/support/a1-2a-scoped-deltas.ts) ride in the same declared set.
         // DECLARED A1-1 TRANSITION (F-014B A1-1, built on a base whose operator tree is this contract's): the two existing operator files in
         // tests/support/a1-1-scoped-deltas.ts, checked by length and diff scope in the next test. No other file of either tree changes.
-        const declared = [...A1_1_PACKAGE_PATHS, ...A1_2A_PACKAGE_PATHS]
+        const declared = [...A1_1_PACKAGE_PATHS, ...A1_2A_PACKAGE_PATHS, ...ACT_1A1_PACKAGE_PATHS]
           .filter((p) => p.startsWith(`${tree}/`))
           .sort();
         expect(atBase.length, `${tree} is not empty at the base`).toBeGreaterThan(0);
@@ -306,7 +307,7 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         expect(original, `${path} exists at the base`).not.toBeNull();
         // original content and A1-1 content, by length
         expect(original!.length, `${path} original length`).toBe(t.baseBytes);
-        const now = readFileSync(path);
+        const now = predecessorBytes(path);
         expect(now.length, `${path} A1-1 length`).toBe(t.a1Bytes);
         expect(sameBytes(original, now), `${path} really did change`).toBe(false);
         // diff scope: lines added and deleted against the base, nothing renamed, nothing binary

@@ -75,14 +75,14 @@ export function consumeObservationWitness(
 
 export type { ObservationWitness };
 
-const freshSettlements = new WeakMap<CommitReceipt, CampaignStore>();
+const freshSettlements = new WeakMap<CommitReceipt, { store: CampaignStore; started: number }>();
 
 /** Called by the trusted native coordinator only for an original, non-adopted finish receipt. */
 export function recognizeNativeCollectionFinish(
   store: CampaignStore,
   receipt: CommitReceipt,
 ): void {
-  freshSettlements.set(receipt, store);
+  freshSettlements.set(receipt, { store, started: performance.now() });
 }
 
 interface VouchedAnswer {
@@ -116,14 +116,20 @@ export async function openCollectionObservation(
   envelope: { readonly settlementKey: string; readonly receipt: CommitReceipt },
   hostKeys: ReadonlyMap<string, string>,
 ): Promise<TrustedObservationCapture | undefined> {
-  if (freshSettlements.get(envelope.receipt) !== store) return undefined;
+  const fresh = freshSettlements.get(envelope.receipt);
+  if (fresh?.store !== store) return undefined;
   freshSettlements.delete(envelope.receipt);
-  const started = performance.now();
+  const deadline = fresh.started + 60_000;
   const [{ collectionExecutionCut }, { addressedStoreGroup, writtenFact }] = await Promise.all([
     import("./execution-observation.ts"),
     import("./native-finish.ts"),
   ]);
-  if (hostKeys.size === 0 || store.head().revision !== envelope.receipt.revision) return undefined;
+  if (
+    hostKeys.size === 0 ||
+    performance.now() >= deadline ||
+    store.head().revision !== envelope.receipt.revision
+  )
+    return undefined;
   const derive = (store: FileCampaignStore) =>
     collectionExecutionCut(
       store.head().campaign_id,
@@ -148,7 +154,6 @@ export async function openCollectionObservation(
     return undefined;
   const hosts = new Map(hostKeys);
   let nonce: string | undefined;
-  const deadline = started + 60_000;
   let open = true;
   let attempted = false;
   const current = () => open && performance.now() < deadline;

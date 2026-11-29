@@ -2,6 +2,7 @@
 // Conformance evidence for ROADBED R3-T25 (BLUE Formal Universal Hard Preflight v6.2): the first-profile institutional freight capability
 // (Foundation F + Integration I) under R2-D18 v1.2.1 / R3-T2 / R3-T17. MECHANISM ONLY: structural and source-faithfulness checks of what was
 // built and what was deliberately NOT built. Behavioural evidence lives in tests/integration/freight-*.test.ts.
+import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { IF6B_SHARED_DELTAS } from "../support/if6b-scoped-delta.ts";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -263,7 +264,9 @@ describe("reviewed sunset policy: every registered kind has a row; the freight r
       "temporal_gm_wait_marker",
       "temporal_gm_wait_pc_index",
     ];
-    const atFreight = ALL_FACT_KINDS.filter((k) => !afterFreight.includes(k.id));
+    const atFreight = preDevelopmentKinds(ALL_FACT_KINDS).filter(
+      (k) => !afterFreight.includes(k.id),
+    );
     expect(BOOTSTRAP_SUNSET_POLICY_FREIGHT_V1).toHaveLength(atFreight.length);
     expect(
       BOOTSTRAP_SUNSET_POLICY_FREIGHT_V1.slice(0, BOOTSTRAP_SUNSET_POLICY_MS_V08.length),

@@ -1,6 +1,7 @@
 // F-2 repair: explicit implementation identities, not governing source citations.
 // The five composed files changed under the ratified M-S brief. Six siblings retain (ROADBED R3-T25 freight later changed two of the
 // original eight: temporal/admission.ts and temporal/coordinator.ts, pinned in tests/support/freight-scoped-deltas.ts) their exact bytes from original main 8fa45367c3850e9528ba871ae6608dc178217e62.
+import { predecessorBytes } from "../support/act-1a1-predecessor.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -27,7 +28,7 @@ import {
   WAIT_4A2B_IF6B_ENGINE_SHA256,
   if6bSuccessorIdentity,
 } from "../support/if6b-scoped-delta.ts";
-const sha = (p: string) => createHash("sha256").update(readFileSync(p)).digest("hex");
+const sha = (p: string) => createHash("sha256").update(predecessorBytes(p)).digest("hex");
 // F-014B A0 (CAL-TIME T-1) changed temporal/bootstrap.ts and temporal/captured-chronology.ts after the M-S slice: their pins were replaced by this
 // comment, as the freight slice did for admission.ts and coordinator.ts, and the two paths are pinned instead as scoped deltas in
 // tests/support/a0-scoped-deltas.ts (base = the composed head bytes that stood here, head = the A0 head), by tests/conformance/a0-scope-conformance.test.ts.

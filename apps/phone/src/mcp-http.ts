@@ -123,6 +123,7 @@ export function negotiationLine(requested: string, protocol: string, elicitation
 export interface McpHttp {
   readonly handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
   readonly closeAll: () => void;
+  readonly isSessionActive: (id: string) => boolean;
 }
 
 export function createMcpHttp(o: {
@@ -553,6 +554,10 @@ export function createMcpHttp(o: {
 
   return {
     handle,
+    isSessionActive: (id) => {
+      sweep();
+      return sessions.has(id);
+    },
     closeAll: () => {
       for (const s of sessions.values()) for (const w of s.waiting.values()) w.finish(null);
       sessions.clear();

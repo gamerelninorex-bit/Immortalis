@@ -1,6 +1,7 @@
 // S-4 initial Standing Instruction ledger — CONFORMANCE of the lowering to its source, brief and frozen inputs (BLUE brief Part B1, B6).
 // MECHANISM ONLY. Governing lock: spec/f027/spec-lock.json (F-027 v1.0), which this construction does NOT edit; the S-4 sources are
 // ratified design plus a BLUE bounded brief, never spec-lock pins, and the registry says so.
+import { ACT_1A1_PACKAGE_PATHS, preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { B3_PACKAGE_PATHS } from "../support/b3-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -278,7 +279,7 @@ describe("reviewed sunset policy: the two ledger kinds have rows, and no existin
   it("the S-4 table is the freight table plus the two ledger rows, and covers exactly ALL_FACT_KINDS", () => {
     // F-014B A0 registered the Temporal origin witness after this table (its row is the clock-origin delta)
     // and the two F-014B B2 GM-wait custody kinds after it (the GM-wait custody delta)
-    const atS4 = ALL_FACT_KINDS.filter(
+    const atS4 = preDevelopmentKinds(ALL_FACT_KINDS).filter(
       (k) =>
         k.id !== "temporal_origin" &&
         k.id !== "temporal_gm_wait_marker" &&
@@ -430,6 +431,7 @@ describe("scope: this slice changed exactly the predecessor files it records", (
       // and the F-014B B2 slice's recorded paths (its own table and conformance suite police them)
       ...B2_PACKAGE_PATHS,
       ...B3_PACKAGE_PATHS,
+      ...ACT_1A1_PACKAGE_PATHS,
     ]);
     for (const p of [...changed, ...untracked]) expect(combinedAllowed.has(p), p).toBe(true);
     // ... and every recorded file really did change (the allow-list is not a place to park files that did not)

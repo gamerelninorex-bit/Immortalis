@@ -2843,10 +2843,6 @@ export const REFEREE_FACT_KINDS: readonly FactKind[] = [
     rule: REFEREE_RULE,
     alternateRules: [
       {
-        rule: PC_COLLECTION_EXECUTION_OBSERVATION_RULE,
-        admits: (value) => CollectionExecutionObservationSchema.safeParse(value).success,
-      },
-      {
         rule: REFEREE_PHYSICAL_RULE,
         admits: (value) => {
           const r = RefereeDecisionRecordSchema.safeParse(value);
@@ -2873,6 +2869,10 @@ export const REFEREE_FACT_KINDS: readonly FactKind[] = [
           const r = ScopeDecisionRecordSchema.safeParse(value);
           return r.success && r.data.operation === REFEREE_OP_INITIAL_DELEGATION;
         },
+      },
+      {
+        rule: PC_COLLECTION_EXECUTION_OBSERVATION_RULE,
+        admits: (value) => CollectionExecutionObservationSchema.safeParse(value).success,
       },
     ],
   },

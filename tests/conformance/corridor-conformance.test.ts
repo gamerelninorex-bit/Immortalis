@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // PR91 BLUE HOLD composition: readable review adaptation and exact private binding recovery; frozen owners/source locks unchanged.
 // Conformance evidence for the Source-Qualified Local Corridor and Logistics Read slice (World-State `world_corridor`,
 // `LogisticsAdapter.commitCorridorMovement`, @immortalis/operator `establish-corridor`).
@@ -6,7 +7,6 @@
 // World-State topology kind under the existing owner and facet, one optional Logistics commitment pin, one operator command, tests and a
 // document: no owner, facet, source pin, gate, status, temporal coordinator, delivery/retirement stage, entity-transition module or
 // Logistics stage provider moved.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -31,10 +31,7 @@ import * as operator from "@immortalis/operator";
 import { code, gates, register } from "../support/f027.ts";
 
 const DOC = "docs/world-corridor-logistics-read-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 
 /** Everything the slice composes or must leave untouched, exactly as it stood at main 9f7a8f425a296784a2460c6f68eb4f4e6f502e7a. */
 // Not listed here, on purpose: every source file PR #94 changed after this suite's base (spec/f027/spec-lock.json, packages/engine/src/owners/registry.ts

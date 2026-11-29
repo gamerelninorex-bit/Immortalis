@@ -63,11 +63,11 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
   it("[S2] [mechanism only] the kind, owner, owner-facet and lifecycle counts equal the Codex census, recounted from the manifest alone", () => {
     // 124 = the Codex census's 122 plus the two Temporal kinds F-014B B2 registered (temporal_gm_wait_marker, SEALED, and
     // temporal_gm_wait_pc_index, ADVANCING): the B1 archive keeps the Codex figures byte-for-byte (tests/conformance/b2-catalogue-conformance.test.ts)
-    expect(manifest.kinds.length).toBe(124);
-    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(124);
+    expect(manifest.kinds.length).toBe(125);
+    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(125);
     expect(new Set(manifest.kinds.map((k) => k.owner)).size).toBe(17);
     expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(37);
-    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(84);
+    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(85);
     expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(40);
     // the owner policy is a second structure (the owner registry) and must agree with the kinds
     const pairs = manifest.policy.owner_policy.owners
@@ -112,8 +112,8 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
   it("[S2] [mechanism only] the registered alternate and legacy rule carriers BLUE names are all present with the expected counts", () => {
     const withAlt = manifest.kinds.filter((k) => k.alternate_refs.length > 0);
     // F-014B B2: the durable opening authority gains ONE alternate (the strict prospective GM variant): 22 carriers, 34 alternates
-    expect(withAlt.length).toBe(22);
-    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(34);
+    expect(withAlt.length).toBe(23);
+    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(36);
     expect(manifest.kinds.filter((k) => k.legacy_refs.length > 0).length).toBe(8);
     expect(manifest.kinds.filter((k) => k.later_legacy_refs.length > 0).map((k) => k.id)).toEqual([
       "gip_governance_instrument",
@@ -130,6 +130,7 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
       "logistics_transfer",
       "temporal_state",
       "referee_decision",
+      "pc_capability",
     ])
       expect(idsWithAlt.has(k), k).toBe(true);
   });
@@ -146,7 +147,9 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
       manifest.sites.filter((s) => s.site_id.includes(":register")).length,
     );
     expect(manifest.sites.some((s) => s.opaque)).toBe(false);
-    expect(manifest.closes.length).toBe(c.close_declarations);
+    // Both I-002 stages declare the same PC Capability Close. The census counts the two sites.
+    expect(manifest.closes.length + 1).toBe(c.close_declarations);
+    expect(manifest.closes.filter((cl) => cl.name_value === "PC Capability Close")).toHaveLength(1);
     expect(manifest.closes.every((cl) => cl.name_value !== null)).toBe(true);
     expect(manifest.providers.filter((p) => p.event_trigger !== null).length).toBe(
       c.event_trigger_declarations,

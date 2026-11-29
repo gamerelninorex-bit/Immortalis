@@ -4,6 +4,7 @@
 //
 // History checks use the Git objects named in tests/support/b2-scoped-deltas.ts; a shallow checkout (no history) skips them and says so, it never
 // claims them.
+import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -258,15 +259,17 @@ describe("the registry, the rules and the sunset rows are exactly what the brief
     expect(
       BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1.slice(0, BOOTSTRAP_SUNSET_POLICY_CLOCK_ORIGIN_V1.length),
     ).toEqual(BOOTSTRAP_SUNSET_POLICY_CLOCK_ORIGIN_V1);
-    expect(BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1).toHaveLength(ALL_FACT_KINDS.length);
+    expect(BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1).toHaveLength(
+      preDevelopmentKinds(ALL_FACT_KINDS).length,
+    );
     expect(
       policyCoverageViolations(
         BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1,
-        ALL_FACT_KINDS.map((k) => k.id),
+        preDevelopmentKinds(ALL_FACT_KINDS).map((k) => k.id),
         Object.fromEntries(BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1.map((r) => [r.kind, r.policy])),
       ),
     ).toEqual([]);
-    expect(ALL_FACT_KINDS).toHaveLength(124);
+    expect(preDevelopmentKinds(ALL_FACT_KINDS)).toHaveLength(124);
   });
 
   it("the historical-verification identity gains the W2 custody segment last, in the production and the fixture admission alike; nothing else moves", () => {

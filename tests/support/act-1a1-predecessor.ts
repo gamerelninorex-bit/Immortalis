@@ -1,0 +1,87 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+
+export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
+export const ACT_1A1_BASE_CATALOGUE =
+  "77158b1d13be14b7df00a58297e8413021c463e20d3a8542f38e8f9a8bf633f8";
+
+export const ACT_1A1_SOURCE_PATHS = [
+  "apps/phone/src/chat-tools.ts",
+  "apps/phone/src/collection-observation.ts",
+  "apps/phone/src/collection-recovery.ts",
+  "apps/phone/src/config.ts",
+  "apps/phone/src/goal.ts",
+  "apps/phone/src/mcp-http.ts",
+  "apps/phone/src/referee-startup.ts",
+  "apps/phone/src/referee-tools.ts",
+  "apps/phone/src/server.ts",
+  "packages/contracts/src/pc-capability.ts",
+  "packages/contracts/src/pc-collection.ts",
+  "packages/contracts/src/referee.ts",
+  "packages/contracts/src/spec-identity.ts",
+  "packages/contracts/src/temporal.ts",
+  "packages/engine/src/commit/campaign-core.ts",
+  "packages/engine/src/epistemic/integrity.ts",
+  "packages/engine/src/gm-wait-catalogue-current.ts",
+  "packages/engine/src/index.ts",
+  "packages/engine/src/owners/admission.ts",
+  "packages/engine/src/owners/governing-rule.ts",
+  "packages/engine/src/owners/registry.ts",
+  "packages/engine/src/pc-capability/adapter.ts",
+  "packages/engine/src/pc-capability/integrity.ts",
+  "packages/engine/src/pc-collection/authenticated-answer.ts",
+  "packages/engine/src/pc-collection/development.ts",
+  "packages/engine/src/pc-collection/execution-observation.ts",
+  "packages/engine/src/pc-collection/native-finish.ts",
+  "packages/engine/src/pc-collection/native-initial-close.ts",
+  "packages/engine/src/pc-collection/observation-publication.ts",
+  "packages/engine/src/pc-collection/rules.ts",
+  "packages/engine/src/persistence/checkpoint-package.ts",
+  "packages/engine/src/persistence/file-package.ts",
+  "packages/engine/src/referee/integrity.ts",
+  "packages/engine/src/temporal/coordinator.ts",
+  "packages/engine/src/world/integrity.ts",
+  "packages/operator/src/collection-referee.ts",
+  "packages/operator/src/commands.ts",
+  "packages/operator/src/referee-exchange.ts",
+  "packages/operator/src/referee-mcp.ts",
+  "packages/protocol/src/active-pc-target-advance.ts",
+  "spec/f027/spec-lock.json",
+  "tools/check-spec.ts",
+  `packages/engine/gm-wait-catalogue/manifests/${GM_WAIT_CATALOGUE_CURRENT_SHA256}.json`,
+] as const;
+
+export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
+  (path) => path.startsWith("apps/") || path.startsWith("packages/"),
+);
+export const ACT_1A1_NON_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
+  (path) => path.startsWith("spec/") || path.startsWith("tools/"),
+);
+export const ACT_1A1_LINEAGE = "ACT-1A.1-L1-RETENTION-V0.3-LINEAGE";
+export const ACT_1A1_LOWERING = "ACT-1A.1-V1-LOWERING";
+const predecessorPaths: ReadonlySet<string> = new Set(ACT_1A1_SOURCE_PATHS);
+
+/** Compare an earlier slice's byte pin at the last reviewed cut for a path changed by ACT-1A.1. */
+export function predecessorBytes(path: string): Buffer {
+  return predecessorPaths.has(path)
+    ? execFileSync("git", ["show", `${ACT_1A1_BASE}:${path}`], { maxBuffer: 16 * 1024 * 1024 })
+    : readFileSync(path);
+}
+
+export function predecessorHash(path: string): string {
+  return createHash("sha256")
+    .update(predecessorBytes(path).toString("utf8").replace(/\r\n/g, "\n"))
+    .digest("hex");
+}
+
+export function predecessorCode(path: string): string {
+  return predecessorBytes(path)
+    .toString("utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+}
+
+export const preDevelopmentKinds = <T extends { readonly id: string }>(kinds: readonly T[]): T[] =>
+  kinds.filter((kind) => kind.id !== "pc_intrinsic_amendment");

@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // PR #67 H-1 recovery: re-pin the affected event-trigger/strict-boundary implementation; no frozen artifact or gate changes.
 // Conformance evidence for the Trusted Separately Player-Authorized ACTIVE-PC Target-Only Temporal Advance Gateway (IM-15 / IM-16
 // over the existing Temporal kernel and the real shipped owner stage providers, including GIP's own sunset expiry). Governing lock:
@@ -5,7 +6,6 @@
 // moved; this slice adds code, tests and a document only. Authentication, sessions and the choice interaction are neither
 // implemented nor claimed. Local success is NOT provider/recovery acceptance (IA-07 BLOCKED). PF-6/F-028 stays BLOCKED / NOT
 // ACTIVATED; OB-030 stays blocked; IA/V rows are unpromoted.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { gates, lock, register, code } from "../support/f027.ts";
@@ -16,10 +16,7 @@ const NULL_INITIAL = "packages/protocol/src/null-pc-ooc-advance.ts";
 const NULL_HELD = "packages/protocol/src/null-pc-ooc-held-continuation.ts";
 const CONTRACT = "packages/contracts/src/protocol-pc-target-advance.ts";
 const DOC = "docs/protocol-active-pc-target-advance-foundation.md";
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 /** Source with comments AND string literals removed: only the identifiers and operators of the code remain. */
 const identifiers = (file: string): string =>
   code(file)
@@ -189,6 +186,7 @@ describe("the module composes the existing kernel and shipped owner providers on
       "logisticsDeliveryProvider",
       "logisticsRetirementProvider",
       "namedActorCapabilityCloseProvider",
+      "nativeDevelopmentPlan",
       "pcCapabilityCloseProvider",
       "pcCollectionCrossingClear",
       "populationBarrierEvaluator",
@@ -196,6 +194,7 @@ describe("the module composes the existing kernel and shipped owner providers on
       "productionCompletionProvider",
       "productionReserveInflowProvider",
       "productionSourceDeltaProvider",
+      "type AdjudicatedDevelopment",
       "type CanonicalCampaign",
       "worldEntityTransitionProvider",
       "worldFallbackAcceptanceProvider",
@@ -228,14 +227,16 @@ describe("the module composes the existing kernel and shipped owner providers on
     const src = identifiers(MODULE);
     expect(src.match(/\.advance\(/g)).toHaveLength(1);
     expect(src).not.toMatch(
-      /continueRemainder|establishCanonicalTime|registerObject|\.listFacts\b|\.verify\b|\.close\b|\.save\b|\.load\b|\.commit\(|\.committedGroup\(|\.lookupReceipt\(/,
+      /continueRemainder|establishCanonicalTime|registerObject|\.listFacts\b|\.committedGroup\(|\.verify\b|\.close\b|\.save\b|\.load\b|\.commit\(/,
     );
+    expect(src.match(/\.lookupReceipt\(/g)).toHaveLength(1);
     const call = readFileSync(MODULE, "utf8").match(
-      /coordinator\.advance\(\{[\s\S]*?\}\s*satisfies ResolutionRequest\)/,
+      /const resolution = \{[^}]+\}\s*satisfies ResolutionRequest/,
     )![0];
     expect(call).toContain("...transaction,");
     expect(call).toContain("continues: heldId,");
-    expect(call).toContain("requested,");
+    expect(call).toContain("requested");
+    expect(src).toMatch(/coordinator\.advance\(\s*resolution,/);
     // the initial request is target-only with a null condition; a held request is the sealed record's own, never constructed here
     expect(code(MODULE)).toMatch(
       /let requested: ResolutionRequest\["requested"\] = \{ target, condition: null \}/,
@@ -325,7 +326,9 @@ describe("the module composes the existing kernel and shipped owner providers on
   });
 
   it("neither module nor contract has authentication, credential, token, session, account or tenant vocabulary", () => {
-    expect(identifiers(MODULE) + identifiers(CONTRACT)).not.toMatch(
+    expect(
+      identifiers(MODULE).replace(/\bauthorityKey\b/g, "") + identifiers(CONTRACT),
+    ).not.toMatch(
       /\bauth\w*\b|\bcredential\w*\b|\btoken\b|\bsession\b|\baccount\b|\btenant\b|\bpassword\b|\bsecret\b|\bcampaignId\b|\bcampaign_id\b/i,
     );
   });

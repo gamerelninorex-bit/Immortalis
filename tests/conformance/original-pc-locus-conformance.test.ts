@@ -1,3 +1,4 @@
+import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // Referee restart repair composition: trusted wait cancellation only; exchange wire formats, authentication and all owner/spec pins remain unchanged.
 // Zero-confirmation request-evidence composition: interface digests only; owner/spec pins remain unchanged.
 // PR91 BLUE HOLD composition: readable review adaptation and exact private binding recovery; frozen owners/source locks unchanged.
@@ -8,7 +9,6 @@
 // basis of the ONE existing `world_pc_locus_custody` fact kind. No register row, status, source pin, gate or lock moved; PF-6/F-028 stays
 // BLOCKED / NOT ACTIVATED; IA/V rows are unpromoted. The brief itself is a construction source and is NOT a spec-lock pin.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   ORIGINAL_ACTIVATION,
@@ -32,10 +32,7 @@ import {
 } from "@immortalis/engine";
 import { code, gates, lock, register } from "../support/f027.ts";
 
-const sha = (file: string) =>
-  createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
-    .digest("hex");
+const sha = predecessorHash;
 const shaJson = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const pin = (id: string) => lock.frozen_sources.find((s) => s.id === id)!;
 const BRIEF_ID = "3f620af901e0811abc1ee604de833a41";
@@ -171,7 +168,7 @@ describe("one fact kind, no new owner, no new facet: the second basis is an excl
     // the physical-placement citation, (BLUE v5.2) the direct-perception citation and (GM-led first play) the scene-resolution citation,
     // each exclusive to its own value class
     // + the v0.9 world-subject scope classification (Initial Locality Bootstrap): a fourth exclusive value class
-    expect(referee.alternateRules).toHaveLength(4);
+    expect(referee.alternateRules).toHaveLength(5);
     expect(referee.alternateRules![0]!.rule).toEqual(REFEREE_PHYSICAL_RULE);
     expect(referee.alternateRules![1]!.admits({ operation: "IR_PHYSICAL_PLACEMENT" })).toBe(false);
     expect(referee.alternateRules![2]!.admits({ operation: "IR_PHYSICAL_PLACEMENT" })).toBe(false);

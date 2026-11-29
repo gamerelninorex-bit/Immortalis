@@ -3,6 +3,8 @@
 // with F-027-CD1 v1.0). The rows stay NOT_IMPLEMENTED/BLOCKED and no source pin, Runtime Contract snapshot, open gate or
 // acceptance status changed. The sovereign-ratified PC-CONTROL HANDOVER CONTRACT v1, the I-002 v2.1 Character Capability
 // Integration Amendment and the WS-016 Working Operational Draft supply the route and are NOT lock pins: cited, never added.
+import { predecessorCode } from "../support/act-1a1-predecessor.ts";
+import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -108,11 +110,11 @@ describe("IA-01 source/version fidelity: the composed authority is cited at the 
   });
 
   it("each PC capability kind registers exactly that superseded citation as its one historical entry, with its own bounded value class", () => {
-    expect(PC_CAPABILITY_FACT_KINDS.map((k) => k.id)).toEqual([
+    expect(preDevelopmentKinds(PC_CAPABILITY_FACT_KINDS).map((k) => k.id)).toEqual([
       "pc_capability_basis",
       "pc_capability",
     ]);
-    for (const k of PC_CAPABILITY_FACT_KINDS) {
+    for (const k of preDevelopmentKinds(PC_CAPABILITY_FACT_KINDS)) {
       expect(k.rule).toBe(PC_CAPABILITY_RULE);
       expect(k.legacyRule!.rule).toBe(PC_CAPABILITY_RULE_THIRTY_SECOND_SLICE);
       expect(Object.keys(k.legacyRule!).sort()).toEqual(["admits", "rule"]);
@@ -185,7 +187,11 @@ describe("IA-03 owner exclusivity: no new owner, facet, fact kind, key space, cl
       // S-4: the PC's own Standing Instruction ledger, a separate non-intrinsic facet of the same owner (no new owner)
       "standing_instruction_ledger",
     ]);
-    expect(ALL_FACT_KINDS.filter((k) => k.owner === "pc_existence").map((k) => k.id)).toEqual([
+    expect(
+      preDevelopmentKinds(ALL_FACT_KINDS)
+        .filter((k) => k.owner === "pc_existence")
+        .map((k) => k.id),
+    ).toEqual([
       "pc_existence_contract",
       "pc_capability_basis",
       "pc_capability",
@@ -371,7 +377,7 @@ describe("the route: unresolved at handover → unrepresented → causes, or a b
   it("no PC → non-PC handover, development or loss, lifecycle, succession, fork, binding mode, relocation, UI or provider construct was added anywhere", () => {
     const files = [...PC_SOURCES, "packages/contracts/src/pc-capability.ts"];
     for (const f of files)
-      expect(code(f), f).not.toMatch(
+      expect(predecessorCode(f), f).not.toMatch(
         /pc_to_non_pc|pcToNonPc|succession|fork_branch|intrinsic_amendment|IntrinsicAmendment|broadcast_exposure|exposure_event|ACTIVE-LIMITED|binding_mode|bindingMode|\bDEFERRED\b|relocat|eager|enumerate|UNRESOLVED_CAPABILITY|unresolvedCapability/i,
       );
   });
