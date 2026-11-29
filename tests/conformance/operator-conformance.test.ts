@@ -175,7 +175,7 @@ describe("the package composes only the existing gateways and canonical reads", 
     ]);
   });
 
-  it("takes from the engine only the campaign open, the file-system seam, read-only owner adapters and canonical equality", () => {
+  it("takes from the engine only the declared campaign, owner and authenticated referee interfaces", () => {
     const names = [
       ...new Set(walk(SRC).flatMap((f) => importedNames(f, "@immortalis/engine"))),
     ].sort();
@@ -204,7 +204,6 @@ describe("the package composes only the existing gateways and canonical reads", 
         "LogisticsAdapter",
         "ObservationContext",
         "PRODUCTION_INITIAL_SETUP_POLICY",
-        "PcCapabilityAdapter",
         "PcCollectionAdapter",
         "PhysicalContext",
         "PopulationAdapter",
@@ -253,6 +252,7 @@ describe("the package composes only the existing gateways and canonical reads", 
         "pcDelegationIdOf",
         "pcDelegationMirror",
         "refereeCandidateItems",
+        "refereeHostKeyDigest",
         "refereeQualificationViolation",
         "runGmFreightOperation",
         "scanInitialSetup",
@@ -273,6 +273,7 @@ describe("the package composes only the existing gateways and canonical reads", 
         "msResponseViolation",
         "strictEd25519Key",
         "verifyAct1a1Answer",
+        "vouchedCycleReading",
         "qualifiedMsResponse",
         "initializeCapturedChronology",
       ].sort(),

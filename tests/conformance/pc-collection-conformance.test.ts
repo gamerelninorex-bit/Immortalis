@@ -502,8 +502,10 @@ describe("IA-03 owner exclusivity: eight kinds (six C1 + two D-1), two new facet
       "native-finish.ts",
       "native-initial-close.ts",
       "observation-publication.ts",
+      "qualified-cycle.ts",
       "rules.ts",
       "state.ts",
+      "timber-basis.ts",
     ]);
     for (const f of MODULES.filter((m) => m !== "packages/engine/src/pc-collection/adapter.ts"))
       expect(code(f), f).not.toMatch(/\b(?:export )?class\s+\w+/);

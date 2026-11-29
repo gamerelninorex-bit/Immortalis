@@ -162,7 +162,7 @@ describe("existing owners, the Temporal kernel, the predecessor gateways and the
 });
 
 describe("the module composes the existing kernel and shipped owner providers only, and takes no authority, time, target, continuation or owner result from the host", () => {
-  it("imports the contracts and the engine only, and from the engine only the existing Temporal coordinator and registry, the Logistics adapter's reads, the shipped owner stage providers, the Population barrier evaluator, the canonical equality helper and the campaign type", () => {
+  it("imports the contracts and the engine only, and from the engine only the existing Temporal coordinator and registry, the Logistics adapter's reads, the shipped owner stage providers, the Population barrier evaluator, the canonical equality helper and the campaign type, plus the scoped native timber basis publication", () => {
     expect(specifiersOf(MODULE).sort()).toEqual(["@immortalis/contracts", "@immortalis/engine"]);
     const engineImport = readFileSync(MODULE, "utf8").match(
       /import \{([^}]*)\} from "@immortalis\/engine"/,
@@ -194,6 +194,7 @@ describe("the module composes the existing kernel and shipped owner providers on
       "productionCompletionProvider",
       "productionReserveInflowProvider",
       "productionSourceDeltaProvider",
+      "publishNativeTimberBasis",
       "type AdjudicatedDevelopment",
       "type CanonicalCampaign",
       "worldEntityTransitionProvider",
