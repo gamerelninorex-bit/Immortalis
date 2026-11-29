@@ -7,7 +7,7 @@ Evidence-only directory. **Not production code and not part of any test selectio
 The twelve final-run JSON files, the five harness sources and the original filed report from the WAIT-4A.2b baseline characterization (Issue #128), preserved mechanically (by file copy, never hand-transcribed) at the order of BLUE (construction brief, 2026-11-29T16:51:15.322Z native pin).
 
 - Characterized base: main `d475229313d5c529b9efb6e555bf32bbcdbe5832` (WAIT-4A.2a, #153), engine **unchanged**.
-- Push CI of that base: <https://github.com/gamerelninorex-bit/Immortalis/actions/runs/46267268122> (ci + Referee SUCCESS, H-07 skipped). F-027 lock blob `ecdf06fffa647ee9165940d7de2b2487de1ba41c`.
+- Push CI of that base: <https://github.com/gamerelninorex-bit/Immortalis/actions/runs/46267268122> (ci + Referee SUCCESS, H-07 skipped). The F-027 lock blob was verified unchanged by the baseline preflight (see the filed report).
 - Runtime: Node v22.23.5, pnpm 10.33.0, Vitest 5.0.2, `pnpm install --frozen-lockfile`.
 - Filed report: Issue #128 comment 7257399950 (`report-7257399950.md.txt`, identical to the posted body apart from a trailing newline). Filed harness appendix: comment 7257421360.
 - This is a **characterization of the old policy only**. It is not R-7(2) forward qualification and adopts no behaviour. Mechanism only; no live GM, client, retained storage or production claim. H-07 is separate.

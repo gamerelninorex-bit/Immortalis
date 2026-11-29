@@ -2,7 +2,7 @@
 // WAIT-4A.2b (#128) — STRICT ASSERTION REGRESSIONS of the baseline characterization of the OLD policy (main d475229, WAIT-4A.2a / #153).
 //
 // The baseline harness only RECORDED its outcomes into JSON, so its 31/31 verified none of them. This file asserts them, and ties each live result to the
-// retained original JSON (docs/evidence/f014b-wait-4a2b-baseline/json, byte-verified by SHA256SUMS), so the preserved evidence is checked against the engine.
+// retained original JSON (tests/fixtures/f014b-wait-4a2b-baseline-evidence/json, byte-verified by SHA256SUMS), so the preserved evidence is checked against the engine.
 //
 // The old policy is PINNED by standing the frozen #153 generation in as CURRENT (WORKSHOP_GENERATION_4A2A_*), with that generation's own catalogue digest, so
 // the regressions keep meaning "what the #153 policy does" however the live generation moves. They characterize the old policy only: they are not R-7(2)
@@ -60,7 +60,7 @@ import { deterministicFixtureKeys } from "../support/deterministic-keys.ts";
 import { must } from "../support/temporal.ts";
 import { proofOf } from "./b2-support.ts";
 
-const RETAINED = join(process.cwd(), "docs/evidence/f014b-wait-4a2b-baseline/json");
+const RETAINED = join(process.cwd(), "tests/fixtures/f014b-wait-4a2b-baseline-evidence/json");
 const retained = (name: string): any => JSON.parse(readFileSync(join(RETAINED, name), "utf8"));
 const kernelRule = factKind("temporal_state").rule;
 const T = (value: number) => ({ unit: WORKSHOP_SECOND, value });

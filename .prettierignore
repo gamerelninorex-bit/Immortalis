@@ -27,4 +27,4 @@ tests/fixtures/b1-s1-frozen/**/*.json
 tests/fixtures/f014b-original-policy/journals/
 
 # WAIT-4A.2b baseline characterization: retained canonical JSON bytes (custody is by SHA256SUMS): never reformat.
-docs/evidence/f014b-wait-4a2b-baseline/json
+tests/fixtures/f014b-wait-4a2b-baseline-evidence/json

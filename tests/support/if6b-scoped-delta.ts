@@ -22,17 +22,26 @@ export const WAIT_4A1_HEAD_COMMIT = "5d52b82a39172f715af02c3152d54f1f47c58068";
 /** if6b-stage.ts at WAIT-4A.2a: adds the optional `verifyNextEnrolment` seam, and the forward-class identity check also accepts the next-enrolment segment before the quiet-aftermath one. */
 export const WAIT_4A2A_IF6B_ENGINE_SHA256 =
   "d469dbb1d0660a56d2a12983a93e53859b81da2859cbd78c1d3fae43bb0150d2";
+/** The merged WAIT-4A.2a (#153) head: the immutable end of its slice (if6b-stage.ts and if6b-settlement.ts at this commit have the WAIT_4A2A sha256 values above). */
+export const WAIT_4A2A_HEAD_COMMIT = "d475229313d5c529b9efb6e555bf32bbcdbe5832";
+/** if6b-stage.ts at WAIT-4A.2b: the transient attached notice roster, and the forward-class identity check also accepts the forward-attachment segment before the next-enrolment one. */
+export const WAIT_4A2B_IF6B_ENGINE_SHA256 =
+  "c6caf630480440aa9cb0eec64768024e3ec806146dba7635af11b89fe584d94d";
 export const atB3EconomyBase = (path: string): Buffer =>
   execFileSync("git", ["show", `${B3_E_BASE_COMMIT}:${path}`]);
 export const IF6B_SETTLEMENT_PATH = "packages/engine/src/temporal/if6b-settlement.ts";
-export const IF6B_SETTLEMENT_SHA256 =
+/** if6b-settlement.ts at WAIT-4A.2a (immutable: its merged head commit has this sha256). */
+export const WAIT_4A2A_IF6B_SETTLEMENT_SHA256 =
   "555c0312b48c407232ff24b31b7f804716d51f63f448b18c7883a9708d439ba5";
+/** if6b-settlement.ts at WAIT-4A.2b: a credited transient attached notice writes, engages and retires nothing, and is never a crossed boundary. */
+export const IF6B_SETTLEMENT_SHA256 =
+  "10856fac213389ec1aba9c1b0d1f8ecd7676b79e41346093df638728a0287101";
 export const IF6B_SHARED_DELTAS: Readonly<
   Record<string, { readonly base: string; readonly head: string }>
 > = {
   "packages/contracts/src/temporal-custody.ts": {
     base: "549da088bd33c78c471832f1e20dde0c4395e907933b5da02a78236a264f14f8",
-    head: "a92f64b46f83c221d8a81bf70a4f289e6b6fd91b8c3a4f23f437765515ebab63",
+    head: "87c1dea2fce43ecd9301b94c677e66712af3cd1478232ab1664aac6332e90c86",
   },
   "packages/engine/src/commit/campaign-core.ts": {
     base: "41c21034ec40099d606c8672db4e84edf6dfdd4b3221ae3d3d8b8898945d07fc",
