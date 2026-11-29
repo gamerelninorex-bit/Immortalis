@@ -48,6 +48,9 @@ export const JOURNALS = {
   b3eForward: "b3e-forward-staged-seal-900",
   b3eDraftAwaiting: "b3e-draft-interrupted-awaiting-choice-900",
   b3eForwardAwaiting: "b3e-forward-interrupted-awaiting-choice-900",
+  /** written by the pristine G1 build (main e866082): ordinary quiet seal, reconciled, enrolment still PENDING */
+  g1Draft: "g1-draft-quiet-reconciled-200",
+  g1Forward: "g1-forward-quiet-reconciled-200",
 } as const;
 export const LANE_X = [
   JOURNALS.active,

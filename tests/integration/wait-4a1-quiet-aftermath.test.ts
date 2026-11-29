@@ -31,7 +31,14 @@ import {
 } from "../../packages/contracts/src/workshop-opening.ts";
 import { GmWaitCustody, factKind, sha256Canonical, type CampaignState } from "@immortalis/engine";
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
-import { gmWaitX } from "../../packages/engine/src/gm-wait-identity.ts";
+import {
+  gmWaitMarkerIntentId,
+  gmWaitOpenIntentId,
+  gmWaitReconcileIntentId,
+  gmWaitTransactionId,
+  gmWaitX,
+} from "../../packages/engine/src/gm-wait-identity.ts";
+import { transactionIntentId } from "../../packages/engine/src/temporal/identity.ts";
 import { fixtureMsEconomyForwardAdmission } from "../../packages/engine/src/owners/admission.ts";
 import { workshopGroupCheck } from "../../packages/engine/src/owners/workshop/admission.ts";
 import {
@@ -43,7 +50,6 @@ import {
   workshopCandidates,
   workshopCurrentGeneration,
   workshopEconomyForwardGeneration,
-  type WorkshopGeneration,
 } from "../../packages/engine/src/owners/workshop/generation.ts";
 import { workshopLaneXAdmission } from "../../packages/engine/src/owners/workshop/lane-x.ts";
 import {
@@ -57,7 +63,7 @@ import { workshopView } from "../../packages/engine/src/owners/workshop/publicat
 import { IF6B_POLICY } from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
 import { openWorkshop, openingPublication } from "../support/b3-opening.ts";
-import { reopenLaneXLineage, writeLaneXLineage } from "../support/f014b-original-policy.ts";
+import { JOURNALS, headKey, openGenuineLaneX } from "../support/f014b-original-policy.ts";
 import { must } from "../support/temporal.ts";
 import { proofOf } from "./b2-support.ts";
 
@@ -161,7 +167,7 @@ const settleQuiet = async (
   const group = deriveNoticeSettlement(view, enrolmentKey, false);
   if (group) return custody.publishAftermath(proof, group);
   const done = noticeSettlementReceipt(view, enrolmentKey);
-  return done ? custody.originalAftermath(proof, done.intentId, done.x) : undefined;
+  return done ? custody.originalAftermath(proof, done) : undefined;
 };
 const settled1 = async (call: ReturnType<typeof settleQuiet>) => {
   const r = await call;
@@ -293,7 +299,7 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
         ok: false,
         error: { details: { reason: "GM_WAIT_PROOF_MISMATCH" } },
       });
-      expect(clock.originalAftermath(foreign, group.intent_id, x)).toMatchObject({ ok: false });
+      expect(clock.originalAftermath(foreign, group.intent_id)).toMatchObject({ ok: false });
       expect(store.head()).toEqual(head);
       expect(statusOf(r)).toBe("PENDING");
       // and the owner still settles with the right proof afterwards: nothing above spent or poisoned the terminal
@@ -401,6 +407,62 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
         }),
       );
       expect(lane.verifyQuietAftermath!(group, otherPolicy)).toBeUndefined();
+    } finally {
+      await r.h.campaign.close().catch(() => undefined);
+    }
+  });
+
+  it("answers a retry only from the persisted quiet terminal of the proof's OWN X: after the commit and after a cold reopen, a foreign proof, an unrelated receipt or an altered group is refused, and the same-X exact replay is preserved", async () => {
+    const r = await reconciled();
+    try {
+      const { store, enrolment, proof, x, h } = r;
+      const group = deriveNoticeSettlement(workshopView(store), enrolment.key, false)!;
+      const first = await must(r.clock.publishAftermath(proof, group));
+      expect(first.replayed).toBe(false);
+      const foreign = proofOf("session-original-2", "7");
+      const unrelated = [
+        gmWaitMarkerIntentId(x),
+        gmWaitOpenIntentId(x),
+        transactionIntentId(gmWaitTransactionId(x)),
+        gmWaitReconcileIntentId(x),
+        // the enrolment's own (earlier) commit: a real receipt, but not an aftermath
+        enrolment.provenance.group_id.replace("workshop-group:", "workshop-intent:"),
+      ];
+      const altered = [
+        { ...group, group_id: group.group_id + "-altered" },
+        { ...group, writes: group.writes.slice(0, 1) },
+        { ...group, cause: "workshop-original-owner-altered" },
+      ] as CommitGroup[];
+      const conflict = { ok: false, error: { code: "GM_WAIT_X_CONFLICT" } };
+      const prove = async (custody: GmWaitCustody, head: unknown, headOf: () => unknown) => {
+        // a proof for ANOTHER X cannot fetch this wait's receipt by either entry point, and never sees it labelled
+        expect(await custody.publishAftermath(foreign, group)).toMatchObject(conflict);
+        expect(custody.originalAftermath(foreign, group.intent_id)).toMatchObject(conflict);
+        // the right proof cannot fetch an UNRELATED receipt, nor a non-aftermath one, nor an unknown identity
+        for (const intent of [...unrelated, "workshop-intent:" + "0".repeat(64)])
+          expect(custody.originalAftermath(proof, intent), intent).toMatchObject({ ok: false });
+        // an altered group under the real intent identity is a conflict, not the original receipt
+        for (const g of altered)
+          expect(await custody.publishAftermath(proof, g)).toMatchObject(conflict);
+        expect(headOf()).toEqual(head);
+        // and the exact same-X retry is still answered from the ORIGINAL receipt, by both entry points
+        const again = await must(custody.publishAftermath(proof, group));
+        expect(again.replayed).toBe(true);
+        expect(again.receipt).toEqual(first.receipt);
+        const byIntent = await must(
+          Promise.resolve(custody.originalAftermath(proof, group.intent_id)),
+        );
+        expect(byIntent.receipt).toEqual(first.receipt);
+        expect(headOf()).toEqual(head);
+      };
+      await prove(r.clock, store.head(), () => store.head());
+      // cold reopen: the same refusals and the same exact replay, from the persisted journal alone
+      await h.campaign.close();
+      const reopened = await must(h.reopen());
+      await prove(new GmWaitCustody(reopened.store, r.policy), reopened.store.head(), () =>
+        reopened.store.head(),
+      );
+      expect(reopened.store.head()).toEqual(store.head());
     } finally {
       await r.h.campaign.close().catch(() => undefined);
     }
@@ -534,47 +596,62 @@ describe("WAIT-4A.1 original generations are frozen history: G1 replays unchange
     expect(fwd).toEqual(["CURRENT", "G1_FORWARD_148", "B3E_FORWARD_146"]);
   });
 
-  it("a G1 lineage (frozen G1 pair, ordinary quiet seal and reconciliation) replays strictly under this build, and the new terminal is refused for it", async () => {
-    const generation: WorkshopGeneration = WORKSHOP_GENERATION_G1_DRAFT;
-    const f = await writeLaneXLineage({
-      advance: "seal",
-      generation,
-      target: QUIET,
-      reconcile: true,
-    });
-    expect(f.slot).toBe("SEALED_RECONCILED");
-    // the lineage records the G1 pair, not this build's
-    const reopened = await reopenLaneXLineage(f);
-    try {
-      expect(reopened.opened.ok).toBe(true);
-      const store = (reopened.opened as any).value.store as typeof reopened.h2.campaign.store;
-      expect(store.head()).toEqual(f.head);
-      const marker = GmWaitMarkerSchema.parse(store.getFact(temporalGmWaitMarkerKey(f.x))!.value);
-      expect(marker.policy.history_verification_id).toBe(
-        marker.policy.history_verification_id.replace(GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT, ""),
-      );
-      expect(marker.policy.catalogue_sha256).toBe(WORKSHOP_G1_CATALOGUE_SHA256);
-      expect(gmWaitHistoryCarriesQuietAftermath(marker.policy.history_verification_id)).toBe(false);
-      // a NEW live write under the original-only G1 pair is refused: W2 sees a stage claim with no source witness, exactly as G1 did
-      const view = workshopView(store);
-      const enrolmentKey = store
-        .listFacts()
-        .find((fact) => WorkshopNoticeEnrolmentSchema.safeParse(fact.value).success)!.key;
-      const group = deriveNoticeSettlement(view, enrolmentKey, false);
-      expect(group).toBeDefined();
-      const head = store.head();
-      const attempt = await store.commit(group!);
-      expect(attempt).toMatchObject({
-        ok: false,
-        error: { details: { reason: "GM_WAIT_STAGE_CLAIM_UNSOURCED" } },
-      });
-      expect(store.head()).toEqual(head);
-      expect(
-        (WorkshopNoticeEnrolmentSchema.parse(store.getFact(enrolmentKey)!.value).state as any)
-          .status,
-      ).toBe("PENDING");
-    } finally {
-      await (reopened.opened as any).value?.close?.().catch?.(() => undefined);
-    }
-  });
+  it.each([
+    [JOURNALS.g1Draft, undefined, "draft class"],
+    [JOURNALS.g1Forward, true, "forward class"],
+  ] as const)(
+    "a PRISTINE G1 journal written by main e866082 (%s, %s) replays strictly under this build, and the new terminal is refused for it",
+    async (name, forward, _label) => {
+      void _label;
+      const { meta, h2, opened } = await openGenuineLaneX(name, undefined, forward);
+      try {
+        // independent historical evidence: the bytes the accepted G1 build wrote, not this build writing under an injected pair
+        expect(meta.build.commit).toBe("e86608212e81505fe416b404ba19d23ea1015ca3");
+        expect(meta.catalogueSha256).toBe(WORKSHOP_G1_CATALOGUE_SHA256);
+        expect(
+          meta.historyVerificationId.endsWith(
+            GM_WAIT_IF6B_QUIET_SEAL_SEGMENT + "+" + GM_WAIT_IF6B_POLICY,
+          ),
+        ).toBe(true);
+        expect(gmWaitHistoryCarriesQuietAftermath(meta.historyVerificationId)).toBe(false);
+        expect(opened.ok, JSON.stringify(opened.ok ? null : opened.error)).toBe(true);
+        if (!opened.ok) return;
+        const store = opened.value.store;
+        expect(headKey(store.head())).toEqual(headKey(meta.head));
+        const marker = GmWaitMarkerSchema.parse(
+          store.getFact(temporalGmWaitMarkerKey(meta.x))!.value,
+        );
+        expect(marker.policy.history_verification_id).toBe(meta.historyVerificationId);
+        expect(marker.policy.catalogue_sha256).toBe(WORKSHOP_G1_CATALOGUE_SHA256);
+        const custody = new GmWaitCustody(store, {
+          catalogueSha256: meta.catalogueSha256,
+          historyVerificationId: meta.historyVerificationId,
+          kernelRule,
+        });
+        expect(custody.status(meta.pc).state).toBe(meta.slotAtClose);
+        // a NEW live write under the original-only G1 pair is refused, exactly as G1 refused it: W2 sees a stage claim with no source witness
+        const enrolmentKey = store
+          .listFacts()
+          .find((fact) => WorkshopNoticeEnrolmentSchema.safeParse(fact.value).success)!.key;
+        const group = deriveNoticeSettlement(workshopView(store), enrolmentKey, false)!;
+        expect(group).toBeDefined();
+        const head = store.head();
+        const refused = {
+          ok: false,
+          error: { details: { reason: "GM_WAIT_STAGE_CLAIM_UNSOURCED" } },
+        };
+        expect(await store.commit(group)).toMatchObject(refused);
+        // even with the verified original proof of the same X, through the trusted invoker
+        expect(await custody.publishAftermath(proofOf(), group)).toMatchObject(refused);
+        expect(store.head()).toEqual(head);
+        expect(
+          (WorkshopNoticeEnrolmentSchema.parse(store.getFact(enrolmentKey)!.value).state as any)
+            .status,
+        ).toBe("PENDING");
+        await opened.value.close();
+      } finally {
+        await h2.campaign.close().catch(() => undefined);
+      }
+    },
+  );
 });

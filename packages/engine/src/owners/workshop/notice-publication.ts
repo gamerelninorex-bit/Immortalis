@@ -429,19 +429,13 @@ export function noticeSettlementIsQuiet(view: WorkshopView, key: string): boolea
  * WAIT-4A.1: the original commit of a SETTLED_NOT_OCCURRED terminal, for a same-X retry. The enrolment's own provenance names the group that settled it, and an
  * owner group's intent identity is its group identity; the Temporal custody invoker answers the retry from the original receipt and writes nothing.
  */
-export function noticeSettlementReceipt(
-  view: WorkshopView,
-  key: string,
-): { readonly intentId: string; readonly x: string } | undefined {
+export function noticeSettlementReceipt(view: WorkshopView, key: string): string | undefined {
   const fact = view.get(key);
   const e = WorkshopNoticeEnrolmentSchema.safeParse(fact?.value);
   if (!fact || !e.success || e.data.state.status !== "SETTLED_NOT_OCCURRED") return undefined;
   const groupId = fact.provenance.group_id;
   if (!groupId.startsWith("workshop-group:")) return undefined;
-  return {
-    intentId: groupId.replace("workshop-group:", "workshop-intent:"),
-    x: e.data.binding.x,
-  };
+  return groupId.replace("workshop-group:", "workshop-intent:");
 }
 
 export class WorkshopNoticeAdapter {
