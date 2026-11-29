@@ -32,7 +32,7 @@ export const IF6B_SHARED_DELTAS: Readonly<
 > = {
   "packages/contracts/src/temporal-custody.ts": {
     base: "549da088bd33c78c471832f1e20dde0c4395e907933b5da02a78236a264f14f8",
-    head: "3b3f50c60b624897323f2f109bb52ad660bf0a9c87cab1ebf75195aba8692d3f",
+    head: "a92f64b46f83c221d8a81bf70a4f289e6b6fd91b8c3a4f23f437765515ebab63",
   },
   "packages/engine/src/commit/campaign-core.ts": {
     base: "41c21034ec40099d606c8672db4e84edf6dfdd4b3221ae3d3d8b8898945d07fc",
