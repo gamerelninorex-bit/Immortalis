@@ -5,6 +5,7 @@
 // build's G1 one (a new identity AND a new catalogue), so for each journal BOTH policy factors differ from what it recorded.
 //
 // MECHANISM ONLY (scripted testkit owners). Claims nothing about a genuine host, a named client or retained storage.
+import { ACT_1A1_CHECKPOINT_SUFFIX } from "../support/act-1a1-predecessor.ts";
 import { describe, expect, it } from "vitest";
 import {
   GmWaitCustody,
@@ -241,7 +242,10 @@ describe("every accepted generation is frozen history, and nothing unaccepted is
       WORKSHOP_GENERATION_G0,
     ]);
     expect(sha256Canonical(full)).not.toBe(sha256Canonical(withoutB3e));
-    expect(id).toMatch(/\+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V6:[0-9a-f]{64}$/);
+    expect(id.slice(0, -ACT_1A1_CHECKPOINT_SUFFIX.length)).toMatch(
+      /\+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V6:[0-9a-f]{64}$/,
+    );
+    expect(id.endsWith(ACT_1A1_CHECKPOINT_SUFFIX)).toBe(true);
     await h2.campaign.close();
   });
 });

@@ -5,6 +5,7 @@
 // Lane X journals have 45 to 51 entries, so the checkpoint on them is the genesis one and cannot show a bypass. Pristine main cannot lengthen a Lane X lineage
 // (its extension wrapper drops the IF-6b runtime, so the seal is refused). The long journals below are therefore built by THIS build and stamped with the
 // PRE-REPAIR cache identity (the recorded identity, i.e. `checkpointVerifierId` removed); they are constructed, not genuine pre-repair journals.
+import { ACT_1A1_CHECKPOINT_SUFFIX } from "../support/act-1a1-predecessor.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -167,7 +168,10 @@ describe("checkpoint reuse is keyed on the verifier version, not on the recorded
     const a = h2.admission;
     const prefix = a.historyVerificationId + WORKSHOP_RESOLVER_VERIFIER_SEGMENT + ":";
     expect(a.checkpointVerifierId?.slice(0, prefix.length)).toBe(prefix);
-    expect(a.checkpointVerifierId?.slice(prefix.length)).toMatch(/^[0-9a-f]{64}$/);
+    expect(a.checkpointVerifierId?.slice(prefix.length, -ACT_1A1_CHECKPOINT_SUFFIX.length)).toMatch(
+      /^[0-9a-f]{64}$/,
+    );
+    expect(a.checkpointVerifierId?.endsWith(ACT_1A1_CHECKPOINT_SUFFIX)).toBe(true);
     expect(a.historyVerificationId).not.toContain("RESOLVER");
     const prior = await harnessFor(f, WORKSHOP_GENERATION_149);
     try {
@@ -304,8 +308,10 @@ describe("every wrapper preserves the verifier identity", () => {
     await h2.campaign.close();
   });
 
-  it("a non-workshop (B2) admission has no cache identity of its own: its reuse is exactly as before", async () => {
+  it("the non-workshop wrapper keeps its original history identity and adds the ACT-1A.1 checkpoint suffix", async () => {
     const { FIXTURE_ADMISSION } = await import("./b2-support.ts");
-    expect(FIXTURE_ADMISSION.checkpointVerifierId).toBeUndefined();
+    expect(FIXTURE_ADMISSION.checkpointVerifierId).toBe(
+      FIXTURE_ADMISSION.historyVerificationId + ACT_1A1_CHECKPOINT_SUFFIX,
+    );
   });
 });

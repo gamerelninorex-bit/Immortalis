@@ -3,6 +3,7 @@
 // hidden future. SCRIPTED TESTKIT MECHANISM ONLY: the positive in the sibling tests runs under the TESTKIT-ONLY fixture admission; here the very same
 // lawful, correctly-shaped groups meet the PRODUCTION `canonicalAdmission`, which qualifies no original-owner preparation because none exists
 // (D3(b) is not adopted), and refuses them without writing.
+import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { describe, expect, it } from "vitest";
 import {
   CANON_WRITE_AUTHORITY,
@@ -157,8 +158,8 @@ describe("B2-T07 the production build declines every positive GM-wait custody wr
     await prod.campaign.close();
   });
 
-  it("the build installs nothing else: the registry gained exactly the two Temporal kinds, none for a World-State reservation or notice, a Named-Actor duty or Health", async () => {
-    const ids = ALL_FACT_KINDS.map((k) => k.id as string);
+  it("B2 added exactly the two Temporal kinds to its predecessor registry", async () => {
+    const ids = preDevelopmentKinds(ALL_FACT_KINDS).map((k) => k.id as string);
     const added = ["temporal_gm_wait_marker", "temporal_gm_wait_pc_index"];
     for (const id of added) expect(ids).toContain(id);
     // the retained B1 v2 census names every kind that existed before B2: the registry is exactly that set plus the two

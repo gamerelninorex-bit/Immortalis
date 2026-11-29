@@ -62,6 +62,7 @@ export const ACT_1A1_NON_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
 );
 export const ACT_1A1_LINEAGE = "ACT-1A.1-L1-RETENTION-V0.3-LINEAGE";
 export const ACT_1A1_LOWERING = "ACT-1A.1-V1-LOWERING";
+export const ACT_1A1_CHECKPOINT_SUFFIX = "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z";
 const predecessorPaths: ReadonlySet<string> = new Set(ACT_1A1_SOURCE_PATHS);
 
 /** Compare an earlier slice's byte pin at the last reviewed cut for a path changed by ACT-1A.1. */
