@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
+export const ACT_1A1_INTEGRATION_BASE = "d475229313d5c529b9efb6e555bf32bbcdbe5832";
+export const ACT_1A1_PR154_CATALOGUE =
+  "55854fa603a6777d8662f686e8f3fef369d9ed729c4098af6a5d1ef55de9a441";
 export const ACT_1A1_BASE_CATALOGUE =
   "77158b1d13be14b7df00a58297e8413021c463e20d3a8542f38e8f9a8bf633f8";
 
@@ -51,6 +54,7 @@ export const ACT_1A1_SOURCE_PATHS = [
   "packages/protocol/src/active-pc-target-advance.ts",
   "spec/f027/spec-lock.json",
   "tools/check-spec.ts",
+  `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_PR154_CATALOGUE}.json`,
   `packages/engine/gm-wait-catalogue/manifests/${GM_WAIT_CATALOGUE_CURRENT_SHA256}.json`,
 ] as const;
 

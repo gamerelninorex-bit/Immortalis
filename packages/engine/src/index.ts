@@ -238,6 +238,7 @@ export {
 } from "./pc-collection/observation-publication.ts";
 
 export {
+  matchesAct1a1Answer,
   refereeHostKeyDigest,
   verifyAct1a1Answer,
   type Act1a1AnswerProof,

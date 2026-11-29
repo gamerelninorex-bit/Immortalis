@@ -7,12 +7,14 @@ import {
   canonicalJson,
   refereeDecisionIntentId,
   refereeDecisionKey,
+  fail,
   z,
 } from "@immortalis/contracts";
 import {
   CanonicalCampaign,
   openCollectionObservation,
   openDevelopmentJudgment,
+  matchesAct1a1Answer,
   refereeHostKeyDigest,
   hasAdjudicatedDevelopment,
   type AdjudicatedDevelopment,
@@ -20,6 +22,7 @@ import {
   type TrustedObservationCapture,
 } from "@immortalis/engine";
 import {
+  bindDevelopmentEvidence,
   publishRefereeDocument,
   readConfig,
   type ProtectedRefereeExchange,
@@ -55,26 +58,30 @@ export function collectionObservationBroker(
         readonly host: string;
       }
     | undefined;
-  const selectedEvidence = new Map<string, string>();
+  let closed = false;
   const uid = process.getuid?.();
   const exchange = { stateDir: config.operatorDir, campaignId: config.campaignId };
   let sequence = 0;
   let active: TrustedObservationCapture | undefined;
   let interaction: string | undefined;
-  let queue: Promise<unknown> = Promise.resolve();
-
-  function exclusive<T>(work: () => Promise<T> | T): Promise<T> {
-    const pending = queue.then(work);
-    queue = pending.catch(() => undefined);
-    return pending;
+  function serial() {
+    let tail: Promise<unknown> = Promise.resolve();
+    return <T>(work: () => Promise<T> | T): Promise<T> => {
+      const pending = tail.then(work);
+      tail = pending.catch(() => undefined);
+      return pending;
+    };
   }
+  const atDispatchCut = serial();
+  const adjudicate = serial();
   const unavailable = { ok: false, message: "the observation capture is unavailable" };
   const retained = { ok: true, message: "the original execution observation is retained" };
 
   const referee: ProtectedRefereeExchange = {
     requestDevelopment(hostId, ids) {
-      return exclusive(async () => {
+      return adjudicate(async () => {
         if (
+          closed ||
           uid === undefined ||
           !developmentHosts.has(hostId) ||
           (pendingDevelopment && hasAdjudicatedDevelopment(pendingDevelopment))
@@ -96,9 +103,7 @@ export function collectionObservationBroker(
             keyDigest: refereeHostKeyDigest(configured.secret),
           });
           if (!question) return unavailable;
-          const entry = `${question.finalCredit}/${question.predecessor}`;
-          const prior = selectedEvidence.get(entry);
-          if (prior && prior !== question.digest) return unavailable;
+          if (!(await bindDevelopmentEvidence(exchange, question)) || closed) return unavailable;
           const task = await publishRefereeDocument(exchange, {
             task_id: question.taskId,
             operation: REFEREE_OP_I002_DEVELOPMENT,
@@ -113,9 +118,8 @@ export function collectionObservationBroker(
                 "Judge I-002/WS-016 §18.B development only from the delivered, immutable retained observations and owner records. A C development requires durable personal adaptation and independently sustained execution compared with the earlier affirmative limitation. Repeated quantities, mere success, elapsed time or external aid do not establish development. Distinguish revelation, expression constraint and insufficient evidence. Cite only supported delivered observations. Give your qualitative grounds and no grade.",
             }),
           });
-          if (!task.ok) return unavailable;
+          if (!task.ok || closed) return unavailable;
           question.bindNonce(task.value.nonce);
-          selectedEvidence.set(entry, question.digest);
           judgment = { question, host: hostId };
           return { ok: true, message: `material reassessment task ${question.taskId}` };
         } finally {
@@ -129,70 +133,106 @@ export function collectionObservationBroker(
         (judgment?.host === hostId && judgment.question.taskId === taskId)
       );
     },
-    submit({ task, hostId, vouch }) {
-      return exclusive(async () => {
-        if (task.operation === REFEREE_OP_I002_DEVELOPMENT) {
+    async submit({ task, hostId, vouch }) {
+      if (closed || uid === undefined || task.campaign_id !== config.campaignId) return unavailable;
+      if (task.operation === REFEREE_OP_I002_DEVELOPMENT) {
+        return adjudicate(async () => {
           const current = judgment;
           if (
             !current ||
             current.host !== hostId ||
-            task.campaign_id !== config.campaignId ||
             current.question.taskId !== task.task_id ||
             task.document["context_digest"] !== current.question.digest
           )
             return unavailable;
           judgment = undefined;
-          pendingDevelopment = await current.question.judge(vouch);
+          const adjudicated = await current.question.judge(vouch);
+          if (closed) return unavailable;
+          pendingDevelopment = adjudicated;
           return {
             ok: true,
-            message: pendingDevelopment
+            message: adjudicated
               ? "the supported judgment awaits the next eligible player finish"
               : "the answer establishes no development",
           };
-        }
-        if (
-          !hosts.has(hostId) ||
-          task.campaign_id !== config.campaignId ||
-          task.operation !== REFEREE_OP_PC_COLLECTION_EXECUTION
-        )
-          return unavailable;
-        const opened = await CanonicalCampaign.open(config.campaignDir);
-        if (!opened.ok) return unavailable;
-        const { store } = opened.value;
-        try {
-          if (store.head().campaign_id !== config.campaignId) return unavailable;
-          const old = store.getFact(refereeDecisionKey(task.task_id));
-          if (old && store.lookupReceipt(refereeDecisionIntentId(task.task_id))) {
-            const proof = await vouch();
-            const decision = CollectionExecutionObservationSchema.safeParse(old.value);
-            return proof &&
-              decision.success &&
-              proof.host_id === decision.data.host.host_id &&
-              proof.claimed_model === decision.data.host.claimed_model &&
-              canonicalJson(proof.answer) === canonicalJson(decision.data.decision)
-              ? retained
-              : unavailable;
-          }
-          const capture = active;
-          if (
-            !capture ||
-            capture.taskId !== task.task_id ||
-            task.document["context_digest"] !== capture.digest
-          )
-            return unavailable;
-          const result = await capture.submit(store, vouch);
-          if (result.ok) return retained;
-          if (result.error.code === "UNKNOWN_OUTCOME")
-            return {
+        });
+      }
+      if (!hosts.has(hostId) || task.operation !== REFEREE_OP_PC_COLLECTION_EXECUTION)
+        return unavailable;
+      const capture = active;
+      if (capture?.taskId === task.task_id && capture.isOpen()) {
+        if (task.document["context_digest"] !== capture.digest) return unavailable;
+        const result = await capture.submit(
+          (publish) =>
+            atDispatchCut(async () => {
+              if (closed || active !== capture)
+                return fail("AUTHORITY_DENIED", unavailable.message);
+              const opened = await CanonicalCampaign.open(config.campaignDir);
+              if (!opened.ok) return fail("AUTHORITY_DENIED", unavailable.message);
+              try {
+                return await publish(opened.value.store);
+              } finally {
+                await opened.value.close();
+              }
+            }),
+          vouch,
+        );
+        if (result.ok) return retained;
+        return result.error.code === "UNKNOWN_OUTCOME"
+          ? {
               ok: false,
               message:
                 "the observation outcome is unknown; retry the identical answer to reconcile",
-            };
+            }
+          : unavailable;
+      }
+      const opened = await CanonicalCampaign.open(config.campaignDir);
+      if (!opened.ok) return unavailable;
+      let old: unknown;
+      try {
+        const store = opened.value.store;
+        if (
+          store.head().campaign_id !== config.campaignId ||
+          !store.lookupReceipt(refereeDecisionIntentId(task.task_id))
+        )
           return unavailable;
-        } finally {
-          await opened.value.close();
-        }
-      });
+        old = store.getFact(refereeDecisionKey(task.task_id))?.value;
+      } finally {
+        await opened.value.close();
+      }
+      const decision = CollectionExecutionObservationSchema.safeParse(old);
+      if (
+        !decision.success ||
+        task.document["context_digest"] !== decision.data.input.digest ||
+        hostId !== decision.data.host.host_id
+      )
+        return unavailable;
+      const registry = await readConfig(exchange, uid);
+      const host =
+        registry.ok &&
+        registry.value.hosts.find(
+          (entry) =>
+            entry.host_id === hostId &&
+            entry.operations.includes(REFEREE_OP_PC_COLLECTION_EXECUTION),
+        );
+      if (!host) return unavailable;
+      const proof = await vouch();
+      return proof &&
+        proof.host_id === hostId &&
+        proof.claimed_model === decision.data.host.claimed_model &&
+        canonicalJson(proof.answer) === canonicalJson(decision.data.decision) &&
+        matchesAct1a1Answer(
+          proof,
+          {
+            campaignId: config.campaignId,
+            operation: task.operation,
+            taskId: task.task_id,
+            nonce: task.nonce,
+          },
+          refereeHostKeyDigest(host.secret),
+        )
+        ? retained
+        : unavailable;
     },
   };
 
@@ -200,7 +240,7 @@ export function collectionObservationBroker(
     referee,
     async beforeDispatch() {
       if (hosts.size === 0) return;
-      await exclusive(() => {
+      await atDispatchCut(() => {
         sequence++;
         active?.close();
         active = undefined;
@@ -208,7 +248,7 @@ export function collectionObservationBroker(
       });
     },
     finished(store: FileCampaignStore, finish: NativeCollectionFinish, sessionId?: string) {
-      if (!finish.fresh || hosts.size === 0 || uid === undefined) return;
+      if (closed || !finish.fresh || hosts.size === 0 || uid === undefined) return;
       const atFinish = sequence;
       interaction = sessionId;
       void (async () => {
@@ -262,6 +302,7 @@ export function collectionObservationBroker(
       interaction = undefined;
     },
     close() {
+      closed = true;
       judgment = undefined;
       pendingDevelopment = undefined;
       sequence++;

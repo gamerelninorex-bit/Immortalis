@@ -748,6 +748,44 @@ export async function publishTask(
   });
 }
 
+/** Keep one selected evidence digest per final occurrence and predecessor in the existing referee exchange. */
+export async function bindDevelopmentEvidence(
+  p: ExchangeParams,
+  selection: {
+    readonly finalCredit: string;
+    readonly predecessor: string;
+    readonly digest: string;
+  },
+): Promise<boolean> {
+  const occurrence = {
+    operation: REFEREE_OP_I002_DEVELOPMENT,
+    campaign_id: p.campaignId,
+    final_credit_group: selection.finalCredit,
+    predecessor: selection.predecessor,
+  };
+  const id = createHash("sha256").update(canonicalJson(occurrence), "utf8").digest("hex");
+  const dir = refereeDir(p);
+  const path = join(dir, `development-evidence-${id}.json`);
+  const text = `${canonicalJson({ ...occurrence, evidence_digest: selection.digest })}\n`;
+  const fs = fsOf(p);
+  try {
+    await fs.createExclusive(path, text);
+    await fs.mkdirp(dir);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") return false;
+  }
+  try {
+    const existing = await fs.fileSize(path, { followSymlinks: false });
+    if (existing !== Buffer.byteLength(text) || (await fs.readFile(path)).toString("utf8") !== text)
+      return false;
+    await fs.mkdirp(dir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Shared authenticated exchange. Only the trusted engine adapter supplies the document. */
 export async function publishRefereeDocument(
   p: ExchangeParams,

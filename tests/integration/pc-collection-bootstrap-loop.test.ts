@@ -7,26 +7,42 @@
 // WHAT THIS IS NOT: the referee and every console line are SCRIPTED by this test (plumbing only). It proves the mechanism, the
 // ordering and the falsifying negatives; it is NOT a real player's choice, NOT a real GM's reading, and NOT First Playable evidence.
 // A real transcript needs the Sovereign/player at the console and a connected GM through the authenticated exchange.
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import {
+  CampaignCore,
+  emptyState,
+  entryHash,
+  groupSha256,
+} from "../../packages/engine/src/commit/campaign-core.ts";
 import { collectionObservationBroker } from "../../apps/phone/src/collection-observation.ts";
 import {
+  CANONICAL_OWNER_REGISTRY,
+  canonicalAdmission,
   type FileCampaignStore,
   PcCapabilityAdapter,
   PcCollectionAdapter,
   openCollectionObservation,
   openDevelopmentJudgment,
+  nativeDevelopmentPlan,
   refereeHostKeyDigest,
   type CanonicalCampaign,
 } from "@immortalis/engine";
 import {
   REFEREE_OP_PC_COLLECTION_EXECUTION,
+  BUILD_SPEC_IDENTITY,
+  type JournalEntry,
   pcExistenceContractKey,
+  pcCapabilityKey,
+  PLAYER_CHARACTER_BINDING_KEY,
+  TEMPORAL_STATE_KEY,
+  type OwnerFact,
   refereeDecisionKey,
   REFEREE_OP_I002_DEVELOPMENT,
 } from "@immortalis/contracts";
+import { collectionExecutionCut } from "../../packages/engine/src/pc-collection/execution-observation.ts";
 import {
   addressedStoreGroup,
   earnedNativeCollection,
@@ -275,6 +291,18 @@ describe("the original-campaign bootstrap and the first consequential loop, by t
     expect(earned?.work.pc_id).toBe(PC_ID);
     expect(earned?.physical).toHaveLength(3);
     expect(
+      collectionExecutionCut(
+        LOCALITY_CAMPAIGN,
+        captured.settlement,
+        (key) => store.getFact(key),
+        groupAt,
+        (key) => {
+          const fact = store.getFact(key);
+          return fact && groupAt(fact.provenance.group_id)?.receipt.revision;
+        },
+      ),
+    ).toBeUndefined();
+    expect(
       earnedNativeCollection(settlement, captured.settlement, work, (id) =>
         id === earned?.credit.group.group_id ? undefined : groupAt(id),
       ),
@@ -313,13 +341,41 @@ describe("the original-campaign bootstrap and the first consequential loop, by t
 });
 
 it.each([
-  { name: "supported development", develops: true, lostAcknowledgment: null },
-  { name: "aided execution", develops: false, lostAcknowledgment: null },
-  { name: "lost acknowledgment before amendment", develops: true, lostAcknowledgment: "before" },
-  { name: "lost acknowledgment after amendment", develops: true, lostAcknowledgment: "after" },
+  { name: "supported development", develops: true, lostAcknowledgment: null, race: null },
+  { name: "aided execution", develops: false, lostAcknowledgment: null, race: null },
+  {
+    name: "lost acknowledgment before amendment",
+    develops: true,
+    lostAcknowledgment: "before",
+    race: null,
+  },
+  {
+    name: "lost acknowledgment after amendment",
+    develops: true,
+    lostAcknowledgment: "after",
+    race: null,
+  },
+  {
+    name: "dispatch before answer verification",
+    develops: false,
+    lostAcknowledgment: null,
+    race: "dispatch-first",
+  },
+  {
+    name: "dispatch after publication starts",
+    develops: false,
+    lostAcknowledgment: null,
+    race: "publication-first",
+  },
+  {
+    name: "interaction ends before publication",
+    develops: false,
+    lostAcknowledgment: null,
+    race: "session-ended",
+  },
 ] as const)(
   "preserves physical credit through $name",
-  async ({ develops, lostAcknowledgment }) => {
+  async ({ develops, lostAcknowledgment, race }) => {
     const faculty = { section: "embodiment_topology", index: 0 };
     const limitation = { section: "identity_agency", index: 0 };
     const { dirs } = await observationCampaign({
@@ -337,6 +393,7 @@ it.each([
     });
     let s = await open(dirs);
     let store = s.campaign.store;
+    let earlierObservation: string | undefined;
     const confirm = (id: string) => ctxOf(s, scriptedTerminal("confirm"), fixedIds(id));
     const capability = () =>
       new PcCapabilityAdapter(s.campaign.store).capability(PC_ID, "timber-handling");
@@ -463,29 +520,37 @@ it.each([
       };
       expect(
         (
-          await empty.submit(store, () =>
-            authenticated(
-              REFEREE_OP_PC_COLLECTION_EXECUTION,
-              empty.taskId,
-              emptyAnswer,
-              empty.bindNonce,
-            ),
+          await empty.submit(
+            (publish) => publish(store),
+            () =>
+              authenticated(
+                REFEREE_OP_PC_COLLECTION_EXECUTION,
+                empty.taskId,
+                race === "dispatch-first"
+                  ? { ...emptyAnswer, initial_execution: "x".repeat(601) }
+                  : race === "publication-first"
+                    ? { ...emptyAnswer, unexpected: true }
+                    : emptyAnswer,
+                empty.bindNonce,
+              ),
           )
         ).ok,
       ).toBe(false);
       const secondAttempt = vi.fn(async () => undefined);
-      expect((await empty.submit(store, secondAttempt)).ok).toBe(false);
+      expect((await empty.submit((publish) => publish(store), secondAttempt)).ok).toBe(false);
       expect(secondAttempt).not.toHaveBeenCalled();
       expect(store.getFact(refereeDecisionKey(empty.taskId))).toBeUndefined();
 
-      if (lostAcknowledgment) {
-        const config = {
-          ...dirs,
-          campaignId: LOCALITY_CAMPAIGN,
-          collectionDevelopment: true,
-          refereeBindings: [{ hostId, operations: [REFEREE_OP_PC_COLLECTION_EXECUTION] }],
-        } as const;
-        const broker = collectionObservationBroker(config);
+      const brokerConfig = {
+        ...dirs,
+        campaignId: LOCALITY_CAMPAIGN,
+        collectionDevelopment: true,
+        refereeBindings: [
+          { hostId, operations: [REFEREE_OP_PC_COLLECTION_EXECUTION, REFEREE_OP_I002_DEVELOPMENT] },
+        ],
+      } as const;
+      if (lostAcknowledgment || race) {
+        const broker = collectionObservationBroker(brokerConfig);
         await start("observation-ack");
         expect(
           (
@@ -525,46 +590,160 @@ it.each([
         const prototype: Pick<FileCampaignStore, "commitCollectionObservation"> =
           Object.getPrototypeOf(store);
         const original = prototype.commitCollectionObservation;
-        const fault = vi
-          .spyOn(prototype, "commitCollectionObservation")
-          .mockImplementationOnce(async function (this: FileCampaignStore, group, witness) {
-            if (lostAcknowledgment === "after")
-              expect((await original.call(this, group, witness)).ok).toBe(true);
-            return { ok: false, error: { code: "UNKNOWN_OUTCOME", message: "reply lost" } };
+        const invalidAnswer = vi.fn(vouch);
+        for (const request of [
+          { task, hostId: "another-host" },
+          { task: { ...task, campaign_id: "another-campaign" }, hostId },
+          { task: { ...task, operation: REFEREE_OP_I002_DEVELOPMENT }, hostId },
+        ] as const)
+          expect((await broker.referee.submit({ ...request, vouch: invalidAnswer })).ok).toBe(
+            false,
+          );
+        expect(invalidAnswer).not.toHaveBeenCalled();
+        if (race) {
+          let reached = () => {};
+          let proceed = () => {};
+          const entered = new Promise<void>((resolve) => {
+            reached = resolve;
           });
-        try {
-          expect(await broker.referee.submit({ task, hostId, vouch })).toMatchObject({
-            ok: false,
-            message: expect.stringContaining("unknown"),
+          const gate = new Promise<void>((resolve) => {
+            proceed = resolve;
           });
-          expect(fault).toHaveBeenCalledTimes(1);
-        } finally {
-          fault.mockRestore();
-          broker.close();
+          const fault =
+            race === "publication-first"
+              ? vi
+                  .spyOn(prototype, "commitCollectionObservation")
+                  .mockImplementationOnce(async function (this: FileCampaignStore, group, witness) {
+                    reached();
+                    await gate;
+                    return original.call(this, group, witness);
+                  })
+              : undefined;
+          try {
+            const submission = broker.referee.submit({
+              task,
+              hostId,
+              vouch:
+                race === "publication-first"
+                  ? vouch
+                  : async () => {
+                      reached();
+                      await gate;
+                      return vouch();
+                    },
+            });
+            await Promise.race([
+              entered,
+              submission.then(() => {
+                throw new Error("submission stopped before the controlled cut");
+              }),
+            ]);
+            let dispatched = false;
+            const next =
+              race === "session-ended"
+                ? Promise.resolve(broker.endInteraction("original-player")).then(() => {
+                    dispatched = true;
+                  })
+                : broker.beforeDispatch().then(() => {
+                    dispatched = true;
+                  });
+            if (race !== "publication-first") {
+              await vi.waitFor(() => expect(dispatched).toBe(true));
+            } else {
+              await new Promise<void>((resolve) => setImmediate(resolve));
+              expect(dispatched).toBe(false);
+            }
+            proceed();
+            expect((await submission).ok).toBe(race === "publication-first");
+            await next;
+          } finally {
+            proceed();
+            fault?.mockRestore();
+            broker.close();
+          }
+          s = await open(dirs);
+          store = s.campaign.store;
+          expect(store.getFact(refereeDecisionKey(task.task_id))?.version).toBe(
+            race === "publication-first" ? 1 : undefined,
+          );
+        } else {
+          const fault = vi
+            .spyOn(prototype, "commitCollectionObservation")
+            .mockImplementationOnce(async function (this: FileCampaignStore, group, witness) {
+              if (lostAcknowledgment === "after")
+                expect((await original.call(this, group, witness)).ok).toBe(true);
+              return { ok: false, error: { code: "UNKNOWN_OUTCOME", message: "reply lost" } };
+            });
+          try {
+            expect(await broker.referee.submit({ task, hostId, vouch })).toMatchObject({
+              ok: false,
+              message: expect.stringContaining("unknown"),
+            });
+            expect(fault).toHaveBeenCalledTimes(1);
+          } finally {
+            fault.mockRestore();
+            broker.close();
+          }
+          const restarted = collectionObservationBroker(brokerConfig);
+          const retry = vi.fn(vouch);
+          expect((await restarted.referee.submit({ task, hostId, vouch: retry })).ok).toBe(
+            lostAcknowledgment === "after",
+          );
+          expect(retry).toHaveBeenCalledTimes(lostAcknowledgment === "after" ? 1 : 0);
+          if (lostAcknowledgment === "after") {
+            const unbranded = async () => ({ host_id: hostId, claimed_model: null, answer });
+            expect((await restarted.referee.submit({ task, hostId, vouch: unbranded })).ok).toBe(
+              false,
+            );
+          }
+          restarted.close();
+          s = await open(dirs);
+          store = s.campaign.store;
+          expect(store.getFact(refereeDecisionKey(task.task_id))?.version).toBe(
+            lostAcknowledgment === "after" ? 1 : undefined,
+          );
+          if (lostAcknowledgment === "after") earlierObservation = task.task_id;
         }
-        const restarted = collectionObservationBroker(config);
-        const retry = vi.fn(vouch);
-        expect((await restarted.referee.submit({ task, hostId, vouch: retry })).ok).toBe(
-          lostAcknowledgment === "after",
-        );
-        expect(retry).toHaveBeenCalledTimes(lostAcknowledgment === "after" ? 1 : 0);
-        restarted.close();
-        s = await open(dirs);
-        store = s.campaign.store;
-        expect(store.getFact(refereeDecisionKey(task.task_id))?.version).toBe(
-          lostAcknowledgment === "after" ? 1 : undefined,
-        );
       } else {
         const silent = await finishAndCapture("silent-observation");
-        const afterDeadline = performance.now() + 60_000;
-        const clock = vi.spyOn(performance, "now").mockReturnValue(afterDeadline);
-        try {
-          expect(silent.isOpen()).toBe(false);
-          const lateAnswer = vi.fn(async () => undefined);
-          expect((await silent.submit(store, lateAnswer)).ok).toBe(false);
-          expect(lateAnswer).not.toHaveBeenCalled();
-        } finally {
-          clock.mockRestore();
+        if (develops) {
+          const afterDeadline = performance.now() + 60_000;
+          const clock = vi.spyOn(performance, "now").mockReturnValue(afterDeadline);
+          try {
+            expect(silent.isOpen()).toBe(false);
+            const lateAnswer = vi.fn(async () => undefined);
+            expect((await silent.submit((publish) => publish(store), lateAnswer)).ok).toBe(false);
+            expect(lateAnswer).not.toHaveBeenCalled();
+          } finally {
+            clock.mockRestore();
+          }
+        } else {
+          const basis = silent.context.basis;
+          expect(
+            (
+              await pcTargetAdvance(confirm("superseding-time"), {
+                target: { ...basis, value: basis.value + 1 },
+              })
+            ).status,
+          ).toBe("PC_TARGET_ADVANCE_COMMITTED");
+          expect(
+            (
+              await silent.submit(
+                (publish) => publish(store),
+                () =>
+                  authenticated(
+                    REFEREE_OP_PC_COLLECTION_EXECUTION,
+                    silent.taskId,
+                    {
+                      ...emptyAnswer,
+                      task_id: silent.taskId,
+                      initial_execution: "An earlier grip changed.",
+                    },
+                    silent.bindNonce,
+                  ),
+              )
+            ).ok,
+          ).toBe(false);
         }
         expect(store.getFact(refereeDecisionKey(silent.taskId))).toBeUndefined();
       }
@@ -572,6 +751,56 @@ it.each([
       expect(reserveOf(s.campaign)).toBe(9);
 
       const captured = await finishAndCapture("practice");
+      if (develops && !lostAcknowledgment) {
+        const key = captured.context.refs[2]!.fact_key;
+        const at = (id: string) => addressedStoreGroup(store, id);
+        const issued = (factKey: string) => {
+          const fact = store.getFact(factKey);
+          return fact && at(fact.provenance.group_id)?.receipt.revision;
+        };
+        const cut = (replace: (fact: OwnerFact) => OwnerFact = (fact) => fact, revision = issued) =>
+          collectionExecutionCut(
+            LOCALITY_CAMPAIGN,
+            key,
+            (factKey) => {
+              const fact = store.getFact(factKey);
+              return fact && replace(fact);
+            },
+            at,
+            revision,
+          );
+        expect(cut()?.digest).toBe(captured.digest);
+        const cap = pcCapabilityKey(PC_ID, "timber-handling");
+        for (const [changed, value] of [
+          [cap, { marker: "C" }],
+          [cap, { capability_id: "another-capability" }],
+        ] as const) {
+          expect(
+            cut((fact) =>
+              fact.key === changed
+                ? { ...fact, value: { ...(fact.value as Record<string, unknown>), ...value } }
+                : fact,
+            ),
+          ).toBeUndefined();
+        }
+        const native = cut()!.finish;
+        for (const changed of [
+          cap,
+          PLAYER_CHARACTER_BINDING_KEY,
+          TEMPORAL_STATE_KEY,
+          native.work.pins.mechanism.fact_key,
+        ]) {
+          expect(
+            cut((fact) => (fact.key === changed ? { ...fact, version: fact.version + 1 } : fact)),
+          ).toBeUndefined();
+        }
+        const source = native.extraction.source.fact_key;
+        expect(
+          cut(undefined, (factKey) =>
+            factKey === source ? native.settlement.receipt.revision + 1 : issued(factKey),
+          ),
+        ).toBeUndefined();
+      }
       const contractKey = pcExistenceContractKey(PC_ID);
       const contract = store.getFact(contractKey)!;
       const unrelated = await new PcCapabilityAdapter(store).receiveCapabilityBasis({
@@ -592,31 +821,40 @@ it.each([
         },
       });
       expect(unrelated.ok).toBe(true);
-      const observed = await captured.submit(store, () =>
-        authenticated(
-          REFEREE_OP_PC_COLLECTION_EXECUTION,
-          captured.taskId,
-          {
-            task_id: captured.taskId,
-            initial_execution: "At first the rough end rolled away from her.",
-            observed_variation: "One piece tapered sharply compared with the others.",
-            observed_adjustment: "She shifted her initial grip to balance the tapered piece.",
-            subsequent_execution: develops
-              ? "She repeated that grip steadily through later handling of the tapered piece."
-              : "She finished with a fixed extra support helping on every piece.",
-            aids_or_constraints: develops
-              ? "She managed the grip unaided."
-              : "The extra support carried the load.",
-          },
-          captured.bindNonce,
-        ),
+      const observed = await captured.submit(
+        (publish) => publish(store),
+        () =>
+          authenticated(
+            REFEREE_OP_PC_COLLECTION_EXECUTION,
+            captured.taskId,
+            {
+              task_id: captured.taskId,
+              initial_execution: "At first the rough end rolled away from her.",
+              observed_variation: "One piece tapered sharply compared with the others.",
+              observed_adjustment: "She shifted her initial grip to balance the tapered piece.",
+              subsequent_execution: develops
+                ? "She repeated that grip steadily through later handling of the tapered piece."
+                : "She finished with a fixed extra support helping on every piece.",
+              aids_or_constraints: develops
+                ? "She managed the grip unaided."
+                : "The extra support carried the load.",
+            },
+            captured.bindNonce,
+          ),
       );
       expect(observed.ok, JSON.stringify(observed)).toBe(true);
       expect(capability()?.fact.version).toBe(1);
       if (!observed.ok) return;
       const retained = store.committedGroup(observed.value.receipt.intent_id);
       expect((await store.commit(retained)).ok).toBe(false);
-      expect((await captured.submit(store, async () => undefined)).ok).toBe(false);
+      expect(
+        (
+          await captured.submit(
+            (publish) => publish(store),
+            async () => undefined,
+          )
+        ).ok,
+      ).toBe(false);
       const observation = store.getFact(refereeDecisionKey(captured.taskId))!;
       const ownerGroup = store.committedGroup(
         unrelated.ok ? unrelated.value.receipt.intent_id : "",
@@ -635,10 +873,106 @@ it.each([
           message: "only the exact I-002 development stage may consume an execution observation",
         },
       });
-      const question = await openDevelopmentJudgment(store, [captured.taskId], {
-        id: hostId,
-        keyDigest: refereeHostKeyDigest(secret),
-      });
+      if (earlierObservation) {
+        await s.close();
+        const first = collectionObservationBroker(brokerConfig);
+        const selected = await first.referee.requestDevelopment!(hostId, [captured.taskId]);
+        expect(selected.ok).toBe(true);
+        const id = selected.message.split(" ").at(-1)!;
+        const task = await readTask(exchange, id);
+        if (!task.ok) throw new Error("the development task is unavailable");
+        const vouch = async () => {
+          const stored = await submitDecision(exchange, {
+            host_id: hostId,
+            secret,
+            task_id: id,
+            claimed_model: null,
+            answer: {
+              task_id: id,
+              classification: "DEVELOPMENT",
+              supported_observation_task_ids: [captured.taskId],
+              grounds:
+                "Repeated unsupported handling used an independent adjustment after the established limitation.",
+            },
+          });
+          if (!stored.ok && stored.error.code !== "ANSWERED") return undefined;
+          const proof = await vouchedDecision(exchange, task.value);
+          return proof.ok ? (proof.value ?? undefined) : undefined;
+        };
+        expect((await first.referee.submit({ task: task.value, hostId, vouch })).ok).toBe(true);
+        expect(first.development()).toBeDefined();
+        first.close();
+        const restarted = collectionObservationBroker(brokerConfig);
+        expect((await restarted.referee.submit({ task: task.value, hostId, vouch })).ok).toBe(
+          false,
+        );
+        expect(
+          (
+            await restarted.referee.requestDevelopment!(hostId, [
+              earlierObservation,
+              captured.taskId,
+            ])
+          ).ok,
+        ).toBe(false);
+        const sameEvidence = await restarted.referee.requestDevelopment!(hostId, [captured.taskId]);
+        expect(sameEvidence.ok).toBe(true);
+        expect(sameEvidence.message).not.toBe(selected.message);
+        expect(restarted.development()).toBeUndefined();
+        restarted.close();
+        s = await open(dirs);
+        store = s.campaign.store;
+      }
+      if (develops && !lostAcknowledgment) {
+        const journal: JournalEntry[] = readFileSync(
+          join(dirs.campaignDir, "journal.jsonl"),
+          "utf8",
+        )
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line));
+        const recordIndex = observed.value.receipt.revision - 1;
+        const record = journal[recordIndex]!;
+        const replay = new CampaignCore({
+          campaignId: LOCALITY_CAMPAIGN,
+          specLockSha256: BUILD_SPEC_IDENTITY.spec_lock_sha256,
+          owners: CANONICAL_OWNER_REGISTRY,
+          admission: canonicalAdmission,
+          state: emptyState(LOCALITY_CAMPAIGN),
+          headSha256: journal[0]!.prev_sha256,
+        });
+        for (const entry of journal.slice(0, recordIndex))
+          expect(replay.replay(entry).ok).toBe(true);
+        const write = record.group.writes[0]!;
+        for (const group of [
+          { ...record.group, reads: record.group.reads.slice(0, -1) },
+          { ...record.group, rule: { ...record.group.rule, native_pin: null } },
+          {
+            ...record.group,
+            writes: [
+              {
+                ...write,
+                value: { ...(write.value as Record<string, unknown>), verdict: "ALTERED" },
+              },
+            ],
+          },
+        ]) {
+          const body = {
+            ...record,
+            group,
+            receipt: { ...record.receipt, group_sha256: groupSha256(group) },
+          };
+          expect(replay.replay({ ...body, entry_sha256: entryHash(body) })).toMatchObject({
+            ok: false,
+            error: { message: "entry fails historical verification: REFERENCE_INVALID" },
+          });
+        }
+        expect(replay.replay(record).ok).toBe(true);
+      }
+      const judgmentHost = { id: hostId, keyDigest: refereeHostKeyDigest(secret) };
+      expect(
+        await openDevelopmentJudgment(store, [captured.taskId, captured.taskId], judgmentHost),
+      ).toBeUndefined();
+      const question = await openDevelopmentJudgment(store, [captured.taskId], judgmentHost);
       expect(question).toBeDefined();
       if (!question) return;
       const selected = await question.judge(() =>
@@ -657,6 +991,20 @@ it.each([
         ),
       );
       expect(selected !== undefined).toBe(develops);
+      if (selected) {
+        const evidenceCarrier = s.ledger.pcTargetChoices().at(-1)!;
+        expect(
+          await nativeDevelopmentPlan(
+            store,
+            {
+              ...evidenceCarrier.transaction,
+              continues: null,
+              requested: { target: captured.context.basis, condition: null },
+            },
+            selected,
+          ),
+        ).toBeUndefined();
+      }
       await start("later");
       const publish = store.commitNativeDevelopment.bind(store);
       let originalAmendment: string | undefined;

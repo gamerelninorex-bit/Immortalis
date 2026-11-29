@@ -12,6 +12,7 @@
 import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../../packages/engine/src/pc-collection/rules.ts";
 import {
   ACT_1A1_BASE,
+  ACT_1A1_INTEGRATION_BASE,
   ACT_1A1_PACKAGE_PATHS,
   predecessorHash,
   predecessorBytes,
@@ -549,7 +550,15 @@ describe("ACT-1A.1 source custody", () => {
       return output!.toString("utf8").trim().split("\n").filter(Boolean);
     };
     const changed = lines(
-      git("-c", "core.fileMode=false", "diff", "--name-only", ACT_1A1_BASE, "--", ...roots),
+      git(
+        "-c",
+        "core.fileMode=false",
+        "diff",
+        "--name-only",
+        ACT_1A1_INTEGRATION_BASE,
+        "--",
+        ...roots,
+      ),
     );
     const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
     expect([...new Set([...changed, ...untracked])].sort()).toEqual(

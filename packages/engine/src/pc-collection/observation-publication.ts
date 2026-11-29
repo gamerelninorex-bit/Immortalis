@@ -98,7 +98,11 @@ export interface TrustedObservationCapture {
   readonly digest: string;
   /** Available only to the campaign broker holding this engine-backed capture. */
   submit(
-    publicationStore: FileCampaignStore,
+    atPublication: (
+      publish: (
+        store: FileCampaignStore,
+      ) => ReturnType<FileCampaignStore["commitCollectionObservation"]>,
+    ) => ReturnType<FileCampaignStore["commitCollectionObservation"]>,
     readVerifiedAnswer: () => Promise<VouchedAnswer | undefined>,
   ): ReturnType<FileCampaignStore["commitCollectionObservation"]>;
   bindNonce(nonce: string): void;
@@ -162,7 +166,7 @@ export async function openCollectionObservation(
     taskId: cut.taskId,
     context: cut.context,
     digest: cut.digest,
-    async submit(store, readVerifiedAnswer) {
+    async submit(atPublication, readVerifiedAnswer) {
       if (!current() || attempted) return refuse();
       attempted = true;
       const answer = await readVerifiedAnswer();
@@ -173,7 +177,7 @@ export async function openCollectionObservation(
         !matchesAct1a1Answer(
           answer,
           {
-            campaignId: store.head().campaign_id,
+            campaignId: cut.finish.settlement.group.campaign_id,
             operation: REFEREE_OP_PC_COLLECTION_EXECUTION,
             taskId: cut.taskId,
             nonce,
@@ -184,60 +188,63 @@ export async function openCollectionObservation(
         return refuse();
       const decision = CollectionExecutionObservationAnswerSchema.safeParse(answer.answer);
       if (!decision.success || decision.data.task_id !== cut.taskId) return refuse();
-      const pre = derive(store);
-      if (!pre || pre.digest !== cut.digest || !current()) return refuse();
-      const group: CommitGroup = {
-        campaign_id: store.head().campaign_id,
-        owner: OWNER_REFEREE_KERNEL,
-        facet: FACET_REFEREE_PROVENANCE,
-        group_id: refereeDecisionGroupId(cut.taskId),
-        intent_id: refereeDecisionIntentId(cut.taskId),
-        cause: refereeDecisionCause(cut.taskId),
-        authority: { ...CANON_WRITE_AUTHORITY },
-        rule: PC_COLLECTION_EXECUTION_OBSERVATION_RULE,
-        reads: pre.live.map((f) => ({ key: f.key, version: f.version })),
-        depends_on: [...new Set(pre.live.map((f) => f.provenance.group_id))],
-        writes: [
-          {
-            key: refereeDecisionKey(cut.taskId),
-            owner: OWNER_REFEREE_KERNEL,
-            facet: FACET_REFEREE_PROVENANCE,
-            expected_version: 0,
-            unit: null,
-            basis: REFEREE_DECISION_BASIS,
-            secrecy: REFEREE_SECRECY,
-            value: {
-              record_version: 1,
-              operation: REFEREE_OP_PC_COLLECTION_EXECUTION,
-              task_id: cut.taskId,
-              campaign_id: store.head().campaign_id,
-              authority: { ...REFEREE_AUTHORITY },
-              host: { host_id: answer.host_id, claimed_model: answer.claimed_model },
-              subject: { pc_id: cut.pcId },
-              attempt: 0,
-              input: {
-                digest: cut.digest,
-                candidate_digest: null,
-                candidate: null,
-                statement_digest: null,
-                statement: null,
-                capability_id: "timber-handling",
-                observed_at: cut.context.basis,
-                refs: cut.refs,
+      return atPublication((store) => {
+        if (!current()) return Promise.resolve(refuse());
+        const pre = derive(store);
+        if (!pre || pre.digest !== cut.digest || !current()) return Promise.resolve(refuse());
+        const group: CommitGroup = {
+          campaign_id: store.head().campaign_id,
+          owner: OWNER_REFEREE_KERNEL,
+          facet: FACET_REFEREE_PROVENANCE,
+          group_id: refereeDecisionGroupId(cut.taskId),
+          intent_id: refereeDecisionIntentId(cut.taskId),
+          cause: refereeDecisionCause(cut.taskId),
+          authority: { ...CANON_WRITE_AUTHORITY },
+          rule: PC_COLLECTION_EXECUTION_OBSERVATION_RULE,
+          reads: pre.live.map((f) => ({ key: f.key, version: f.version })),
+          depends_on: [...new Set(pre.live.map((f) => f.provenance.group_id))],
+          writes: [
+            {
+              key: refereeDecisionKey(cut.taskId),
+              owner: OWNER_REFEREE_KERNEL,
+              facet: FACET_REFEREE_PROVENANCE,
+              expected_version: 0,
+              unit: null,
+              basis: REFEREE_DECISION_BASIS,
+              secrecy: REFEREE_SECRECY,
+              value: {
+                record_version: 1,
+                operation: REFEREE_OP_PC_COLLECTION_EXECUTION,
+                task_id: cut.taskId,
+                campaign_id: store.head().campaign_id,
+                authority: { ...REFEREE_AUTHORITY },
+                host: { host_id: answer.host_id, claimed_model: answer.claimed_model },
+                subject: { pc_id: cut.pcId },
+                attempt: 0,
+                input: {
+                  digest: cut.digest,
+                  candidate_digest: null,
+                  candidate: null,
+                  statement_digest: null,
+                  statement: null,
+                  capability_id: "timber-handling",
+                  observed_at: cut.context.basis,
+                  refs: cut.refs,
+                },
+                decision: decision.data,
+                verdict: "OBSERVATION_RETAINED",
               },
-              decision: decision.data,
-              verdict: "OBSERVATION_RETAINED",
             },
-          },
-        ],
-      };
-      const witness = Object.freeze({}) as ObservationWitness;
-      witnesses.set(witness, {
-        digest: sha256Canonical(group),
-        state: () => store.canonicalState(),
-        current,
+          ],
+        };
+        const witness = Object.freeze({}) as ObservationWitness;
+        witnesses.set(witness, {
+          digest: sha256Canonical(group),
+          state: () => store.canonicalState(),
+          current,
+        });
+        return store.commitCollectionObservation(group, witness);
       });
-      return store.commitCollectionObservation(group, witness);
     },
     bindNonce(value) {
       nonce ??= value;
