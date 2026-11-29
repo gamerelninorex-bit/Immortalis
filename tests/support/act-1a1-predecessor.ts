@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
-export const ACT_1A1_INTEGRATION_BASE = "d475229313d5c529b9efb6e555bf32bbcdbe5832";
+export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
 export const ACT_1A1_PR154_CATALOGUE =
   "55854fa603a6777d8662f686e8f3fef369d9ed729c4098af6a5d1ef55de9a441";
 export const ACT_1A1_INTEGRATED_CATALOGUE =
@@ -13,6 +13,8 @@ export const ACT_1A1_QUALIFICATION_CATALOGUE =
   "d4713343346d8759d850a952c85d286642232aab48f8e3381741a3ef7309af9c";
 export const ACT_1A1_COMPATIBILITY_CATALOGUE =
   "faad2644eed242b6cee712c12e948c9f6b4aea419782f89d09c4e57b48df007f";
+export const ACT_1A1_REPAIRED_CATALOGUE =
+  "29997bc8266b2a0786a8c68d10ce0096a8ae37a7ded124be766f4b1c0d5ed255";
 export const ACT_1A1_BASE_CATALOGUE =
   "77158b1d13be14b7df00a58297e8413021c463e20d3a8542f38e8f9a8bf633f8";
 
@@ -39,6 +41,7 @@ export const ACT_1A1_SOURCE_PATHS = [
   "packages/engine/src/owners/extension.ts",
   "packages/engine/src/owners/governing-rule.ts",
   "packages/engine/src/owners/registry.ts",
+  "packages/engine/src/owners/workshop/generation.ts",
   "packages/engine/src/pc-capability/adapter.ts",
   "packages/engine/src/pc-capability/admission.ts",
   "packages/engine/src/pc-capability/derive.ts",
@@ -71,6 +74,7 @@ export const ACT_1A1_SOURCE_PATHS = [
   `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_INTEGRATED_CATALOGUE}.json`,
   `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_QUALIFICATION_CATALOGUE}.json`,
   `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_COMPATIBILITY_CATALOGUE}.json`,
+  `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_REPAIRED_CATALOGUE}.json`,
   `packages/engine/gm-wait-catalogue/manifests/${GM_WAIT_CATALOGUE_CURRENT_SHA256}.json`,
 ] as const;
 

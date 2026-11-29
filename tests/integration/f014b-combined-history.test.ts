@@ -121,6 +121,7 @@ describe("class authority: a lineage is judged only by the constructor of its ow
       "B3E_DRAFT_146",
       "G0_RESOLVER_149",
       "G0",
+      "WAIT_4A2B_DRAFT_155",
     ]);
     expect(forward.map((c) => c.id)).toEqual([
       "CURRENT",
@@ -128,6 +129,7 @@ describe("class authority: a lineage is judged only by the constructor of its ow
       "WAIT_4A1_FORWARD_152",
       "G1_FORWARD_148",
       "B3E_FORWARD_146",
+      "WAIT_4A2B_FORWARD_155",
     ]);
     expect(draft.some((c) => c.economyClass !== undefined)).toBe(false);
     expect(forward.every((c) => c.economyClass === "ECONOMY_REALIZED_ACCESS_FORWARD")).toBe(true);
@@ -243,7 +245,7 @@ describe("every accepted generation is frozen history, and nothing unaccepted is
     ]);
     expect(sha256Canonical(full)).not.toBe(sha256Canonical(withoutB3e));
     expect(id.slice(0, -ACT_1A1_CHECKPOINT_SUFFIX.length)).toMatch(
-      /\+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V6:[0-9a-f]{64}$/,
+      /\+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V7:[0-9a-f]{64}$/,
     );
     expect(id.endsWith(ACT_1A1_CHECKPOINT_SUFFIX)).toBe(true);
     await h2.campaign.close();
