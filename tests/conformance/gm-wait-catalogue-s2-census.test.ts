@@ -10,6 +10,7 @@ import { gitB3BaseFile } from "../support/b3-scoped-deltas.ts";
 import {
   ACT_1A1_INTEGRATED_CATALOGUE,
   ACT_1A1_PR154_CATALOGUE,
+  ACT_1A1_QUALIFICATION_CATALOGUE,
 } from "../support/act-1a1-predecessor.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -613,6 +614,7 @@ describe("[S2] [mechanism only] byte custody of the retained manifest", () => {
     for (const predecessor of [
       "1dd0d3cd037383dc5964e0dbc4288acde002b80b4b7b5e79767c77c654976574",
       ACT_1A1_PR154_CATALOGUE,
+      ACT_1A1_QUALIFICATION_CATALOGUE,
       ACT_1A1_INTEGRATED_CATALOGUE,
     ])
       expect(verifySuppliedDigest(predecessor, authority)).toBe("DIGEST_STALE_RETAINED");

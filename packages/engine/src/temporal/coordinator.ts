@@ -1289,12 +1289,24 @@ export class TemporalCoordinator {
               ),
             ),
         );
+      // An earlier draft could open an optional stage without retained qualification.
+      // Preserve any stage it actually committed. Withhold an uncommitted optional stage
+      // that lacks current provenance and let the three physical owner commits seal.
+      const initialAuthorized =
+        !plan.development &&
+        (carried ||
+          canonicalEqual(
+            plan,
+            declareNativeInitialClose({ get: (key) => this.#store.getFact(key) }, req),
+          ));
       const provider = plan.development
         ? ctx.options.preparedDevelopment?.provider
-        : this.#providers.find(
-            plan.declaration.stage.owner_operation.owner,
-            plan.declaration.stage.owner_operation.operation,
-          );
+        : initialAuthorized
+          ? this.#providers.find(
+              plan.declaration.stage.owner_operation.owner,
+              plan.declaration.stage.owner_operation.operation,
+            )
+          : undefined;
       const groupIds = physical && physical.map((commit) => commit.group.group_id);
       const interacts = ctx.stages.some(
         (stage) =>
