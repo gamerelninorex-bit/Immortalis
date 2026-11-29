@@ -79,7 +79,6 @@ import {
   settlePcCollectionLapse,
   startConfirmedPcCollection,
   submitPcCollectionReach,
-  takeNativeCollectionFinish,
   type NativeCollectionFinish,
 } from "@immortalis/protocol";
 import {
@@ -941,6 +940,7 @@ async function presentPcTargetChoice(
   // a record already under this identity that is not the confirmed choice is never replayed, repaired or adopted
   if (canonStanding(campaign, intent) === "DIFFERS") return result("STALE_INTENT");
   const before = campaign.store.head().revision;
+  const completion: { finish?: NativeCollectionFinish } = {};
   const advanceContext =
     intent.kind === "PC_TARGET_ADVANCE"
       ? bindTrustedActivePcTargetAdvanceContext({
@@ -949,6 +949,13 @@ async function presentPcTargetChoice(
           target: intent.target,
           transaction: intent.transaction,
           ...(onLiveFinish && ctx.development ? { development: ctx.development } : {}),
+          ...(onLiveFinish
+            ? {
+                onNativeFinish: (finish: NativeCollectionFinish) => {
+                  completion.finish = finish;
+                },
+              }
+            : {}),
         })
       : bindTrustedActivePcHeldTargetAdvanceContext({
           campaign,
@@ -965,7 +972,7 @@ async function presentPcTargetChoice(
       session.markAmbiguous();
       return result(PC_TARGET_ADVANCE_OUTCOME_UNKNOWN);
     }
-    const finish = takeNativeCollectionFinish(advanceContext);
+    const { finish } = completion;
     if (onLiveFinish && finish?.fresh) onLiveFinish(finish);
     return result(PC_TARGET_ADVANCE_COMMITTED);
   }

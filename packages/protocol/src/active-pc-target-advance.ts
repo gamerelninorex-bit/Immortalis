@@ -164,6 +164,7 @@ interface ActivePcTargetBinding {
   readonly held_transaction: string | null;
   readonly transaction: TrustedTransaction;
   readonly development?: AdjudicatedDevelopment;
+  readonly onNativeFinish?: (finish: NativeCollectionFinish) => void;
 }
 
 const bindings = new WeakMap<object, ActivePcTargetBinding>();
@@ -177,17 +178,6 @@ export interface NativeCollectionFinish {
   readonly settlementKey: string;
   readonly receipt: CommitReceipt;
   readonly fresh: boolean;
-}
-
-const nativeFinishes = new WeakMap<object, NativeCollectionFinish>();
-
-/** Only the holder of the original trusted context can take its one completion. */
-export function takeNativeCollectionFinish(
-  context: TrustedActivePcTargetAdvanceContext,
-): NativeCollectionFinish | undefined {
-  const finish = nativeFinishes.get(context);
-  nativeFinishes.delete(context);
-  return finish;
 }
 
 /** The identities the PC's relocation derives: they name the movement, not a progression instruction. */
@@ -208,6 +198,7 @@ function bind(
     readonly pc_id: string;
     readonly transaction: TrustedTransaction;
     readonly development?: AdjudicatedDevelopment;
+    readonly onNativeFinish?: (finish: NativeCollectionFinish) => void;
   },
   target: unknown,
   heldTransaction: unknown | null,
@@ -241,6 +232,7 @@ function bind(
     held_transaction: heldId !== null && heldId.success ? heldId.data : null,
     transaction: a,
     ...(trusted.development ? { development: trusted.development } : {}),
+    ...(trusted.onNativeFinish ? { onNativeFinish: trusted.onNativeFinish } : {}),
   });
   return handle;
 }
@@ -262,6 +254,7 @@ export function bindTrustedActivePcTargetAdvanceContext(trusted: {
   readonly target: CanonicalTime;
   readonly transaction: TrustedTransaction;
   readonly development?: AdjudicatedDevelopment;
+  readonly onNativeFinish?: (finish: NativeCollectionFinish) => void;
 }): TrustedActivePcTargetAdvanceContext {
   return bind(trusted, trusted.target, null);
 }
@@ -495,7 +488,11 @@ export async function advanceActivePcToTarget(
     );
     if (advanced.ok) {
       const { transaction: sealed, receipt, replayed, adopted } = advanced.value;
-      if (sealed.trigger.kind === PC_COLLECTION_FINISH_TRIGGER && heldId === null) {
+      if (
+        bound.onNativeFinish &&
+        sealed.trigger.kind === PC_COLLECTION_FINISH_TRIGGER &&
+        heldId === null
+      ) {
         const workKey = sealed.trigger.ref;
         const work = ProductionPcCollectionWorkSchema.safeParse(store.getFact(workKey)?.value);
         const settlementKey = temporalTransactionKey(sealed.transaction_id);
@@ -509,7 +506,7 @@ export async function advanceActivePcToTarget(
           store.getFact(settlementKey)?.provenance.group_id === receipt.group_id &&
           canonicalEqual(store.lookupReceipt(receipt.intent_id), receipt)
         ) {
-          nativeFinishes.set(context, {
+          bound.onNativeFinish({
             pcId,
             actId: work.data.act_id,
             workKey,
