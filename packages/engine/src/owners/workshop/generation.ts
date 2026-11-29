@@ -1,4 +1,5 @@
 import {
+  GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT,
   GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
   GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
@@ -81,6 +82,8 @@ export function composeWorkshopIdentity(
     readonly quietAftermathSegment?: string;
     /** WAIT-4A.2a: the next enrolment after a settled quiet wait exists only under this segment, immediately before the quiet-aftermath segment */
     readonly nextEnrolmentSegment?: string;
+    /** WAIT-4A.2b: the genuine Production cue is attached to the OPEN X (no copied-time notice object) only under this segment, immediately before the next-enrolment segment */
+    readonly forwardAttachmentSegment?: string;
   },
 ): string {
   const workshopId = `${inputs.base}+B3-WORKSHOP-OWNER-V1:${inputs.profileSha256}${
@@ -94,6 +97,7 @@ export function composeWorkshopIdentity(
       : "") +
     (inputs.laneX.choiceSha256 !== undefined ? "+B3-CHOICE:" + inputs.laneX.choiceSha256 : "") +
     (terminal.economyForwardSegment ?? "") +
+    (terminal.forwardAttachmentSegment ?? "") +
     (terminal.nextEnrolmentSegment ?? "") +
     (terminal.quietAftermathSegment ?? "") +
     (terminal.quietSealSegment ?? "") +
@@ -352,6 +356,7 @@ export const workshopCurrentGeneration = (liveIf6bPolicy: string): WorkshopGener
     identity: (inputs: WorkshopIdentityInputs) =>
       composeWorkshopIdentity(inputs, {
         if6bPolicy: liveIf6bPolicy,
+        forwardAttachmentSegment: GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT,
         nextEnrolmentSegment: GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
         quietAftermathSegment: GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
         quietSealSegment: GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
@@ -370,6 +375,7 @@ export const workshopEconomyForwardGeneration = (
       composeWorkshopIdentity(inputs, {
         if6bPolicy,
         economyForwardSegment,
+        forwardAttachmentSegment: GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT,
         nextEnrolmentSegment: GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
         quietAftermathSegment: GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
         quietSealSegment: GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
@@ -381,7 +387,7 @@ export const workshopEconomyForwardGeneration = (
  * this segment, so a checkpoint earned before the resolver existed is replayed strictly once instead of being trusted. Any change to the registry or to
  * how a lineage is bound is a change to this verifier and MUST move this version.
  */
-export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V5";
+export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V6";
 
 /** One candidate: a registry entry with its identity recomputed for THIS admission's constructed inputs. */
 export interface WorkshopGenerationCandidate {

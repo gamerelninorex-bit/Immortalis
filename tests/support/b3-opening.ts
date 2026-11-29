@@ -95,9 +95,24 @@ export async function openWorkshop(
     readonly currentGeneration?: NonNullable<
       NonNullable<Parameters<typeof msHarness>[0]>["workshop"]
     >["currentGeneration"];
+    /** TESTKIT ONLY (WAIT-4A.2b hidden-schedule twins): the Production completion instant of the profile. It changes the profile digest, hence the campaign id. */
+    readonly productionCompletion?: number;
   } = {},
 ) {
-  const bytes = workshopRawProfile(mode);
+  const raw = workshopRawProfile(mode);
+  const bytes =
+    opts.productionCompletion === undefined
+      ? raw
+      : Buffer.from(
+          JSON.stringify(
+            (() => {
+              const edited = JSON.parse(raw.toString("utf8"));
+              edited.production_start.completion_at.value = opts.productionCompletion;
+              return edited;
+            })(),
+          ),
+          "utf8",
+        );
   const source = WorkshopOpeningProfileSchema.parse(JSON.parse(bytes.toString("utf8")));
   const profile = workshopFixtureIdentity(bytes);
   const pc_id = source.pc.id;

@@ -97,11 +97,28 @@ export function if6bSettlement(
     ({ record, occurrence }) => occurrence && canonicalEqual(record.stage, boundary.stage),
   );
   if (!timeEquals(horizon, target) && !occurrence) return undefined;
-  const due = if6bDueObjects(state, horizon);
+  const due = if6bDueObjects(state, horizon, marker);
   const writes: SettlementWrite[] = [];
   const matched = new Set<string>();
   const engaged = [];
-  for (const { entry, fact, object } of due) {
+  for (const { entry, fact, object, attached } of due) {
+    // WAIT-4A.2b: the transient attached notice has no fact and no index entry. It must be credited exactly like any other declaration (the original owner's
+    // stage, at the same instant, once), and it is the ONLY thing about it that a seal records: nothing is written, engaged or retired for it.
+    if (attached) {
+      if (!object?.next_boundary || !timeEquals(entry.at, object.next_boundary.at))
+        return undefined;
+      for (const declaration of object.dependencies) {
+        const credited = stages.find((s) => canonicalEqual(s.record.stage, declaration.stage));
+        if (
+          !credited ||
+          !timeEquals(credited.at, entry.at) ||
+          matched.has(credited.record.group_id)
+        )
+          return undefined;
+        matched.add(credited.record.group_id);
+      }
+      continue;
+    }
     if (
       !fact ||
       !object?.next_boundary ||
@@ -148,7 +165,8 @@ export function if6bSettlement(
     ...opening,
     stage_policy: GM_WAIT_IF6B_POLICY,
     engaged: engaged.sort((a, b) => a.object_id.localeCompare(b.object_id)),
-    boundaries_crossed: due.map(({ entry }) => entry),
+    // only genuinely indexed boundaries are crossed; the transient attached notice is a stage, never a boundary of its own
+    boundaries_crossed: due.filter((d) => !d.attached).map(({ entry }) => entry),
     stages: stages.map(({ record }) => record),
     rule_versions: rules,
     outcome: timeEquals(horizon, target)

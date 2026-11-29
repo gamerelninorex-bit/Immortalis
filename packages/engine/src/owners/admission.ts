@@ -693,7 +693,12 @@ function buildCanonicalAdmission(
           judged.context.binding ?? selectedHistoryId,
           noticeSource,
         ) ??
-        workshopTemporalHistoryCheck(group, state, workshop) ??
+        workshopTemporalHistoryCheck(
+          group,
+          state,
+          workshop,
+          judged.context.binding?.historyId ?? selectedHistoryId,
+        ) ??
         msActorGroupCheck(group, state) ??
         // A01: every close, including an earlier one later overwritten, earns authority at its actual pre-state.
         populationHistoricalCheck(group, state) ??
@@ -739,7 +744,12 @@ function buildCanonicalAdmission(
         noticeSource,
       );
       if (b3 !== undefined) return b3;
-      const b3Temporal = workshopTemporalHistoryCheck(group, state, workshop);
+      const b3Temporal = workshopTemporalHistoryCheck(
+        group,
+        state,
+        workshop,
+        currentCandidate?.binding.historyId ?? selectedHistoryId,
+      );
       if (b3Temporal) return b3Temporal;
       for (const w of group.writes) {
         const resolved = resolveKey(w.key);
