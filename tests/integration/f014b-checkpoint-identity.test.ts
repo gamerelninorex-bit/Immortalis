@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { CanonicalCampaign, type WriteAdmission } from "@immortalis/engine";
 import { SYNTH_EXTENSION, syntheticSourceGroup } from "@immortalis/testkit";
 import {
+  GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT,
   GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
   GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
@@ -174,7 +175,8 @@ describe("checkpoint reuse is keyed on the verifier version, not on the recorded
       expect(a.historyVerificationId).toBe(
         prior.admission.historyVerificationId!.replace(
           "+" + IF6B_POLICY,
-          GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT +
+          GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT +
+            GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT +
             GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT +
             GM_WAIT_IF6B_QUIET_SEAL_SEGMENT +
             "+" +

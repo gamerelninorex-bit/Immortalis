@@ -49,6 +49,7 @@ import {
   workshopHealthRecoveryProvider,
   workshopHealthTemporalObject,
 } from "../../packages/engine/src/owners/workshop/index.ts";
+import { gmWaitHistoryCarriesForwardAttachment } from "@immortalis/contracts";
 import { compileContract, EMPTY_DRAFT } from "@immortalis/operator";
 import { economyProviders } from "@immortalis/testkit";
 import { msHarness } from "./ms-setup.ts";
@@ -56,6 +57,13 @@ import { plainPolicy } from "./original-pc.ts";
 import { must } from "./temporal.ts";
 import { tempDir } from "./tmp.ts";
 import type { fixtureMsEconomyForwardAdmission } from "../../packages/engine/src/owners/admission.ts";
+
+/**
+ * WAIT-4A.2b: whether a rig under this history identity registers the LEGACY copied-time notice object. The forward-attachment generation default-denies that
+ * registration (the genuine Production cue is attached from committed state), so only an identity that does not carry the successor segment registers it.
+ */
+export const registersLegacyNoticeObject = (historyId: string | undefined): boolean =>
+  !gmWaitHistoryCarriesForwardAttachment(historyId);
 
 export const workshopRawProfile = (mode: "quiet" | "glassbell") =>
   readFileSync(
@@ -95,9 +103,24 @@ export async function openWorkshop(
     readonly currentGeneration?: NonNullable<
       NonNullable<Parameters<typeof msHarness>[0]>["workshop"]
     >["currentGeneration"];
+    /** TESTKIT ONLY (WAIT-4A.2b hidden-schedule twins): the Production completion instant of the profile. It changes the profile digest, hence the campaign id. */
+    readonly productionCompletion?: number;
   } = {},
 ) {
-  const bytes = workshopRawProfile(mode);
+  const raw = workshopRawProfile(mode);
+  const bytes =
+    opts.productionCompletion === undefined
+      ? raw
+      : Buffer.from(
+          JSON.stringify(
+            (() => {
+              const edited = JSON.parse(raw.toString("utf8"));
+              edited.production_start.completion_at.value = opts.productionCompletion;
+              return edited;
+            })(),
+          ),
+          "utf8",
+        );
   const source = WorkshopOpeningProfileSchema.parse(JSON.parse(bytes.toString("utf8")));
   const profile = workshopFixtureIdentity(bytes);
   const pc_id = source.pc.id;

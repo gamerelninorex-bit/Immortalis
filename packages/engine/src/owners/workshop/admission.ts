@@ -1,5 +1,8 @@
 import {
+  BoundaryIndexSchema,
   OWNER_PRODUCTION,
+  TEMPORAL_BOUNDARY_INDEX_KEY,
+  gmWaitHistoryCarriesForwardAttachment,
   gmWaitHistoryCarriesNextEnrolment,
   gmWaitHistoryCarriesQuietAftermath,
 } from "@immortalis/contracts";
@@ -237,18 +240,43 @@ export function workshopGroupCheck(
       );
 }
 
+/** the id prefix of the legacy copied-time notice object (notice-temporal.ts) */
+const NOTICE_OBJECT_PREFIX = "obj-workshop-notice-";
+
 export function workshopTemporalHistoryCheck(
   group: CommitGroup,
   state: CampaignState,
   profile: WorkshopFixtureIdentity | undefined,
+  historyId?: string,
 ) {
   if (group.owner !== OWNER_TEMPORAL_KERNEL) return null;
+  // WAIT-4A.2b (R2.1/R2.6): under the forward-attachment identity a copied-time notice object is DEFAULT-DENIED, before or after OPEN, live and on replay. The
+  // genuine Production cue is attached from committed state; there is no notice object to register, no index entry to name and no retirement of either.
+  const attachment = gmWaitHistoryCarriesForwardAttachment(historyId);
   for (const write of group.writes) {
+    if (attachment && write.key === TEMPORAL_BOUNDARY_INDEX_KEY) {
+      const index = BoundaryIndexSchema.safeParse(write.value);
+      if (
+        index.success &&
+        index.data.entries.some((e) => e.object_id.startsWith(NOTICE_OBJECT_PREFIX))
+      )
+        return reject(
+          "REFERENCE_INVALID",
+          "the forward-attachment generation indexes no copied-time notice object",
+          { key: write.key, reason: "WORKSHOP_NOTICE_OBJECT_DENIED" },
+        );
+    }
     if (resolveKey(write.key)?.kind.id !== "temporal_object") continue;
     const o = TemporalObjectSchema.safeParse(write.value);
     if (!o.success) continue;
     const health = concernsWorkshopHealth(o.data);
     const notice = concernsWorkshopNotice(o.data);
+    if (attachment && notice)
+      return reject(
+        "REFERENCE_INVALID",
+        "the forward-attachment generation registers no copied-time notice object",
+        { key: write.key, reason: "WORKSHOP_NOTICE_OBJECT_DENIED" },
+      );
     if (!health && !notice) {
       if (
         profile &&

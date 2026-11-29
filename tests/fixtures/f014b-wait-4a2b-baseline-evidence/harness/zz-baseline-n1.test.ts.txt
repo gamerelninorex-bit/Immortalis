@@ -1,0 +1,143 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// TEMPORARY LOCAL — WAIT-4A.2b N-1 baseline: a lawful FOREIGN due Production cue (independent job, registered through the original route BEFORE any wait, as the
+// b3-lane-x collision/future modes do) against an OPEN X. Single-PC fixture only: NO multi-PC / shared-cue fixture is fabricated (that stays UNRUN).
+import { describe, expect, it, vi } from "vitest";
+import { GmWaitCustody, EconomyAdapter, productionTemporalObject, sha256Canonical, factKind } from "@immortalis/engine";
+import { economyRequestId, economyRequestKey, temporalObjectKey, TEMPORAL_BOUNDARY_INDEX_KEY, TEMPORAL_STATE_KEY, temporalTransactionKey } from "@immortalis/contracts";
+import { WORKSHOP_SECOND, WorkshopNoticeEnrolmentSchema, WorkshopDutySchema, workshopReservationKey } from "../../packages/contracts/src/workshop-opening.ts";
+import { generateFixtureRunnerKeys } from "@immortalis/testkit";
+import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { gmWaitTransactionId, gmWaitX } from "../../packages/engine/src/gm-wait-identity.ts";
+import { fixtureMsEconomyForwardAdmission } from "../../packages/engine/src/owners/admission.ts";
+import { advanceWorkshopWaitStage, workshopLaneXAdmission } from "../../packages/engine/src/owners/workshop/lane-x.ts";
+import { WorkshopNoticeAdapter } from "../../packages/engine/src/owners/workshop/notice-publication.ts";
+import { workshopNoticeTemporalObject } from "../../packages/engine/src/owners/workshop/notice-temporal.ts";
+import { workshopView } from "../../packages/engine/src/owners/workshop/publication.ts";
+import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
+import { openWorkshop, openingPublication } from "../support/b3-opening.ts";
+import { must } from "../support/temporal.ts";
+import { deterministicFixtureKeys } from "../support/deterministic-keys.ts";
+import { proofOf } from "./b2-support.ts";
+import { record } from "./zz-baseline-support.ts";
+
+const kernelRule = factKind("temporal_state").rule;
+const T = (value: number) => ({ unit: WORKSHOP_SECOND, value });
+
+async function foreignRig(target: number, laterAt: number | null, forward: boolean) {
+  let signed!: ReturnType<typeof signedWorkshopLaneX>;
+  const keys = deterministicFixtureKeys(generateFixtureRunnerKeys().keyId);
+  const h = await openWorkshop("glassbell", {
+    ...(forward ? { laneXAdmission: fixtureMsEconomyForwardAdmission } : {}),
+    fixedKeys: keys,
+    laneX(k) {
+      signed = signedWorkshopLaneX(k, !forward);
+      return signed.fixture;
+    },
+  });
+  const proof = proofOf();
+  const x = (gmWaitX("session-original-1", "1") as { x: string }).x;
+  const policy = { catalogueSha256: GM_WAIT_CATALOGUE_CURRENT_SHA256, historyVerificationId: h.admission.historyVerificationId!, kernelRule };
+  const store = h.campaign.store;
+  const clock = new GmWaitCustody(store, policy);
+  const duty = store.listFacts().find((f) => WorkshopDutySchema.safeParse(f.value).success)!;
+  const root = signed.authorize(workshopView(store), x, duty.key);
+  const publisher = new WorkshopNoticeAdapter(store, policy.historyVerificationId, signed.fixture.noticeSource);
+  const enrolled = await must(publisher.enrol(x, duty.key)!);
+  const enrolment = store.listFacts().find((f) => f.provenance.group_id === enrolled.receipt.group_id && WorkshopNoticeEnrolmentSchema.safeParse(f.value).success)!;
+  const operation = store.getFact(h.charterInput.production_operation)!;
+  const object = workshopNoticeTemporalObject(enrolment, operation)!;
+  await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
+  let foreignObjectKey: string | undefined;
+  let foreignOperationKey: string | undefined;
+  if (laterAt !== null) {
+    // an INDEPENDENT job (own demand, own reserve, own Production operation + object): the b3-lane-x collision/future construction, original route, pre-OPEN
+    const demand = { ...h.source.demand, demand_envelope_id: "independent-bracket-job" };
+    await must(new EconomyAdapter(store).issueDemand({ ...openingPublication("later-demand"), demand }));
+    const reserve = { ...h.source.reserve, reserve_id: "independent-bracket-reserve" };
+    await must(h.production.establishReserve({ ...openingPublication("later-reserve"), reserve }));
+    const requestId = economyRequestId(demand.demand_envelope_id);
+    await must(h.production.startOperation({ ...openingPublication("later-operation"), start: { ...h.startInput.start, reserve_id: reserve.reserve_id, request_key: economyRequestKey(requestId), completion_at: T(laterAt) } }));
+    const later = productionTemporalObject(h.production.operation(requestId)!.value, { worldId: h.source.world.world_id, locusId: h.source.locus.locus_id });
+    foreignObjectKey = temporalObjectKey(later.object_id);
+    foreignOperationKey = h.production.operation(requestId)!.key;
+    await must(h.register.registerObject({ ...openingPublication("later-object"), object: later }));
+  }
+  await must(clock.publishMarker({
+    proof, initialRequestSha256: root,
+    request: { cause: "fixture:addressed-notice", triggerRef: "fixture:request", target: T(target), publication: { basis: "fixture-basis", secrecy: "fixture-sealed" } },
+    preparation: { kind: "OWNER_PENDING_ENROLMENT" as const, owner: enrolment.owner, fact: { key: enrolment.key, version: enrolment.version, group_id: enrolment.provenance.group_id }, digest: sha256Canonical(enrolment.value) },
+  }));
+  await must(clock.open(proof));
+  return { h, signed, proof, x, policy, store, clock, enrolment, object, duty, foreignObjectKey, foreignOperationKey };
+}
+
+describe("WAIT-4A.2b N-1 baseline: a lawful foreign due Production cue against the OPEN X (single-PC fixture; multi-PC UNRUN)", () => {
+  it.each([[false], [true]] as const)("(forward=%s) N-1", async (forward) => {
+    const r = await foreignRig(900, 450, forward);
+    const out: any = { label: "N-1", forward, multiPcFixture: "UNRUN — not fabricated", own: { x: r.x }, foreign: { objectKey: r.foreignObjectKey, operationKey: r.foreignOperationKey, dueAt: 450 } };
+    const { store } = r;
+    try {
+      const facts = (keys: (string | undefined)[]) => Object.fromEntries(keys.filter(Boolean).map((k) => [k!.slice(0, 72), (() => { const f = store.getFact(k!); return f ? { v: f.version, sha: sha256Canonical(f.value).slice(0, 16) } : null; })()]));
+      const foreignFacts = store.listFacts().filter((f) => f.key.includes("independent-bracket")).map((f) => f.key);
+      out.foreign.factKeys = foreignFacts;
+      const watched = [...foreignFacts, r.h.charterInput.production_operation, workshopReservationKey(store.head().campaign_id, r.h.source.pc.id), TEMPORAL_STATE_KEY, TEMPORAL_BOUNDARY_INDEX_KEY, r.enrolment.key, temporalObjectKey(r.object.object_id)];
+      out.before = { rev: store.head().revision, clock: (store.getFact(TEMPORAL_STATE_KEY)!.value as any).canonical_time.value, watched: facts(watched) };
+
+      // capture every group the stage driver commits, and the verdict (pass-through; nothing altered)
+      const commits: any[] = [];
+      const original = store.commit.bind(store);
+      const spy = vi.spyOn(store, "commit").mockImplementation(async (g: any) => {
+        const res: any = await original(g);
+        commits.push({ group: g, ok: res.ok, error: res.ok ? undefined : res.error });
+        return res;
+      });
+      const driven: any[] = [];
+      try {
+        for (let n = 0; n < 8; n++) {
+          const res: any = await advanceWorkshopWaitStage(store, r.x, r.signed.fixture.noticeSource);
+          const last = commits[commits.length - 1];
+          driven.push({
+            n, status: res.status,
+            operation: res.stage?.owner_operation?.operation, owner: res.stage?.owner_operation?.owner,
+            commit: res.result && { ok: res.result.ok, code: res.result.ok ? undefined : res.result.error.code, reason: res.result.ok ? undefined : res.result.error.details?.reason },
+            groupWrites: last && res.status === "STAGE" ? last.group.writes.map((w: any) => w.key.slice(0, 70)) : undefined,
+            rev: store.head().revision,
+          });
+          if (res.status !== "STAGE" || !res.result?.ok) break;
+        }
+      } finally {
+        spy.mockRestore();
+      }
+      out.driven = driven;
+      const refused = commits.find((c) => !c.ok);
+      out.afterRefusal = { rev: store.head().revision, clock: (store.getFact(TEMPORAL_STATE_KEY)!.value as any).canonical_time.value, watched: facts(watched) };
+      out.sealAfterRefusal = await (async () => { const s: any = await r.clock.sealOwn(r.x); return { ok: s.ok, error: s.ok ? undefined : s.error }; })();
+      out.statusAfterSeal = r.clock.status(r.h.source.pc.id);
+      out.revAfterSealAttempt = store.head().revision;
+      out.sealRecordPresent = !!store.getFact(temporalTransactionKey(gmWaitTransactionId(r.x)));
+
+      // the real owner verifiers, run on the REFUSED group and on an ADMITTED own group (positive control)
+      const admission: any = workshopLaneXAdmission(r.h.profile, r.signed.fixture, r.policy.historyVerificationId);
+      const state: any = store.canonicalState!();
+      const verdicts = (g: any) => admission.ownerVerifiers.map((v: any) => ({ class: v.class, operation: v.operation, qualifies: !!v.verify(g, state) })).filter((v: any) => v.qualifies);
+      if (refused) out.refusedGroup = { writes: refused.group.writes.map((w: any) => w.key.slice(0, 70)), error: refused.error && { code: refused.error.code, reason: refused.error.details?.reason, claim: refused.error.details?.claim?.slice?.(0, 80) }, ownerVerifiersThatQualifyIt: verdicts(refused.group) };
+      const admitted = commits.filter((c) => c.ok && c.group.writes[0]);
+      out.admittedOwnGroups = admitted.map((c) => ({ writes: c.group.writes.map((w: any) => w.key.slice(0, 60)) }));
+
+      // BOTH existing cue-binding branches (lane-x.ts:284-291), evaluated per due object in the REAL fixture state
+      const binding: any = WorkshopNoticeEnrolmentSchema.parse(r.enrolment.value).binding;
+      const opKey = binding.cue_operation.key;
+      const index: any = state.facts.get(TEMPORAL_BOUNDARY_INDEX_KEY).value;
+      out.cueBinding = { enrolledCueOperationKey: opKey, perDueObject: index.entries.map((e: any) => {
+        const o: any = state.facts.get(temporalObjectKey(e.object_id))?.value;
+        const A = o?.owning_ref?.process_id === opKey;
+        const B = (o?.dependencies ?? []).some((d: any) => d.reads.some((rd: any) => rd.source.fact_key === opKey));
+        return { at: e.at.value, object: e.object_id.slice(0, 48), branchA_owningProcessIsCue: A, branchB_declarationReadsCue: B, passesD3Check: A || B };
+      }) };
+      record(`N1-forward-${forward}`, out);
+      console.log("N-1", forward, JSON.stringify({ driven, seal: out.sealAfterRefusal }));
+    } finally {
+      await r.h.campaign.close().catch(() => undefined);
+    }
+  });
+});

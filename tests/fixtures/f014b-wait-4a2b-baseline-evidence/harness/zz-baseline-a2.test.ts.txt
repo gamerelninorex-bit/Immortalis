@@ -1,0 +1,170 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// TEMPORARY LOCAL — WAIT-4A.2b A2 (+ control C0): the OLD-POLICY copied-x2 notice object, registered through the ORIGINAL registration route before x2's marker,
+// then x2 crossing the stale x1 cue. Characterization of OLD policy only; NOT R-7(2) forward qualification; no bridge, no retirement, no engine edit.
+import { describe, expect, it } from "vitest";
+import { GmWaitCustody, StageProviderRegistry, TemporalCoordinator } from "@immortalis/engine";
+import { TEMPORAL_BOUNDARY_INDEX_KEY, temporalObjectKey, temporalTransactionKey } from "@immortalis/contracts";
+import { WORKSHOP_SECOND, WorkshopNoticeEnrolmentSchema } from "../../packages/contracts/src/workshop-opening.ts";
+import { gmWaitTransactionId } from "../../packages/engine/src/gm-wait-identity.ts";
+import { advanceWorkshopWaitStage } from "../../packages/engine/src/owners/workshop/lane-x.ts";
+import * as if6b from "../../packages/engine/src/temporal/if6b-stage.ts";
+import {
+  X2,
+  deriveNoticeEnrolment,
+  laneRig,
+  must,
+  must1,
+  openingPublication,
+  proof2,
+  record,
+  settledX1,
+  sha256Canonical,
+  snapshot,
+  workshopNoticeTemporalObject,
+  workshopView,
+} from "./zz-baseline-support.ts";
+
+/** every declaration due at or before `target`, by indexed boundary: who declares what */
+const roster = (store: any, target: number) => {
+  const state = store.canonicalState();
+  const due = if6b.if6bDueObjects(state, { unit: "b3-qualification-in-world-second-v1", value: target } as any);
+  return due.map(({ entry, object }: any) => ({
+    at: entry.at.value,
+    object: entry.object_id.slice(0, 44),
+    owning_process: object?.owning_ref?.process_id?.slice(0, 60),
+    declarations: (object?.dependencies ?? []).map((d: any) => d.stage.owner_operation.operation),
+  }));
+};
+
+/** drive the trusted stage driver to exhaustion, recording each actual result */
+async function driveStages(store: any, x: string, noticeSource: any, max = 8) {
+  const results: any[] = [];
+  for (let n = 0; n < max; n++) {
+    const before = store.head().revision;
+    const r: any = await advanceWorkshopWaitStage(store, x, noticeSource);
+    results.push({
+      n,
+      status: r.status,
+      operation: r.stage?.owner_operation?.operation,
+      owner: r.stage?.owner_operation?.owner,
+      commit: r.result && { ok: r.result.ok, error: r.result.ok ? undefined : r.result.error },
+      revisionBefore: before,
+      revisionAfter: store.head().revision,
+    });
+    if (r.status !== "STAGE" || !r.result?.ok) break;
+  }
+  return results;
+}
+
+const objectFacts = (store: any, r: any) => ({
+  x1Notice: store.getFact(temporalObjectKey(r.object.object_id))?.value ?? null,
+  indexEntries: (store.getFact(TEMPORAL_BOUNDARY_INDEX_KEY)?.value as any)?.entries?.map((e: any) => ({
+    at: e.at.value,
+    object: e.object_id.slice(0, 44),
+  })),
+});
+
+describe("WAIT-4A.2b A2 baseline: old-policy copied-x2 object + stale x1 declaration; and control C0 (fresh first wait, no stale entry)", () => {
+  it.each([[false], [true]] as const)("(forward=%s) C0 CONTROL: a fresh first wait at target 600 with its own object crosses and seals (no stale entry)", async (forward) => {
+    const r = await laneRig(600, forward);
+    const out: any = { label: "C0", forward, steps: [] as any[] };
+    try {
+      out.rosterAtTarget = roster(r.store, 600);
+      out.stages = await driveStages(r.store, r.x, r.signed.fixture.noticeSource);
+      const sealed: any = await r.clock.sealOwn(r.x);
+      out.seal = { ok: sealed.ok, error: sealed.ok ? undefined : sealed.error };
+      out.snapshot = snapshot(r);
+      const stored: any = r.store.getFact(temporalTransactionKey(gmWaitTransactionId(r.x)))?.value;
+      out.sealRecord = stored && { stop_reason: stored.outcome?.stop_reason, stages: stored.stages?.length, boundaries_crossed: stored.boundaries_crossed?.length };
+      record(`C0-forward-${forward}`, out);
+    } finally {
+      await r.h.campaign.close().catch(() => undefined);
+    }
+  });
+
+  it.each([[false], [true]] as const)("(forward=%s) A2: copied-x2 object registered through the original route BEFORE x2's marker; x2 crosses the stale x1 cue", async (forward) => {
+    const r = await settledX1(forward);
+    const out: any = { label: "A2", forward, x1: r.x, x2: X2, stepsNote: "separate disposable fixture branch; x1 settled history is the same as A1" };
+    let store = r.store;
+    try {
+      const headBefore = store.head();
+      await r.h.campaign.close();
+      const reopened = await must(r.h.reopen());
+      store = reopened.store;
+      expect(store.head()).toEqual(headBefore);
+      const clock = new GmWaitCustody(store, r.policy);
+      const root2 = r.signed.authorize(workshopView(store), X2, r.duty.key);
+      const group = deriveNoticeEnrolment(workshopView(store), X2, r.duty.key, r.policy.historyVerificationId, r.signed.fixture.noticeSource)!;
+      const enrolled = await must1(clock.publishNextEnrolment(proof2(), group));
+      const enrolment2: any = store
+        .listFacts()
+        .find((f) => f.provenance.group_id === enrolled.receipt.group_id && WorkshopNoticeEnrolmentSchema.safeParse(f.value).success)!;
+      out.rosterBeforeRegistration = roster(store, 600);
+      const afterEnrolment = snapshot({ ...r, store });
+
+      // THE ORIGINAL REGISTRATION ROUTE: derive the x2 object exactly as laneRig does for x1 (copied time of the Production operation), then registerObject.
+      const operation = store.getFact(r.h.charterInput.production_operation)!;
+      const object2 = workshopNoticeTemporalObject(enrolment2, operation);
+      out.derivedObject = object2
+        ? { object_id: object2.object_id.slice(0, 44), next_boundary_at: (object2 as any).next_boundary?.at?.value, declarations: object2.dependencies.length, owning_process: object2.owning_ref.process_id?.slice(0, 60) }
+        : null;
+      const a: any = object2, b: any = r.object;
+      out.derivedObjectVsX1DifferingFields = a
+        ? [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => sha256Canonical(a[k] ?? null) !== sha256Canonical(b[k] ?? null))
+        : null;
+      out.x1ObjectNextBoundaryAt = b.next_boundary?.at?.value;
+      let registration: any;
+      if (object2) {
+        try {
+          // the ORIGINAL registration route (TemporalCoordinator.registerObject), the same class and arguments as tests/support/b3-opening.ts:312, bound to the REOPENED store
+          const route = new TemporalCoordinator(store, new StageProviderRegistry());
+          registration = await route.registerObject({ ...openingPublication("notice-object-x2"), object: object2 });
+        } catch (e: any) {
+          registration = { thrown: String(e?.message ?? e).slice(0, 500) };
+        }
+      } else registration = { notDerivable: true };
+      out.registration = registration.ok === undefined ? registration : { ok: registration.ok, error: registration.ok ? undefined : registration.error };
+      out.afterRegistrationSnapshotChanged = sha256Canonical(snapshot({ ...r, store }).allFactsSha256) !== sha256Canonical(afterEnrolment.allFactsSha256);
+      out.rosterAfterRegistration = roster(store, 600);
+      out.objects = objectFacts(store, r);
+      if (!registration.ok) {
+        out.blockingSeam = "registration did not commit; see registration.error";
+        record(`A2-forward-${forward}`, out);
+        await reopened.close?.();
+        return;
+      }
+
+      const marked: any = await clock.publishMarker({
+        proof: proof2(),
+        initialRequestSha256: root2,
+        request: { cause: "fixture:addressed-notice", triggerRef: "fixture:request-2", target: { unit: WORKSHOP_SECOND, value: 600 }, publication: { basis: "fixture-basis", secrecy: "fixture-sealed" } },
+        preparation: {
+          kind: "OWNER_PENDING_ENROLMENT" as const,
+          owner: enrolment2.owner,
+          fact: { key: enrolment2.key, version: enrolment2.version, group_id: enrolment2.provenance.group_id },
+          digest: sha256Canonical(enrolment2.value),
+        },
+      });
+      out.marker = { ok: marked.ok, error: marked.ok ? undefined : marked.error };
+      if (!marked.ok) {
+        out.blockingSeam = "x2 marker refused after registration";
+        record(`A2-forward-${forward}`, out);
+        await reopened.close?.();
+        return;
+      }
+      const opened: any = await clock.open(proof2());
+      out.open = { ok: opened.ok, error: opened.ok ? undefined : opened.error };
+      out.snapshotAtOpen = snapshot({ ...r, store });
+      out.rosterAtTarget = roster(store, 600);
+      out.stages = await driveStages(store, X2, r.signed.fixture.noticeSource);
+      const sealed: any = await clock.sealOwn(X2);
+      out.seal = { ok: sealed.ok, error: sealed.ok ? undefined : sealed.error };
+      out.snapshotFinal = snapshot({ ...r, store });
+      out.status = clock.status(r.h.source.pc.id);
+      record(`A2-forward-${forward}`, out);
+      await reopened.close?.();
+    } finally {
+      await r.h.campaign.close().catch(() => undefined);
+    }
+  });
+});

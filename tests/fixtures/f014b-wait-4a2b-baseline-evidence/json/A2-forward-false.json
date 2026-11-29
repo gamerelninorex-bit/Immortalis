@@ -1,0 +1,186 @@
+{
+  "label": "A2",
+  "forward": false,
+  "x1": "bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+  "x2": "1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d",
+  "stepsNote": "separate disposable fixture branch; x1 settled history is the same as A1",
+  "rosterBeforeRegistration": [
+    {
+      "at": 300,
+      "object": "obj-health-glassbell-996cdb9ce3bed05fc14b17c",
+      "owning_process": "health/pc/pc-workshop-visitor/condition/996cdb9ce3bed05fc14b",
+      "declarations": [
+        "health-retire-glassbell-condition"
+      ]
+    },
+    {
+      "at": 600,
+      "object": "obj-production-request:b3-qualification-brac",
+      "owning_process": "production-operation:request:b3-qualification-bracket-job",
+      "declarations": [
+        "production-complete-operation",
+        "world-state-accept-fallback-durable",
+        "economy-record-realized-access"
+      ]
+    },
+    {
+      "at": 600,
+      "object": "obj-workshop-notice-bfb9587f82785729c057f855",
+      "owning_process": "world/b3-qualification-workshop-world/locus/workshop-opening",
+      "declarations": [
+        "world-state-occur-addressed-notice"
+      ]
+    }
+  ],
+  "derivedObject": {
+    "object_id": "obj-workshop-notice-1655b1c4e7693a99a066b404",
+    "next_boundary_at": 600,
+    "declarations": 1,
+    "owning_process": "world/b3-qualification-workshop-world/locus/workshop-opening"
+  },
+  "derivedObjectVsX1DifferingFields": [
+    "object_id",
+    "owning_ref",
+    "last_resolved_basis",
+    "next_boundary",
+    "dependencies"
+  ],
+  "x1ObjectNextBoundaryAt": 600,
+  "registration": {
+    "ok": false,
+    "error": {
+      "code": "KEY_NOT_ADMITTED",
+      "message": "only the Temporal kernel's own custody and seal groups may name a GM wait: an owner stage of a GM wait has no source witness in this build",
+      "details": {
+        "reason": "GM_WAIT_STAGE_CLAIM_UNSOURCED",
+        "claim": "dependency transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+      }
+    }
+  },
+  "afterRegistrationSnapshotChanged": false,
+  "rosterAfterRegistration": [
+    {
+      "at": 300,
+      "object": "obj-health-glassbell-996cdb9ce3bed05fc14b17c",
+      "owning_process": "health/pc/pc-workshop-visitor/condition/996cdb9ce3bed05fc14b",
+      "declarations": [
+        "health-retire-glassbell-condition"
+      ]
+    },
+    {
+      "at": 600,
+      "object": "obj-production-request:b3-qualification-brac",
+      "owning_process": "production-operation:request:b3-qualification-bracket-job",
+      "declarations": [
+        "production-complete-operation",
+        "world-state-accept-fallback-durable",
+        "economy-record-realized-access"
+      ]
+    },
+    {
+      "at": 600,
+      "object": "obj-workshop-notice-bfb9587f82785729c057f855",
+      "owning_process": "world/b3-qualification-workshop-world/locus/workshop-opening",
+      "declarations": [
+        "world-state-occur-addressed-notice"
+      ]
+    }
+  ],
+  "objects": {
+    "x1Notice": {
+      "continuation": {
+        "reconciliation_due": [],
+        "resume_from": "LAST_RESOLVED_BASIS"
+      },
+      "dependencies": [
+        {
+          "declares_close": null,
+          "produces": [
+            "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v4/addressed-notice/enrolment/bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "world-state/addressed-notice/campaign/fixture:workshop-opening-glassbell-v4:cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b/by-pc/pc-workshop-visitor",
+            "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v4/addressed-notice/occurrence/72a33445884cfa827465c07004fbed5ddabc8c1305c250f20dbda6e7731b7657"
+          ],
+          "reads": [
+            {
+              "invalidators": [
+                {
+                  "fact_key": "production/completion/request:b3-qualification-bracket-job"
+                }
+              ],
+              "mode": "AS-OF-NOW",
+              "source": {
+                "fact_key": "production/completion/request:b3-qualification-bracket-job",
+                "owner": "production"
+              }
+            },
+            {
+              "invalidators": [
+                {
+                  "fact_key": "world/b3-qualification-workshop-world/entity/durable:request:b3-qualification-bracket-job"
+                }
+              ],
+              "mode": "AS-OF-NOW",
+              "source": {
+                "fact_key": "world/b3-qualification-workshop-world/entity/durable:request:b3-qualification-bracket-job",
+                "owner": "world_state"
+              }
+            }
+          ],
+          "stage": {
+            "causal_process_id": "local-addressed-notice:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+            "owner_operation": {
+              "operation": "world-state-occur-addressed-notice",
+              "owner": "world_state"
+            },
+            "prospective_result_id": "occurrence:72a33445884cfa827465c07004fbed5ddabc8c1305c250f20dbda6e7731b7657"
+          }
+        }
+      ],
+      "information_latency": {
+        "creates_epistemic_interruption": false
+      },
+      "invalidators": [
+        {
+          "fact_key": "production/completion/request:b3-qualification-bracket-job"
+        },
+        {
+          "fact_key": "world/b3-qualification-workshop-world/entity/durable:request:b3-qualification-bracket-job"
+        }
+      ],
+      "last_resolved_basis": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 0
+      },
+      "next_boundary": {
+        "at": {
+          "unit": "b3-qualification-in-world-second-v1",
+          "value": 600
+        },
+        "boundary_id": "workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+      },
+      "object_id": "obj-workshop-notice-bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+      "owning_ref": {
+        "owner": "world_state",
+        "process_id": "world/b3-qualification-workshop-world/locus/workshop-opening-glassbell-v4/addressed-notice/enrolment/bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e"
+      },
+      "partition": {
+        "class": "EXACT-PARTITION"
+      }
+    },
+    "indexEntries": [
+      {
+        "at": 300,
+        "object": "obj-health-glassbell-996cdb9ce3bed05fc14b17c"
+      },
+      {
+        "at": 600,
+        "object": "obj-production-request:b3-qualification-brac"
+      },
+      {
+        "at": 600,
+        "object": "obj-workshop-notice-bfb9587f82785729c057f855"
+      }
+    ]
+  },
+  "blockingSeam": "registration did not commit; see registration.error"
+}

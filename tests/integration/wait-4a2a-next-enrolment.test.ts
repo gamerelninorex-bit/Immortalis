@@ -11,6 +11,7 @@
 // R-8.5 WITHDRAWN, production activation, or any live GM / client behaviour.
 import { describe, expect, it } from "vitest";
 import {
+  GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT,
   GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
   GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
@@ -58,6 +59,7 @@ import {
 import { fixtureMsEconomyForwardAdmission } from "../../packages/engine/src/owners/admission.ts";
 import {
   WORKSHOP_4A1_CATALOGUE_SHA256,
+  WORKSHOP_4A2A_CATALOGUE_SHA256,
   WORKSHOP_B3E_FORWARD_SEGMENT,
   WORKSHOP_G0_FIXTURE_BASE,
   WORKSHOP_4A1_QUIET_AFTERMATH_SEGMENT,
@@ -81,7 +83,11 @@ import { workshopView } from "../../packages/engine/src/owners/workshop/publicat
 import { IF6B_POLICY, installIf6b } from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { transactionGroupId } from "../../packages/engine/src/temporal/identity.ts";
 import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
-import { openWorkshop, openingPublication } from "../support/b3-opening.ts";
+import {
+  openWorkshop,
+  openingPublication,
+  registersLegacyNoticeObject,
+} from "../support/b3-opening.ts";
 import {
   JOURNALS,
   headKey,
@@ -134,7 +140,8 @@ async function laneRig(value: number, forward = false) {
     )!;
   const operation = store.getFact(h.charterInput.production_operation)!;
   const object = workshopNoticeTemporalObject(enrolment, operation)!;
-  await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
+  if (registersLegacyNoticeObject(h.admission.historyVerificationId))
+    await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
   await must(
     clock.publishMarker({
       proof,
@@ -413,7 +420,9 @@ describe("WAIT-4A.2a the next enrolment: baseline refusal, and the exact admitte
     // the frozen entry carries G0's LITERAL base, not the live one: spelled from the same inputs it is the live identity without the new segment
     const sameBase = { ...inputs, base: WORKSHOP_G0_FIXTURE_BASE };
     expect(WORKSHOP_GENERATION_4A1_DRAFT.identity(sameBase)).toBe(
-      current.identity(sameBase).replace(GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT, ""),
+      current
+        .identity(sameBase)
+        .replace(GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT + GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT, ""),
     );
     expect(WORKSHOP_GENERATION_4A1_DRAFT.identity(inputs)).not.toBe(live);
     expect(gmWaitHistoryCarriesNextEnrolment(live)).toBe(true);
@@ -429,6 +438,7 @@ describe("WAIT-4A.2a the next enrolment: baseline refusal, and the exact admitte
     const draft = workshopCandidates(inputs, current);
     expect(draft.map((c) => c.id)).toEqual([
       "CURRENT",
+      "WAIT_4A2A_DRAFT_153",
       "WAIT_4A1_DRAFT_152",
       "G1_DRAFT_148",
       "B3E_DRAFT_146",
@@ -437,7 +447,9 @@ describe("WAIT-4A.2a the next enrolment: baseline refusal, and the exact admitte
     ]);
     expect(draft[0]!.binding.catalogueSha256).toBe(GM_WAIT_CATALOGUE_CURRENT_SHA256);
     expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).not.toBe(WORKSHOP_4A1_CATALOGUE_SHA256);
-    expect(draft[1]!.binding.catalogueSha256).toBe(WORKSHOP_4A1_CATALOGUE_SHA256);
+    // the frozen #153 pair keeps the catalogue #153 published under (CURRENT moved to the forward-attachment catalogue), and #152 follows it
+    expect(draft[1]!.binding.catalogueSha256).toBe(WORKSHOP_4A2A_CATALOGUE_SHA256);
+    expect(draft[2]!.binding.catalogueSha256).toBe(WORKSHOP_4A1_CATALOGUE_SHA256);
     const fwdInputs = { ...inputs, laneX: { economyDraft: false, choiceSha256: "c".repeat(64) } };
     const forward = workshopCandidates(
       fwdInputs,
@@ -445,12 +457,14 @@ describe("WAIT-4A.2a the next enrolment: baseline refusal, and the exact admitte
     );
     expect(forward.map((c) => c.id)).toEqual([
       "CURRENT",
+      "WAIT_4A2A_FORWARD_153",
       "WAIT_4A1_FORWARD_152",
       "G1_FORWARD_148",
       "B3E_FORWARD_146",
     ]);
     expect(gmWaitHistoryCarriesNextEnrolment(forward[0]!.binding.historyId)).toBe(true);
-    expect(gmWaitHistoryCarriesNextEnrolment(forward[1]!.binding.historyId)).toBe(false);
+    expect(gmWaitHistoryCarriesNextEnrolment(forward[1]!.binding.historyId)).toBe(true); // the frozen #153 pair
+    expect(gmWaitHistoryCarriesNextEnrolment(forward[2]!.binding.historyId)).toBe(false); // #152 does not
   });
 });
 

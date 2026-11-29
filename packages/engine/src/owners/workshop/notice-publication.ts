@@ -50,12 +50,8 @@ import {
   workshopNoticePresentBasis,
 } from "./notice-qualification.ts";
 
-export const WORKSHOP_OCCURRENCE_OPERATION = "world-state-occur-addressed-notice";
-export const workshopNoticeStage = (b: WorkshopNoticeBinding) => ({
-  causal_process_id: `local-addressed-notice:${b.x}`,
-  owner_operation: { owner: OWNER_WORLD_STATE, operation: WORKSHOP_OCCURRENCE_OPERATION },
-  prospective_result_id: `occurrence:${b.notice_id}`,
-});
+import { WORKSHOP_OCCURRENCE_OPERATION, workshopNoticeStage } from "./notice-declaration.ts";
+export { WORKSHOP_OCCURRENCE_OPERATION, workshopNoticeStage };
 
 /**
  * The protected, read-only C54 and R-6 source route. The owner receives this

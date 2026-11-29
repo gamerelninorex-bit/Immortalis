@@ -1,0 +1,78 @@
+{
+  "label": "A2b",
+  "forward": true,
+  "hypotheticalOnly": true,
+  "unrelatedRegistrationProbe": {
+    "ok": false,
+    "error": {
+      "code": "KEY_NOT_ADMITTED",
+      "reason": "GM_WAIT_STAGE_CLAIM_UNSOURCED",
+      "claim": "dependency transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82"
+    }
+  },
+  "clockLastWriterGroup": "transaction-group:gm-wait:bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e",
+  "hyp_indexSchemaValid": true,
+  "hyp_occurrenceBoundaryDefined": true,
+  "hyp_due": [
+    {
+      "at": 300,
+      "object": "obj-health-glassbell-996cdb9ce3bed05fc14b17c",
+      "declarations": [
+        {
+          "operation": "health-retire-glassbell-condition",
+          "stageSha": "2764edf90258"
+        }
+      ]
+    },
+    {
+      "at": 600,
+      "object": "obj-production-request:b3-qualification-brac",
+      "declarations": [
+        {
+          "operation": "production-complete-operation",
+          "stageSha": "369fba01e032"
+        },
+        {
+          "operation": "world-state-accept-fallback-durable",
+          "stageSha": "a2917be697e1"
+        },
+        {
+          "operation": "economy-record-realized-access",
+          "stageSha": "c6229a1b28f9"
+        }
+      ]
+    },
+    {
+      "at": 600,
+      "object": "obj-workshop-notice-1655b1c4e7693a99a066b404",
+      "declarations": [
+        {
+          "operation": "world-state-occur-addressed-notice",
+          "stageSha": "d84c9c8414f2"
+        }
+      ]
+    },
+    {
+      "at": 600,
+      "object": "obj-workshop-notice-bfb9587f82785729c057f855",
+      "declarations": [
+        {
+          "operation": "world-state-occur-addressed-notice",
+          "stageSha": "5c493bb45a85"
+        }
+      ]
+    }
+  ],
+  "hyp_x1VsX2NoticeStageIdentical": false,
+  "hyp_if6bDueForOpenWait": [
+    "300:health-glassbell-996cdb9ce",
+    "600:production-request:b3-qual",
+    "600:workshop-notice-1655b1c4e7",
+    "600:workshop-notice-bfb9587f82"
+  ],
+  "hyp_ownerOccurrenceGroup": {
+    "forX1StaleEnrolment": "undefined",
+    "forX2Enrolment": "undefined"
+  },
+  "hyp_if6bSettlement_zeroStages": "undefined"
+}

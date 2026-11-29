@@ -1,4 +1,5 @@
 import {
+  GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT,
   GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
   GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
@@ -81,6 +82,8 @@ export function composeWorkshopIdentity(
     readonly quietAftermathSegment?: string;
     /** WAIT-4A.2a: the next enrolment after a settled quiet wait exists only under this segment, immediately before the quiet-aftermath segment */
     readonly nextEnrolmentSegment?: string;
+    /** WAIT-4A.2b: the genuine Production cue is attached to the OPEN X (no copied-time notice object) only under this segment, immediately before the next-enrolment segment */
+    readonly forwardAttachmentSegment?: string;
   },
 ): string {
   const workshopId = `${inputs.base}+B3-WORKSHOP-OWNER-V1:${inputs.profileSha256}${
@@ -94,6 +97,7 @@ export function composeWorkshopIdentity(
       : "") +
     (inputs.laneX.choiceSha256 !== undefined ? "+B3-CHOICE:" + inputs.laneX.choiceSha256 : "") +
     (terminal.economyForwardSegment ?? "") +
+    (terminal.forwardAttachmentSegment ?? "") +
     (terminal.nextEnrolmentSegment ?? "") +
     (terminal.quietAftermathSegment ?? "") +
     (terminal.quietSealSegment ?? "") +
@@ -283,6 +287,63 @@ export const WORKSHOP_GENERATION_4A1_FORWARD: WorkshopGeneration = Object.freeze
   },
 });
 
+/** The catalogue digest #153 (WAIT-4A.2a, merged at main d475229) published under. A frozen literal. */
+export const WORKSHOP_4A2A_CATALOGUE_SHA256 =
+  "1dd0d3cd037383dc5964e0dbc4288acde002b80b4b7b5e79767c77c654976574";
+/** The WAIT-4A.2a next-enrolment segment exactly as #153 accepted it. A frozen literal, deliberately NOT the live constant. */
+export const WORKSHOP_4A2A_NEXT_ENROLMENT_SEGMENT =
+  "+WAIT-4A2A-NEXT-ENROLMENT-V1@2026-11-29T08:58:21.833Z";
+
+/**
+ * #153's accepted DRAFT-class generation (main d475229), frozen and self-contained: G0's literal base, the draft flag, the choice tail, the WAIT-4A.2a
+ * next-enrolment segment, the WAIT-4A.1 quiet-aftermath segment and the G1 quiet-seal segment as #153 spelled them and the G0 terminal IF-6b segment. It
+ * carries NO forward attachment: a lineage chartered under it replays exactly as before, keeps the copied-time notice object it registered, and a build
+ * refuses every new live write under it.
+ */
+export const WORKSHOP_GENERATION_4A2A_DRAFT: WorkshopGeneration = Object.freeze({
+  id: "WAIT_4A2A_DRAFT_153",
+  catalogueSha256: WORKSHOP_4A2A_CATALOGUE_SHA256,
+  identity: (inputs: WorkshopIdentityInputs) => {
+    const workshopId = `${WORKSHOP_G0_FIXTURE_BASE}+B3-WORKSHOP-OWNER-V1:${inputs.profileSha256}${
+      inputs.noticeVerificationId !== undefined ? `:${inputs.noticeVerificationId}` : ""
+    }`;
+    if (!inputs.laneX) return workshopId;
+    return (
+      workshopId +
+      (inputs.laneX.economyDraft ? "+FIXTURE-ECONOMY-REALIZATION-DRAFT-V1" : "") +
+      (inputs.laneX.choiceSha256 !== undefined ? "+B3-CHOICE:" + inputs.laneX.choiceSha256 : "") +
+      WORKSHOP_4A2A_NEXT_ENROLMENT_SEGMENT +
+      WORKSHOP_4A1_QUIET_AFTERMATH_SEGMENT +
+      WORKSHOP_G1_QUIET_SEAL_SEGMENT +
+      "+" +
+      WORKSHOP_G0_IF6B_POLICY
+    );
+  },
+});
+
+/** #153's accepted FORWARD-class generation (main d475229), frozen and self-contained, with its own class authority. */
+export const WORKSHOP_GENERATION_4A2A_FORWARD: WorkshopGeneration = Object.freeze({
+  id: "WAIT_4A2A_FORWARD_153",
+  catalogueSha256: WORKSHOP_4A2A_CATALOGUE_SHA256,
+  economyClass: "ECONOMY_REALIZED_ACCESS_FORWARD",
+  identity: (inputs: WorkshopIdentityInputs) => {
+    const workshopId = `${WORKSHOP_G0_FIXTURE_BASE}+B3-WORKSHOP-OWNER-V1:${inputs.profileSha256}${
+      inputs.noticeVerificationId !== undefined ? `:${inputs.noticeVerificationId}` : ""
+    }`;
+    if (!inputs.laneX) return workshopId;
+    return (
+      workshopId +
+      (inputs.laneX.choiceSha256 !== undefined ? "+B3-CHOICE:" + inputs.laneX.choiceSha256 : "") +
+      WORKSHOP_B3E_FORWARD_SEGMENT +
+      WORKSHOP_4A2A_NEXT_ENROLMENT_SEGMENT +
+      WORKSHOP_4A1_QUIET_AFTERMATH_SEGMENT +
+      WORKSHOP_G1_QUIET_SEAL_SEGMENT +
+      "+" +
+      WORKSHOP_G0_IF6B_POLICY
+    );
+  },
+});
+
 /**
  * The generation a build writes NEW history under. Today it spells exactly G0's recipe from the live constants; a successor
  * generation changes THIS entry (its recipe and its catalogue pointer) in the same change that appends G0's frozen entry above
@@ -295,6 +356,7 @@ export const workshopCurrentGeneration = (liveIf6bPolicy: string): WorkshopGener
     identity: (inputs: WorkshopIdentityInputs) =>
       composeWorkshopIdentity(inputs, {
         if6bPolicy: liveIf6bPolicy,
+        forwardAttachmentSegment: GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT,
         nextEnrolmentSegment: GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
         quietAftermathSegment: GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
         quietSealSegment: GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
@@ -313,6 +375,7 @@ export const workshopEconomyForwardGeneration = (
       composeWorkshopIdentity(inputs, {
         if6bPolicy,
         economyForwardSegment,
+        forwardAttachmentSegment: GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT,
         nextEnrolmentSegment: GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
         quietAftermathSegment: GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
         quietSealSegment: GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
@@ -324,7 +387,7 @@ export const workshopEconomyForwardGeneration = (
  * this segment, so a checkpoint earned before the resolver existed is replayed strictly once instead of being trusted. Any change to the registry or to
  * how a lineage is bound is a change to this verifier and MUST move this version.
  */
-export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V5";
+export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V6";
 
 /** One candidate: a registry entry with its identity recomputed for THIS admission's constructed inputs. */
 export interface WorkshopGenerationCandidate {
@@ -341,6 +404,8 @@ export function workshopCandidates(
   inputs: WorkshopIdentityInputs,
   current: WorkshopGeneration,
   historical: readonly WorkshopGeneration[] = [
+    WORKSHOP_GENERATION_4A2A_FORWARD,
+    WORKSHOP_GENERATION_4A2A_DRAFT,
     WORKSHOP_GENERATION_4A1_FORWARD,
     WORKSHOP_GENERATION_4A1_DRAFT,
     WORKSHOP_GENERATION_G1_FORWARD,

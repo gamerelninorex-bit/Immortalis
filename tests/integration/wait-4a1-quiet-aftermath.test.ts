@@ -9,6 +9,7 @@
 // WITHDRAWN, production activation, or any live GM / client behaviour.
 import { describe, expect, it } from "vitest";
 import {
+  GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT,
   GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
   GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
@@ -63,7 +64,11 @@ import { workshopNoticeTemporalObject } from "../../packages/engine/src/owners/w
 import { workshopView } from "../../packages/engine/src/owners/workshop/publication.ts";
 import { IF6B_POLICY } from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
-import { openWorkshop, openingPublication } from "../support/b3-opening.ts";
+import {
+  openWorkshop,
+  openingPublication,
+  registersLegacyNoticeObject,
+} from "../support/b3-opening.ts";
 import { JOURNALS, headKey, openGenuineLaneX } from "../support/f014b-original-policy.ts";
 import { must } from "../support/temporal.ts";
 import { proofOf } from "./b2-support.ts";
@@ -109,7 +114,8 @@ async function laneRig(value: number, forward = false) {
     )!;
   const operation = store.getFact(h.charterInput.production_operation)!;
   const object = workshopNoticeTemporalObject(enrolment, operation)!;
-  await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
+  if (registersLegacyNoticeObject(h.admission.historyVerificationId))
+    await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
   await must(
     clock.publishMarker({
       proof,
@@ -501,9 +507,13 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
         scheduleBefore.operation,
       );
       expect(store.getFact(enrolment.key)!.owner).toBe(scheduleBefore.owner);
-      expect(
-        (store.getFact(temporalObjectKey(object.object_id))!.value as any).next_boundary,
-      ).not.toBeNull();
+      const legacy = store.getFact(temporalObjectKey(object.object_id));
+      if (legacy) expect((legacy.value as any).next_boundary).not.toBeNull();
+      // the forward-attachment generation registers no notice object: the still-future cue is the genuine Production boundary, still indexed
+      else
+        expect(
+          (store.getFact(TEMPORAL_BOUNDARY_INDEX_KEY)!.value as any).entries.length,
+        ).toBeGreaterThan(0);
       // the same genuinely authorized request now DERIVES: the reservation no longer blocks it
       signed.authorize(workshopView(store), x2, duty.key);
       const next = derive();
@@ -587,12 +597,16 @@ describe("WAIT-4A.1 original generations are frozen history: G1 replays unchange
     });
     expect(gmWaitHistoryCarriesQuietAftermath(fid)).toBe(true);
     expect(fid).toContain(
-      FORWARD_SEG + GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT + GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
+      FORWARD_SEG +
+        GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT +
+        GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT +
+        GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
     );
     // each class lists its own G1 entry and never the other class's
     const draft = workshopCandidates(inputs, current).map((c) => c.id);
     expect(draft).toEqual([
       "CURRENT",
+      "WAIT_4A2A_DRAFT_153",
       "WAIT_4A1_DRAFT_152",
       "G1_DRAFT_148",
       "B3E_DRAFT_146",
@@ -603,7 +617,13 @@ describe("WAIT-4A.1 original generations are frozen history: G1 replays unchange
       { ...inputs, laneX: { economyDraft: false, choiceSha256: "b".repeat(64) } },
       forward,
     ).map((c) => c.id);
-    expect(fwd).toEqual(["CURRENT", "WAIT_4A1_FORWARD_152", "G1_FORWARD_148", "B3E_FORWARD_146"]);
+    expect(fwd).toEqual([
+      "CURRENT",
+      "WAIT_4A2A_FORWARD_153",
+      "WAIT_4A1_FORWARD_152",
+      "G1_FORWARD_148",
+      "B3E_FORWARD_146",
+    ]);
   });
 
   it.each([

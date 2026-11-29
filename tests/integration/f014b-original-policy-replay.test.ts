@@ -20,7 +20,9 @@ import {
   sha256Canonical,
 } from "@immortalis/engine";
 import {
+  GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT,
   GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
+  gmWaitHistoryCarriesForwardAttachment,
   GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
 } from "@immortalis/contracts";
@@ -38,6 +40,7 @@ import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-w
 import {
   WORKSHOP_B3E_CATALOGUE_SHA256,
   WORKSHOP_4A1_CATALOGUE_SHA256,
+  WORKSHOP_4A2A_CATALOGUE_SHA256,
   WORKSHOP_G1_CATALOGUE_SHA256,
   WORKSHOP_B3E_FORWARD_SEGMENT,
   WORKSHOP_G0_CATALOGUE_SHA256,
@@ -56,7 +59,12 @@ import {
   IF6B_POLICY,
 } from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
-import { openWorkshop, openingPublication, workshopRawProfile } from "../support/b3-opening.ts";
+import {
+  openWorkshop,
+  openingPublication,
+  registersLegacyNoticeObject,
+  workshopRawProfile,
+} from "../support/b3-opening.ts";
 import { must } from "../support/temporal.ts";
 import { deterministicFixtureKeys } from "../support/deterministic-keys.ts";
 import {
@@ -140,17 +148,31 @@ describe("the generation registry is finite and exact", () => {
 
   it("retains every accepted generation, frozen, and keeps each Economy class on its own candidates", async () => {
     const { inputs } = await inputsOf(JOURNALS.staged);
-    const draft = workshopCandidates(inputs, workshopCurrentGeneration(IF6B_POLICY));
-    // the current generation (WAIT-4A.2a) first, then every accepted draft-class pair, #152 and G1 included; no forward-class entry is a draft candidate
+    const draftAll = workshopCandidates(inputs, workshopCurrentGeneration(IF6B_POLICY));
+    // the current generation (WAIT-4A.2b) first, then every accepted draft-class pair, the frozen #153 pair, #152 and G1 included; no forward-class entry is a draft candidate
+    expect(draftAll.map((c) => c.id).slice(0, 2)).toEqual(["CURRENT", "WAIT_4A2A_DRAFT_153"]);
+    const draft = draftAll.slice(1);
     expect(draft.map((c) => c.id)).toEqual([
-      "CURRENT",
+      "WAIT_4A2A_DRAFT_153",
       "WAIT_4A1_DRAFT_152",
       "G1_DRAFT_148",
       "B3E_DRAFT_146",
       "G0_RESOLVER_149",
       "G0",
     ]);
-    expect(draft[0]!.binding.catalogueSha256).toBe(GM_WAIT_CATALOGUE_CURRENT_SHA256);
+    // CURRENT is the #153 pair plus the forward-attachment segment immediately before the next-enrolment one, under its own (new) catalogue
+    expect(draftAll[0]!.binding.catalogueSha256).toBe(GM_WAIT_CATALOGUE_CURRENT_SHA256);
+    expect(draftAll[0]!.binding.catalogueSha256).not.toBe(WORKSHOP_4A2A_CATALOGUE_SHA256);
+    expect(draftAll[0]!.binding.historyId).toBe(
+      draft[0]!.binding.historyId.replace(
+        GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
+        GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT + GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
+      ),
+    );
+    expect(gmWaitHistoryCarriesForwardAttachment(draftAll[0]!.binding.historyId)).toBe(true);
+    expect(gmWaitHistoryCarriesForwardAttachment(draft[0]!.binding.historyId)).toBe(false);
+    // the frozen #153 pair keeps the catalogue #153 published under
+    expect(draft[0]!.binding.catalogueSha256).toBe(WORKSHOP_4A2A_CATALOGUE_SHA256);
     expect(draft[1]!.binding.catalogueSha256).toBe(WORKSHOP_4A1_CATALOGUE_SHA256);
     expect(draft[2]!.binding.catalogueSha256).toBe(WORKSHOP_G1_CATALOGUE_SHA256);
     expect(draft[3]!.binding.catalogueSha256).toBe(WORKSHOP_B3E_CATALOGUE_SHA256);
@@ -180,13 +202,16 @@ describe("the generation registry is finite and exact", () => {
     );
     expect(new Set(draft.map((c) => c.binding.catalogueSha256)).size).toBe(6);
 
-    const forward = workshopCandidates(
+    const forwardAll = workshopCandidates(
       inputs,
       workshopEconomyForwardGeneration(IF6B_POLICY, B3_ECONOMY_FORWARD_HISTORY_SEGMENT),
     );
+    expect(forwardAll.map((c) => c.id).slice(0, 2)).toEqual(["CURRENT", "WAIT_4A2A_FORWARD_153"]);
+    expect(gmWaitHistoryCarriesForwardAttachment(forwardAll[0]!.binding.historyId)).toBe(true);
+    const forward = forwardAll.slice(1);
     // the forward constructor lists only forward-class candidates: the draft entries are not candidates of a forward build (no class laundering)
     expect(forward.map((c) => c.id)).toEqual([
-      "CURRENT",
+      "WAIT_4A2A_FORWARD_153",
       "WAIT_4A1_FORWARD_152",
       "G1_FORWARD_148",
       "B3E_FORWARD_146",
@@ -233,6 +258,7 @@ describe("the generation registry is finite and exact", () => {
     const withSuccessor = workshopCandidates(inputs, SUCCESSOR);
     expect(withSuccessor.map((c) => c.id)).toEqual([
       "SYNTHETIC-SUCCESSOR",
+      "WAIT_4A2A_DRAFT_153",
       "WAIT_4A1_DRAFT_152",
       "G1_DRAFT_148",
       "B3E_DRAFT_146",
@@ -366,15 +392,16 @@ describe("a lineage chartered under the successor is judged under the successor"
           f.provenance.group_id === enrolled.receipt.group_id &&
           WorkshopNoticeEnrolmentSchema.safeParse(f.value).success,
       )!;
-    await must(
-      h.register.registerObject({
-        ...openingPublication("notice-object"),
-        object: workshopNoticeTemporalObject(
-          enrolment,
-          store.getFact(h.charterInput.production_operation)!,
-        )!,
-      }),
-    );
+    if (registersLegacyNoticeObject(h.admission.historyVerificationId))
+      await must(
+        h.register.registerObject({
+          ...openingPublication("notice-object"),
+          object: workshopNoticeTemporalObject(
+            enrolment,
+            store.getFact(h.charterInput.production_operation)!,
+          )!,
+        }),
+      );
     await must(
       clock.publishMarker({
         proof,

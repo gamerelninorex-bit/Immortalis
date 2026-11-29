@@ -338,6 +338,25 @@ export const gmWaitHistoryCarriesNextEnrolment = (historyId: string | undefined)
       "+" +
       GM_WAIT_IF6B_POLICY,
   );
+/**
+ * WAIT-4A.2b (R2.1-R2.7): the distinct prospective history segment under which a wait's genuine Production cue is ATTACHED to the OPEN X by a transient,
+ * state-derived roster instead of a copied-time notice object. It sits immediately before the next-enrolment segment, so an identity that carries it also
+ * carries every inherited mechanism (next enrolment, quiet aftermath, quiet seal) and every identity that does not (G0 .. WAIT-4A.2a) is unchanged and replays
+ * exactly as before. Pinned to the Sovereign-ratified WAIT-4A.2b-R2.1-R2.7 exact source pin 2026-11-29T14:12:41.300Z (RED CONCUR 2026-11-29T14:15:03.188Z).
+ */
+export const GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT =
+  "+WAIT-4A2B-FORWARD-ATTACHMENT-V1@2026-11-29T14:12:41.300Z";
+/** Whether a history identity carries the forward-attachment segment in its one lawful position (immediately before the next-enrolment, quiet-aftermath, G1 and terminal IF-6b segments). */
+export const gmWaitHistoryCarriesForwardAttachment = (historyId: string | undefined): boolean =>
+  historyId !== undefined &&
+  historyId.endsWith(
+    GM_WAIT_IF6B_FORWARD_ATTACHMENT_SEGMENT +
+      GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT +
+      GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT +
+      GM_WAIT_IF6B_QUIET_SEAL_SEGMENT +
+      "+" +
+      GM_WAIT_IF6B_POLICY,
+  );
 export const GmWaitStagedTransactionSchema = z
   .strictObject({
     ...GmWaitResolutionTransactionSchema.shape,

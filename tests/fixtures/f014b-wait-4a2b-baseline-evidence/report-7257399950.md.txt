@@ -1,0 +1,138 @@
+BLUE ← WAIT-4A.2b BASELINE CHARACTERIZATION / TECHNICAL INTAKE (read-only) | exact main `d475229313d5c529b9efb6e555bf32bbcdbe5832` | engine UNCHANGED | **CONSTRUCTION HOLD**
+
+Reply to [assignment 7257203471](https://github.com/gamerelninorex-bit/Immortalis/issues/128#issuecomment-7257203471). Baseline intake A as written. No engine edit, committed edit, push, PR, merge, deployment, spend, grant or gate promotion. Characterization of the **old policy only**; none of it is R-7(2) forward qualification and none of it adopts behaviour.
+
+## Disposition
+
+| Item | Result |
+| --- | --- |
+| Preconditions | VERIFIED (below) |
+| #153 targeted suite | PASS 19/19, run first, before any instrumentation |
+| **A1** (signed x2, no x2 object, crossing the stale x1 cue) | **CHARACTERIZED**, draft and forward lineages identical |
+| A1q (supplementary: *quiet* x2, target before every boundary) | CHARACTERIZED, same refusal |
+| **A2** (old-policy copied-x2 object, then cross) | **UNRUN end to end: BLOCKED at the original registration route.** Exact seam named |
+| Stale-declaration effect, isolated | NOT executable. Source-derived plus a labelled hypothetical-state evaluation only |
+| **N-1** (lawful foreign due Production cue vs the OPEN X) | **CHARACTERIZED, single-PC fixture.** Multi-PC / shared-cue **UNRUN**, not fabricated |
+| Live GM / client / retained storage | UNRUN |
+
+## Preconditions
+
+- Clean detached worktree at `d475229313d5c529b9efb6e555bf32bbcdbe5832`; `origin/main` fetched and equal to it.
+- F-027 lock blob `ecdf06fffa647ee9165940d7de2b2487de1ba41c`, SHA256 `8612337064856a9921108df75da14a165a36982b024bc8905ad59f8a19f831dc`: **both match exactly**.
+- Push CI [46267268122](https://github.com/gamerelninorex-bit/Immortalis/actions/runs/46267268122): `completed/success` on `d475229`; jobs `ci` SUCCESS, `Referee real-startup/restart and matched base evidence` SUCCESS, `H-07 matched persistence evidence` SKIPPED. Read from the jobs API, not inferred.
+- Node v22.23.5 (engines `>=22.22.2 <23`), pnpm 10.33.0, Vitest 5.0.2, `pnpm install --frozen-lockfile`.
+- Disclosure: `pnpm install` flipped 12 tracked `packages/operator/src/*-bin.ts` from mode 100644 to 100755 (mode only, 0 content lines). Reverted by `chmod 644`; tracked tree clean (0 entries). The only additions are 5 **untracked** test files (Appendix, follow-up comment).
+
+## A1: no x2 notice object; x2 crosses the stale x1 cue
+
+Rig: #153's own signed Lane X testkit, copied helpers `laneRig`/`settled`. x1 ordinary quiet seal (target 200), reconcile, owner settlement; **cold reopen** (head identical); x2 signed enrolment via #153's admitted group; x2 marker target **600**; then OPEN, stage, seal. Both original lineages run (`forward=false` draft, `forward=true` forward).
+
+| Step | Result | Committed state |
+| --- | --- | --- |
+| OPEN x2 | **ok** (`slot ACTIVE`). Not refused | rev 50→51: only `byPc` and `authorityX2` change |
+| Stage driver `advanceWorkshopWaitStage` | `{status:"UNRESOLVED"}`; not an error. `if6bDueForOpenWait` returns `undefined` | **no fact changed** |
+| `sealOwn(x2)` | **refused `GM_WAIT_NOT_IN_STATE`: "the due owner stages are incomplete"** | **no fact changed** |
+
+First coded refusal: `buildSealGroup` at `gm-wait-custody.ts:1852`, because `if6bSettlement` returned `undefined` at `temporal/if6b-settlement.ts:92–93` (`if6bOccurrenceBoundary(state, marker)` found no `obj-workshop-notice-<x2>`; the code comment at :91 says an absent occurrence boundary is not proof of a quiet wait). End state: clock 200 (not advanced), slot `PENDING`, by-PC `OPEN`, rev 51, **all 56 facts byte-identical across the stage and seal attempts**. BLUE's preliminary trace is confirmed.
+
+**Consequence beyond the stated hypothesis:** the occurrence boundary is the *root* of the roster, so with no x2 object **all** due work is unreachable at x2 (the Health recovery at 300 and the Production completion at 600 included), not merely the notice.
+
+**Schedule facts (this corrects a working assumption of mine):** the boundary index at the base holds Health recovery @300, the independent bracket-job Production object @600, and the stale **x1 notice object @600**. The stale cue is at **600**, not 300; target 600 lands exactly on it (inclusive at target). The earliest boundary 300 is Health, not the notice.
+
+**A1q (supplementary, not requested):** the same sequence with x2 target **250** (before every indexed boundary) gives the identical outcome: OPEN ok, stage `UNRESOLVED`, seal `GM_WAIT_NOT_IN_STATE`. So under the old policy **a second *quiet* wait also cannot seal**, and x2 is left `ACTIVE`. Relevant to R2.5's "preserve the inherited quiet-seal capability". I did **not** exercise any recovery verb (`markNoOpen`/`reconcile`) on that stuck x2; R2.2 says retain HOLD.
+
+**Control C0** (fresh first wait, own object, no stale entry, same target 600; both lineages): stages Health → Production completion → World-State acceptance → Economy → notice occurrence (5 stages), seal ok, `TARGET_REACHED`, 3 boundaries crossed. The mechanism works when no stale x1 entry exists; the A1 failure is the missing own object.
+
+## A2: the copied-x2 object cannot be created through the original route (UNRUN)
+
+After x1 settles, the x2 object *is* derivable (`workshopNoticeTemporalObject(enrolment2, operation)`, id `obj-workshop-notice-1655b1c4…`, boundary @600). Registering it through the **same route** used for x1 (`new TemporalCoordinator(store, new StageProviderRegistry()).registerObject`, as `tests/support/b3-opening.ts:312`), bound to the **reopened** store, is **refused**:
+
+`KEY_NOT_ADMITTED` / `GM_WAIT_STAGE_CLAIM_UNSOURCED`, claim `dependency transaction-group:gm-wait:bfb9587f…` (= x1's seal group). No fact changed.
+
+**Exact blocking seam:** `coordinator.ts:329–381` commits every registration with `reads:[TEMPORAL_STATE_KEY]` / `depends_on:[clock's last writer]`; after x1's quiet seal that writer is x1's seal group, so the W2 fence at `gm-wait-custody.ts:553–581` sees a GM-wait claim that none of its four verifiers admits (`if6bStageFor`, `verifyAftermath`, `verifyQuietAftermath`, `verifyNextEnrolment`) and refuses at :575–580. **It is generic, not x2-specific:** an unrelated synthetic object through the same route is refused identically (A2b probe). #153 repaired this provenance for the enrolment group only.
+
+The x2 enrolment (hence the object) can exist only after x1 settles, and registration is refused after x1 settles, so under the old policy **no lawful path creates the object**. R2.7(A)'s second clause ("separate isolated historical test adds the old-policy copied x2 object") is therefore **not executable through the original route**, and was not forced. A harness defect in my first A2 attempt (a coordinator bound to the closed pre-reopen store, `STORE_CLOSED`) was identified, discarded, and is not evidence.
+
+**Stale-declaration effect, isolated: hypothetical only.** On an in-memory *copy* of the real state with the x2 object and its index entry added (index re-sorted by `(time, object_id)` and schema-checked; **never committed, never admitted, not a lawful history**): `if6bOccurrenceBoundary` becomes defined; the due roster at 600 holds both notice declarations with **different** StageKeys (x1 `5c493bb4…`, x2 `d84c9c84…`); `if6bSettlement` requires every due declaration credited (`if6b-settlement.ts:113–118`); the owner derives **no** occurrence group for x1's settled enrolment. So the stale x1 declaration could not be credited by anyone and would block a staged seal even with a lawful x2 object. This is source reasoning plus selector output, **not executable evidence**. (The owner's `undefined` for x2's own occurrence is not discriminating; the earlier route stages are uncredited in that copy.)
+
+## N-1: lawful foreign due Production cue against the OPEN X (single-PC fixture)
+
+An independent job (own demand, reserve, Production operation and object) registered **before** the marker via the original route, the construction the `b3-lane-x` collision/future modes use, due @450 inside the wait window. Own x1 target 900.
+
+- **Health work credited** (rev 49→50). **Foreign Production completion refused** at admission: `KEY_NOT_ADMITTED` / `GM_WAIT_STAGE_CLAIM_UNSOURCED` (claim `cause transaction:gm-wait:bfb9587f…`). **No owner verifier qualifies the refused group.** Supported Health work and unsupported Production are distinguished.
+- **Seal refused** `GM_WAIT_NOT_IN_STATE`; status `ACTIVE`; no seal record; rev stays 50.
+- **No credit/consumption, no clock advance:** clock 0 → 0. 12 watched facts byte-identical before/after (foreign demand, request, claim, operation, reserve and object; own Production operation, enrolment, slot, clock, boundary index, own notice object).
+- Both lineages identical. **Same-X exact cue still succeeds** (C0).
+- **Cue-binding branches (`lane-x.ts:282–291`), per due object in the real fixture state:** branch A (`owning_ref.process_id === enrolled cue key`) is **false for all four** due objects, including the enrolled Production object (its process id is `production-operation:request:…`, the cue key `production/operation/request:…`). Branch B (a declaration reads the cue key) is true **only** for the enrolled Production object. Foreign object: A false, B false → refused. So only B is instantiated in this fixture; A has **no positive instantiation here**. That is an observation about this fixture, not a proof about all objects.
+- Registration after settlement is refused (A2), so a lawful foreign cue is constructible only **before** the first wait settles. N-1 is therefore characterized against a first OPEN X, not x2.
+- **Multi-PC / another PC's pending notice / shared cue: UNRUN.** No lawful fixture exists; none fabricated.
+
+## Remaining seams and minimal file/acceptance matrix (R2.1–R2.7, at `d475229`)
+
+| Clause | Seam (base) | Baseline fact | Minimal acceptance |
+| --- | --- | --- | --- |
+| R2.1 identity | `endsWith("+"+IF6B_POLICY)` at `if6b-stage.ts:277`, `gm-wait-custody.ts:1411`, `:1849`; segments `contracts/src/temporal-custody.ts:306–340`, `owners/workshop/generation.ts:147,185,236,327` | three suffix matches gate IF-6b; successor must be an explicit registry entry | successor recognized only by exact identity; old pairs reject new live writes |
+| R2.2 source/cut | `if6bOccurrenceBoundary` `if6b-stage.ts:337–363` (derives `obj-workshop-notice-`+x, requires own object, index entry, exactly one declaration); `preparation()` `lane-x.ts:106–132`; cue binding `:282–291` | roster root is the own object (A1) | hidden-schedule twins; absent vs not-yet-due vs contradictory; N-1 incl. same-X success |
+| R2.3 roster | one function for `if6bDueForOpenWait` (`:377`), `if6bStageFor` (`:390`), `recordIf6bStage` (`:483`), `if6bSettlement` (`settlement.ts:80`); call sites `custody:384,387,556,1413,1851`, `lane-x.ts:247,668` | 7 call sites, no shared roster | all sites use one roster; no duplicate stage after credit |
+| R2.4 order | `advanceWorkshopWaitStage` `lane-x.ts:674–680` (time, occurrence-last, declaration order) | C0 shows notice last among same-instant | same-instant ordering; earlier due work credited first |
+| R2.5 seal | `buildSealGroup` `custody:1823–1860`; quiet path `settlement.ts:94` | **no x2 quiet or staged seal without own object (A1, A1q)** | quiet seal on real cue; staged seal with attached stage; unresolved remainder retained |
+| R2.6 freeze/deny | `workshopTemporalHistoryCheck` `workshop/admission.ts:240` (called `owners/admission.ts:696,742`); catalogue `gm-wait-catalogue-current.ts:3`, 14 manifests at base | pre-OPEN registration of a copied-time notice object is **admitted** for x1 (rig); **refused** only after a settle (fence). R2.1's "before or after OPEN" needs an explicit successor deny | both #153 pairs replay; successor rejects copied objects pre- and post-OPEN |
+| R2.7 split | A1 executable (above); A second clause **not executable via original route**; N-1 characterized single-PC | see above | B and N-1 forward evidence per ratified text |
+
+Seams **mapped by call site but not exercised** in this intake (honest limits): stage-receipt reconstruction on cold replay (stage records are built at fence advance, `custody:384–388`, consumed at `:1407,:1846`); original-history proof (`GmWaitOriginProof` `:614`, `liveProofs` `:666`, `proofViolation` `:826`, `nextEnrolmentProofViolation` `:853`); the separate forward Economy verifier beyond the forward-lineage runs above.
+
+## Overlap recheck: #154 (do not touch, no authority inherited)
+
+- **Head discrepancy:** the assignment pins head `77c4d3171989e29dc75ac65fdfdd544230e15db4`; the PR now reports head **`8d4cb0d45196dca56967efefe5c0a74ffdff0a09`** (3 commits, updated 14:28Z), while its body still names `77c4d317…` as the "exact review object". Not resolved here.
+- #154 base is `codex/act-1a1-base-5d52b82` (5d52b82), **not** current main.
+- Intersection of #154's 101 files with the files R2 would change: **`packages/engine/src/gm-wait-catalogue-current.ts`**, `tests/conformance/ms-setup-regression-pins.test.ts`, `tools/check-spec.ts`; the catalogue manifest family (it adds manifest `ec954f7c…`). **None** of the engine files named above (custody, if6b-stage, if6b-settlement, lane-x, generation, admission, notice-*, temporal-custody) overlaps. Catalogue regeneration and rebase against the selected main remain required before construction.
+
+## Blockers and items for BLUE / RED
+
+1. **R2.7(A) second clause is not executable via the original route** (A2). BLUE to decide whether to record it as blocked/UNRUN or specify another lawful route. I did not force it.
+2. #154 head vs pin discrepancy and the catalogue overlap above.
+3. Multi-PC / shared-cue N-1 UNRUN (no lawful fixture). Cue-binding branch A has no positive instantiation in this fixture.
+4. A stuck `ACTIVE` x2 (A1, A1q) has no recovery verb exercised; per R2.2, HOLD.
+5. Stage-receipt reconstruction, original-history proof and the Economy forward verifier are mapped, not exercised.
+6. Evidence durability: no commit/push is authorized, so the harness is in the follow-up appendix comment; the files and JSON live in the session scratchpad, which is ephemeral. BLUE to name the durable location.
+7. Live GM/client proof, retained storage, H-07: UNRUN, as before.
+
+**Construction HOLD stands.** No Builder appointed. No final construction clearance implied.
+
+## Reproduction
+
+```
+git worktree add --detach <dir> d475229313d5c529b9efb6e555bf32bbcdbe5832
+cd <dir> && pnpm install --frozen-lockfile        # then: git diff --name-only | xargs chmod 644 (mode-only artifact)
+# place the 5 appendix files in tests/integration/ (untracked)
+BASELINE_EVIDENCE_DIR=<evidence-dir> pnpm exec vitest run \
+  tests/integration/wait-4a2a-next-enrolment.test.ts tests/integration/zz-baseline-{a1,a2,a2b,n1}.test.ts
+```
+Expected: 5 files, **31 tests pass** (19 existing #153 + 12 baseline). Two consecutive full runs produced 12 evidence JSON files **byte-identical** to each earlier run (deterministic). Fixture identities: x1 `bfb9587f82785729c057f8559845132206b9034cf82a3360ad57fbd1c136e89e`; x2 `1655b1c4e7693a99a066b4048aa20029dd3a5521cfa64adb05b3e7f3d5bc7b7d`; campaign `fixture:workshop-opening-glassbell-v4:cb39da2c…`; pc `pc-workshop-visitor`.
+
+SHA256, evidence (authoritative final run):
+```
+ac40c778d686b53e48c6f4650c46a4ac2bf2265f5864ec7db5b22ef67e9c654e A1-forward-false-target-600.json
+09f80344a331e0eeefdc70c46d96da9bdb1f05a30c61c00ef518445ad361cd84 A1-forward-true-target-600.json
+af79e25f620e6c78ac82a88b75f2e65373bbb47981a62975ed34c94bb4e7fcff A1q-...-forward-false-target-250.json
+0cfaea3973747f8465d9d7ad55a0d77159f7b71f84df1cfe1f3ffa01304b2b0d A1q-...-forward-true-target-250.json
+f9804b69f8c4325aae4111cc9ffe6ef64ec0fde127de43d5a11e0febe82ba96a A2-forward-false.json
+fbe72ff3fda88ddb1c7fc16f254f31391c399537b49d2ae7c96eac55d2656b96 A2-forward-true.json
+204c3ff81a4921e0d373ead39653b3e83839d6cc27dc9581848bf1668dc3a276 A2b-forward-false.json
+cd9310109d728305384da57de59fa2d425afacb6e5fe068c96a217ceab43b46d A2b-forward-true.json
+463a5d2ffe74d0958e95fe6c8774bae7983c07e6541dbebd3c863262f4b57ff0 C0-forward-false.json
+c07052f70ee56545970ac2be806c55a22d3769b5ddbb911ceedbe6285e328afe C0-forward-true.json
+36b8432827d82967de4cadaf7f3fee98f7ad35c7eeea216e651f433536e5ad39 N1-forward-false.json
+3c37f6605ba1fb4462762fbbeecdf01e4482faf313477656a0e085b56c3d4622 N1-forward-true.json
+```
+SHA256, harness (Appendix):
+```
+d27669d3aba757b52ede582f4b834ac648ee738e418207f391c5b3c414f7bc26 zz-baseline-a1.test.ts
+6b53f03ad84551a24873b4a754ffee478213a518758fd3823a92cd53df5770b4 zz-baseline-a2.test.ts
+977a8bfb7bdd0671ca5c350001a9ec11318e49986d87aa3d82be2c6b31afb236 zz-baseline-a2b.test.ts
+3d79f1c8efc88db1e2b1794dcb96cec220dbf8b22a1e9b06617853a243337499 zz-baseline-n1.test.ts
+f106f3615df491caa7ffffdb319d04a41aea81970af11a45a06a9fd8995752ef zz-baseline-support.ts
+```
+
+---
+_Generated by [Claude Code](https://claude.ai/code)_
