@@ -1,0 +1,47 @@
+// THROWAWAY GENERATOR (untracked in the pristine checkout of main d475229): writes the WAIT-4A.2a (#153) generation journals with the ORIGINAL writer.
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "vitest";
+import { writeLaneXLineage } from "../support/f014b-original-policy.ts";
+
+const OUT = process.env.GEN_OUT!;
+const COMMIT = process.env.GEN_COMMIT!;
+describe("generate #153-generation pristine journals", () => {
+  it.each([[false], [true]] as const)("forward=%s", async (forward) => {
+    const f = await writeLaneXLineage({
+      advance: "seal" as const,
+      target: 200,
+      reconcile: true,
+      settleQuiet: true,
+      nextEnrolment: { target: 600 },
+      ...(forward ? { forward: true as const } : {}),
+    });
+    const name = `wait4a2a-${forward ? "forward" : "draft"}-x2-open-600`;
+    const dir = join(OUT, name);
+    mkdirSync(join(dir, "package"), { recursive: true });
+    for (const file of ["journal.jsonl", "legacy-journal.v1.backup", "legacy-manifest.v1.backup", "legacy-state.v1.backup", "manifest.json", "state.0000000000.json"])
+      copyFileSync(join(f.dir, file), join(dir, "package", file));
+    const { publicKeySpkiBase64 } = (await import("../support/deterministic-keys.ts")).deterministicFixtureKeys(f.keys.keyId);
+    const meta = {
+      scenario: name,
+      kind: "lane-x",
+      class: forward ? "ECONOMY_REALIZED_ACCESS_FORWARD" : "FIXTURE_ECONOMY_DRAFT",
+      target: 200,
+      x2Target: 600,
+      x: f.x,
+      x2: f.next!.x2,
+      pc: f.pc,
+      slotAtClose: f.slot,
+      next: f.next,
+      head: f.head,
+      historyVerificationId: f.pair.historyId,
+      catalogueSha256: f.pair.catalogueSha256,
+      build: { commit: COMMIT, node: process.version },
+      keyDerivation: { keyId: f.keys.keyId, publicKeySpkiBase64 },
+      retainedAuthorizations: f.signed.exportAuthorizations(),
+      checkpointPolicy: f.checkpointVerifierId,
+    };
+    writeFileSync(join(dir, "meta.json"), JSON.stringify(meta, null, 2) + "\n");
+    void readFileSync;
+  });
+});

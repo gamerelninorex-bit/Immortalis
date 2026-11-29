@@ -20,6 +20,7 @@ import { gmWaitX } from "../../packages/engine/src/gm-wait-identity.ts";
 import { advanceWorkshopWaitStage } from "../../packages/engine/src/owners/workshop/lane-x.ts";
 import {
   WorkshopNoticeAdapter,
+  deriveNoticeEnrolment,
   deriveNoticeSettlement,
 } from "../../packages/engine/src/owners/workshop/notice-publication.ts";
 import { workshopNoticeTemporalObject } from "../../packages/engine/src/owners/workshop/notice-temporal.ts";
@@ -57,6 +58,9 @@ export const JOURNALS = {
   /** written by the pristine #152 build (main 5d52b82): ordinary quiet seal, reconciled, enrolment SETTLED_NOT_OCCURRED (the WAIT-4A.1 terminal) */
   w4a1Draft: "wait4a1-draft-quiet-settled-200",
   w4a1Forward: "wait4a1-forward-quiet-settled-200",
+  /** written by the pristine #153 build (main d475229): x1's ordinary quiet wait settled, then x2's next enrolment, its retry, x2's marker (target 600) and x2's OPEN (ACTIVE) */
+  w4a2aDraft: "wait4a2a-draft-x2-open-600",
+  w4a2aForward: "wait4a2a-forward-x2-open-600",
 } as const;
 export const LANE_X = [
   JOURNALS.active,
@@ -159,6 +163,11 @@ export async function writeLaneXLineage(opts: {
   readonly reconcile?: true;
   /** after the reconciliation, publish the World-State quiet terminal (WAIT-4A.1: SETTLED_NOT_OCCURRED) under the verified original proof */
   readonly settleQuiet?: true;
+  /**
+   * WAIT-4A.2a (#153): after the quiet terminal, the NEXT fresh INITIAL enrolment of the same PC (x2) under the verified original proof of x2, its receipt retry
+   * (answered from the original receipt, nothing written), x2's own marker at `target`, and x2's OPEN. The writer only drives APIs the #153 build already had.
+   */
+  readonly nextEnrolment?: { readonly target: number };
   /** forge the pair the MARKER records, while the owner facts keep their own (marker forgery negatives) */
   readonly markerPair?: {
     readonly historyVerificationId?: string;
@@ -266,11 +275,79 @@ export async function writeLaneXLineage(opts: {
     if (!terminal) throw new Error("the quiet terminal does not derive");
     await must(clock.publishAftermath(proof, terminal));
   }
+  let next:
+    | { x2: string; receiptGroupId: string; retryReplayed: boolean; retryHeadUnchanged: boolean }
+    | undefined;
+  if (opts.nextEnrolment) {
+    const x2 = (gmWaitX("session-original-1", "2") as { x: string }).x;
+    const proof2 = proofOf("session-original-1", "2");
+    const root2 = signed.authorize(workshopView(store), x2, duty.key);
+    const group = deriveNoticeEnrolment(
+      workshopView(store),
+      x2,
+      duty.key,
+      pair(id),
+      signed.fixture.noticeSource,
+    );
+    if (!group) throw new Error("the next enrolment does not derive");
+    const first = await must(clock.publishNextEnrolment(proof2, group));
+    const headAfterFirst = store.head();
+    const retry = await must(clock.publishNextEnrolment(proof2, group));
+    const enrolment2 = store
+      .listFacts()
+      .find(
+        (f) =>
+          f.provenance.group_id === first.receipt.group_id &&
+          WorkshopNoticeEnrolmentSchema.safeParse(f.value).success,
+      )!;
+    await must(
+      clock.publishMarker({
+        proof: proof2,
+        initialRequestSha256: root2,
+        request: {
+          cause: "fixture:addressed-notice",
+          triggerRef: "fixture:request-2",
+          target: { unit: WORKSHOP_SECOND, value: opts.nextEnrolment.target },
+          publication: { basis: "fixture-basis", secrecy: "fixture-sealed" },
+        },
+        preparation: {
+          kind: "OWNER_PENDING_ENROLMENT" as const,
+          owner: enrolment2.owner,
+          fact: {
+            key: enrolment2.key,
+            version: enrolment2.version,
+            group_id: enrolment2.provenance.group_id,
+          },
+          digest: sha256Canonical(enrolment2.value),
+        },
+      }),
+    );
+    await must(clock.open(proof2));
+    next = {
+      x2,
+      receiptGroupId: first.receipt.group_id,
+      retryReplayed: retry.replayed === true,
+      retryHeadUnchanged:
+        sha256Canonical(headAfterFirst) === sha256Canonical(store.head()) ||
+        retry.replayed === true,
+    };
+  }
   const head = store.head();
   const dir = h.dir as string;
   const slot = clock.status(h.source.pc.id).state;
   await h.campaign.close();
-  return { keys, signed, head, dir, x, slot, pc: h.source.pc.id };
+  const lineage = { keys, signed, head, dir, x, slot, pc: h.source.pc.id };
+  // the WAIT-4A.2a generator's extras are optional so existing callers that build a lineage by hand stay valid
+  const extras: {
+    readonly next?: typeof next;
+    readonly pair?: { historyId: string; catalogueSha256: string };
+    readonly checkpointVerifierId?: string | undefined;
+  } = {
+    next,
+    pair: pair(id),
+    checkpointVerifierId: (h.admission as { checkpointVerifierId?: string }).checkpointVerifierId,
+  };
+  return { ...lineage, ...extras };
 }
 
 /** reopen a lineage written by `writeLaneXLineage` under a build whose CURRENT generation is `generation` (default: this build's own) */
