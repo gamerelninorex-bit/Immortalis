@@ -26,7 +26,7 @@ export const WAIT_4A2A_IF6B_ENGINE_SHA256 =
 export const WAIT_4A2A_HEAD_COMMIT = "d475229313d5c529b9efb6e555bf32bbcdbe5832";
 /** if6b-stage.ts at WAIT-4A.2b: the transient attached notice roster, and the forward-class identity check also accepts the forward-attachment segment before the next-enrolment one. */
 export const WAIT_4A2B_IF6B_ENGINE_SHA256 =
-  "c6caf630480440aa9cb0eec64768024e3ec806146dba7635af11b89fe584d94d";
+  "9908dd8e27f2d9eb58c9a1b5cb9b6082a5725b239b0c6a09b4ecbbe45b61f824";
 export const atB3EconomyBase = (path: string): Buffer =>
   execFileSync("git", ["show", `${B3_E_BASE_COMMIT}:${path}`]);
 export const IF6B_SETTLEMENT_PATH = "packages/engine/src/temporal/if6b-settlement.ts";

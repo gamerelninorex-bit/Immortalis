@@ -18,14 +18,15 @@ import {
   OWNER_WORLD_STATE,
   PRODUCTION_OPERATION_COMPLETE,
   ProductionOperationSchema,
+  ProductionReserveSchema,
   StageKeySchema,
   TEMPORAL_STATE_KEY,
   TEMPORAL_BOUNDARY_INDEX_KEY,
   TemporalObjectSchema,
   compareTime,
   gmWaitHistoryCarriesForwardAttachment,
-  productionCompletionKey,
   productionObjectId,
+  productionOperationKey,
   productionProcessId,
   temporalObjectKey,
   TemporalStateSchema,
@@ -44,7 +45,9 @@ import {
   type StageRecord,
   type SourceRef,
   type TemporalObject,
+  worldAcceptanceStage,
 } from "@immortalis/contracts";
+import { productionTemporalObject } from "../production/declaration.ts";
 import { WorkshopNoticeEnrolmentSchema } from "../../../contracts/src/workshop-opening.ts";
 import {
   workshopNoticeObject,
@@ -382,7 +385,15 @@ export function if6bAttachedNotice(
   const prep = marker.preparation;
   const fact = state.facts.get(prep.fact.key);
   const e = WorkshopNoticeEnrolmentSchema.safeParse(fact?.value);
-  if (!fact || !e.success || fact.owner !== prep.owner) return undefined;
+  if (
+    !fact ||
+    !e.success ||
+    fact.owner !== prep.owner ||
+    // the enrolment never moves backwards, and while it is still the pinned version it is the exact committed group the signed preparation pinned
+    fact.version < prep.fact.version ||
+    (fact.version === prep.fact.version && fact.provenance.group_id !== prep.fact.group_id)
+  )
+    return undefined;
   const b = e.data.binding;
   if (
     sha256Canonical({ binding: b, admitted: e.data.admitted, state: { status: "PENDING" } }) !==
@@ -392,16 +403,34 @@ export function if6bAttachedNotice(
     b.pc_id !== marker.pc_id
   )
     return undefined;
+  // the cue is the enrolment's own pinned Production operation, at its exact canonical key, owner and facet, never a later version than the one pinned moving back
   const opFact = state.facts.get(b.cue_operation.key);
   const op = ProductionOperationSchema.safeParse(opFact?.value);
   if (
     !opFact ||
     !op.success ||
+    opFact.key !== productionOperationKey(op.data.operation_id) ||
+    opFact.owner !== OWNER_PRODUCTION ||
+    opFact.facet !== FACET_PRODUCTION_STATE ||
     opFact.owner !== b.cue_operation.owner ||
-    opFact.facet !== b.cue_operation.facet
+    opFact.facet !== b.cue_operation.facet ||
+    opFact.version < b.cue_operation.version
   )
     return undefined;
   const id = op.data.operation_id;
+  // the native object is exactly what Production derives from that operation and its Reserve's locality (the original native validation), and that locality is the enrolment's
+  const reserveFact = state.facts.get(op.data.reserve.fact_key);
+  const reserve = ProductionReserveSchema.safeParse(reserveFact?.value);
+  if (
+    !reserve.success ||
+    reserve.data.locality.world.entity_id !== b.world_id ||
+    reserve.data.locality.locus.entity_id !== b.locus_id
+  )
+    return undefined;
+  const expected = productionTemporalObject(op.data, {
+    worldId: b.world_id,
+    locusId: b.locus_id,
+  });
   const objectFact = state.facts.get(temporalObjectKey(productionObjectId(id)));
   const production = TemporalObjectSchema.safeParse(objectFact?.value);
   const index = BoundaryIndexSchema.safeParse(state.facts.get(TEMPORAL_BOUNDARY_INDEX_KEY)?.value);
@@ -409,22 +438,21 @@ export function if6bAttachedNotice(
   if (!objectFact || !production.success || !index.success || !cue) return undefined;
   const o = production.data;
   const real = index.data.entries.find((en) => en.object_id === o.object_id);
-  const declares = (owner: string, operation: string) =>
-    o.dependencies.find(
-      (d) =>
-        d.stage.owner_operation.owner === owner && d.stage.owner_operation.operation === operation,
-    );
-  const completion = declares(OWNER_PRODUCTION, PRODUCTION_OPERATION_COMPLETE);
-  const acceptance = declares(OWNER_WORLD_STATE, WORLD_OPERATION_ACCEPT_FALLBACK);
+  const loose = (x: TemporalObject) => ({ ...x, last_resolved_basis: null, next_boundary: null });
+  const acceptance = expected.dependencies.find((d) =>
+    canonicalEqual(d.stage, worldAcceptanceStage(id)),
+  );
   if (
     o.object_id !== productionObjectId(id) ||
     o.owning_ref.owner !== OWNER_PRODUCTION ||
     o.owning_ref.process_id !== productionProcessId(id) ||
+    // the canonical native stage identities, reads and produced keys: the completion, the acceptance and (Economy) the realization, exactly as derived
+    !canonicalEqual(loose(o), loose(expected)) ||
+    !canonicalEqual(cue, expected.next_boundary) ||
+    !acceptance?.produces.includes(b.acceptance_key) ||
     !real ||
     real.boundary_id !== cue.boundary_id ||
-    !timeEquals(real.at, cue.at) ||
-    !completion?.produces.includes(productionCompletionKey(id)) ||
-    !acceptance?.produces.includes(b.acceptance_key)
+    !timeEquals(real.at, cue.at)
   )
     return undefined;
   const object = workshopNoticeObject({
@@ -441,6 +469,43 @@ export function if6bAttachedNotice(
     entry: { object_id: object.object_id, boundary_id: real.boundary_id, at: real.at },
     object,
   };
+}
+
+/**
+ * WAIT-4A.2b (R2.2/R2.4): the due roster is only as good as every row of it. Under the successor identity a row is valid only when its object IS the indexed
+ * object (identity, a committed fact at its own key, a valid object), it carries an earned boundary that is the index's own (same boundary and instant, in a
+ * unit comparable with the horizon) and it declares at least one stage. A missing, malformed or mismatched row is NOT "no declarations": it is unresolved
+ * work that may not be overtaken, so the whole roster fails closed (the caller holds) rather than letting a later group be credited past it.
+ */
+export function if6bRosterValid(rows: readonly If6bDueRow[], horizon: CanonicalTime): boolean {
+  return rows.every(({ entry, fact, object, attached }) => {
+    if (!object?.next_boundary || object.dependencies.length === 0) return false;
+    if (
+      !attached &&
+      (!fact ||
+        fact.key !== temporalObjectKey(entry.object_id) ||
+        object.object_id !== entry.object_id)
+    )
+      return false;
+    return (
+      entry.boundary_id === object.next_boundary.boundary_id &&
+      timeEquals(entry.at, object.next_boundary.at) &&
+      compareTime(entry.at, horizon) !== null
+    );
+  });
+}
+
+/** The due roster, or `undefined` when the successor's roster is not whole (see `if6bRosterValid`). Older identities keep the original, unvalidated roster. */
+export function if6bValidDueObjects(
+  state: CampaignState,
+  horizon: CanonicalTime,
+  marker: GmWaitMarker,
+): If6bDueRow[] | undefined {
+  const rows = if6bDueObjects(state, horizon, marker);
+  return gmWaitHistoryCarriesForwardAttachment(marker.policy.history_verification_id) &&
+    !if6bRosterValid(rows, horizon)
+    ? undefined
+    : rows;
 }
 
 /**
@@ -529,7 +594,7 @@ export function if6bDueForOpenWait(
   if (fence.active?.x !== marker.x || fence.unknown !== null) return undefined;
   const boundary = if6bOccurrenceBoundary(state, marker);
   if (!boundary) return undefined;
-  return if6bDueObjects(state, if6bWorkHorizon(boundary, target, fence.stages ?? []), marker);
+  return if6bValidDueObjects(state, if6bWorkHorizon(boundary, target, fence.stages ?? []), marker);
 }
 
 /** The exact indexed declaration, current source reads and prior durable stages qualify before the owner commits. */
@@ -557,7 +622,8 @@ export function if6bStageFor(
   const boundary = if6bOccurrenceBoundary(state, marker.data);
   if (!boundary) return undefined;
   const horizon = if6bWorkHorizon(boundary, authority.data.requested.target, fence.stages ?? []);
-  const due = if6bDueObjects(state, horizon, marker.data);
+  const due = if6bValidDueObjects(state, horizon, marker.data);
+  if (!due) return undefined;
   const declarations = due.flatMap(({ entry, object }) =>
     (object?.dependencies ?? []).map((decl) => ({ entry, decl })),
   );

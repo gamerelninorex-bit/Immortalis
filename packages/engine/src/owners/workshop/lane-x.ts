@@ -8,6 +8,7 @@ import {
   FACET_WORLD_LOCUS,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
   GmWaitByPcIndexSchema,
+  gmWaitHistoryCarriesForwardAttachment,
   gmWaitHistoryCarriesNextEnrolment,
   gmWaitHistoryCarriesQuietAftermath,
   OWNER_EPISTEMIC_ACCESS,
@@ -17,11 +18,13 @@ import {
   JsonValueSchema,
   OWNER_PRODUCTION,
   OWNER_WORLD_STATE,
+  productionCompletionStage,
   productionObjectId,
   productionOperationKey,
   ProductionOperationSchema,
   productionProcessId,
   StageKeySchema,
+  worldAcceptanceStage,
   TEMPORAL_STATE_KEY,
   TemporalObjectSchema,
   temporalGmWaitByPcKey,
@@ -194,6 +197,56 @@ function isEnrolledEconomyStage(
   );
 }
 
+/**
+ * WAIT-4A.2b (R2.2/R2.4/N-1): under the forward-attachment identity a Production-native stage (the completion, the World-State acceptance, the draft Economy
+ * realization) is creditable by the OPEN X only when it is EXACTLY a stage of the enrolled cue operation's own native object: the cue is the enrolment's pinned
+ * Production operation at its canonical key, owner and facet (never an earlier version), the object has the canonical identity and process derived from that
+ * operation and is its original native object (the native validation), its indexed boundary is its own, and the declaration is one of that operation's native
+ * stage identities. A FOREIGN object's incidental read of the cue, or an object whose process merely names it, is not the enrolled cue. The original-policy
+ * verifier is unchanged and keeps its original test.
+ */
+export function workshopExactEnrolledNativeStage(
+  state: CampaignState,
+  cue: WorkshopFactRef,
+  object: TemporalObject,
+  entry: BoundaryIndex["entries"][number],
+  declaration: DependencyDeclaration,
+  stageClass: "D3_COMPLETION" | "FIXTURE_ECONOMY_DRAFT",
+): boolean {
+  const fact = state.facts.get(cue.key);
+  const op = ProductionOperationSchema.safeParse(fact?.value);
+  if (
+    !fact ||
+    !op.success ||
+    cue.owner !== OWNER_PRODUCTION ||
+    cue.facet !== FACET_PRODUCTION_STATE ||
+    fact.key !== productionOperationKey(op.data.operation_id) ||
+    fact.owner !== cue.owner ||
+    fact.facet !== cue.facet ||
+    fact.version < cue.version
+  )
+    return false;
+  const id = op.data.operation_id;
+  const stage = declaration.stage;
+  const native =
+    stageClass === "D3_COMPLETION"
+      ? canonicalEqual(stage, productionCompletionStage(id)) ||
+        canonicalEqual(stage, worldAcceptanceStage(id))
+      : canonicalEqual(stage, economyRealizationStage(id));
+  return (
+    native &&
+    object.dependencies.some((d) => canonicalEqual(d, declaration)) &&
+    object.object_id === productionObjectId(id) &&
+    object.owning_ref.owner === OWNER_PRODUCTION &&
+    object.owning_ref.process_id === productionProcessId(id) &&
+    entry.object_id === object.object_id &&
+    !!object.next_boundary &&
+    entry.boundary_id === object.next_boundary.boundary_id &&
+    compareTime(entry.at, object.next_boundary.at) === 0 &&
+    productionObjectViolation(object, state, false) === null
+  );
+}
+
 export function workshopLaneXAdmission(
   profile: WorkshopFixtureIdentity,
   fixture: WorkshopLaneXFixture,
@@ -280,14 +333,29 @@ export function workshopLaneXAdmission(
       )
         return undefined;
       if (spec.class === "D3_COMPLETION" || spec.class === "FIXTURE_ECONOMY_DRAFT") {
-        const opKey = binding.data.binding.cue_operation.key;
-        if (
-          earned.object.owning_ref.process_id !== opKey &&
-          !earned.object.dependencies.some((d) =>
-            d.reads.some((read) => read.source.fact_key === opKey),
+        if (gmWaitHistoryCarriesForwardAttachment(marker.data.policy.history_verification_id)) {
+          if (
+            !workshopExactEnrolledNativeStage(
+              state,
+              binding.data.binding.cue_operation,
+              earned.object,
+              earned.entry,
+              earned.dep,
+              spec.class,
+            )
           )
-        )
-          return undefined;
+            return undefined;
+        } else {
+          // the ORIGINAL policies' own test, unchanged: a declaration of the object reads the enrolled cue, or the object's process is the cue
+          const opKey = binding.data.binding.cue_operation.key;
+          if (
+            earned.object.owning_ref.process_id !== opKey &&
+            !earned.object.dependencies.some((d) =>
+              d.reads.some((read) => read.source.fact_key === opKey),
+            )
+          )
+            return undefined;
+        }
       }
       const provider = owners.find(
         (o) => o.provider.owner === spec.owner && o.provider.operation === spec.operation,
