@@ -5,10 +5,11 @@
 // live GM wait, an AI GM, a named client or a retained-storage result. The quiet wait is the Lane X route with ONE change, the target: it lies before
 // every indexed boundary (see g1-quiet-seal.test.ts, whose characterisation of the refused terminal this slice turns into a positive).
 //
-// NOT claimed: a second COMPLETE wait crossing the stale cue (WAIT-4A.2 / R-7(2)), calendar retirement, a new stop reason, historical migration, R-8.5
+// NOT claimed: a second COMPLETE wait crossing the stale cue (WAIT-4A.2b / R-7(2)), calendar retirement, a new stop reason, historical migration, R-8.5
 // WITHDRAWN, production activation, or any live GM / client behaviour.
 import { describe, expect, it } from "vitest";
 import {
+  GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
   GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
   GM_WAIT_IF6B_POLICY,
@@ -468,7 +469,7 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
     }
   });
 
-  it("blocks the next enrolment's DERIVATION before the terminal and allows it after, with the same owner and the original schedule intact (genuinely authorized x2)", async () => {
+  it("blocks the next enrolment's DERIVATION before the terminal and allows it after, with the same owner and the original schedule intact (genuinely authorized x2); a raw commit is held", async () => {
     const r = await reconciled();
     try {
       const { store, enrolment, duty, publisher, clock, proof, signed, object, x } = r;
@@ -510,18 +511,18 @@ describe("WAIT-4A.1 the quiet aftermath: World-State settles the reservation of 
       expect(
         (WorkshopNoticeEnrolmentSchema.parse(next!.writes[0]!.value).state as any).status,
       ).toBe("PENDING");
-      // RESIDUAL (WAIT-4A.2 / #128), pinned so it is not hidden: COMMITTING that second enrolment is still refused by W2. The group pins the clock, and the
-      // clock's last writer is X's own seal group, so the owner group "depends on" the wait it follows. This slice does not touch that rule.
+      // WAIT-4A.2a (#128): the group pins the clock, whose last writer is X's own seal group, and the by-PC index, whose last writer is X's reconciliation. Both are
+      // pinned READS of the settled predecessor. A raw commit without the verified original proof of the NEW X is held (the full lifecycle is wait-4a2a-next-enrolment.test.ts).
       const sealGroup = store.getFact(temporalTransactionKey(`gm-wait:${x}`))!.provenance.group_id;
       expect(next!.depends_on).toContain(sealGroup);
       expect(store.getFact(TEMPORAL_STATE_KEY)!.provenance.group_id).toBe(sealGroup);
       const head = store.head();
       expect(await store.commit(next!)).toMatchObject({
         ok: false,
-        error: { details: { reason: "GM_WAIT_STAGE_CLAIM_UNSOURCED" } },
+        error: { details: { reason: "GM_WAIT_PROOF_MISSING" } },
       });
       expect(store.head()).toEqual(head);
-      // NOT claimed: a second complete wait crossing the stale cue (WAIT-4A.2)
+      // NOT claimed: a second complete wait crossing the stale cue (WAIT-4A.2b)
     } finally {
       await r.h.campaign.close().catch(() => undefined);
     }
@@ -585,15 +586,24 @@ describe("WAIT-4A.1 original generations are frozen history: G1 replays unchange
       laneX: { economyDraft: false, choiceSha256: "b".repeat(64) },
     });
     expect(gmWaitHistoryCarriesQuietAftermath(fid)).toBe(true);
-    expect(fid).toContain(FORWARD_SEG + GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT);
+    expect(fid).toContain(
+      FORWARD_SEG + GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT + GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
+    );
     // each class lists its own G1 entry and never the other class's
     const draft = workshopCandidates(inputs, current).map((c) => c.id);
-    expect(draft).toEqual(["CURRENT", "G1_DRAFT_148", "B3E_DRAFT_146", "G0_RESOLVER_149", "G0"]);
+    expect(draft).toEqual([
+      "CURRENT",
+      "WAIT_4A1_DRAFT_152",
+      "G1_DRAFT_148",
+      "B3E_DRAFT_146",
+      "G0_RESOLVER_149",
+      "G0",
+    ]);
     const fwd = workshopCandidates(
       { ...inputs, laneX: { economyDraft: false, choiceSha256: "b".repeat(64) } },
       forward,
     ).map((c) => c.id);
-    expect(fwd).toEqual(["CURRENT", "G1_FORWARD_148", "B3E_FORWARD_146"]);
+    expect(fwd).toEqual(["CURRENT", "WAIT_4A1_FORWARD_152", "G1_FORWARD_148", "B3E_FORWARD_146"]);
   });
 
   it.each([

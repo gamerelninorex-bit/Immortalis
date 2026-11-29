@@ -1,4 +1,8 @@
-import { OWNER_PRODUCTION, gmWaitHistoryCarriesQuietAftermath } from "@immortalis/contracts";
+import {
+  OWNER_PRODUCTION,
+  gmWaitHistoryCarriesNextEnrolment,
+  gmWaitHistoryCarriesQuietAftermath,
+} from "@immortalis/contracts";
 import { productionObjectViolation } from "../../production/admission.ts";
 import {
   AccessDisseminationEventSchema,
@@ -12,7 +16,9 @@ import {
   WorkshopCharterSchema,
   WorkshopDutySchema,
   WorkshopNoticeEnrolmentSchema,
+  WorkshopNoticeReservationSchema,
   WorkshopSensoryCloseSchema,
+  workshopReservationKey,
 } from "../../../../contracts/src/workshop-opening.ts";
 import type { CampaignState } from "../../commit/campaign-core.ts";
 import { deriveWorkshopDuty } from "./actor-duty.ts";
@@ -183,13 +189,15 @@ export function workshopGroupCheck(
       if (!parsed.success) break;
       const e = parsed.data;
       if (e.state.status === "PENDING")
-        expected = deriveNoticeEnrolment(
-          view,
-          e.binding.x,
-          e.binding.duty.key,
-          historyId,
-          noticeSource,
-        );
+        expected =
+          // WAIT-4A.2a: a NEW enrolment over a SETTLED predecessor reservation exists only under the selected generation that carries the next-enrolment segment
+          found.expected_version === 0 &&
+          WorkshopNoticeReservationSchema.safeParse(
+            view.get(workshopReservationKey(view.campaign_id, e.binding.pc_id))?.value,
+          ).data?.state.status === "SETTLED_NOT_OCCURRED" &&
+          !gmWaitHistoryCarriesNextEnrolment(workshopHistoryIdOf(historyId))
+            ? undefined
+            : deriveNoticeEnrolment(view, e.binding.x, e.binding.duty.key, historyId, noticeSource);
       else if (e.state.status === "OCCURRED" || e.state.status === "INELIGIBLE_AT_BOUNDARY")
         expected = deriveNoticeOccurrence(view, found.key, noticeSource);
       else if (

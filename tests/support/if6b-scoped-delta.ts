@@ -17,6 +17,11 @@ export const G1_HEAD_COMMIT = "e86608212e81505fe416b404ba19d23ea1015ca3";
 /** if6b-stage.ts at WAIT-4A.1: the forward-class identity check also accepts the quiet-aftermath segment between the forward segment and the G1 one. */
 export const WAIT_4A1_IF6B_ENGINE_SHA256 =
   "edc930e0640955cc6764354328bfd4bf7e0362f55d2a6263a45f434a1ee5b526";
+/** The merged WAIT-4A.1 (#152) head: the immutable end of its slice (if6b-stage.ts at this commit has the WAIT_4A1 sha256 above). */
+export const WAIT_4A1_HEAD_COMMIT = "5d52b82a39172f715af02c3152d54f1f47c58068";
+/** if6b-stage.ts at WAIT-4A.2a: adds the optional `verifyNextEnrolment` seam, and the forward-class identity check also accepts the next-enrolment segment before the quiet-aftermath one. */
+export const WAIT_4A2A_IF6B_ENGINE_SHA256 =
+  "d469dbb1d0660a56d2a12983a93e53859b81da2859cbd78c1d3fae43bb0150d2";
 export const atB3EconomyBase = (path: string): Buffer =>
   execFileSync("git", ["show", `${B3_E_BASE_COMMIT}:${path}`]);
 export const IF6B_SETTLEMENT_PATH = "packages/engine/src/temporal/if6b-settlement.ts";
@@ -27,7 +32,7 @@ export const IF6B_SHARED_DELTAS: Readonly<
 > = {
   "packages/contracts/src/temporal-custody.ts": {
     base: "549da088bd33c78c471832f1e20dde0c4395e907933b5da02a78236a264f14f8",
-    head: "3b3f50c60b624897323f2f109bb52ad660bf0a9c87cab1ebf75195aba8692d3f",
+    head: "a92f64b46f83c221d8a81bf70a4f289e6b6fd91b8c3a4f23f437765515ebab63",
   },
   "packages/engine/src/commit/campaign-core.ts": {
     base: "41c21034ec40099d606c8672db4e84edf6dfdd4b3221ae3d3d8b8898945d07fc",
@@ -39,7 +44,7 @@ export const IF6B_SHARED_DELTAS: Readonly<
   },
   "packages/engine/src/gm-wait-custody.ts": {
     base: "ae884c3cf10c9270f5243368c6fa38ce370d04f888a08165df4de1de752ff0b2",
-    head: "d135d99acfc2f2d73036b04809cc0165df01d273ef8b3fbc954ab000a26af316",
+    head: "594aed7b9783aac679bcd980c61014218b3d97c263af8e0f7c86a984662d3426",
   },
   "packages/engine/src/production/admission.ts": {
     base: "643166b1a7a3cb1df6fec2b22aefa1a2967145a2f31041b3cbe6dc470bbf5989",

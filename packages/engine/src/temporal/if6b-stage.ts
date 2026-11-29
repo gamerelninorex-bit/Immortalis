@@ -4,6 +4,7 @@ import {
   FACET_ECONOMY_STATE,
   FACET_PRODUCTION_STATE,
   GM_WAIT_IF6B_POLICY,
+  GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
   GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
   FACET_WORLD_LOCUS,
@@ -39,6 +40,8 @@ import {
 } from "@immortalis/contracts";
 import { groupSha256, type CampaignState } from "../commit/campaign-core.ts";
 import { deriveGmWaitFence, gmWaitFenceOf, type GmWaitFence } from "../gm-wait-custody.ts";
+/** The one definition of "a group identity only the kernel's own X groups carry", for owner verifiers that must tell a pinned read of a settled X from a claim. */
+export { gmWaitGroupIdNamesX } from "../gm-wait-custody.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { stageGroupId, stageIntentId } from "./identity.ts";
 
@@ -240,6 +243,16 @@ export interface If6bAdmission {
     group: CommitGroup,
     state: CampaignState,
   ) => import("@immortalis/contracts").GmWaitMarker | undefined;
+  /**
+   * WAIT-4A.2a: the next fresh INITIAL enrolment of a PC whose previous ordinary quiet wait is fully settled. Returns the verified facts only when the group is, byte
+   * for byte, what the owner independently re-derives (signed original preparation, every T0 witness, current source refs) over the settled predecessor, under a
+   * history identity that carries the next-enrolment segment, and every X-named dependency of the group is exactly a canonical pinned read of that predecessor.
+   * The caller (custody) additionally requires the verified original proof of the new X when the commit is live.
+   */
+  readonly verifyNextEnrolment?: (
+    group: CommitGroup,
+    state: CampaignState,
+  ) => { readonly x: string; readonly pc: string; readonly previousX: string } | undefined;
   readonly permitsReconcile?: (
     marker: import("@immortalis/contracts").GmWaitMarker,
     state: CampaignState,
@@ -273,6 +286,14 @@ export function installIf6b<T extends HistoryAdmission>(admission: T, policy: If
         ) ||
         historyId.endsWith(
           B3_ECONOMY_FORWARD_HISTORY_SEGMENT +
+            GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT +
+            GM_WAIT_IF6B_QUIET_SEAL_SEGMENT +
+            "+" +
+            IF6B_POLICY,
+        ) ||
+        historyId.endsWith(
+          B3_ECONOMY_FORWARD_HISTORY_SEGMENT +
+            GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT +
             GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT +
             GM_WAIT_IF6B_QUIET_SEAL_SEGMENT +
             "+" +

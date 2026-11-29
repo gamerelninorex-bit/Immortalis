@@ -22,6 +22,7 @@ import {
   FACET_WORLD_LOCUS,
   OWNER_WORLD_STATE,
   fail,
+  gmWaitHistoryCarriesNextEnrolment,
   gmWaitHistoryCarriesQuietAftermath,
   gmWaitIndexIsTerminal,
   ok,
@@ -194,6 +195,13 @@ const X_GROUP_ID_PREFIXES = [
 ] as const;
 const X_GROUP_ID_SHAPE =
   /^(?:gm-wait-(?:marker|open|no-open|reconcile)-group:|transaction-group:gm-wait:)[0-9a-f]{64}$/;
+/**
+ * Whether a group identity is one only the kernel's own X groups carry. A LIVE publication is judged by prefix, a REPLAYED entry only by the exact X-shaped
+ * identity. The one definition for the fence (a dependency on one is a claim to be a stage of X) and for an owner verifier that must tell a canonical pinned read
+ * of a settled X from such a claim.
+ */
+export const gmWaitGroupIdNamesX = (id: string, live: boolean): boolean =>
+  live ? X_GROUP_ID_PREFIXES.some((p) => id.startsWith(p)) : X_GROUP_ID_SHAPE.test(id);
 
 /**
  * What, if anything, a group CLAIMS about a GM wait: a cause that names the wait, or a dependency on one of the wait's own kernel groups. These are the
@@ -521,6 +529,27 @@ export function gmWaitFenceViolation(
       "GM_WAIT_INTERRUPTED_RESUME_UNAUTHORIZED",
       "the interrupted remainder requires a separately authenticated choice at its decision opportunity",
     );
+  // WAIT-4A.2a: the next-enrolment invoker is that one operation's alone. A group it publishes must be the exact next enrolment the selected generation's owner
+  // verifier admits over a settled predecessor: a first enrolment, the quiet terminal, a stage, a custody write or anything else holding the same-X proof is refused
+  // here, and a missing state or verifier fails closed. Every other route (the store, the other invokers) is judged exactly as before.
+  if (live && publishedAsNextEnrolment(group)) {
+    const next =
+      !custody &&
+      resume !== true &&
+      state &&
+      !fence.active &&
+      fence.unknown === null &&
+      gmWaitClaimOf(group, live) !== null
+        ? if6bAdmissionOf(admission)?.verifyNextEnrolment?.(group, state)
+        : undefined;
+    if (!next)
+      return refuse(
+        "KEY_NOT_ADMITTED",
+        "GM_WAIT_NEXT_ENROLMENT_ONLY",
+        "the next-enrolment invoker publishes only the exact next enrolment over a settled predecessor under the selected generation",
+      );
+    return nextEnrolmentProofViolation(group, next.x, live);
+  }
   if (!custody && resume !== true) {
     const claim = gmWaitClaimOf(group, live);
     if (claim !== null) {
@@ -538,6 +567,10 @@ export function gmWaitFenceViolation(
       if (state && !fence.active && fence.unknown === null) {
         const quiet = if6bAdmissionOf(admission)?.verifyQuietAftermath?.(group, state);
         if (quiet) return live ? proofViolation(group, quiet, live) : null;
+        // WAIT-4A.2a: the next fresh INITIAL enrolment of the same PC after its settled ordinary quiet wait. Its only X-named dependencies are canonical pinned
+        // reads of that predecessor (never a claim to perform a stage of it); a LIVE commit needs the verified original proof of the NEW X, replay needs none.
+        const next = if6bAdmissionOf(admission)?.verifyNextEnrolment?.(group, state);
+        if (next) return live ? nextEnrolmentProofViolation(group, next.x, live) : null;
       }
       return refuse(
         "KEY_NOT_ADMITTED",
@@ -629,9 +662,15 @@ export function gmWaitOriginProof(input: {
       );
 }
 
-const liveProofs = new Map<string, GmWaitOriginProof>();
+/** `nextEnrolmentOnly`: the group is being published by the next-enrolment invoker, which is that one operation's alone (see `gmWaitFenceViolation`). */
+const liveProofs = new Map<
+  string,
+  { readonly proof: GmWaitOriginProof; readonly nextEnrolmentOnly: boolean }
+>();
 const proofFor = (group: CommitGroup): GmWaitOriginProof | undefined =>
-  liveProofs.get(sha256Canonical(group));
+  liveProofs.get(sha256Canonical(group))?.proof;
+const publishedAsNextEnrolment = (group: CommitGroup): boolean =>
+  liveProofs.size > 0 && liveProofs.get(sha256Canonical(group))?.nextEnrolmentOnly === true;
 
 // ---------------------------------------------------------------------------------------------
 // Custody policy (what qualifies a preparation)
@@ -802,6 +841,32 @@ function proofViolation(group: CommitGroup, marker: GmWaitMarker, live: boolean)
     return bad(
       "GM_WAIT_PROOF_MISMATCH",
       "the verified original session and request do not derive the X this custody write names",
+    );
+  return null;
+}
+
+/**
+ * WAIT-4A.2a: the live proof of a NEW wait's enrolment. R-6 publishes the enrolment before the marker, so there is no marker to read the recorded digests from:
+ * the verified original proof must derive exactly the X the owner's signed preparation and the enrolment bind. The owner admission has already re-derived the
+ * group from that signed preparation; this binds it to the verified original request that is publishing it, so a raw, identical group is held.
+ */
+function nextEnrolmentProofViolation(
+  group: CommitGroup,
+  x: string,
+  live: boolean,
+): Rejection | null {
+  if (!live) return null;
+  const proof = proofFor(group);
+  if (!proof)
+    return bad(
+      "GM_WAIT_PROOF_MISSING",
+      "no verified original configured-GM proof is present for this publication: the next enrolment is held",
+    );
+  const d = GmWaitOriginProof.derive(proof);
+  if (!d || d.x !== x)
+    return bad(
+      "GM_WAIT_PROOF_MISMATCH",
+      "the verified original session and request do not derive the X this enrolment names",
     );
   return null;
 }
@@ -1918,9 +1983,10 @@ export class GmWaitCustody {
   async #publish(
     group: CommitGroup,
     proof: GmWaitOriginProof | undefined,
+    nextEnrolmentOnly = false,
   ): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
     const digest = sha256Canonical(group);
-    if (proof) liveProofs.set(digest, proof);
+    if (proof) liveProofs.set(digest, { proof, nextEnrolmentOnly });
     try {
       return await this.#store.commit(group);
     } finally {
@@ -2094,6 +2160,193 @@ export class GmWaitCustody {
     return (
       this.#settledQuiet(intentId, d) ??
       fail("GM_WAIT_X_CONFLICT", "no aftermath committed under this identity")
+    );
+  }
+
+  /**
+   * WAIT-4A.2a: the answer of a next-enrolment intent that already committed. A receipt is returned ONLY when the persisted committed group is, independently
+   * re-read from the store, the fresh INITIAL enrolment of THIS proof's own X: World-State's owner and facet, this campaign, the receipt's own intent and group,
+   * exactly the two writes of an enrolment and its PC reservation (the reservation naming the same X, PC, enrolment and binding digest), the group and intent
+   * identities recomputing from the committed writes, and the enrolment fact still being persisted. The proof is the only authority for X: a proof of another wait,
+   * an unrelated or non-enrolment receipt, and any caller group that differs from the committed one are conflicts, never a receipt labelled with a caller identity.
+   */
+  #nextEnrolment(
+    intentId: string,
+    d: { x: string },
+    expected?: CommitGroup,
+  ): Result<GmWaitCommitted, GmWaitWriteError> | null {
+    const receipt = this.#store.lookupReceipt(intentId);
+    if (!receipt) return null;
+    const conflict = (why: string) => fail("GM_WAIT_X_CONFLICT", why);
+    const committed = this.#store.committedGroup(intentId);
+    const campaign = this.#store.head().campaign_id;
+    if (!committed)
+      return conflict("this receipt is not the enrolment of a wait this proof opened");
+    if (expected && !canonicalEqual(committed, expected))
+      return conflict("the supplied enrolment is not the one that committed under this identity");
+    const field = (v: unknown, ...path: string[]): unknown =>
+      path.reduce<unknown>(
+        (o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined),
+        v,
+      );
+    const enrolment = committed.writes.find(
+      (w) =>
+        field(w.value, "binding", "x") === d.x &&
+        field(w.value, "state", "status") === "PENDING" &&
+        w.expected_version === 0,
+    );
+    const reservation = committed.writes.find((w) => w !== enrolment);
+    const persisted = enrolment ? this.#store.getFact(enrolment.key) : undefined;
+    const digest = sha256Canonical([
+      campaign,
+      committed.rule,
+      ...committed.writes.map(({ key, value, expected_version }) => ({
+        key,
+        value,
+        expected_version,
+      })),
+    ]);
+    if (
+      receipt.intent_id !== intentId ||
+      receipt.group_id !== committed.group_id ||
+      receipt.campaign_id !== campaign ||
+      committed.campaign_id !== campaign ||
+      committed.intent_id !== intentId ||
+      committed.group_id !== `workshop-group:${digest}` ||
+      committed.intent_id !== `workshop-intent:${digest}` ||
+      committed.owner !== OWNER_WORLD_STATE ||
+      committed.facet !== FACET_WORLD_LOCUS ||
+      committed.writes.length !== 2 ||
+      committed.writes.some(
+        (w) => w.owner !== OWNER_WORLD_STATE || w.facet !== FACET_WORLD_LOCUS,
+      ) ||
+      !enrolment ||
+      !reservation ||
+      field(enrolment.value, "binding", "campaign_id") !== campaign ||
+      field(reservation.value, "campaign_id") !== campaign ||
+      field(reservation.value, "x") !== d.x ||
+      field(reservation.value, "pc_id") !== field(enrolment.value, "binding", "pc_id") ||
+      field(reservation.value, "enrolment_key") !== enrolment.key ||
+      field(reservation.value, "binding_sha256") !==
+        sha256Canonical(field(enrolment.value, "binding")) ||
+      !persisted ||
+      persisted.version < 1
+    )
+      return conflict("this receipt is not the next enrolment of the wait this proof opened");
+    // The receipt is a NEXT enrolment, never a first one: it replaced a prior reservation, it was published under the selected next-enrolment generation, and the
+    // predecessor it pinned is read back from the ORIGINAL committed history (the current slot and index have advanced past it by now): the one X it names is a
+    // settled ordinary quiet wait whose reconciliation wrote the exact index version, and whose terminal wrote the exact reservation version, it read.
+    const pc = field(enrolment.value, "binding", "pc_id");
+    const indexKey = typeof pc === "string" ? temporalGmWaitByPcKey(pc) : undefined;
+    const slotRead = committed.reads.find((r) => r.key === reservation.key);
+    const indexRead = indexKey ? committed.reads.find((r) => r.key === indexKey) : undefined;
+    const reconcilePrefix = "gm-wait-reconcile-group:";
+    const reconciles = committed.depends_on.filter((dep) => dep.startsWith(reconcilePrefix));
+    const previous =
+      reconciles.length === 1 ? reconciles[0]!.slice(reconcilePrefix.length) : undefined;
+    const sealKey = previous ? temporalTransactionKey(gmWaitTransactionId(previous)) : undefined;
+    const marker = previous
+      ? parseMarker(this.#store.getFact(temporalGmWaitMarkerKey(previous)))
+      : undefined;
+    const seal = sealKey
+      ? GmWaitStagedTransactionSchema.safeParse(this.#store.getFact(sealKey)?.value)
+      : undefined;
+    const reconciled =
+      previous && indexKey
+        ? this.#store.committedGroup(gmWaitReconcileIntentId(previous))
+        : undefined;
+    const reconciledIndex = reconciled?.writes.find((w) => w.key === indexKey);
+    const settledEnrolment = marker ? this.#store.getFact(marker.preparation.fact.key) : undefined;
+    const settledGroup = settledEnrolment?.provenance.group_id.startsWith("workshop-group:")
+      ? this.#store.committedGroup(
+          settledEnrolment.provenance.group_id.replace("workshop-group:", "workshop-intent:"),
+        )
+      : undefined;
+    const settledSlot = settledGroup?.writes.find((w) => w.key === reservation.key);
+    const named = new Set([
+      previous ? gmWaitReconcileGroupId(previous) : "",
+      previous ? transactionGroupId(gmWaitTransactionId(previous)) : "",
+    ]);
+    if (
+      !previous ||
+      previous === d.x ||
+      reservation.expected_version < 1 ||
+      !slotRead ||
+      slotRead.version !== reservation.expected_version ||
+      !gmWaitHistoryCarriesNextEnrolment(
+        field(enrolment.value, "binding", "policy", "history_verification_id") as
+          string | undefined,
+      ) ||
+      committed.depends_on.some((dep) => gmWaitGroupIdNamesX(dep, true) && !named.has(dep)) ||
+      !marker ||
+      marker.x !== previous ||
+      marker.campaign_id !== campaign ||
+      marker.pc_id !== pc ||
+      !gmWaitHistoryCarriesQuietAftermath(marker.policy.history_verification_id) ||
+      !seal?.success ||
+      seal.data.x !== previous ||
+      seal.data.stages.length > 0 ||
+      seal.data.outcome.stop_reason !== "TARGET_REACHED" ||
+      seal.data.outcome.remainder !== null ||
+      !indexRead ||
+      !reconciled ||
+      reconciled.group_id !== gmWaitReconcileGroupId(previous) ||
+      !reconciledIndex ||
+      indexRead.version !== reconciledIndex.expected_version + 1 ||
+      !settledEnrolment ||
+      field(settledEnrolment.value, "state", "status") !== "SETTLED_NOT_OCCURRED" ||
+      field(settledEnrolment.value, "state", "terminal", "key") !== sealKey ||
+      field(settledEnrolment.value, "binding", "x") !== previous ||
+      !settledGroup ||
+      !settledSlot ||
+      field(settledSlot.value, "x") !== previous ||
+      field(settledSlot.value, "state", "status") !== "SETTLED_NOT_OCCURRED" ||
+      slotRead.version !== settledSlot.expected_version + 1
+    )
+      return conflict(
+        "this receipt is not a next enrolment over a settled ordinary quiet wait of the same PC",
+      );
+    return ok(this.#result({ receipt, replayed: true }, d.x));
+  }
+
+  /**
+   * WAIT-4A.2a: publishes the owner's next INITIAL enrolment (World-State PENDING enrolment and PC reservation) under the verified original proof of its own, NEW
+   * X. The proof is the only addition: admission still re-derives the group from committed facts and the signed original preparation, and refuses anything but the
+   * exact enrolment of a PC whose previous ordinary quiet wait is settled, so this is not a general way to publish an owner group. A retry of a group that already
+   * committed is answered only under `#nextEnrolment`. Existing store idempotency is never authority to publish a novel group.
+   */
+  async publishNextEnrolment(
+    proof: GmWaitOriginProof,
+    group: CommitGroup,
+  ): Promise<Result<GmWaitCommitted, GmWaitWriteError>> {
+    const d = GmWaitOriginProof.derive(proof);
+    if (!d) return fail("GM_WAIT_IDENTITY_INVALID", "the original proof does not derive an X");
+    const done = this.#nextEnrolment(group.intent_id, d, group);
+    if (done) return done;
+    const names = group.writes.some(
+      (w) =>
+        group.owner === OWNER_WORLD_STATE &&
+        (w.value as { binding?: { x?: unknown } } | null)?.binding?.x === d.x,
+    );
+    if (!names)
+      return fail(
+        "GM_WAIT_X_CONFLICT",
+        "this group is not an enrolment of the wait this proof opened",
+      );
+    const committed = await this.#publish(group, proof, true);
+    return committed.ok ? ok(this.#result(committed.value, d.x)) : committed;
+  }
+
+  /** WAIT-4A.2a: the original receipt of a next enrolment that already committed, for the proof's own X only (the X comes from the proof, never from the caller). */
+  originalNextEnrolment(
+    proof: GmWaitOriginProof,
+    intentId: string,
+  ): Result<GmWaitCommitted, GmWaitWriteError> {
+    const d = GmWaitOriginProof.derive(proof);
+    if (!d) return fail("GM_WAIT_IDENTITY_INVALID", "the original proof does not derive an X");
+    return (
+      this.#nextEnrolment(intentId, d) ??
+      fail("GM_WAIT_X_CONFLICT", "no enrolment committed under this identity")
     );
   }
 

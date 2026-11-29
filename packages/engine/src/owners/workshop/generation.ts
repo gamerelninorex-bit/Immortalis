@@ -1,4 +1,5 @@
 import {
+  GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
   GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
   GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
   type SourceRef,
@@ -78,6 +79,8 @@ export function composeWorkshopIdentity(
     readonly quietSealSegment?: string;
     /** WAIT-4A.1: the quiet aftermath (World-State terminal) exists only under this segment, immediately before the G1 segment */
     readonly quietAftermathSegment?: string;
+    /** WAIT-4A.2a: the next enrolment after a settled quiet wait exists only under this segment, immediately before the quiet-aftermath segment */
+    readonly nextEnrolmentSegment?: string;
   },
 ): string {
   const workshopId = `${inputs.base}+B3-WORKSHOP-OWNER-V1:${inputs.profileSha256}${
@@ -91,6 +94,7 @@ export function composeWorkshopIdentity(
       : "") +
     (inputs.laneX.choiceSha256 !== undefined ? "+B3-CHOICE:" + inputs.laneX.choiceSha256 : "") +
     (terminal.economyForwardSegment ?? "") +
+    (terminal.nextEnrolmentSegment ?? "") +
     (terminal.quietAftermathSegment ?? "") +
     (terminal.quietSealSegment ?? "") +
     "+" +
@@ -225,6 +229,60 @@ export const WORKSHOP_GENERATION_G1_FORWARD: WorkshopGeneration = Object.freeze(
   },
 });
 
+/** The catalogue digest #152 (WAIT-4A.1, merged at main 5d52b82) published under. A frozen literal. */
+export const WORKSHOP_4A1_CATALOGUE_SHA256 =
+  "77158b1d13be14b7df00a58297e8413021c463e20d3a8542f38e8f9a8bf633f8";
+/** The WAIT-4A.1 quiet-aftermath segment exactly as #152 accepted it. A frozen literal, deliberately NOT the live constant. */
+export const WORKSHOP_4A1_QUIET_AFTERMATH_SEGMENT =
+  "+WAIT-4A1-QUIET-AFTERMATH-V1@2026-11-28T15:14:39.412Z";
+
+/**
+ * #152's accepted DRAFT-class generation (main 5d52b82), frozen and self-contained: G0's literal base, the draft flag, the choice tail, the WAIT-4A.1
+ * quiet-aftermath segment and the G1 quiet-seal segment as #152 spelled them and the G0 terminal IF-6b segment. It carries NO next-enrolment segment: a
+ * lineage chartered under it replays the quiet seal and the quiet terminal exactly as before, and a build refuses a next enrolment under it.
+ */
+export const WORKSHOP_GENERATION_4A1_DRAFT: WorkshopGeneration = Object.freeze({
+  id: "WAIT_4A1_DRAFT_152",
+  catalogueSha256: WORKSHOP_4A1_CATALOGUE_SHA256,
+  identity: (inputs: WorkshopIdentityInputs) => {
+    const workshopId = `${WORKSHOP_G0_FIXTURE_BASE}+B3-WORKSHOP-OWNER-V1:${inputs.profileSha256}${
+      inputs.noticeVerificationId !== undefined ? `:${inputs.noticeVerificationId}` : ""
+    }`;
+    if (!inputs.laneX) return workshopId;
+    return (
+      workshopId +
+      (inputs.laneX.economyDraft ? "+FIXTURE-ECONOMY-REALIZATION-DRAFT-V1" : "") +
+      (inputs.laneX.choiceSha256 !== undefined ? "+B3-CHOICE:" + inputs.laneX.choiceSha256 : "") +
+      WORKSHOP_4A1_QUIET_AFTERMATH_SEGMENT +
+      WORKSHOP_G1_QUIET_SEAL_SEGMENT +
+      "+" +
+      WORKSHOP_G0_IF6B_POLICY
+    );
+  },
+});
+
+/** #152's accepted FORWARD-class generation (main 5d52b82), frozen and self-contained, with its own class authority. */
+export const WORKSHOP_GENERATION_4A1_FORWARD: WorkshopGeneration = Object.freeze({
+  id: "WAIT_4A1_FORWARD_152",
+  catalogueSha256: WORKSHOP_4A1_CATALOGUE_SHA256,
+  economyClass: "ECONOMY_REALIZED_ACCESS_FORWARD",
+  identity: (inputs: WorkshopIdentityInputs) => {
+    const workshopId = `${WORKSHOP_G0_FIXTURE_BASE}+B3-WORKSHOP-OWNER-V1:${inputs.profileSha256}${
+      inputs.noticeVerificationId !== undefined ? `:${inputs.noticeVerificationId}` : ""
+    }`;
+    if (!inputs.laneX) return workshopId;
+    return (
+      workshopId +
+      (inputs.laneX.choiceSha256 !== undefined ? "+B3-CHOICE:" + inputs.laneX.choiceSha256 : "") +
+      WORKSHOP_B3E_FORWARD_SEGMENT +
+      WORKSHOP_4A1_QUIET_AFTERMATH_SEGMENT +
+      WORKSHOP_G1_QUIET_SEAL_SEGMENT +
+      "+" +
+      WORKSHOP_G0_IF6B_POLICY
+    );
+  },
+});
+
 /**
  * The generation a build writes NEW history under. Today it spells exactly G0's recipe from the live constants; a successor
  * generation changes THIS entry (its recipe and its catalogue pointer) in the same change that appends G0's frozen entry above
@@ -237,6 +295,7 @@ export const workshopCurrentGeneration = (liveIf6bPolicy: string): WorkshopGener
     identity: (inputs: WorkshopIdentityInputs) =>
       composeWorkshopIdentity(inputs, {
         if6bPolicy: liveIf6bPolicy,
+        nextEnrolmentSegment: GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
         quietAftermathSegment: GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
         quietSealSegment: GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
       }),
@@ -254,6 +313,7 @@ export const workshopEconomyForwardGeneration = (
       composeWorkshopIdentity(inputs, {
         if6bPolicy,
         economyForwardSegment,
+        nextEnrolmentSegment: GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT,
         quietAftermathSegment: GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
         quietSealSegment: GM_WAIT_IF6B_QUIET_SEAL_SEGMENT,
       }),
@@ -264,7 +324,7 @@ export const workshopEconomyForwardGeneration = (
  * this segment, so a checkpoint earned before the resolver existed is replayed strictly once instead of being trusted. Any change to the registry or to
  * how a lineage is bound is a change to this verifier and MUST move this version.
  */
-export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V4";
+export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V5";
 
 /** One candidate: a registry entry with its identity recomputed for THIS admission's constructed inputs. */
 export interface WorkshopGenerationCandidate {
@@ -281,6 +341,8 @@ export function workshopCandidates(
   inputs: WorkshopIdentityInputs,
   current: WorkshopGeneration,
   historical: readonly WorkshopGeneration[] = [
+    WORKSHOP_GENERATION_4A1_FORWARD,
+    WORKSHOP_GENERATION_4A1_DRAFT,
     WORKSHOP_GENERATION_G1_FORWARD,
     WORKSHOP_GENERATION_G1_DRAFT,
     WORKSHOP_GENERATION_B3E_FORWARD,
