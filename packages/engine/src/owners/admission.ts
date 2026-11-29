@@ -993,13 +993,16 @@ export function fixtureMsEconomyForwardAdmission(
   binding: NonNullable<InitialSetupPolicy["msActorBinding"]>,
   workshopProfileBytes: Uint8Array,
   laneX: WorkshopLaneXFixture,
+  /** TESTKIT ONLY: stand a FORWARD-class generation in as CURRENT (an accepted predecessor's frozen entry), as the draft constructor already allows. Default: this build's own. */
+  currentGeneration?: WorkshopGeneration,
 ): WriteAdmission {
   return buildFixtureMsAdmission(
     binding,
     workshopProfileBytes,
     undefined,
     laneX,
-    workshopEconomyForwardGeneration(IF6B_POLICY, B3_ECONOMY_FORWARD_HISTORY_SEGMENT),
+    currentGeneration ??
+      workshopEconomyForwardGeneration(IF6B_POLICY, B3_ECONOMY_FORWARD_HISTORY_SEGMENT),
   );
 }
 

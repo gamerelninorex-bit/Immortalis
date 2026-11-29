@@ -107,7 +107,12 @@ export async function msHarness(
   const laneX = options.workshop?.laneX?.(keys);
   const base =
     laneX && options.workshop?.laneXAdmission
-      ? options.workshop.laneXAdmission(actorRunner.binding, options.workshop.profileBytes, laneX)
+      ? options.workshop.laneXAdmission(
+          actorRunner.binding,
+          options.workshop.profileBytes,
+          laneX,
+          options.workshop.currentGeneration,
+        )
       : fixtureMsCanonicalAdmission(
           actorRunner.binding,
           options.workshop?.profileBytes,
