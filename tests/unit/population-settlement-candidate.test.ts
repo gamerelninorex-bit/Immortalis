@@ -461,8 +461,9 @@ describe("prospective exact permanent settlement", () => {
       },
     });
     const member = unit(movingId, destinationPlace, destinationPlace);
-    const { burden_allocation: _, ...missing } = member;
-    refuse(change(missing as PopulationUnit), "ENVELOPE_INVALID");
+    const missing = { ...member };
+    Reflect.deleteProperty(missing, "burden_allocation");
+    refuse(change(missing), "ENVELOPE_INVALID");
     refuse(change(member), "BURDEN_ALLOCATION_CHANGE");
     refuse(
       change(unit(movingId, destinationPlace, destinationPlace, destinationPlace)),
