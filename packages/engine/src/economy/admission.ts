@@ -7,6 +7,7 @@ import {
   EconomyRealizationSchema,
   EconomyReallocationSchema,
   FallbackPhysicalEntitySchema,
+  POPULATION_CLOSE_BASIS,
   PopulationBasisSchema,
   ProductionOperationSchema,
   ProductionRequestSchema,
@@ -208,6 +209,24 @@ function checkIssuance(
         "a Cohort carries a demand only when Population has composed it with exact, non-empty membership",
         { key: cohortKey },
       );
+    }
+
+    // WS-015 and F-017 §5.1: consume the Population result at its declared close.
+    const ledgerBasis = ledger.data.basis_stamp.basis;
+    const cohortBasis = result.basis_stamp.basis;
+    if (
+      ledgerBasis.kind !== "RECONCILIATION_CLOSE" ||
+      cohortBasis.kind !== "RECONCILIATION_CLOSE" ||
+      !canonicalEqual(ledgerBasis.close_basis, POPULATION_CLOSE_BASIS) ||
+      !canonicalEqual(cohortBasis.close_basis, POPULATION_CLOSE_BASIS) ||
+      compareTime(ledgerBasis.resolution_point, cohortBasis.resolution_point) !== 0 ||
+      !result.basis_stamp.constituents.some(
+        ({ key, version }) => key === ledgerKey && version === pin.ledger.version,
+      )
+    ) {
+      return bad("the Cohort carrier must use the pinned ledger's ordinary reconciliation close", {
+        key: cohortKey,
+      });
     }
   }
 

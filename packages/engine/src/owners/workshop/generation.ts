@@ -382,6 +382,53 @@ export const WORKSHOP_GENERATION_4A2B_FORWARD: WorkshopGeneration = Object.freez
   identity: (inputs: WorkshopIdentityInputs) => workshop4a2bIdentity(inputs, true),
 });
 
+/** The two accepted Workshop classes used the same identity recipes on main 36355b6,
+ * with the combined ACT-1A.1 catalogue. Retain those exact pairs when the catalogue advances. */
+const WORKSHOP_158_CATALOGUE_SHA256 =
+  "03a63ef880710c72fa59e6a61c335f3bcb47250b00d6daffa3961025898911ad";
+
+export const WORKSHOP_GENERATION_158_DRAFT: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_DRAFT,
+  id: "PEOPLE_1A_DRAFT_158",
+  catalogueSha256: WORKSHOP_158_CATALOGUE_SHA256,
+});
+
+export const WORKSHOP_GENERATION_158_FORWARD: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_FORWARD,
+  id: "PEOPLE_1A_FORWARD_158",
+  catalogueSha256: WORKSHOP_158_CATALOGUE_SHA256,
+});
+
+/** The two lane heads kept the 4A.2b identity recipes and published their own catalogues. */
+const WORKSHOP_159_CATALOGUE_SHA256 =
+  "a17fe6c2507bdba0091ef1c4e493bf33fc5259be28cd6d3c368210d6929cfb8d";
+const WORKSHOP_160_PRE_RECONCILIATION_CATALOGUE_SHA256 =
+  "3b14a6179033c74bd778bea199130d62e93e303724e2cb873c1d36c7a1aa4cd5";
+
+export const WORKSHOP_GENERATION_159_DRAFT: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_DRAFT,
+  id: "WAIT_4B1_DRAFT_159",
+  catalogueSha256: WORKSHOP_159_CATALOGUE_SHA256,
+});
+
+export const WORKSHOP_GENERATION_159_FORWARD: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_FORWARD,
+  id: "WAIT_4B1_FORWARD_159",
+  catalogueSha256: WORKSHOP_159_CATALOGUE_SHA256,
+});
+
+export const WORKSHOP_GENERATION_160_DRAFT: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_DRAFT,
+  id: "PEOPLE_1B_DRAFT_160",
+  catalogueSha256: WORKSHOP_160_PRE_RECONCILIATION_CATALOGUE_SHA256,
+});
+
+export const WORKSHOP_GENERATION_160_FORWARD: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_FORWARD,
+  id: "PEOPLE_1B_FORWARD_160",
+  catalogueSha256: WORKSHOP_160_PRE_RECONCILIATION_CATALOGUE_SHA256,
+});
+
 /**
  * The generation a build writes NEW history under. Today it spells exactly G0's recipe from the live constants; a successor
  * generation changes THIS entry (its recipe and its catalogue pointer) in the same change that appends G0's frozen entry above
@@ -425,7 +472,7 @@ export const workshopEconomyForwardGeneration = (
  * this segment, so a checkpoint earned before the resolver existed is replayed strictly once instead of being trusted. Any change to the registry or to
  * how a lineage is bound is a change to this verifier and MUST move this version.
  */
-export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V7";
+export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V9";
 
 /** One candidate: a registry entry with its identity recomputed for THIS admission's constructed inputs. */
 export interface WorkshopGenerationCandidate {
@@ -454,6 +501,12 @@ export function workshopCandidates(
     WORKSHOP_GENERATION_G0,
     WORKSHOP_GENERATION_4A2B_FORWARD,
     WORKSHOP_GENERATION_4A2B_DRAFT,
+    WORKSHOP_GENERATION_158_FORWARD,
+    WORKSHOP_GENERATION_158_DRAFT,
+    WORKSHOP_GENERATION_159_FORWARD,
+    WORKSHOP_GENERATION_159_DRAFT,
+    WORKSHOP_GENERATION_160_FORWARD,
+    WORKSHOP_GENERATION_160_DRAFT,
   ],
 ): readonly WorkshopGenerationCandidate[] {
   const out: WorkshopGenerationCandidate[] = [];

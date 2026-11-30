@@ -50,6 +50,12 @@ import {
   WORKSHOP_GENERATION_4A2A_FORWARD,
   WORKSHOP_GENERATION_4A2B_DRAFT,
   WORKSHOP_GENERATION_4A2B_FORWARD,
+  WORKSHOP_GENERATION_158_DRAFT,
+  WORKSHOP_GENERATION_158_FORWARD,
+  WORKSHOP_GENERATION_159_DRAFT,
+  WORKSHOP_GENERATION_159_FORWARD,
+  WORKSHOP_GENERATION_160_DRAFT,
+  WORKSHOP_GENERATION_160_FORWARD,
   type WorkshopGeneration,
   workshopCandidates,
   workshopCurrentGeneration,
@@ -337,14 +343,20 @@ describe("WAIT-4A.2b R2.1/R2.6: the successor identity, the resolver and the fro
         new Set(candidates.map((c) => c.binding.historyId + c.binding.catalogueSha256)).size,
       ).toBe(candidates.length);
     }
-    expect(WORKSHOP_RESOLVER_VERIFIER_SEGMENT).toBe("+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V7");
+    expect(WORKSHOP_RESOLVER_VERIFIER_SEGMENT).toBe("+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V9");
   });
 
   it.each([
     [WORKSHOP_GENERATION_4A2B_DRAFT, false],
     [WORKSHOP_GENERATION_4A2B_FORWARD, true],
+    [WORKSHOP_GENERATION_158_DRAFT, false],
+    [WORKSHOP_GENERATION_158_FORWARD, true],
+    [WORKSHOP_GENERATION_159_DRAFT, false],
+    [WORKSHOP_GENERATION_159_FORWARD, true],
+    [WORKSHOP_GENERATION_160_DRAFT, false],
+    [WORKSHOP_GENERATION_160_FORWARD, true],
   ] as const)(
-    "replays #155's original %s policy under the combined catalogue",
+    "replays the original %s policy under the current catalogue",
     async (generation, forward) => {
       const r = await rig(forward, 600, undefined, generation);
       let head;

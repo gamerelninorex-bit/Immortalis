@@ -16,11 +16,12 @@ import {
   ACT_1A1_PACKAGE_PATHS,
   predecessorHash,
   predecessorBytes,
+  ACT_1A1_RELEASE_SOURCE_PATHS,
   ACT_1A1_SOURCE_PATHS,
   ACT_1A1_LINEAGE,
   ACT_1A1_LOWERING,
 } from "../support/act-1a1-predecessor.ts";
-import { WAIT_4B1_PACKAGE_PATHS } from "../support/wait-4b1-scoped-deltas.ts";
+import { WAIT_4B1_CATALOGUE, WAIT_4B1_PACKAGE_PATHS } from "../support/wait-4b1-scoped-deltas.ts";
 import {
   atMergedB2,
   IF6B_SHARED_DELTAS,
@@ -59,6 +60,18 @@ import {
   PR94_BASE,
   PR94_CHANGED_SOURCE_PATHS,
 } from "../support/historical-pin-inventory.ts";
+import {
+  PEOPLE_1B_BASE,
+  PEOPLE_1B_CATALOGUE,
+  PEOPLE_1B_ORIGINAL_CATALOGUE,
+  PEOPLE_1B_ORIGINAL_HEAD,
+  PEOPLE_1B_ORIGINAL_PRODUCTION_PATHS,
+  PEOPLE_1B_PREDECESSOR_CATALOGUE,
+  PEOPLE_1B_RECONCILIATION_BASE,
+  PEOPLE_1B_ECONOMY_ADMISSION,
+  PEOPLE_1B_ECONOMY_ADMISSION_SHA256,
+  PEOPLE_1B_PRODUCTION_PATHS,
+} from "../support/people-1b-scoped-delta.ts";
 import { PRESENT_DAY_CODE_IDENTITIES, identityOf } from "../support/present-day-identities.ts";
 
 /** A path-to-hash pin, in either shape the older suites use: `"path": "hash"` or `"path": { base: "hash", head: "hash" }`. */
@@ -199,6 +212,9 @@ describe("census of the examined suites as they stand: changed paths hold only h
       if (successor) {
         expect(r.value, r.path).toBe(sha256(atMergedB2(r.path)));
         expect(predecessorHash(r.path), r.path).toBe(successor.head);
+      } else if (r.path === PEOPLE_1B_ECONOMY_ADMISSION) {
+        expect(r.value, r.path).toBe(fileAt(PEOPLE_1B_BASE, r.path));
+        expect(identityOf(r.path), r.path).toBe(PEOPLE_1B_ECONOMY_ADMISSION_SHA256);
       } else {
         expect(r.value, `${r.suite} ${r.path}`).toBe(predecessorIdentity(r.path));
       }
@@ -535,7 +551,7 @@ describe("ACT-1A.1 source custody", () => {
     expect(JSON.stringify(current, null, 2) + "\n").toBe(predecessorBytes(path).toString("utf8"));
   });
 
-  it("limits production and authority changes to the ACT-1A.1 source paths", () => {
+  it("pins the ACT-1A.1 release and the exact cumulative production scopes", () => {
     const roots = [
       "apps",
       "packages",
@@ -550,21 +566,59 @@ describe("ACT-1A.1 source custody", () => {
       expect(output).not.toBeNull();
       return output!.toString("utf8").trim().split("\n").filter(Boolean);
     };
-    const changed = lines(
-      git(
-        "-c",
-        "core.fileMode=false",
-        "diff",
-        "--name-only",
-        ACT_1A1_INTEGRATION_BASE,
-        "--",
-        ...roots,
-      ),
+    const changedFrom = (...revisions: string[]) =>
+      lines(git("-c", "core.fileMode=false", "diff", "--name-only", ...revisions, "--", ...roots));
+    expect(changedFrom(ACT_1A1_INTEGRATION_BASE, PEOPLE_1B_BASE).sort()).toEqual(
+      [...ACT_1A1_RELEASE_SOURCE_PATHS].sort(),
     );
+    expect(changedFrom(PEOPLE_1B_BASE, PEOPLE_1B_ORIGINAL_HEAD).sort()).toEqual(
+      [...PEOPLE_1B_ORIGINAL_PRODUCTION_PATHS].sort(),
+    );
+    expect(changedFrom(PEOPLE_1B_BASE, PEOPLE_1B_RECONCILIATION_BASE).sort()).toEqual(
+      [...WAIT_4B1_PACKAGE_PATHS, "packages/engine/src/gm-wait-catalogue-current.ts"].sort(),
+    );
+    const changed = changedFrom(ACT_1A1_INTEGRATION_BASE);
     const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
     // ACT-1A.1's own recorded paths, plus the later WAIT-4B.1 slice's declared paths (tests/support/wait-4b1-scoped-deltas.ts): any other path still fails
     expect([...new Set([...changed, ...untracked])].sort()).toEqual(
       [...new Set([...ACT_1A1_SOURCE_PATHS, ...WAIT_4B1_PACKAGE_PATHS])].sort(),
     );
+    expect(
+      [...new Set([...changedFrom(PEOPLE_1B_RECONCILIATION_BASE), ...untracked])].sort(),
+    ).toEqual([...PEOPLE_1B_PRODUCTION_PATHS].sort());
   });
+});
+
+it("retains the original lane catalogues and reproduces the combined source fingerprints", () => {
+  const pathOf = (digest: string) => `packages/engine/gm-wait-catalogue/manifests/${digest}.json`;
+  for (const [head, digest] of [
+    [PEOPLE_1B_BASE, PEOPLE_1B_PREDECESSOR_CATALOGUE],
+    [PEOPLE_1B_RECONCILIATION_BASE, WAIT_4B1_CATALOGUE],
+    [PEOPLE_1B_ORIGINAL_HEAD, PEOPLE_1B_ORIGINAL_CATALOGUE],
+  ] as const) {
+    expect(fileAt(head, pathOf(digest))).toBe(digest);
+    expect(sha256(readFileSync(pathOf(digest)))).toBe(digest);
+  }
+
+  const wait = JSON.parse(readFileSync(pathOf(WAIT_4B1_CATALOGUE), "utf8"));
+  const people = JSON.parse(readFileSync(pathOf(PEOPLE_1B_ORIGINAL_CATALOGUE), "utf8"));
+  const combinedBytes = readFileSync(pathOf(PEOPLE_1B_CATALOGUE));
+  expect(sha256(combinedBytes)).toBe(PEOPLE_1B_CATALOGUE);
+  const combined = JSON.parse(combinedBytes.toString("utf8"));
+  const fingerprints = (manifest: typeof combined) =>
+    manifest.policy.source_policy.files as { path: string; sha256: string }[];
+  const waitFiles = fingerprints(wait);
+  const peopleFiles = fingerprints(people);
+  const combinedFiles = fingerprints(combined);
+  expect(combinedFiles.map(({ path }) => path)).toEqual(waitFiles.map(({ path }) => path));
+  expect(
+    combinedFiles
+      .filter((entry, i) => entry.sha256 !== waitFiles[i]?.sha256)
+      .map(({ path }) => path),
+  ).toEqual([PEOPLE_1B_ECONOMY_ADMISSION, "packages/engine/src/owners/workshop/generation.ts"]);
+  expect(combinedFiles.find(({ path }) => path === PEOPLE_1B_ECONOMY_ADMISSION)).toEqual(
+    peopleFiles.find(({ path }) => path === PEOPLE_1B_ECONOMY_ADMISSION),
+  );
+  combined.policy.source_policy.files = waitFiles;
+  expect(combined).toEqual(wait);
 });

@@ -28,3 +28,6 @@ tests/fixtures/f014b-original-policy/journals/
 
 # WAIT-4A.2b baseline characterization: retained canonical JSON bytes (custody is by SHA256SUMS): never reformat.
 tests/fixtures/f014b-wait-4a2b-baseline-evidence/json
+
+# PEOPLE-1B: the retained predecessor package is verified by exact bytes.
+tests/fixtures/people-1b-predecessor/
