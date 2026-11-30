@@ -5,6 +5,7 @@ import {
   predecessorBytes,
 } from "../support/act-1a1-predecessor.ts";
 import { B3_PACKAGE_PATHS, B3_SOURCE_PATHS } from "../support/b3-scoped-deltas.ts";
+import { WAIT_4B1_NEW_PATHS } from "../support/wait-4b1-scoped-deltas.ts";
 import { createHash } from "node:crypto";
 import { atMergedB2, IF6B_SHARED_DELTAS } from "../support/if6b-scoped-delta.ts";
 import { execFileSync } from "node:child_process";
@@ -41,7 +42,12 @@ describe("IF-6b independent draft scope", () => {
         (path) => !ACT_1A1_SOURCE_PATHS.some((allowed) => path === allowed),
       ),
     ];
-    expect(delta.sort()).toEqual([...B3_PACKAGE_PATHS, ...B3_SOURCE_PATHS].sort());
+    // this range ends at the ACT-1A.1 integration base, so a LATER slice's new path (tests/support/wait-4b1-scoped-deltas.ts) is registered for the sibling suites
+    // but is not in it; every other expected path must still be present exactly
+    const later = new Set(WAIT_4B1_NEW_PATHS);
+    expect(delta.sort()).toEqual(
+      [...B3_PACKAGE_PATHS, ...B3_SOURCE_PATHS].filter((path) => !later.has(path)).sort(),
+    );
   });
   it("keeps the exact B2 registry, providers, extension fence and deny policy", () => {
     const readCatalogue = (digest: string) =>
