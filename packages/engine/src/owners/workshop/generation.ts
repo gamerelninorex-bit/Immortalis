@@ -445,6 +445,22 @@ const WORKSHOP_GENERATION_160_INTEGRATED_FORWARD: WorkshopGeneration = Object.fr
   catalogueSha256: WORKSHOP_160_INTEGRATED_CATALOGUE_SHA256,
 });
 
+/** The integrated SOC-1A (#162) main published both existing Workshop classes under this combined catalogue; both classes kept the 4.2b identity recipes. */
+const WORKSHOP_162_INTEGRATED_CATALOGUE_SHA256 =
+  "496661454a9db720aef976430d10cb7c4a67ab152ecd56cc0ba9e4d06b733825";
+
+const WORKSHOP_GENERATION_162_INTEGRATED_DRAFT: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_DRAFT,
+  id: "SOC_1A_INTEGRATED_DRAFT_162",
+  catalogueSha256: WORKSHOP_162_INTEGRATED_CATALOGUE_SHA256,
+});
+
+const WORKSHOP_GENERATION_162_INTEGRATED_FORWARD: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_FORWARD,
+  id: "SOC_1A_INTEGRATED_FORWARD_162",
+  catalogueSha256: WORKSHOP_162_INTEGRATED_CATALOGUE_SHA256,
+});
+
 /**
  * The generation a build writes NEW history under. Today it spells exactly G0's recipe from the live constants; a successor
  * generation changes THIS entry (its recipe and its catalogue pointer) in the same change that appends G0's frozen entry above
@@ -488,7 +504,7 @@ export const workshopEconomyForwardGeneration = (
  * this segment, so a checkpoint earned before the resolver existed is replayed strictly once instead of being trusted. Any change to the registry or to
  * how a lineage is bound is a change to this verifier and MUST move this version.
  */
-export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V10";
+export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V11";
 
 /** One candidate: a registry entry with its identity recomputed for THIS admission's constructed inputs. */
 export interface WorkshopGenerationCandidate {
@@ -525,6 +541,8 @@ export function workshopCandidates(
     WORKSHOP_GENERATION_160_DRAFT,
     WORKSHOP_GENERATION_160_INTEGRATED_FORWARD,
     WORKSHOP_GENERATION_160_INTEGRATED_DRAFT,
+    WORKSHOP_GENERATION_162_INTEGRATED_FORWARD,
+    WORKSHOP_GENERATION_162_INTEGRATED_DRAFT,
   ],
 ): readonly WorkshopGenerationCandidate[] {
   const out: WorkshopGenerationCandidate[] = [];
