@@ -429,6 +429,22 @@ export const WORKSHOP_GENERATION_160_FORWARD: WorkshopGeneration = Object.freeze
   catalogueSha256: WORKSHOP_160_PRE_RECONCILIATION_CATALOGUE_SHA256,
 });
 
+/** The integrated #160 main published both existing Workshop classes under this combined catalogue. */
+const WORKSHOP_160_INTEGRATED_CATALOGUE_SHA256 =
+  "18bca062afb8b8c92fdf028069fec33111fc2bbbf6146bbc718739976b54683e";
+
+const WORKSHOP_GENERATION_160_INTEGRATED_DRAFT: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_DRAFT,
+  id: "PEOPLE_1B_INTEGRATED_DRAFT_160",
+  catalogueSha256: WORKSHOP_160_INTEGRATED_CATALOGUE_SHA256,
+});
+
+const WORKSHOP_GENERATION_160_INTEGRATED_FORWARD: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_FORWARD,
+  id: "PEOPLE_1B_INTEGRATED_FORWARD_160",
+  catalogueSha256: WORKSHOP_160_INTEGRATED_CATALOGUE_SHA256,
+});
+
 /**
  * The generation a build writes NEW history under. Today it spells exactly G0's recipe from the live constants; a successor
  * generation changes THIS entry (its recipe and its catalogue pointer) in the same change that appends G0's frozen entry above
@@ -472,7 +488,7 @@ export const workshopEconomyForwardGeneration = (
  * this segment, so a checkpoint earned before the resolver existed is replayed strictly once instead of being trusted. Any change to the registry or to
  * how a lineage is bound is a change to this verifier and MUST move this version.
  */
-export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V9";
+export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V10";
 
 /** One candidate: a registry entry with its identity recomputed for THIS admission's constructed inputs. */
 export interface WorkshopGenerationCandidate {
@@ -507,6 +523,8 @@ export function workshopCandidates(
     WORKSHOP_GENERATION_159_DRAFT,
     WORKSHOP_GENERATION_160_FORWARD,
     WORKSHOP_GENERATION_160_DRAFT,
+    WORKSHOP_GENERATION_160_INTEGRATED_FORWARD,
+    WORKSHOP_GENERATION_160_INTEGRATED_DRAFT,
   ],
 ): readonly WorkshopGenerationCandidate[] {
   const out: WorkshopGenerationCandidate[] = [];

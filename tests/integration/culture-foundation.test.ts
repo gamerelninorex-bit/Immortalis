@@ -8,29 +8,49 @@
 // acceptance (IA-07 BLOCKED).
 import { describe, expect, it } from "vitest";
 import {
+  CohortFactSchema,
   COMMUNICATIVE_CONVENTION_CLOSE,
+  PopulationBasisSchema,
+  ReconciliationCloseSchema,
   cjaDecisionKey,
   cultureConventionStage,
   cultureSharedMeaningKey,
   cultureUpdateContextKey,
+  populationCloseKey,
+  populationLedgerKey,
+  type OwnerFact,
 } from "@immortalis/contracts";
-import { CULTURE_RULE, verifyCultureAdjudicationIntegrity } from "@immortalis/engine";
 import {
+  CULTURE_RULE,
+  populationReconcileDeclaration,
+  populationTemporalObject,
+  verifyCultureAdjudicationIntegrity,
+} from "@immortalis/engine";
+import {
+  CULTURE_CONSEQUENCE_SOURCES,
   DEFAULT_OBSERVATIONS,
+  LEDGER_MAIN,
+  POP_TP,
   TEST_MANIFESTATION,
+  advanceToRequest,
+  at,
   cultureConsumerResultKey,
   observationKey,
 } from "@immortalis/testkit";
+import { cultureGroupCheck } from "../../packages/engine/src/culture/admission.ts";
 import {
   COHORT_KEY,
   REFERENT_KEY,
   SCOPE_KEY,
   advanceCulture,
   commitObservations,
+  commitPending,
   cultureConsumerObjectAt,
   cultureSummary,
   judge,
   judgedCulture,
+  lateExit,
+  populationScope,
   preparedCulture,
   registerCultureConsumer,
   registerCultureReader,
@@ -128,6 +148,191 @@ describe("a sealed Social Update Context is Culture's own OUTCOME-NEUTRAL input 
     expect(cultureConventionStage(c.update_id, c.slot_id).causal_process_id).toBe(
       `culture-update/${c.update_id}`,
     );
+  });
+});
+
+describe("the exact Population reconciliation behind a new Culture seal", () => {
+  it("requires the current ledger, named close and Cohort to agree in the verifier and raw admission", async () => {
+    const s = await seededCultureCampaign(tempDir());
+    await must(s.coordinator.advance(advanceToRequest("tx-after-population-close", at(125))));
+    await commitObservations(s);
+    const store = s.campaign.store;
+    const facts = new Map(store.listFacts().map((f) => [f.key, f]));
+    const before = store.head();
+    const ledgerKey = populationLedgerKey(LEDGER_MAIN);
+    const closeKey = populationCloseKey(LEDGER_MAIN);
+    const ledger = facts.get(ledgerKey)!;
+    const close = facts.get(closeKey)!;
+    const cohort = facts.get(COHORT_KEY)!;
+    const ledgerValue = PopulationBasisSchema.parse(ledger.value);
+    const closeValue = ReconciliationCloseSchema.parse(close.value);
+    const cohortValue = CohortFactSchema.parse(cohort.value);
+    const stamp = cohortValue.result!.basis_stamp;
+    expect(ledgerValue.basis_stamp.basis).toEqual(stamp.basis);
+    expect(cohort.provenance.group_id).toBe(ledger.provenance.group_id);
+    expect(close.provenance.group_id).toBe(ledger.provenance.group_id);
+    expect(closeValue.closing.ledger_version).toBe(ledger.version);
+    expect(stamp.constituents).toContainEqual({ key: ledgerKey, version: ledger.version });
+    expect(populationScope(store).verifyScopeClose(COHORT_KEY)).toMatchObject({
+      lawful: true,
+    });
+    const sealed = await must(seal(s));
+    const [ctx] = sealedContexts(s);
+    const group = store.committedGroup(ctx!.fact.provenance.intent_id)!;
+    expect(cultureGroupCheck(group, { ...before, facts })).toBeNull();
+    expect(await must(seal(s))).toEqual({ receipt: sealed.receipt, replayed: true });
+
+    // Each change is confined to a test map over native owner facts. Population admission
+    // requires forward progress in the resolution point, so this does not claim a native
+    // producer can issue two closes of this ledger at one point.
+    const withStamp = (basis_stamp: typeof stamp): OwnerFact => ({
+      ...cohort,
+      value: CohortFactSchema.parse({
+        ...cohortValue,
+        result: { ...cohortValue.result, basis_stamp },
+      }),
+    });
+    const changedClose = (changes: Partial<typeof closeValue>): OwnerFact => ({
+      ...close,
+      value: ReconciliationCloseSchema.parse({ ...closeValue, ...changes }),
+    });
+    const cases: readonly [string, string, OwnerFact | undefined][] = [
+      ["missing ledger", ledgerKey, undefined],
+      ["wrong ledger owner", ledgerKey, { ...ledger, owner: "fixture-other-owner" }],
+      ["invalid ledger", ledgerKey, { ...ledger, value: { ...ledgerValue, units: [] } }],
+      ["wrong ledger address", closeKey, changedClose({ ledger_id: "ledger-other" })],
+      [
+        "close produced by a different group",
+        closeKey,
+        { ...close, provenance: { ...close.provenance, group_id: "fixture-other-group" } },
+      ],
+      [
+        "Cohort produced by a different group",
+        COHORT_KEY,
+        { ...cohort, provenance: { ...cohort.provenance, group_id: "fixture-other-group" } },
+      ],
+      [
+        "close names the wrong ledger version",
+        closeKey,
+        changedClose({
+          opening: { ...closeValue.opening, ledger_version: ledger.version },
+          closing: { ...closeValue.closing, ledger_version: ledger.version + 1 },
+        }),
+      ],
+      [
+        "Cohort names the previous ledger version at the same point",
+        COHORT_KEY,
+        withStamp({ ...stamp, constituents: [{ key: ledgerKey, version: ledger.version - 1 }] }),
+      ],
+      [
+        "Cohort names a different ledger at the same point",
+        COHORT_KEY,
+        withStamp({
+          ...stamp,
+          constituents: [{ key: populationLedgerKey("ledger-other"), version: ledger.version }],
+        }),
+      ],
+      [
+        "ledger at a different point",
+        ledgerKey,
+        {
+          ...ledger,
+          value: PopulationBasisSchema.parse({
+            ...ledgerValue,
+            basis_stamp: {
+              ...ledgerValue.basis_stamp,
+              basis: {
+                kind: "RECONCILIATION_CLOSE",
+                close_basis: closeValue.close_basis,
+                resolution_point: at(110),
+              },
+            },
+          }),
+        },
+      ],
+      [
+        "Cohort at a different point",
+        COHORT_KEY,
+        withStamp({
+          ...stamp,
+          basis: {
+            kind: "RECONCILIATION_CLOSE",
+            close_basis: closeValue.close_basis,
+            resolution_point: at(110),
+          },
+        }),
+      ],
+    ];
+    const head = store.head();
+    for (const [label, key, fact] of cases) {
+      const altered = new Map(facts);
+      if (fact) altered.set(key, fact);
+      else altered.delete(key);
+      expect
+        .soft(
+          populationScope({ getFact: (key) => altered.get(key) }).verifyScopeClose(COHORT_KEY),
+          label,
+        )
+        .toEqual({ lawful: false, reason: "COHORT_NOT_AT_NAMED_CLOSE" });
+      expect.soft(cultureGroupCheck(group, { ...before, facts: altered }), label).toMatchObject({
+        code: "REFERENCE_INVALID",
+        message: expect.stringContaining("COHORT_NOT_AT_NAMED_CLOSE"),
+      });
+    }
+    expect(store.head()).toEqual(head);
+    expect(sealedContexts(s)).toHaveLength(1);
+    expect(s.gm.decision(ctx!.updateId)).toBeUndefined();
+    await s.campaign.close();
+  });
+
+  it("leaves no context or decision when a later native close did not recompose the requested Cohort", async () => {
+    const s = await seededCultureCampaign(tempDir());
+    await commitObservations(s);
+    const store = s.campaign.store;
+    const cohort = store.getFact(COHORT_KEY)!;
+    const closeKey = populationCloseKey(LEDGER_MAIN);
+    const oldClose = store.getFact(closeKey)!;
+    await commitPending(store, 60, [lateExit()]);
+    const cut = at(140);
+    await must(
+      s.coordinator.registerObject({
+        ...temporalPublication(60),
+        object: populationTemporalObject({
+          objectId: "culture-ledger-only",
+          ledgerId: LEDGER_MAIN,
+          lastResolvedBasis: POP_TP,
+          nextBoundary: { boundary_id: "culture-ledger-only-boundary", at: cut },
+          declaration: populationReconcileDeclaration({
+            ledgerId: LEDGER_MAIN,
+            resultId: "culture-ledger-only",
+            cohortIds: [],
+            criteria: [],
+            consequenceSources: CULTURE_CONSEQUENCE_SOURCES,
+          }),
+        }),
+      }),
+    );
+    await must(s.coordinator.advance(advanceToRequest("tx-culture-ledger-only", cut)));
+    const close = store.getFact(closeKey)!;
+    expect(close.version).toBe(oldClose.version + 1);
+    expect(ReconciliationCloseSchema.parse(close.value).resolution_point).toEqual(cut);
+    expect(store.getFact(COHORT_KEY)).toEqual(cohort);
+    const head = store.head();
+    const before = cultureSummary(s.campaign, s.coordinator);
+    expect(await seal(s)).toMatchObject({
+      ok: false,
+      error: {
+        code: "CONSTITUENCY_INVALID",
+        message: expect.stringContaining("COHORT_NOT_AT_NAMED_CLOSE"),
+      },
+    });
+    const after = cultureSummary(s.campaign, s.coordinator);
+    expect(after.culture).toEqual([]);
+    expect(after.adjudication).toEqual([]);
+    expect(after).toEqual(before);
+    expect(store.head()).toEqual(head);
+    expect(s.campaign.verify()).toEqual([]);
+    await s.campaign.close();
   });
 });
 

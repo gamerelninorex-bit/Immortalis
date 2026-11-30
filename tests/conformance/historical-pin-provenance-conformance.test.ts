@@ -73,6 +73,13 @@ import {
   PEOPLE_1B_PRODUCTION_PATHS,
 } from "../support/people-1b-scoped-delta.ts";
 import { PRESENT_DAY_CODE_IDENTITIES, identityOf } from "../support/present-day-identities.ts";
+import {
+  SOC_1A_BASE,
+  SOC_1A_CATALOGUE,
+  SOC_1A_CULTURE_VERIFIER,
+  SOC_1A_PRODUCTION_PATHS,
+  SOC_1A_WORKSHOP_GENERATION,
+} from "../support/soc-1a-scoped-delta.ts";
 
 /** A path-to-hash pin, in either shape the older suites use: `"path": "hash"` or `"path": { base: "hash", head: "hash" }`. */
 const PIN =
@@ -577,6 +584,9 @@ describe("ACT-1A.1 source custody", () => {
     expect(changedFrom(PEOPLE_1B_BASE, PEOPLE_1B_RECONCILIATION_BASE).sort()).toEqual(
       [...WAIT_4B1_PACKAGE_PATHS, "packages/engine/src/gm-wait-catalogue-current.ts"].sort(),
     );
+    expect(changedFrom(PEOPLE_1B_RECONCILIATION_BASE, SOC_1A_BASE).sort()).toEqual(
+      [...PEOPLE_1B_PRODUCTION_PATHS].sort(),
+    );
     const changed = changedFrom(ACT_1A1_INTEGRATION_BASE);
     const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
     // ACT-1A.1's own recorded paths, plus the later WAIT-4B.1 slice's declared paths (tests/support/wait-4b1-scoped-deltas.ts): any other path still fails
@@ -585,7 +595,10 @@ describe("ACT-1A.1 source custody", () => {
     );
     expect(
       [...new Set([...changedFrom(PEOPLE_1B_RECONCILIATION_BASE), ...untracked])].sort(),
-    ).toEqual([...PEOPLE_1B_PRODUCTION_PATHS].sort());
+    ).toEqual(unionPaths(PEOPLE_1B_PRODUCTION_PATHS, SOC_1A_PRODUCTION_PATHS));
+    expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
+      [...SOC_1A_PRODUCTION_PATHS].sort(),
+    );
   });
 });
 
@@ -621,4 +634,26 @@ it("retains the original lane catalogues and reproduces the combined source fing
   );
   combined.policy.source_policy.files = waitFiles;
   expect(combined).toEqual(wait);
+});
+
+it("retains the accepted SOC-1A base catalogue and binds exactly the two changed sources", () => {
+  const directory = "packages/engine/gm-wait-catalogue/manifests";
+  const basePath = `${directory}/${PEOPLE_1B_CATALOGUE}.json`;
+  const baseBytes = readFileSync(basePath);
+  const successorBytes = readFileSync(`${directory}/${SOC_1A_CATALOGUE}.json`);
+  expect(fileAt(SOC_1A_BASE, basePath)).toBe(PEOPLE_1B_CATALOGUE);
+  expect(sha256(baseBytes)).toBe(PEOPLE_1B_CATALOGUE);
+  expect(sha256(successorBytes)).toBe(SOC_1A_CATALOGUE);
+  const base = JSON.parse(baseBytes.toString("utf8"));
+  const successor = JSON.parse(successorBytes.toString("utf8"));
+  const baseFiles = base.policy.source_policy.files as { path: string; sha256: string }[];
+  const successorFiles = successor.policy.source_policy.files as typeof baseFiles;
+  expect(successorFiles.map(({ path }) => path)).toEqual(baseFiles.map(({ path }) => path));
+  expect(
+    successorFiles
+      .filter((file, i) => file.sha256 !== baseFiles[i]?.sha256)
+      .map(({ path }) => path),
+  ).toEqual([SOC_1A_CULTURE_VERIFIER, SOC_1A_WORKSHOP_GENERATION]);
+  successor.policy.source_policy.files = baseFiles;
+  expect(successor).toEqual(base);
 });
