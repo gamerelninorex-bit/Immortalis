@@ -7,7 +7,7 @@
 //                        the generator's own source fingerprints for if6b-stage.ts (policy.source_policy.files[].sha256). The pointer module is regenerated and is already a
 //                        recorded path of the earlier tables.
 export const WAIT_4B2A_CATALOGUE =
-  "6f64e859b113a37cfb3b0487438bd7abbc4e0471bd3ba85e2c7f89184f40b398";
+  "4387a5596689c7ff4785544a033c1d8706d2a674840e2aa120add7af64ba5fa7";
 
 /** paths FIRST introduced by this slice: absent from every earlier slice's fixed historical range (if6b-stage.ts is not: B3 and WAIT-4A.* already changed it) */
 export const WAIT_4B2A_NEW_PATHS: readonly string[] = [

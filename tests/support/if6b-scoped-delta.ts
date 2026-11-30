@@ -31,7 +31,7 @@ export const WAIT_4A2B_IF6B_ENGINE_SHA256 =
 export const WAIT_4B2A_BASE_COMMIT = "2a410f180555cce165c2d03f2f6182c947930bfa";
 /** if6b-stage.ts at WAIT-4B.2a: adds the pure, non-writing recovery-frontier evaluator (deriveIf6bRecoveryFrontier); the only existing line touched widens the identity import. */
 export const WAIT_4B2A_IF6B_ENGINE_SHA256 =
-  "5f780b50bbf648ca10de2a34002e837101f9b3466eb3f109745be5d73adcc2ff";
+  "e4f55ebdb831547a9deef8c8b0ff2dcb7983aa500e7bcfa099ab6cd2e4e99b8e";
 export const atB3EconomyBase = (path: string): Buffer =>
   execFileSync("git", ["show", `${B3_E_BASE_COMMIT}:${path}`]);
 export const IF6B_SETTLEMENT_PATH = "packages/engine/src/temporal/if6b-settlement.ts";

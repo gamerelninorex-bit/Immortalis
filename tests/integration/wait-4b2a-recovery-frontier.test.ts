@@ -16,10 +16,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   TEMPORAL_BOUNDARY_INDEX_KEY,
   TEMPORAL_STATE_KEY,
+  temporalGmWaitByPcKey,
   temporalGmWaitMarkerKey,
   temporalTransactionAuthorityKey,
 } from "@immortalis/contracts";
-import { groupSha256, type CampaignState } from "@immortalis/engine";
+import { CampaignCore, groupSha256, type CampaignState } from "@immortalis/engine";
 import {
   gmWaitFenceMetrics,
   gmWaitFenceOf,
@@ -46,7 +47,7 @@ import {
 } from "../support/wait-4b1-lane-rig.ts";
 import { must } from "../support/temporal.ts";
 
-/** the evaluator's own parameter type: a store with the committed state and exact-key journal lookups, and NO write capability. A doctored state (never written anywhere) may stand in. */
+/** the evaluator's own parameter type: a store with the committed state, exact-key journal lookups and its rule-checked record, and NO write capability. A doctored state (never written anywhere) may stand in. */
 const storeOf = (
   r: LaneRig,
   state?: CampaignState,
@@ -56,6 +57,7 @@ const storeOf = (
     canonicalState: () => state ?? r.store.canonicalState!(),
     committedGroup: (id: string) => r.store.committedGroup(id),
     lookupReceipt: (id: string) => r.store.lookupReceipt(id),
+    ruleCheckedGroupIds: () => r.store.ruleCheckedGroupIds!(),
     ...over,
   }) as If6bFrontierStore;
 const frontier = (r: LaneRig, state?: CampaignState, x = r.x) =>
@@ -78,6 +80,32 @@ const AT = EXPECTED_ROSTER.map(([at]) => at);
 /** a doctored COPY of the committed state that is NOT re-registered with the commit core's carried fence: the common fence is re-derived from the facts alone (a bare reconstructed fence) */
 const bareCopy = (state: CampaignState): CampaignState =>
   ({ ...state, facts: new Map(state.facts) }) as CampaignState;
+/**
+ * A REAL commit core over a detached, non-genesis copy of the committed state, with no history and nothing admitted or replayed: exactly what a core built from facts alone is.
+ * It registers the fence DERIVED from those facts (the wait shows ACTIVE, with no ordered interval proof), and its `ruleCheckedGroupIds` knows nothing the state holds.
+ */
+const detachedCore = (r: LaneRig) => {
+  const state = stateOf(r);
+  const authority = state.facts.get(temporalTransactionAuthorityKey(txOf(r.x)))!;
+  return new CampaignCore({
+    campaignId: state.campaign_id,
+    specLockSha256: r.store.lookupReceipt(authority.provenance.intent_id)!.basis.spec_lock_sha256,
+    owners: new Map(),
+    state: bareCopy(state),
+    headSha256: r.store.head().journal_head_sha256,
+  });
+};
+const coreStore = (
+  core: CampaignCore,
+  over: Partial<Record<keyof If6bFrontierStore, unknown>> = {},
+) =>
+  ({
+    canonicalState: () => core.state,
+    committedGroup: (id: string) => core.lookupGroup(id),
+    lookupReceipt: (id: string) => core.lookupReceipt(id),
+    ruleCheckedGroupIds: () => core.ruleCheckedGroupIds(),
+    ...over,
+  }) as If6bFrontierStore;
 /** an unavailable result moves NOTHING and is never an empty, zero-credit or ready answer */
 const expectUnavailable = (
   r: LaneRig,
@@ -223,7 +251,7 @@ describe("WAIT-4B.2a retry and cold reopen yield the same frontier without any w
 });
 
 describe("WAIT-4B.2a unavailable stays unavailable: a missing, stale, foreign, malformed or incomparable input is never an empty frontier, zero credit or ready", () => {
-  it("the evidence source: a store without the committed state or either exact-key journal lookup derives nothing", async () => {
+  it("the evidence source: a store without the committed state, either exact-key journal lookup or its rule-checked record derives nothing", async () => {
     const r = await laneRig({ target: 900 });
     try {
       expectUnavailable(
@@ -243,6 +271,12 @@ describe("WAIT-4B.2a unavailable stays unavailable: a missing, stale, foreign, m
         "EVIDENCE_SOURCE",
         storeOf(r, undefined, { lookupReceipt: undefined }),
         "no receipt lookup",
+      );
+      expectUnavailable(
+        r,
+        "EVIDENCE_SOURCE",
+        storeOf(r, undefined, { ruleCheckedGroupIds: undefined }),
+        "no rule-checked record",
       );
     } finally {
       await r.close();
@@ -270,13 +304,36 @@ describe("WAIT-4B.2a unavailable stays unavailable: a missing, stale, foreign, m
     }
   });
 
+  it("the fence: the absence of any of the wait's own custody facts shows no OPEN wait", async () => {
+    const r = await laneRig({ target: 900 });
+    try {
+      const state = stateOf(r);
+      const byPc = temporalGmWaitByPcKey(r.pc);
+      for (const [label, key] of [
+        ["marker", temporalGmWaitMarkerKey(r.x)],
+        ["opening authority", temporalTransactionAuthorityKey(txOf(r.x))],
+        ["by-PC index", byPc],
+      ] as const)
+        expectUnavailable(
+          r,
+          "FENCE",
+          storeOf(
+            r,
+            copyWith(state, (f) => f.delete(key)),
+          ),
+          `${label} absent`,
+        );
+    } finally {
+      await r.close();
+    }
+  });
+
   it("the opening: a missing marker, a foreign or mismatched authority and an incomparable clock or target are unavailable", async () => {
     const r = await laneRig({ target: 900 });
     try {
       const state = stateOf(r);
       const authorityKey = temporalTransactionAuthorityKey(txOf(r.x));
       const cases: [string, (facts: Map<string, any>) => void][] = [
-        ["marker absent", (f) => f.delete(temporalGmWaitMarkerKey(r.x))],
         [
           "marker corrupt",
           (f) =>
@@ -495,30 +552,156 @@ describe("WAIT-4B.2a unavailable stays unavailable: a missing, stale, foreign, m
 });
 
 describe("WAIT-4B.2a the credit evidence: absence of credit is never inferred from a bare fence, and every credit must agree across the fence record, the journal group and the receipt", () => {
-  it("a bare reconstructed fence carries no stages: with credit in the journal that is unavailable, and it is NOT read as zero credit", async () => {
+  it.each([0, 2])(
+    "QUALIFICATION with %s credited stage(s): a REAL commit core over a detached copy of the very same state (fact-derived bare fence, nothing admitted or replayed) is UNQUALIFIED, journal corroboration or a carried-looking fence does not rescue it, and the authentic store is DERIVED",
+    async (credits) => {
+      const r = await laneRig({ target: 900 });
+      try {
+        for (let k = 0; k < credits; k++) await r.advance();
+        const state = stateOf(r);
+        const real = r.store.ruleCheckedGroupIds!();
+        const custody = [
+          state.facts.get(temporalGmWaitMarkerKey(r.x))!,
+          state.facts.get(temporalTransactionAuthorityKey(txOf(r.x)))!,
+          state.facts.get(temporalGmWaitByPcKey(r.pc))!,
+        ];
+        // the authentic store ran its owner rules on every opening group, live
+        for (const f of custody) expect(real.has(f.provenance.group_id), f.key).toBe(true);
+
+        const core = detachedCore(r);
+        // the premise, from the existing interfaces: the core registered a fence DERIVED from the facts (it shows the wait ACTIVE and carries no ordered interval proof)...
+        const bare = gmWaitFenceOf(core.state);
+        expect(bare.active?.x).toBe(r.x);
+        expect(bare.unknown).toBeNull();
+        expect(bare.stages).toBeUndefined();
+        // ...and has admitted and replayed NOTHING
+        for (const f of custody)
+          expect(core.ruleCheckedGroupIds().has(f.provenance.group_id)).toBe(false);
+        expect(
+          core.ruleCheckedGroupIds().has(state.facts.get(r.enrolment.key)!.provenance.group_id),
+        ).toBe(false);
+
+        expectUnavailable(r, "UNQUALIFIED", coreStore(core), "detached core");
+        // exact-key corroboration from the authentic journal is not proof of the interval
+        expectUnavailable(
+          r,
+          "UNQUALIFIED",
+          coreStore(core, {
+            committedGroup: (id: string) => r.store.committedGroup(id),
+            lookupReceipt: (id: string) => r.store.lookupReceipt(id),
+          }),
+          "detached core, authentic journal lookups",
+        );
+        // a fence that merely LOOKS carried (the true stage records, registered on the detached state) does not qualify it either
+        const looksCarried = detachedCore(r);
+        registerGmWaitFence(looksCarried.state, {
+          ...gmWaitFenceOf(state),
+          revision: state.revision,
+        });
+        expectUnavailable(
+          r,
+          "UNQUALIFIED",
+          coreStore(looksCarried, {
+            committedGroup: (id: string) => r.store.committedGroup(id),
+            lookupReceipt: (id: string) => r.store.lookupReceipt(id),
+          }),
+          "detached core, carried-looking fence and journal",
+        );
+        // the control: the authentic store over the very same state
+        const f = derived(frontier(r));
+        expect(f.credited).toHaveLength(credits);
+        expect(f.unresolved).toHaveLength(OPS.length - credits);
+      } finally {
+        await r.close();
+      }
+    },
+  );
+
+  it.each([0, 2])(
+    "NO FALLBACK PASS with %s credited stage(s): a fresh and an already-cached fact-derived state are refused before the fence is consulted, and no derivation or fact scan is added",
+    async (credits) => {
+      const r = await laneRig({ target: 900 });
+      try {
+        for (let k = 0; k < credits; k++) await r.advance();
+        const unqualified = detachedCore(r).ruleCheckedGroupIds();
+        const hits = (
+          label: string,
+          store: If6bFrontierStore,
+          before: typeof gmWaitFenceMetrics,
+        ) => {
+          expectUnavailable(r, "UNQUALIFIED", store, label);
+          expect(gmWaitFenceMetrics.derivations, `${label}: a derivation pass ran`).toBe(
+            before.derivations,
+          );
+          expect(gmWaitFenceMetrics.scannedFacts, `${label}: facts were scanned`).toBe(
+            before.scannedFacts,
+          );
+          expect(gmWaitFenceMetrics.rederivations, label).toBe(before.rederivations);
+        };
+        // FRESH: a state no core ever registered. The ordinary fence lookup would derive it by a pass over every fact.
+        const fresh = bareCopy(stateOf(r));
+        let before = { ...gmWaitFenceMetrics };
+        hits(
+          "fresh bare state",
+          storeOf(r, fresh, { ruleCheckedGroupIds: () => unqualified }),
+          before,
+        );
+        // ...and the evaluator left it uncached, so it is still fresh
+        const probe = { ...gmWaitFenceMetrics };
+        expect(gmWaitFenceOf(fresh).stages).toBeUndefined();
+        expect(gmWaitFenceMetrics.derivations).toBe(probe.derivations + 1);
+        // ALREADY CACHED: the fact-only fence is now in the cache, indistinguishable there from a carried one, and still refused, with no further pass
+        before = { ...gmWaitFenceMetrics };
+        hits(
+          "cached bare state",
+          storeOf(r, fresh, { ruleCheckedGroupIds: () => unqualified }),
+          before,
+        );
+        expect(gmWaitFenceMetrics.derivations).toBe(before.derivations);
+      } finally {
+        await r.close();
+      }
+    },
+  );
+
+  it("each opening group and each credited group must be in the rule-checked record: hiding exactly one is unavailable", async () => {
     const r = await laneRig({ target: 900 });
     try {
       for (let k = 0; k < 2; k++) await r.advance();
       const state = stateOf(r);
-      expect(gmWaitFenceOf(state).stages).toHaveLength(2);
-      const bare = bareCopy(state);
-      expect(gmWaitFenceOf(bare).stages).toBeUndefined();
-      expect(gmWaitFenceOf(bare).active?.x).toBe(r.x);
-      expectUnavailable(r, "CREDIT", storeOf(r, bare), "bare fence, credited journal");
-    } finally {
-      await r.close();
-    }
-  });
-
-  it("with NO credit anywhere, absence is established by the exact-key journal lookups (none, no receipt): the frontier is the whole due set, even from a bare fence", async () => {
-    const r = await laneRig({ target: 900 });
-    try {
-      const bare = bareCopy(stateOf(r));
-      expect(gmWaitFenceOf(bare).stages).toBeUndefined();
-      const f = derived(frontier(r, bare));
-      expect(f.credited).toEqual([]);
-      expect(f.unresolved).toEqual(f.due);
-      expect(derived(frontier(r))).toEqual(f);
+      const groups = [
+        [
+          "marker",
+          state.facts.get(temporalGmWaitMarkerKey(r.x))!.provenance.group_id,
+          "UNQUALIFIED",
+        ],
+        [
+          "authority",
+          state.facts.get(temporalTransactionAuthorityKey(txOf(r.x)))!.provenance.group_id,
+          "UNQUALIFIED",
+        ],
+        [
+          "by-PC index",
+          state.facts.get(temporalGmWaitByPcKey(r.pc))!.provenance.group_id,
+          "UNQUALIFIED",
+        ],
+        ...gmWaitFenceOf(state).stages!.map(
+          (s, i) => [`credited stage ${i}`, s.record.group_id, "CREDIT"] as const,
+        ),
+      ] as const;
+      const real = r.store.ruleCheckedGroupIds!();
+      for (const [label, hidden, reason] of groups) {
+        const without = {
+          has: (id: string) => id !== hidden && real.has(id),
+        } as ReadonlySet<string>;
+        expectUnavailable(
+          r,
+          reason,
+          storeOf(r, undefined, { ruleCheckedGroupIds: () => without }),
+          label,
+        );
+      }
+      expect(derived(frontier(r)).credited).toHaveLength(2);
     } finally {
       await r.close();
     }
@@ -733,25 +916,42 @@ describe("WAIT-4B.2a the credit evidence: absence of credit is never inferred fr
 });
 
 describe("WAIT-4B.2a bounded cost: only the indexed due work, one exact-key lookup per declared stage, no full pass, no history scan", () => {
-  it("one state read, one journal group and one receipt lookup per due stage, no fact listing, and no fence derivation pass over the facts", async () => {
+  it("one state read, one journal group and one receipt lookup per due stage, three custody lookups plus one per credited group in the rule-checked record (never enumerated), no fact listing, and no fence derivation pass", async () => {
     const r = await laneRig({ target: 900 });
     try {
       for (let k = 0; k < 3; k++) await r.advance();
-      const calls = { state: 0, group: 0, receipt: 0 };
+      const calls = { state: 0, group: 0, receipt: 0, has: 0, other: [] as string[] };
+      const real = r.store.ruleCheckedGroupIds!();
+      // a set that answers addressed lookups only: any enumeration, size or iteration is recorded
+      const checked = new Proxy(real, {
+        get(target, key) {
+          if (key === "has") return (id: string) => (calls.has++, target.has(id));
+          calls.other.push(String(key));
+          return undefined;
+        },
+      });
       const store = {
         canonicalState: () => (calls.state++, r.store.canonicalState!()),
         committedGroup: (id: string) => (calls.group++, r.store.committedGroup(id)),
         lookupReceipt: (id: string) => (calls.receipt++, r.store.lookupReceipt(id)),
+        ruleCheckedGroupIds: () => checked,
       } as If6bFrontierStore;
       // the evaluator's store has no listing or fact access at all: it cannot scan
       expect(Object.keys(store).sort()).toEqual([
         "canonicalState",
         "committedGroup",
         "lookupReceipt",
+        "ruleCheckedGroupIds",
       ]);
       const before = { ...gmWaitFenceMetrics };
       const f = derived(deriveIf6bRecoveryFrontier(store, r.x));
-      expect(calls).toEqual({ state: 1, group: f.due.length, receipt: f.due.length });
+      expect(calls).toEqual({
+        state: 1,
+        group: f.due.length,
+        receipt: f.due.length,
+        has: 3 + f.credited.length,
+        other: [],
+      });
       expect(gmWaitFenceMetrics.derivations).toBe(before.derivations);
       expect(gmWaitFenceMetrics.scannedFacts).toBe(before.scannedFacts);
       expect(gmWaitFenceMetrics.rederivations).toBe(before.rederivations);

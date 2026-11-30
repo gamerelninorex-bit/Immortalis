@@ -33,6 +33,7 @@ import {
   WORLD_OPERATION_ACCEPT_FALLBACK,
   timeAtOrBefore,
   temporalGmWaitByPcKey,
+  temporalTransactionAuthorityKey,
   temporalGmWaitMarkerKey,
   timeEquals,
   type BoundaryIndex,
@@ -55,6 +56,7 @@ import {
 } from "../owners/workshop/notice-declaration.ts";
 import { groupSha256, type CampaignState } from "../commit/campaign-core.ts";
 import { deriveGmWaitFence, gmWaitFenceOf, type GmWaitFence } from "../gm-wait-custody.ts";
+import { gmWaitTransactionId } from "../gm-wait-identity.ts";
 /** The one definition of "a group identity only the kernel's own X groups carry", for owner verifiers that must tell a pinned read of a settled X from a claim. */
 export { gmWaitGroupIdNamesX } from "../gm-wait-custody.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
@@ -739,6 +741,11 @@ export function recordIf6bStage(
  * This is that calculation and nothing else. It is a pure function of the committed prestate and of exact-key journal evidence: the store it is given is typed without
  * `commit`, nothing here has a writer, and it adds no authority, owner power, terminal, refusal, persisted field, schema or public API.
  *
+ * Trust. The committed facts alone do not prove an interval complete: a fence derived from facts carries no ordered interval proof (see `deriveGmWaitFence` and the checkpoint
+ * seam). The wait is therefore QUALIFIED before the fence is consulted, by the store's own record of the groups its owner rules ran on (`ruleCheckedGroupIds`: live admission or
+ * strict replay): the wait's marker, opening authority and by-PC index groups, and every credited stage group, must be in it. Exact-key journal lookups then corroborate each
+ * stage; they never stand in for that qualification. A state the commit core did not carry is refused here, before any fact-wide fallback derivation can run.
+ *
  * What it reuses rather than restates: the occurrence boundary, the governing horizon, the indexed due roster and its whole-roster integrity check (if6b-stage.ts), and the
  * stage records the common fence carries for each original-owner commit (qualified by the existing owner verifiers at the OPEN prestate, never re-derived here).
  *
@@ -748,12 +755,14 @@ export function recordIf6bStage(
  */
 export type If6bFrontierStore = Pick<
   CampaignStore,
-  "canonicalState" | "committedGroup" | "lookupReceipt"
+  "canonicalState" | "committedGroup" | "lookupReceipt" | "ruleCheckedGroupIds"
 >;
 
 export type If6bFrontierUnavailable =
-  /** the store cannot supply the committed state or the exact-key journal evidence */
+  /** the store cannot supply the committed state, the exact-key journal evidence or its rule-checked record */
   | "EVIDENCE_SOURCE"
+  /** the store never admitted or strictly replayed the wait's opening groups: the wait was reconstructed from facts, so its interval is not proved complete */
+  | "UNQUALIFIED"
   /** the committed custody facts do not show exactly this X ACTIVE (no OPEN, sealed, foreign, held or unknown fence) */
   | "FENCE"
   /** the signed opening, immutable marker, clock or requested target is absent, mismatched or incomparable */
@@ -814,22 +823,37 @@ export function deriveIf6bRecoveryFrontier(
   if (
     !state ||
     typeof store.committedGroup !== "function" ||
-    typeof store.lookupReceipt !== "function"
+    typeof store.lookupReceipt !== "function" ||
+    typeof store.ruleCheckedGroupIds !== "function"
   )
     return unavailable("EVIDENCE_SOURCE");
+
+  // QUALIFICATION, before the fence is consulted. The common fence is only a view of the committed facts: for a state the commit core never carried it falls back to a
+  // fact-wide derivation (a full pass) whose result carries no ordered interval proof, and the cache cannot tell that fence from one the core carried. What does tell them
+  // apart is the store's own record of which groups its owner rules actually ran on, by live admission or by a strict replay (`ruleCheckedGroupIds`, an addressed
+  // lookup). A wait whose opening groups the store never admitted or replayed was reconstructed from facts, not carried: its interval is not proved complete, so no credit
+  // or absence of credit may be read from it, even where the exact-key journal lookups below would find nothing. This runs on three direct fact reads and three lookups.
+  const markerFact = state.facts.get(temporalGmWaitMarkerKey(x));
+  const authorityFact = state.facts.get(temporalTransactionAuthorityKey(gmWaitTransactionId(x)));
+  if (!markerFact || !authorityFact) return unavailable("FENCE");
+  const marker = GmWaitMarkerSchema.safeParse(markerFact.value);
+  if (!marker.success) return unavailable("OPENING");
+  const indexFact = state.facts.get(temporalGmWaitByPcKey(marker.data.pc_id));
+  if (!indexFact) return unavailable("FENCE");
+  const checked = store.ruleCheckedGroupIds();
+  if (![markerFact, authorityFact, indexFact].every((f) => checked.has(f.provenance.group_id)))
+    return unavailable("UNQUALIFIED");
 
   // The common fence names the ACTIVE X from the committed custody facts; a held, unknown, sealed, foreign or absent one gives nothing.
   const fence = gmWaitFenceOf(state);
   const active = fence.active;
   if (fence.unknown !== null || !active || active.x !== x) return unavailable("FENCE");
 
-  const marker = GmWaitMarkerSchema.safeParse(state.facts.get(temporalGmWaitMarkerKey(x))?.value);
   const authority = GmWaitTransactionAuthoritySchema.safeParse(
     state.facts.get(active.authorityKey)?.value,
   );
   const clock = TemporalStateSchema.safeParse(state.facts.get(TEMPORAL_STATE_KEY)?.value);
   if (
-    !marker.success ||
     !authority.success ||
     !clock.success ||
     marker.data.x !== x ||
@@ -880,6 +904,7 @@ export function deriveIf6bRecoveryFrontier(
         record &&
         held.length === 1 &&
         group.campaign_id === state.campaign_id &&
+        checked.has(group.group_id) &&
         group.group_id === stageGroupId(stage) &&
         group.intent_id === intent &&
         group.cause === transactionCause(active.transactionId) &&
