@@ -22,6 +22,7 @@ import {
   ACT_1A1_LOWERING,
 } from "../support/act-1a1-predecessor.ts";
 import { WAIT_4B1_CATALOGUE, WAIT_4B1_PACKAGE_PATHS } from "../support/wait-4b1-scoped-deltas.ts";
+import { WAIT_4B2A_PACKAGE_PATHS } from "../support/wait-4b2a-scoped-deltas.ts";
 import {
   atMergedB2,
   IF6B_SHARED_DELTAS,
@@ -579,13 +580,20 @@ describe("ACT-1A.1 source custody", () => {
     );
     const changed = changedFrom(ACT_1A1_INTEGRATION_BASE);
     const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
-    // ACT-1A.1's own recorded paths, plus the later WAIT-4B.1 slice's declared paths (tests/support/wait-4b1-scoped-deltas.ts): any other path still fails
+    // ACT-1A.1's own recorded paths, plus the later WAIT-4B.1 and WAIT-4B.2a slices' declared paths (tests/support/wait-4b{1,2a}-scoped-deltas.ts): any other path still fails
     expect([...new Set([...changed, ...untracked])].sort()).toEqual(
-      [...new Set([...ACT_1A1_SOURCE_PATHS, ...WAIT_4B1_PACKAGE_PATHS])].sort(),
+      [
+        ...new Set([
+          ...ACT_1A1_SOURCE_PATHS,
+          ...WAIT_4B1_PACKAGE_PATHS,
+          ...WAIT_4B2A_PACKAGE_PATHS,
+        ]),
+      ].sort(),
     );
+    // everything changed since the PEOPLE-1B reconciliation is PEOPLE-1B's own production paths plus the later WAIT-4B.2a slice's declared paths: any other path still fails
     expect(
       [...new Set([...changedFrom(PEOPLE_1B_RECONCILIATION_BASE), ...untracked])].sort(),
-    ).toEqual([...PEOPLE_1B_PRODUCTION_PATHS].sort());
+    ).toEqual([...new Set([...PEOPLE_1B_PRODUCTION_PATHS, ...WAIT_4B2A_PACKAGE_PATHS])].sort());
   });
 });
 

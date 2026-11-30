@@ -27,6 +27,11 @@ export const WAIT_4A2A_HEAD_COMMIT = "d475229313d5c529b9efb6e555bf32bbcdbe5832";
 /** if6b-stage.ts at WAIT-4A.2b: the transient attached notice roster, and the forward-class identity check also accepts the forward-attachment segment before the next-enrolment one. */
 export const WAIT_4A2B_IF6B_ENGINE_SHA256 =
   "9908dd8e27f2d9eb58c9a1b5cb9b6082a5725b239b0c6a09b4ecbbe45b61f824";
+/** The WAIT-4B.2a (#128) base: official main when the slice began. if6b-stage.ts at this commit still has the WAIT_4A2B sha256 above (WAIT-4B.1 and PEOPLE-1B did not touch it). */
+export const WAIT_4B2A_BASE_COMMIT = "2a410f180555cce165c2d03f2f6182c947930bfa";
+/** if6b-stage.ts at WAIT-4B.2a: adds the pure, non-writing recovery-frontier evaluator (deriveIf6bRecoveryFrontier); the only existing line touched widens the identity import. */
+export const WAIT_4B2A_IF6B_ENGINE_SHA256 =
+  "5f780b50bbf648ca10de2a34002e837101f9b3466eb3f109745be5d73adcc2ff";
 export const atB3EconomyBase = (path: string): Buffer =>
   execFileSync("git", ["show", `${B3_E_BASE_COMMIT}:${path}`]);
 export const IF6B_SETTLEMENT_PATH = "packages/engine/src/temporal/if6b-settlement.ts";
