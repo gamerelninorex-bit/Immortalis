@@ -60,7 +60,11 @@ import { gmWaitTransactionId } from "../gm-wait-identity.ts";
 /** The one definition of "a group identity only the kernel's own X groups carry", for owner verifiers that must tell a pinned read of a settled X from a claim. */
 export { gmWaitGroupIdNamesX } from "../gm-wait-custody.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
-import type { CampaignStore } from "../persistence/store.ts";
+import {
+  openCoreRecoveryEvidence,
+  type CoreRecoveryEvidence,
+  type CoreRecoveryEvidenceSource,
+} from "../core-evidence.ts";
 import { stageGroupId, stageId, stageIntentId, transactionCause } from "./identity.ts";
 
 export const IF6B_POLICY = GM_WAIT_IF6B_POLICY;
@@ -738,13 +742,16 @@ export function recordIf6bStage(
  *
  * Before any recovery, Temporal must know from the committed prestate which original owner stages are DUE (the indexed declarations up to the governing horizon),
  * which of them are CREDITED (their owner group committed under this X, with its receipt), which remain UNRESOLVED (U) and which of those is earliest (the frontier f).
- * This is that calculation and nothing else. It is a pure function of the committed prestate and of exact-key journal evidence: the store it is given is typed without
- * `commit`, nothing here has a writer, and it adds no authority, owner power, terminal, refusal, persisted field, schema or public API.
+ * This is that calculation and nothing else. It is a pure function of ONE commit core's committed prestate, the fence that core carried and exact-key journal evidence from that
+ * same core, read through an opaque view (`store.recoveryEvidence()`, core-evidence.ts): nothing here has a writer, and it adds no authority, owner power, terminal, refusal,
+ * persisted field, schema or public API.
  *
  * Trust. The committed facts alone do not prove an interval complete: a fence derived from facts carries no ordered interval proof (see `deriveGmWaitFence` and the checkpoint
- * seam). The wait is therefore QUALIFIED before the fence is consulted, by the store's own record of the groups its owner rules ran on (`ruleCheckedGroupIds`: live admission or
- * strict replay): the wait's marker, opening authority and by-PC index groups, and every credited stage group, must be in it. Exact-key journal lookups then corroborate each
- * stage; they never stand in for that qualification. A state the commit core did not carry is refused here, before any fact-wide fallback derivation can run.
+ * seam). WAIT-4B.2b therefore reads the state, the carried fence, the rule-checked record and the journal lookups from ONE core at ONE cut, and refuses (before a fact is read) a
+ * source that is not such a view, is stale after the core adopted another entry, or whose core never carried an interval proof. The fence is the core's own, never the
+ * fact-derived fallback of `gmWaitFenceOf`, and there is no fallback derivation. The wait is then QUALIFIED before the fence is consulted, by that core's record of the groups its owner
+ * rules ran on (`ruleCheckedGroupIds`: live admission or strict replay): the wait's marker, opening authority and by-PC index groups, and every credited stage group, must be in it.
+ * Exact-key journal lookups then corroborate each stage; they never stand in for that qualification.
  *
  * What it reuses rather than restates: the occurrence boundary, the governing horizon, the indexed due roster and its whole-roster integrity check (if6b-stage.ts), and the
  * stage records the common fence carries for each original-owner commit (qualified by the existing owner verifiers at the OPEN prestate, never re-derived here).
@@ -753,15 +760,12 @@ export function recordIf6bStage(
  * answer. It carries a closed diagnostic code so a caller and a test can tell WHICH precondition failed; the code is not a classification of any cause and is never evidence
  * of a refusal. A derived frontier with nothing unresolved means every stage due at the governing horizon is credited; it is not a terminal and not READY_TO_SEAL proof.
  */
-export type If6bFrontierStore = Pick<
-  CampaignStore,
-  "canonicalState" | "committedGroup" | "lookupReceipt" | "ruleCheckedGroupIds"
->;
-
 export type If6bFrontierUnavailable =
-  /** the store cannot supply the committed state, the exact-key journal evidence or its rule-checked record */
+  /** the evidence is not a view minted by a commit core (a bare callback bundle, a copy, a forged or absent view): nothing is read from it */
   | "EVIDENCE_SOURCE"
-  /** the store never admitted or strictly replayed the wait's opening groups: the wait was reconstructed from facts, so its interval is not proved complete */
+  /** the view belongs to an earlier cut: its core has adopted another entry since (state adoption), so it is detached from the core's current cut */
+  | "STALE"
+  /** the core carried no ordered interval proof (its fence was derived from facts alone), or its owner rules never ran on the wait's opening groups: the wait was reconstructed, so its interval is not proved complete */
   | "UNQUALIFIED"
   /** the committed custody facts do not show exactly this X ACTIVE (no OPEN, sealed, foreign, held or unknown fence) */
   | "FENCE"
@@ -815,16 +819,42 @@ export type If6bRecoveryFrontier =
 const unavailable = (reason: If6bFrontierUnavailable) =>
   ({ status: "UNAVAILABLE" as const, reason }) satisfies If6bRecoveryFrontier;
 
+/**
+ * The recovery frontier of the OPEN wait `x`, from ONE commit core's own evidence (`store.recoveryEvidence()`), never from independent callbacks. The view is opened first:
+ * anything that is not a current view of a core that carried ordered interval proof is UNAVAILABLE before a single fact is read, so a detached, stale, copied or mixed
+ * source can never read as zero credit. See core-evidence.ts.
+ */
 export function deriveIf6bRecoveryFrontier(
-  store: If6bFrontierStore,
+  evidence: CoreRecoveryEvidence,
   x: string,
 ): If6bRecoveryFrontier {
-  const state = store.canonicalState?.();
+  const opened = openCoreRecoveryEvidence(evidence);
+  if (!opened.ok)
+    return unavailable(
+      opened.failure === "FOREIGN"
+        ? "EVIDENCE_SOURCE"
+        : opened.failure === "STALE"
+          ? "STALE"
+          : "UNQUALIFIED",
+    );
+  return evaluateIf6bRecoveryFrontier(opened.source, x);
+}
+
+/**
+ * The evaluation over an ALREADY OPENED single-core source. Not the entry point: production reads go through `deriveIf6bRecoveryFrontier`, which only accepts a core's view.
+ * It is exported solely so that a test can hand the validated logic a source whose journal lookups or rule-checked record have been corrupted, to prove the cross-checks
+ * below refuse it; a structural bundle is never accepted by the entry point.
+ */
+export function evaluateIf6bRecoveryFrontier(
+  source: CoreRecoveryEvidenceSource,
+  x: string,
+): If6bRecoveryFrontier {
+  const state = source.state;
   if (
     !state ||
-    typeof store.committedGroup !== "function" ||
-    typeof store.lookupReceipt !== "function" ||
-    typeof store.ruleCheckedGroupIds !== "function"
+    typeof source.committedGroup !== "function" ||
+    typeof source.lookupReceipt !== "function" ||
+    typeof source.ruleCheckedGroupIds !== "function"
   )
     return unavailable("EVIDENCE_SOURCE");
 
@@ -840,12 +870,14 @@ export function deriveIf6bRecoveryFrontier(
   if (!marker.success) return unavailable("OPENING");
   const indexFact = state.facts.get(temporalGmWaitByPcKey(marker.data.pc_id));
   if (!indexFact) return unavailable("FENCE");
-  const checked = store.ruleCheckedGroupIds();
+  const checked = source.ruleCheckedGroupIds();
   if (![markerFact, authorityFact, indexFact].every((f) => checked.has(f.provenance.group_id)))
     return unavailable("UNQUALIFIED");
 
-  // The common fence names the ACTIVE X from the committed custody facts; a held, unknown, sealed, foreign or absent one gives nothing.
-  const fence = gmWaitFenceOf(state);
+  // The fence the CORE carried (never a fact-derived fallback) names the ACTIVE X from the committed custody facts; a held, unknown, sealed, foreign or absent one gives nothing.
+  const fence = source.fence;
+  if (fence.campaign !== state.campaign_id || fence.revision !== state.revision)
+    return unavailable("STALE");
   const active = fence.active;
   if (fence.unknown !== null || !active || active.x !== x) return unavailable("FENCE");
 
@@ -891,8 +923,8 @@ export function deriveIf6bRecoveryFrontier(
     const id = stageId(stage);
     if (verified.has(id)) return verified.get(id);
     const intent = stageIntentId(stage);
-    const group = store.committedGroup(intent);
-    const receipt = store.lookupReceipt(intent);
+    const group = source.committedGroup(intent);
+    const receipt = source.lookupReceipt(intent);
     const held = carried.filter((s) => canonicalEqual(s.record.stage, stage));
     let result: If6bCommittedStage | null | undefined;
     if (!group && !receipt && held.length === 0) result = null;

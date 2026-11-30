@@ -26,6 +26,7 @@ import {
   type ObservationWitness,
 } from "../pc-collection/observation-publication.ts";
 import { IncrementalStateDigest } from "./state-digest.ts";
+import { mintCoreRecoveryEvidence, type CoreRecoveryEvidence } from "../core-evidence.ts";
 
 /**
  * Pure, storage-free commit logic (IM-11 subset). Nothing here touches a filesystem, clock or RNG,
@@ -285,11 +286,18 @@ export class CampaignCore {
    * is then HELD (it publishes nothing) until a strict replay from genesis has rebuilt it.
    */
   #fence: GmWaitFence;
+  /**
+   * WAIT-4B.2b: whether the fence this core carries can have ordered interval evidence. True only for a core seeded from genesis (revision 0) or from verified checkpoint
+   * history, then advanced by adopting groups. A core over a detached non-genesis state with no history merely DERIVED its fence from facts, and never gains the proof
+   * (the fence is re-derived on a custody write, but that re-derivation starts from the facts it was handed). Read by `recoveryEvidence` only.
+   */
+  readonly #intervalProof: boolean;
 
   constructor(params: CoreParams) {
     this.#params = params;
     this.#state = params.state;
     this.#headSha256 = params.headSha256;
+    this.#intervalProof = params.state.revision === 0 || params.history !== undefined;
     const derived = deriveGmWaitFence(params.state);
     this.#fence =
       params.history !== undefined && derived.active !== null && derived.unknown === null
@@ -318,6 +326,38 @@ export class CampaignCore {
   /** The derived W2 custody view of the current state (read-only). */
   get gmWaitFence(): GmWaitFence {
     return this.#fence;
+  }
+
+  /**
+   * WAIT-4B.2b: a read-only, opaque view of THIS core at its current cut (state, carried fence, rule-checked record and journal evidence), the only accepted source for the
+   * IF-6b recovery frontier. It is minted here, over this core's own private fields; it is stale once this core adopts another entry, and it is DETACHED when the core never
+   * carried an interval proof (see `#intervalProof`). It exposes no writer and changes nothing.
+   */
+  recoveryEvidence(lens?: {
+    /** wraps this core's own journal lookups (a store that poisons itself on a failed cold read supplies its guard) */
+    readonly guard?: <T>(read: () => T) => T;
+    /** this core's own rule-checked record seen through the store's guard */
+    readonly ruleChecked?: () => ReadonlySet<string>;
+  }): CoreRecoveryEvidence {
+    const guard = lens?.guard ?? (<T>(read: () => T): T => read());
+    const state = this.#state;
+    const head = this.#headSha256;
+    const fence = this.#fence;
+    return mintCoreRecoveryEvidence(() => {
+      if (this.#state !== state || this.#headSha256 !== head || this.#fence !== fence)
+        return { ok: false, failure: "STALE" };
+      if (!this.#intervalProof) return { ok: false, failure: "DETACHED" };
+      return {
+        ok: true,
+        source: {
+          state,
+          fence,
+          ruleCheckedGroupIds: () => lens?.ruleChecked?.() ?? this.ruleCheckedGroupIds(),
+          committedGroup: (intentId) => guard(() => this.lookupGroup(intentId)),
+          lookupReceipt: (intentId) => guard(() => this.lookupReceipt(intentId)),
+        },
+      };
+    });
   }
 
   lookupReceipt(intentId: string): CommitReceipt | null {

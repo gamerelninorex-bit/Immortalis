@@ -33,6 +33,7 @@ import {
   type OwnerRegistry,
   type WriteAdmission,
 } from "../commit/campaign-core.ts";
+import type { CoreRecoveryEvidence } from "../core-evidence.ts";
 import { COMPATIBLE_RUNTIME_CONTRACT_SHA256S } from "../compat.ts";
 import type { ObservationWitness } from "../pc-collection/observation-publication.ts";
 import { ENGINE_PACKAGE, ENGINE_VERSION } from "../version.ts";
@@ -832,6 +833,11 @@ class FilePackageStore implements FileCampaignStore {
 
   ruleCheckedGroupIds(): ReadonlySet<string> {
     return this.#core.ruleCheckedGroupIds();
+  }
+
+  /** WAIT-4B.2b: the opaque, read-only view of this store's own commit core (same state, carried fence, rule-checked record and journal evidence). */
+  recoveryEvidence(): CoreRecoveryEvidence {
+    return this.#core.recoveryEvidence();
   }
 
   commit(group: unknown): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
