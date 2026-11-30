@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -17,6 +16,10 @@ export const ACT_1A1_REPAIRED_CATALOGUE =
   "29997bc8266b2a0786a8c68d10ce0096a8ae37a7ded124be766f4b1c0d5ed255";
 export const ACT_1A1_BASE_CATALOGUE =
   "77158b1d13be14b7df00a58297e8413021c463e20d3a8542f38e8f9a8bf633f8";
+// ACT-1A.1's own final manifest. It was this table's moving "current" entry while ACT-1A.1 was the last slice to regenerate the catalogue; a later slice
+// (WAIT-4B.1) regenerates it, so the retained manifest is named, at the identical value it had, exactly like this slice's earlier manifests above.
+export const ACT_1A1_FINAL_CATALOGUE =
+  "03a63ef880710c72fa59e6a61c335f3bcb47250b00d6daffa3961025898911ad";
 
 export const ACT_1A1_SOURCE_PATHS = [
   "apps/phone/src/chat-tools.ts",
@@ -75,7 +78,7 @@ export const ACT_1A1_SOURCE_PATHS = [
   `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_QUALIFICATION_CATALOGUE}.json`,
   `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_COMPATIBILITY_CATALOGUE}.json`,
   `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_REPAIRED_CATALOGUE}.json`,
-  `packages/engine/gm-wait-catalogue/manifests/${GM_WAIT_CATALOGUE_CURRENT_SHA256}.json`,
+  `packages/engine/gm-wait-catalogue/manifests/${ACT_1A1_FINAL_CATALOGUE}.json`,
 ] as const;
 
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
