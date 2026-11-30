@@ -33,6 +33,7 @@ import {
   WORLD_OPERATION_ACCEPT_FALLBACK,
   timeAtOrBefore,
   temporalGmWaitByPcKey,
+  temporalTransactionAuthorityKey,
   temporalGmWaitMarkerKey,
   timeEquals,
   type BoundaryIndex,
@@ -55,10 +56,12 @@ import {
 } from "../owners/workshop/notice-declaration.ts";
 import { groupSha256, type CampaignState } from "../commit/campaign-core.ts";
 import { deriveGmWaitFence, gmWaitFenceOf, type GmWaitFence } from "../gm-wait-custody.ts";
+import { gmWaitTransactionId } from "../gm-wait-identity.ts";
 /** The one definition of "a group identity only the kernel's own X groups carry", for owner verifiers that must tell a pinned read of a settled X from a claim. */
 export { gmWaitGroupIdNamesX } from "../gm-wait-custody.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
-import { stageGroupId, stageIntentId } from "./identity.ts";
+import type { CampaignStore } from "../persistence/store.ts";
+import { stageGroupId, stageId, stageIntentId, transactionCause } from "./identity.ts";
 
 export const IF6B_POLICY = GM_WAIT_IF6B_POLICY;
 export const B3_ECONOMY_FORWARD_HISTORY_SEGMENT =
@@ -727,5 +730,284 @@ export function recordIf6bStage(
       writes: group.writes.map((w) => ({ key: w.key, version: w.expected_version + 1 })),
       validation: { invariants: receipt.invariants.map((i) => i.name) },
     },
+  };
+}
+
+/**
+ * WAIT-4B.2a (#128), R-8.2: the exact recovery frontier of an OPEN GM wait, derived WITHOUT writing.
+ *
+ * Before any recovery, Temporal must know from the committed prestate which original owner stages are DUE (the indexed declarations up to the governing horizon),
+ * which of them are CREDITED (their owner group committed under this X, with its receipt), which remain UNRESOLVED (U) and which of those is earliest (the frontier f).
+ * This is that calculation and nothing else. It is a pure function of the committed prestate and of exact-key journal evidence: the store it is given is typed without
+ * `commit`, nothing here has a writer, and it adds no authority, owner power, terminal, refusal, persisted field, schema or public API.
+ *
+ * Trust. The committed facts alone do not prove an interval complete: a fence derived from facts carries no ordered interval proof (see `deriveGmWaitFence` and the checkpoint
+ * seam). The wait is therefore QUALIFIED before the fence is consulted, by the store's own record of the groups its owner rules ran on (`ruleCheckedGroupIds`: live admission or
+ * strict replay): the wait's marker, opening authority and by-PC index groups, and every credited stage group, must be in it. Exact-key journal lookups then corroborate each
+ * stage; they never stand in for that qualification. A state the commit core did not carry is refused here, before any fact-wide fallback derivation can run.
+ *
+ * What it reuses rather than restates: the occurrence boundary, the governing horizon, the indexed due roster and its whole-roster integrity check (if6b-stage.ts), and the
+ * stage records the common fence carries for each original-owner commit (qualified by the existing owner verifiers at the OPEN prestate, never re-derived here).
+ *
+ * UNAVAILABLE is never an empty frontier, never zero credit and never "nothing happened": it only says the prestate or its credit evidence cannot establish one exact
+ * answer. It carries a closed diagnostic code so a caller and a test can tell WHICH precondition failed; the code is not a classification of any cause and is never evidence
+ * of a refusal. A derived frontier with nothing unresolved means every stage due at the governing horizon is credited; it is not a terminal and not READY_TO_SEAL proof.
+ */
+export type If6bFrontierStore = Pick<
+  CampaignStore,
+  "canonicalState" | "committedGroup" | "lookupReceipt" | "ruleCheckedGroupIds"
+>;
+
+export type If6bFrontierUnavailable =
+  /** the store cannot supply the committed state, the exact-key journal evidence or its rule-checked record */
+  | "EVIDENCE_SOURCE"
+  /** the store never admitted or strictly replayed the wait's opening groups: the wait was reconstructed from facts, so its interval is not proved complete */
+  | "UNQUALIFIED"
+  /** the committed custody facts do not show exactly this X ACTIVE (no OPEN, sealed, foreign, held or unknown fence) */
+  | "FENCE"
+  /** the signed opening, immutable marker, clock or requested target is absent, mismatched or incomparable */
+  | "OPENING"
+  /** the wait is not under the IF-6b original policy this evaluator is scoped to */
+  | "POLICY"
+  /** the boundary index is not a strict, single-unit index, or an entry cannot be compared with the target */
+  | "INDEX"
+  /** the original enrolment's genuine occurrence boundary cannot be established */
+  | "CUE"
+  /** the due roster is not whole: a row is missing, malformed, mismatched or declares nothing, or a stage is declared twice */
+  | "ROSTER"
+  /** the credit evidence is absent, partial, foreign, duplicated, inconsistent with the journal or receipt, or out of the earned order */
+  | "CREDIT";
+
+export interface If6bFrontierStage {
+  readonly stage: StageKey;
+  /** the earned instant: the instant of the indexed boundary that declares it */
+  readonly at: CanonicalTime;
+  readonly objectId: string;
+}
+
+export interface If6bFrontierCredit extends If6bFrontierStage {
+  readonly groupId: string;
+  readonly intentId: string;
+  readonly revision: number;
+  readonly groupSha256: string;
+  /** the notice occurrence credited as OCCURRED (an interrupting occurrence); false for every other credit, the contrary branch included */
+  readonly occurrence: boolean;
+}
+
+export type If6bRecoveryFrontier =
+  | { readonly status: "UNAVAILABLE"; readonly reason: If6bFrontierUnavailable }
+  | {
+      readonly status: "DERIVED";
+      readonly x: string;
+      readonly target: CanonicalTime;
+      /** the governing horizon the due set was taken at */
+      readonly horizon: CanonicalTime;
+      /** every stage due at the horizon, in the earned order */
+      readonly due: readonly If6bFrontierStage[];
+      /** the due stages whose original owner group is committed under this X, in the earned order */
+      readonly credited: readonly If6bFrontierCredit[];
+      /** U: the due stages not yet credited, in the earned order */
+      readonly unresolved: readonly If6bFrontierStage[];
+      /** f: the earliest unresolved stage, or null when none is unresolved */
+      readonly frontier: If6bFrontierStage | null;
+    };
+
+const unavailable = (reason: If6bFrontierUnavailable) =>
+  ({ status: "UNAVAILABLE" as const, reason }) satisfies If6bRecoveryFrontier;
+
+export function deriveIf6bRecoveryFrontier(
+  store: If6bFrontierStore,
+  x: string,
+): If6bRecoveryFrontier {
+  const state = store.canonicalState?.();
+  if (
+    !state ||
+    typeof store.committedGroup !== "function" ||
+    typeof store.lookupReceipt !== "function" ||
+    typeof store.ruleCheckedGroupIds !== "function"
+  )
+    return unavailable("EVIDENCE_SOURCE");
+
+  // QUALIFICATION, before the fence is consulted. The common fence is only a view of the committed facts: for a state the commit core never carried it falls back to a
+  // fact-wide derivation (a full pass) whose result carries no ordered interval proof, and the cache cannot tell that fence from one the core carried. What does tell them
+  // apart is the store's own record of which groups its owner rules actually ran on, by live admission or by a strict replay (`ruleCheckedGroupIds`, an addressed
+  // lookup). A wait whose opening groups the store never admitted or replayed was reconstructed from facts, not carried: its interval is not proved complete, so no credit
+  // or absence of credit may be read from it, even where the exact-key journal lookups below would find nothing. This runs on three direct fact reads and three lookups.
+  const markerFact = state.facts.get(temporalGmWaitMarkerKey(x));
+  const authorityFact = state.facts.get(temporalTransactionAuthorityKey(gmWaitTransactionId(x)));
+  if (!markerFact || !authorityFact) return unavailable("FENCE");
+  const marker = GmWaitMarkerSchema.safeParse(markerFact.value);
+  if (!marker.success) return unavailable("OPENING");
+  const indexFact = state.facts.get(temporalGmWaitByPcKey(marker.data.pc_id));
+  if (!indexFact) return unavailable("FENCE");
+  const checked = store.ruleCheckedGroupIds();
+  if (![markerFact, authorityFact, indexFact].every((f) => checked.has(f.provenance.group_id)))
+    return unavailable("UNQUALIFIED");
+
+  // The common fence names the ACTIVE X from the committed custody facts; a held, unknown, sealed, foreign or absent one gives nothing.
+  const fence = gmWaitFenceOf(state);
+  const active = fence.active;
+  if (fence.unknown !== null || !active || active.x !== x) return unavailable("FENCE");
+
+  const authority = GmWaitTransactionAuthoritySchema.safeParse(
+    state.facts.get(active.authorityKey)?.value,
+  );
+  const clock = TemporalStateSchema.safeParse(state.facts.get(TEMPORAL_STATE_KEY)?.value);
+  if (
+    !authority.success ||
+    !clock.success ||
+    marker.data.x !== x ||
+    marker.data.pc_id !== active.pcId ||
+    marker.data.campaign_id !== state.campaign_id ||
+    authority.data.x !== x ||
+    authority.data.transaction_id !== active.transactionId
+  )
+    return unavailable("OPENING");
+  const target = authority.data.requested.target;
+  if (
+    compareTime(clock.data.canonical_time, target) === null ||
+    !timeAtOrBefore(authority.data.opening.basis_time, target)
+  )
+    return unavailable("OPENING");
+  if (!marker.data.policy.history_verification_id.endsWith("+" + IF6B_POLICY))
+    return unavailable("POLICY");
+
+  // Canonical units are established BEFORE anything is filtered by the target: a target that cannot be compared with an entry would otherwise filter that entry out and
+  // leave an empty, advisory-looking roster.
+  const index = BoundaryIndexSchema.safeParse(state.facts.get(TEMPORAL_BOUNDARY_INDEX_KEY)?.value);
+  if (!index.success || index.data.entries.some((entry) => compareTime(entry.at, target) === null))
+    return unavailable("INDEX");
+
+  // An absent occurrence boundary is not proof of a quiet wait: the original enrolment's genuine cue must be derivable.
+  const boundary = if6bOccurrenceBoundary(state, marker.data);
+  if (!boundary) return unavailable("CUE");
+
+  // Credit evidence. A stage is credited only when three independent records agree: the stage record the common fence carries, the exact group the hash-chained journal
+  // holds under the stage's own intent, and that group's receipt. A stage is uncredited only when NONE of the three exists: absence is established by the exact-key journal
+  // lookup, never inferred from an absent fence entry (a bare reconstructed fence carries no stages whether or not any were credited). Anything in between is inconsistent.
+  const carried = fence.stages ?? [];
+  const verified = new Map<string, If6bCommittedStage | null | undefined>();
+  const credit = (stage: StageKey, at: CanonicalTime): If6bCommittedStage | null | undefined => {
+    const id = stageId(stage);
+    if (verified.has(id)) return verified.get(id);
+    const intent = stageIntentId(stage);
+    const group = store.committedGroup(intent);
+    const receipt = store.lookupReceipt(intent);
+    const held = carried.filter((s) => canonicalEqual(s.record.stage, stage));
+    let result: If6bCommittedStage | null | undefined;
+    if (!group && !receipt && held.length === 0) result = null;
+    else {
+      const record = held[0];
+      result =
+        group &&
+        receipt &&
+        record &&
+        held.length === 1 &&
+        group.campaign_id === state.campaign_id &&
+        checked.has(group.group_id) &&
+        group.group_id === stageGroupId(stage) &&
+        group.intent_id === intent &&
+        group.cause === transactionCause(active.transactionId) &&
+        group.depends_on.at(-1) === active.authorityGroupId &&
+        groupSha256(group) === receipt.group_sha256 &&
+        receipt.group_id === group.group_id &&
+        receipt.intent_id === intent &&
+        receipt.revision <= state.revision &&
+        record.record.group_id === group.group_id &&
+        record.record.intent_id === intent &&
+        record.record.revision === receipt.revision &&
+        record.record.group_sha256 === receipt.group_sha256 &&
+        timeEquals(record.at, at) &&
+        (record.occurrence === undefined || record.occurrence.group_id === group.group_id) &&
+        record.record.writes.every(
+          (write) => (state.facts.get(write.key)?.version ?? 0) >= write.version,
+        )
+          ? record
+          : undefined;
+    }
+    verified.set(id, result);
+    return result;
+  };
+
+  // The governing horizon depends only on whether the cue's own occurrence stage is credited, and with which branch.
+  const cue = credit(boundary.stage, boundary.entry.at);
+  if (cue === undefined) return unavailable("CREDIT");
+  const horizon = if6bWorkHorizon(boundary, target, cue ? [cue] : []);
+
+  // The due roster is only as good as every row of it, under every identity.
+  const rows = if6bDueObjects(state, horizon, marker.data);
+  if (!if6bRosterValid(rows, horizon)) return unavailable("ROSTER");
+  const declared = rows.flatMap(({ entry, object }) =>
+    (object?.dependencies ?? []).map((decl, order) => ({ entry, decl, order })),
+  );
+  if (new Set(declared.map(({ decl }) => stageId(decl.stage))).size !== declared.length)
+    return unavailable("ROSTER");
+  const isCue = (stage: StageKey) => canonicalEqual(stage, boundary.stage);
+  // the earned order: by instant, the notice occurrence last within its instant, then the declaration order of the object
+  const earned = [...declared].sort(
+    (a, b) =>
+      compareTime(a.entry.at, b.entry.at)! ||
+      Number(isCue(a.decl.stage)) - Number(isCue(b.decl.stage)) ||
+      a.order - b.order,
+  );
+
+  const settled: { row: (typeof earned)[number]; committed: If6bCommittedStage | null }[] = [];
+  for (const row of earned) {
+    const committed = credit(row.decl.stage, row.entry.at);
+    if (committed === undefined) return unavailable("CREDIT");
+    settled.push({ row, committed });
+  }
+  const creditedRows = settled.filter(({ committed }) => committed !== null);
+
+  // Every carried stage must be one of the due stages (none foreign, none beyond the horizon), in the order the commits happened.
+  if (
+    creditedRows.length !== carried.length ||
+    carried.some((s, i) => i > 0 && s.record.revision <= carried[i - 1]!.record.revision)
+  )
+    return unavailable("CREDIT");
+  // No credit may stand ahead of work that must precede it: an earlier instant, or any other stage at the cue's own instant before the notice occurrence.
+  for (const c of creditedRows)
+    for (const u of settled)
+      if (
+        u.committed === null &&
+        (compareTime(u.row.entry.at, c.row.entry.at) === -1 ||
+          (timeEquals(u.row.entry.at, c.row.entry.at) &&
+            isCue(c.row.decl.stage) &&
+            !isCue(u.row.decl.stage)))
+      )
+        return unavailable("CREDIT");
+  // The horizon must be the one the verified credits themselves give.
+  const governing = if6bWorkHorizon(
+    boundary,
+    target,
+    creditedRows.map(({ committed }) => committed!),
+  );
+  if (!timeEquals(governing, horizon)) return unavailable("CREDIT");
+
+  const stageOf = ({ row }: (typeof settled)[number]): If6bFrontierStage => ({
+    stage: row.decl.stage,
+    at: row.entry.at,
+    objectId: row.entry.object_id,
+  });
+  const unresolved = settled.filter(({ committed }) => committed === null).map(stageOf);
+  return {
+    status: "DERIVED",
+    x,
+    target,
+    horizon,
+    due: settled.map(stageOf),
+    credited: creditedRows.map((entry) => {
+      const { record, occurrence } = entry.committed!;
+      return {
+        ...stageOf(entry),
+        groupId: record.group_id,
+        intentId: record.intent_id,
+        revision: record.revision,
+        groupSha256: record.group_sha256,
+        occurrence: occurrence !== undefined,
+      };
+    }),
+    unresolved,
+    frontier: unresolved[0] ?? null,
   };
 }

@@ -34,3 +34,6 @@ tests/fixtures/people-1b-predecessor/
 
 # SOC-1A: SHA-256 and byte lengths pin the exact predecessor fixtures.
 tests/fixtures/soc-1a-predecessor/**/*.json
+
+# WAIT-4B.2a: SHA-256 and byte lengths pin the exact accepted-main predecessor fixtures.
+tests/fixtures/wait-4b2a-predecessor/**/*.json

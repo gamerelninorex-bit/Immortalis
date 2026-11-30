@@ -449,6 +449,7 @@ describe("WAIT-4A.2a the next enrolment: baseline refusal, and the exact admitte
       "WAIT_4B1_DRAFT_159",
       "PEOPLE_1B_DRAFT_160",
       "PEOPLE_1B_INTEGRATED_DRAFT_160",
+      "SOC_1A_INTEGRATED_DRAFT_162",
     ]);
     expect(draft[0]!.binding.catalogueSha256).toBe(GM_WAIT_CATALOGUE_CURRENT_SHA256);
     expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).not.toBe(WORKSHOP_4A1_CATALOGUE_SHA256);
@@ -471,6 +472,7 @@ describe("WAIT-4A.2a the next enrolment: baseline refusal, and the exact admitte
       "WAIT_4B1_FORWARD_159",
       "PEOPLE_1B_FORWARD_160",
       "PEOPLE_1B_INTEGRATED_FORWARD_160",
+      "SOC_1A_INTEGRATED_FORWARD_162",
     ]);
     expect(gmWaitHistoryCarriesNextEnrolment(forward[0]!.binding.historyId)).toBe(true);
     expect(gmWaitHistoryCarriesNextEnrolment(forward[1]!.binding.historyId)).toBe(true); // the frozen #153 pair
