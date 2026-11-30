@@ -1,4 +1,5 @@
 import {
+  BasisStampSchema,
   CohortFactSchema,
   DISCRETE_POPULATION_FACETS,
   OWNER_POPULATION,
@@ -7,6 +8,7 @@ import {
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
   populationCloseKey,
+  populationLedgerKey,
   type CanonicalTime,
   type CjaConstituencyRef,
   type OwnerFact,
@@ -24,8 +26,8 @@ import type {
  * The REAL PORT B (F-027-CJA1 §§5.1, 9.1) — `PopulationCloseScopeVerifier` — used AT CONTEXT SEAL, never at the Culture close.
  * It delegates to Population's own lawful evidence and invents no close, authority or producer:
  *
- *  (a) the Cohort is a committed Population fact stamped at exactly the named ordinary close (`closeSourceLawful`: the
- *      ledger's LATEST close, of the named basis, whose resolution point the Cohort's composed result carries);
+ *  (a) the ledger, its latest named ordinary close and the Cohort come from one committed Population reconciliation.
+ *      Their close basis and resolution point agree, and the close and Cohort name the ledger's exact version.
  *  (b) the PCB-01 pending-consequence question, asked of Population's own barrier evaluator over the consumer-declared
  *      consequence sources at the seal instant, finds NO reconciliation due for the engaged membership scope — when one is
  *      due the seal STOPS (the last committed close is never pinned stale, and no close is forged);
@@ -64,15 +66,60 @@ export function checkPopulationScope(
   const invalid = { ok: false, reason: "COHORT_REFERENCE_INVALID" } as const;
   const m = COHORT_KEY.exec(cohortFactKey);
   if (!m || consequenceSources.length === 0) return invalid;
-  const [, ledgerId, cohortId] = m as unknown as [string, string, string];
+  const ledgerId = m[1]!;
+  const cohortId = m[2]!;
   const cohortFact = getFact(cohortFactKey);
   const cohort = cohortFact ? CohortFactSchema.safeParse(cohortFact.value) : undefined;
-  if (!cohortFact || cohortFact.owner !== OWNER_POPULATION || !cohort?.success) return invalid;
+  if (
+    !cohortFact ||
+    cohortFact.key !== cohortFactKey ||
+    cohortFact.owner !== OWNER_POPULATION ||
+    !cohort?.success
+  )
+    return invalid;
   const closeKey = populationCloseKey(ledgerId);
   const closeFact = getFact(closeKey);
   const close = closeFact ? ReconciliationCloseSchema.safeParse(closeFact.value) : undefined;
-  if (!closeFact || closeFact.owner !== OWNER_POPULATION || !close?.success) {
-    return { ok: false, reason: "COHORT_NOT_AT_NAMED_CLOSE" };
+  const notAtClose = { ok: false, reason: "COHORT_NOT_AT_NAMED_CLOSE" } as const;
+  if (
+    !closeFact ||
+    closeFact.key !== closeKey ||
+    closeFact.owner !== OWNER_POPULATION ||
+    !close?.success
+  )
+    return notAtClose;
+  const ledgerKey = populationLedgerKey(ledgerId);
+  const ledgerFact = getFact(ledgerKey);
+  const ledgerValue = ledgerFact?.value;
+  const ledgerStamp = BasisStampSchema.safeParse(
+    ledgerValue &&
+      typeof ledgerValue === "object" &&
+      !Array.isArray(ledgerValue) &&
+      "ledger_id" in ledgerValue &&
+      ledgerValue.ledger_id === ledgerId &&
+      "basis_stamp" in ledgerValue
+      ? ledgerValue.basis_stamp
+      : undefined,
+  );
+  const cohortStamp = cohort.data.result?.basis_stamp;
+  const ledgerConstituents = cohortStamp?.constituents.filter((source) => source.key === ledgerKey);
+  if (
+    !ledgerFact ||
+    ledgerFact.key !== ledgerKey ||
+    ledgerFact.owner !== OWNER_POPULATION ||
+    !ledgerStamp.success ||
+    close.data.ledger_id !== ledgerId ||
+    cohort.data.ref.scope.ledger_id !== ledgerId ||
+    cohort.data.ref.cohort_id !== cohortId ||
+    !cohortStamp ||
+    !canonicalEqual(ledgerStamp.data.basis, cohortStamp.basis) ||
+    closeFact.provenance.group_id !== ledgerFact.provenance.group_id ||
+    cohortFact.provenance.group_id !== ledgerFact.provenance.group_id ||
+    close.data.closing.ledger_version !== ledgerFact.version ||
+    ledgerConstituents?.length !== 1 ||
+    ledgerConstituents[0]!.version !== ledgerFact.version
+  ) {
+    return notAtClose;
   }
   // the declared consequence sources must cover every register the ledger's latest close actually consumed from: Population's
   // own evidence of where its pending consequences are carried. A declaration that omits a known register could hide a due
@@ -88,14 +135,11 @@ export function checkPopulationScope(
     reconciliation_object_id: "culture-seal-scope-check",
     close_basis: POPULATION_CLOSE_BASIS,
   };
-  if (
-    cohort.data.result === null ||
-    !populationBarrierEvaluator.closeSourceLawful(barrier, cohortFact, getFact)
-  ) {
-    return { ok: false, reason: "COHORT_NOT_AT_NAMED_CLOSE" };
-  }
+  if (!populationBarrierEvaluator.closeSourceLawful(barrier, cohortFact, getFact))
+    return notAtClose;
   const due = populationBarrierEvaluator.evaluate(barrier, instant, getFact);
   if (due.due) return { ok: false, reason: "RECONCILIATION_DUE_NOT_COMPLETED" };
+  if (due.reason === "LEDGER_INVALID") return notAtClose;
   return {
     ok: true,
     constituency: {
