@@ -205,7 +205,7 @@ describe("the generation registry is finite and exact", () => {
         GM_WAIT_IF6B_NEXT_ENROLMENT_SEGMENT + GM_WAIT_IF6B_QUIET_AFTERMATH_SEGMENT,
       ),
     );
-    expect(new Set(draft.map((c) => c.binding.catalogueSha256)).size).toBe(10);
+    expect(new Set(draft.map((c) => c.binding.catalogueSha256)).size).toBe(11);
 
     const forwardAll = workshopCandidates(
       inputs,
