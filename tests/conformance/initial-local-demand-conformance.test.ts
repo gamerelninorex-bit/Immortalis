@@ -1,3 +1,10 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  PEOPLE_1B_BASE,
+  PEOPLE_1B_ECONOMY_ADMISSION,
+  PEOPLE_1B_ECONOMY_ADMISSION_SHA256,
+} from "../support/people-1b-scoped-delta.ts";
 import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 import { if6bSuccessorIdentity } from "../support/if6b-scoped-delta.ts";
 // Zero-confirmation request-evidence composition: interface digests only; owner/spec pins remain unchanged.
@@ -95,8 +102,16 @@ const UNCHANGED: Record<string, string> = {
 
 describe("nothing outside the operator is touched", () => {
   it("the gates, register, contracts, the Economy, Production and Temporal owners, the earlier admission modules, commands.ts, the session and the ledger are byte-identical to main (except the source files PR #94 changed after this base, recorded as history in tests/support/historical-pin-inventory.ts and not compared with the working tree)", () => {
-    for (const [file, hash] of Object.entries(UNCHANGED))
-      expect(sha(file), file).toBe(if6bSuccessorIdentity(file, hash));
+    for (const [file, hash] of Object.entries(UNCHANGED)) {
+      if (file === PEOPLE_1B_ECONOMY_ADMISSION) {
+        const before = execFileSync("git", ["show", PEOPLE_1B_BASE + ":" + file]);
+        expect(createHash("sha256").update(before).digest("hex"), file).toBe(hash);
+        // PEOPLE-1B changes only the novel Cohort issuance check. Retain both exact identities.
+        expect(sha(file), file).toBe(PEOPLE_1B_ECONOMY_ADMISSION_SHA256);
+      } else {
+        expect(sha(file), file).toBe(if6bSuccessorIdentity(file, hash));
+      }
+    }
   });
 
   it("PF-6/F-028 stays not activated and blocked, and no acceptance row carries this slice as evidence", () => {

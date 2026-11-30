@@ -10,13 +10,23 @@ import {
   economyDemandKey,
   economyRealizationKey,
   economyRequestKey,
+  populationCohortKey,
+  populationLedgerKey,
   productionClaimKey,
   productionCompletionKey,
   productionOperationKey,
   productionReserveKey,
   worldFallbackEntityKey,
 } from "@immortalis/contracts";
-import { at, fixtureWorld, publication } from "@immortalis/testkit";
+import {
+  advanceToRequest,
+  at,
+  fixtureWorld,
+  publication,
+  temporalPublication,
+} from "@immortalis/testkit";
+import { populationReconcileDeclaration, populationTemporalObject } from "@immortalis/engine";
+import { must } from "../support/temporal.ts";
 import {
   COHORT_ID,
   DEMAND_ID,
@@ -316,6 +326,44 @@ describe("only the earned boundary, advanced independently, realizes the demand 
       await w.campaign.close();
     }
   }, 180_000);
+
+  it("the operator's dry run refuses an older Cohort and publishes neither demand nor request", async () => {
+    const dirs = await scenarioCampaign();
+    const pop = await openPopulationWitness(dirs.campaignDir);
+    await must(engageClose(pop));
+    const cut = at(180);
+    const object = populationTemporalObject({
+      objectId: "people-1b-open-ledger-only",
+      ledgerId: LEDGER_ID,
+      lastResolvedBasis: T_CLOSE,
+      nextBoundary: { boundary_id: "people-1b-open-ledger-boundary", at: cut },
+      declaration: populationReconcileDeclaration({
+        ledgerId: LEDGER_ID,
+        resultId: "people-1b-open-ledger-only",
+        cohortIds: [],
+        criteria: [],
+        consequenceSources: [],
+      }),
+    });
+    await must(pop.coordinator.registerObject({ ...temporalPublication(30), object }));
+    await must(pop.coordinator.advance(advanceToRequest("people-1b-open-ledger-close", cut)));
+    const store = pop.campaign.store;
+    expect(store.getFact(populationLedgerKey(LEDGER_ID))?.version).toBe(3);
+    expect(store.getFact(populationCohortKey(LEDGER_ID, COHORT_ID))?.version).toBe(2);
+    const head = store.head();
+    await pop.campaign.close();
+    const doc = demandDoc();
+    doc.demand.carrier = cohortCarrier();
+    doc.production.completion_at = at(220);
+    const result = await addDemand(dirs, writeDemand(doc), []);
+    expect(result.result.status).toBe("INVALID_PROCESS");
+    expect(result.terminal.asked()).toBe(0);
+    const reopened = await openWitness(dirs.campaignDir);
+    expect(reopened.campaign.store.head()).toEqual(head);
+    expect(reopened.campaign.store.getFact(economyDemandKey(DEMAND_ID))).toBeUndefined();
+    expect(reopened.campaign.store.getFact(REQUEST_KEY)).toBeUndefined();
+    await reopened.campaign.close();
+  });
 
   it("the opening alone leaves the process unrealized across a reopen, with the operation still in progress", async () => {
     const dirs = await scenarioCampaign();

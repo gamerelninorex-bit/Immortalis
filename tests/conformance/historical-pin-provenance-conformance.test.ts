@@ -16,6 +16,7 @@ import {
   ACT_1A1_PACKAGE_PATHS,
   predecessorHash,
   predecessorBytes,
+  ACT_1A1_RELEASE_SOURCE_PATHS,
   ACT_1A1_SOURCE_PATHS,
   ACT_1A1_LINEAGE,
   ACT_1A1_LOWERING,
@@ -58,6 +59,12 @@ import {
   PR94_BASE,
   PR94_CHANGED_SOURCE_PATHS,
 } from "../support/historical-pin-inventory.ts";
+import {
+  PEOPLE_1B_BASE,
+  PEOPLE_1B_ECONOMY_ADMISSION,
+  PEOPLE_1B_ECONOMY_ADMISSION_SHA256,
+  PEOPLE_1B_PRODUCTION_PATHS,
+} from "../support/people-1b-scoped-delta.ts";
 import { PRESENT_DAY_CODE_IDENTITIES, identityOf } from "../support/present-day-identities.ts";
 
 /** A path-to-hash pin, in either shape the older suites use: `"path": "hash"` or `"path": { base: "hash", head: "hash" }`. */
@@ -198,6 +205,9 @@ describe("census of the examined suites as they stand: changed paths hold only h
       if (successor) {
         expect(r.value, r.path).toBe(sha256(atMergedB2(r.path)));
         expect(predecessorHash(r.path), r.path).toBe(successor.head);
+      } else if (r.path === PEOPLE_1B_ECONOMY_ADMISSION) {
+        expect(r.value, r.path).toBe(fileAt(PEOPLE_1B_BASE, r.path));
+        expect(identityOf(r.path), r.path).toBe(PEOPLE_1B_ECONOMY_ADMISSION_SHA256);
       } else {
         expect(r.value, `${r.suite} ${r.path}`).toBe(predecessorIdentity(r.path));
       }
@@ -534,7 +544,7 @@ describe("ACT-1A.1 source custody", () => {
     expect(JSON.stringify(current, null, 2) + "\n").toBe(predecessorBytes(path).toString("utf8"));
   });
 
-  it("limits production and authority changes to the ACT-1A.1 source paths", () => {
+  it("pins the ACT-1A.1 release and the exact cumulative production scopes", () => {
     const roots = [
       "apps",
       "packages",
@@ -549,20 +559,18 @@ describe("ACT-1A.1 source custody", () => {
       expect(output).not.toBeNull();
       return output!.toString("utf8").trim().split("\n").filter(Boolean);
     };
-    const changed = lines(
-      git(
-        "-c",
-        "core.fileMode=false",
-        "diff",
-        "--name-only",
-        ACT_1A1_INTEGRATION_BASE,
-        "--",
-        ...roots,
-      ),
+    const changedFrom = (...revisions: string[]) =>
+      lines(git("-c", "core.fileMode=false", "diff", "--name-only", ...revisions, "--", ...roots));
+    expect(changedFrom(ACT_1A1_INTEGRATION_BASE, PEOPLE_1B_BASE).sort()).toEqual(
+      [...ACT_1A1_RELEASE_SOURCE_PATHS].sort(),
     );
+    const changed = changedFrom(ACT_1A1_INTEGRATION_BASE);
     const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
     expect([...new Set([...changed, ...untracked])].sort()).toEqual(
       [...ACT_1A1_SOURCE_PATHS].sort(),
+    );
+    expect([...new Set([...changedFrom(PEOPLE_1B_BASE), ...untracked])].sort()).toEqual(
+      [...PEOPLE_1B_PRODUCTION_PATHS].sort(),
     );
   });
 });
