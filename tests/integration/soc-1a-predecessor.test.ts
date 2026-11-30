@@ -128,7 +128,8 @@ describe("SOC-1A accepted-base fixtures, scripted mechanism", () => {
       expect(frozen.identity(inputs)).toBe(meta.pair.historyId);
       expect(current.identity(inputs)).toBe(meta.pair.historyId);
       expect(policy.catalogue_sha256).toBe(baseCatalogue);
-      expect(GM_WAIT_CATALOGUE_CURRENT_SHA256 === baseCatalogue).toBe(acceptedBase);
+      if (acceptedBase) expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(baseCatalogue);
+      else expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).not.toBe(baseCatalogue);
       const candidates = workshopCandidates(inputs, current);
       const select = (pair: typeof policy) =>
         selectWorkshopGeneration(candidates, pair, policy.source_rule_ref);
