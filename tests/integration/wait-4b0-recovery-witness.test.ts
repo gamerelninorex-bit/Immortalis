@@ -6,27 +6,42 @@
 // never a live GM wait, an AI GM, a named client, retained storage, or a production source. The declarations are READ from the actual boundary index and the
 // stages are derived and committed by the actual owner routes (advanceWorkshopWaitStage / deriveNoticeOccurrence); no test declares what is due.
 //
-// NOT claimed, and deliberately UNAVAILABLE on this base (asserted as such below, never skipped): T98/T100 (a positive WITHDRAWN and the World-State
-// reservation terminal that follows it). The contract has no WITHDRAWN index state and no owner terminal for it, and (finding F1) no original owner can
-// presently produce the affirmative primary-and-contrary refusal evidence R-8.5(iii) requires. T101/T102/T104 (HELD at the frontier) and R-8.6/R-8.9 are held.
+// SCOPE. Everything here is CURRENT-ROUTE characterization (R-8.5 / T96 / T99 / T103 / T105 / T106 as the code behaves today). It is NOT acceptance of the prospective full
+// recovery protocol and it claims no positive WITHDRAWN, no trusted-ingress recovery, and no pass of every R-8 falsifier.
 //
-// Source-linked case matrix (T numbers are the RED R-8 falsifiers, Notion 42420af901e081948ae9c86d2db93c4f §6; every row is executable below):
-//   T96  completable crash ........ "T96/T105 …"  OPEN, cold reopen, derivation still defined, the stage commits once, two invokers converge on one receipt
-//   T99  refusals ................. "T99 …"       at every cut with k = 0…5 credited stages every zero-credit exit is refused and nothing moves
+// UNAVAILABLE or UNRUN here, listed rather than implied (T numbers are the RED R-8 falsifiers):
+//   T98/T100  positive WITHDRAWN and the World-State reservation terminal after it ...... UNAVAILABLE: no writer, no index state, no owner terminal (asserted, not skipped)
+//   T97       two-PROCESS recovery race ............................................... UNRUN (only in-process concurrent invokers are exercised, in T96)
+//   T99       WITHDRAWN refusals not exercised: stale expected version; a GM role or permission claim; an invoker other than R-8.1's (none exists); time alone; a WITHDRAWN
+//             attempt while a seal is present
+//   T101/T102/T104  HELD at the frontier (R-8.6) ...................................... UNAVAILABLE: HELD is not lowered for the GM variant
+//   T107 (unrelated groups admitted after WITHDRAWN), T108 (uniform outward result), T109 (missing build) ....... UNRUN
+//   R-8.1 trusted invoker, R-8.8 new history segment, R-8.9 gate activation ............ UNAVAILABLE / HELD
+//   T94/T95   quiet seal and hidden-schedule twins are covered by the EXISTING tests/integration/g1-quiet-seal.test.ts, not by this file
+//
+// Source-linked case matrix (T numbers: Notion 42420af901e081948ae9c86d2db93c4f §6; every row is executable below):
+//   T96  completable crash ........ "T96/T105 …"  OPEN, cold reopen, derivation still defined, CONCURRENT first-stage invokers converge on one receipt, the seal replays from its receipt
+//   T99  refusals ................. "T99 …"       at each tested cut k = 0…5 none of the attempted zero-credit exits lands and nothing moves
 //   T103 contrary branch .......... "T103 …"      C1 (actual GIP revocation) is derived and credited; a fabricated contrary is refused; missing proof leaves the cut closed
-//   T105 cold restart at every cut  "T96/T105 …"  strict-audit reopen after OPEN, around each stage and after the seal; "T103 …" also before the Temporal reconciliation
-//   T106 original-policy replay ... "T106 …"      genuine retained ACTIVE journals: ACTIVE rebuilt from committed facts, every exit refused, no WITHDRAWN accepted
+//   T105 cold restart at every cut  "T96/T105 …"  strict-audit reopen after OPEN, after the race (k=1), after each remaining stage and after the seal; "T103 …" before the reconciliation
+//   T106 original-policy replay ... "T106 …"      three genuine retained ACTIVE journals: ACTIVE rebuilt from committed facts, every ATTEMPTED operation refused, no forged WITHDRAWN accepted
 //
-// Findings (each is asserted, not narrated):
-//   F1 R-8.5(iii) cannot be satisfied on this base. No due declaration's owner can affirmatively refuse: four of the five declarations have a primary derivation only, the
-//      fifth (the notice occurrence) has a contrary and a derived contrary is CREDIT. Every other non-derivation is one result (UNRESOLVED / undefined), which R-8.5(iii)
-//      says is not refusal. ("F1 …" describe)
-//   F2 A zero-credit seal is refused at every cut: the builder answers GM_WAIT_NOT_IN_STATE and admission GM_WAIT_SEAL. ("T99 …")
+// Findings (each is asserted, not narrated). Absence of a positive WITHDRAWN writer or owner terminal (T98/T100) is distinct from REFUSAL of a tested forged group (T99):
+//   F1 On this base's IMPLEMENTED Workshop route and owner result vocabulary (not every possible owner or any future source contract) no due declaration's owner can
+//      affirmatively refuse, so R-8.5(iii) cannot be satisfied from it: four of the five declarations have a primary derivation only, the fifth (the notice occurrence) has a
+//      contrary and a derived contrary is CREDIT. Every other non-derivation is one result (UNRESOLVED / undefined). UNAVAILABLE is not affirmative refusal. ("F1 …" describe)
+//   F2 The hand-built zero-credit seal is refused at every tested cut: the builder answers GM_WAIT_NOT_IN_STATE and admission GM_WAIT_SEAL. ("T99 …")
 //   F3 While ACTIVE the only novel group admitted is X's own seal: a forged WITHDRAWN index write is refused GM_WAIT_ACTIVE_FOREIGN whatever cause it carries, so a writer
 //      needs its own admission under a new history segment (R-8.8). ("T99 …", "T106 …")
 //   F4 Of the contrary codes only C1 has an actual source. A moved attendant or PC (C2/C3) is UNAVAILABLE because the C54 route pins those facts; C4 cannot be committed.
 //      ("F4 …" under T103)
-//   F5 A genuine retained ACTIVE wait under its original identity has no lawful exit on this build (the R-8.9 evidence). ("T106 …")
+//   F5 The three TESTED retained ACTIVE historical instances, under their original identities, offer no lawful exit among the operations ATTEMPTED (own seal, NO_OPEN,
+//      reconcile, a forged WITHDRAWN index). This is not a claim about every ACTIVE wait or about permanent impossibility: NO_OPEN is reachable from MARKED only, and ordinary
+//      stage completion and the seal are lawful when derivable. ("T106 …")
+//
+// Regression of the quiet and fresh-enrolment routes: this file changes none of them. They are exercised, unchanged, by tests/integration/g1-quiet-seal.test.ts,
+// wait-4a1-quiet-aftermath.test.ts, wait-4a2a-next-enrolment.test.ts and wait-4a2b-{amend-confinement,baseline-old-policy,forward-attachment}.test.ts, which the same
+// `vitest run` executes in CI.
 import { describe, expect, it, vi } from "vitest";
 import {
   CANON_WRITE_AUTHORITY,
@@ -422,7 +437,7 @@ describe("WAIT-4B.0 the declarations of the OPEN wait are what the actual index 
 
 describe("WAIT-4B.0 T96 completable crash and T105 cold restart at every cut", () => {
   it.each(CLASSES)(
-    "T96/T105 (forward=%s): reopen after OPEN with the derivation still defined; the stage commits once, a second invoker converges on its receipt, and every cut replays strictly",
+    "T96/T105 (forward=%s): reopen after OPEN with the derivation still defined; concurrent first-stage invokers converge on one receipt; every cut from OPEN to the seal replays strictly; the seal replays from its original receipt and moves nothing",
     async (forward) => {
       const r = await laneRig({ forward });
       try {
@@ -448,23 +463,25 @@ describe("WAIT-4B.0 T96 completable crash and T105 cold restart at every cut", (
         ).toBeGreaterThanOrEqual(1);
         expect(r.store.head().revision).toBe(before + 1);
         expect(credited(r)).toBe(1);
-        // a later same-X retry is answered from the original receipt and writes nothing
-        const head = r.store.head();
-        expect(await r.advance()).toMatchObject({ status: "STAGE", result: { ok: true } });
-        expect(credited(r)).toBe(2);
-        expect(r.store.head().revision).toBe(head.revision + 1);
-        // T105: reopen under the strict audit before and after EACH remaining stage and after the seal; the fence is rebuilt from committed facts, never a label
-        for (let k = 2; k < declared.length; k++) {
-          const h0 = await r.reopen(true);
-          expect(r.store.head()).toEqual(h0);
-          expect(credited(r)).toBe(k);
+        // T105: strict-audit reopen at EVERY cut: after OPEN (above), after the race (k=1) and after each remaining stage. The fence is rebuilt from committed
+        // facts, never a label.
+        const reopenedAt = async (k: number) => {
+          const head = await r.reopen(true);
+          expect(r.store.head()).toEqual(head);
+          expect(credited(r), `cut k=${k}`).toBe(k);
           expect(r.clock.status(r.pc).state).toBe("ACTIVE");
           expect(r.active.verify()).toEqual([]);
-          const n = await r.advance();
-          expect(n).toMatchObject({ status: "STAGE", result: { ok: true } });
-          const h1 = await r.reopen(true);
-          expect(r.store.head()).toEqual(h1);
-          expect(credited(r)).toBe(k + 1);
+        };
+        await reopenedAt(1);
+        for (let k = 1; k < declared.length; k++) {
+          // ORDINARY NEXT-STAGE PROGRESSION, not a retry: the next stage is a new commit and a new revision
+          const prior = r.store.head().revision;
+          expect(await r.advance(), `stage ${k + 1}`).toMatchObject({
+            status: "STAGE",
+            result: { ok: true },
+          });
+          expect(r.store.head().revision).toBe(prior + 1);
+          await reopenedAt(k + 1);
         }
         expect(await r.advance()).toEqual({ status: "READY_TO_SEAL" });
         await expectNoZeroCreditExit(r, zero, true);
@@ -476,11 +493,14 @@ describe("WAIT-4B.0 T96 completable crash and T105 cold restart at every cut", (
             r.store.getFact(temporalTransactionKey(txOf(r.x)))!.value,
           ).stages,
         ).toHaveLength(5);
-        // the same seal, replayed after the restart, answers from its original receipt
+        // The idempotence evidence is the concurrent first-stage receipt convergence above and this seal replay: after the restart the same seal answers from its
+        // original receipt and NOTHING moves (head, clock, boundary and by-PC index, seal, enrolment, reservation, fence).
+        const beforeReplay = snap(r);
         expect(await r.clock.sealOwn(r.x)).toMatchObject({
           ok: true,
           value: { receipt: sealed.receipt, replayed: true },
         });
+        expect(snap(r)).toEqual(beforeReplay);
       } finally {
         await r.close();
       }
@@ -488,9 +508,9 @@ describe("WAIT-4B.0 T96 completable crash and T105 cold restart at every cut", (
   );
 });
 
-describe("WAIT-4B.0 T99 refusals (F2, F3): no zero-credit exit exists at any cut of the current route", () => {
+describe("WAIT-4B.0 T99 refusals (F2, F3): none of the attempted zero-credit exits lands at any tested cut of the current route", () => {
   it.each(CLASSES)(
-    "(forward=%s) at k = 0…5 credited stages every exit is refused with nothing moved: own seal while due, NO_OPEN, reconcile, foreign and stage-shaped writes, a forged WITHDRAWN index, a zero-credit seal",
+    "(forward=%s) at k = 0…5 credited stages every ATTEMPTED exit is refused with nothing moved: own seal while due, NO_OPEN, reconcile, foreign and stage-shaped writes, a forged WITHDRAWN index, a zero-credit seal",
     async (forward) => {
       const r = await laneRig({ forward });
       try {
@@ -794,7 +814,7 @@ async function propose(r: LaneRig, state?: CampaignState) {
   }
 }
 
-describe("F1 R-8.5(iii) cannot be satisfied: no original owner of any due declaration can affirmatively refuse, so unavailable is the only non-derivation and it is never refusal", () => {
+describe("F1 the implemented Workshop route cannot satisfy R-8.5(iii): no owner of any due declaration exposes an affirmative refusal, so unavailable is the only non-derivation and it is not refusal", () => {
   it.each(CLASSES)(
     "(forward=%s) for EACH declaration, removing or corrupting any one committed source it reads or advances either changes nothing (the owner never consulted it) or leaves the owner result UNRESOLVED: no variant yields another group or a refusal",
     async (forward) => {
@@ -1001,7 +1021,7 @@ describe("F1 R-8.5(iii) cannot be satisfied: no original owner of any due declar
   });
 });
 
-describe("WAIT-4B.0 T106 retained original history (F5, F3): persisted ACTIVE waits replay strictly, have no exit, and accept no WITHDRAWN", () => {
+describe("WAIT-4B.0 T106 retained original history (F5, F3): the tested persisted ACTIVE waits replay strictly, offer no lawful exit among the operations attempted, and accept no forged WITHDRAWN", () => {
   it.each([
     [
       JOURNALS.active,
@@ -1064,7 +1084,7 @@ describe("WAIT-4B.0 T106 retained original history (F5, F3): persisted ACTIVE wa
 });
 
 describe("WAIT-4B.0 T98/T100 positive WITHDRAWN is UNAVAILABLE on this base (asserted, not skipped)", () => {
-  it("the contract has no WITHDRAWN: not an index state, not a World-State enrolment or reservation terminal; and F1 means no owner could supply its precondition", async () => {
+  it("the contract has no WITHDRAWN: not an index state, not a World-State enrolment or reservation terminal; the implemented Workshop owners expose no affirmative refusal to supply its precondition (F1)", async () => {
     const r = await laneRig();
     try {
       // (1) Temporal: four index states, and a WITHDRAWN index fact does not parse
@@ -1094,8 +1114,9 @@ describe("WAIT-4B.0 T98/T100 positive WITHDRAWN is UNAVAILABLE on this base (ass
         WorkshopNoticeReservationSchema.safeParse({ ...slot, state: { status: "WITHDRAWN" } })
           .success,
       ).toBe(false);
-      // (3) the ONLY two exits an OPEN wait has today are its own seal and (for a MARKED one) NO_OPEN; the positive WITHDRAWN writer is held, so a later PR that adds it
-      // must change this characterization knowingly
+      // (3) NO_OPEN is reachable from MARKED only, so an OPEN wait cannot take it; ordinary stage completion and the seal remain lawful when derivable (T99/T105 above).
+      // What this test pins is the CURRENT ABSENCE of a positive WITHDRAWN writer and owner terminal, which is distinct from the refusal of a tested forged group (T99). The
+      // writer is held, so a later PR that adds it must change this characterization knowingly.
       expect(await r.clock.markNoOpen(r.proof)).toMatchObject({ ok: false });
     } finally {
       await r.close();
