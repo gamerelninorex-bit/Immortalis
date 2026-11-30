@@ -15,7 +15,7 @@ import { sha256Text } from "../../packages/engine/src/hash.ts";
 import {
   deriveSettlementPairCandidate,
   type SettlementPairProposal,
-} from "../../packages/engine/src/population-settlement-candidate.ts";
+} from "../../packages/engine/candidates/population/settlement-candidate.ts";
 import { SYNTH_CAUSE_OWNER, at, envelope, unit } from "@immortalis/testkit";
 
 const originId = "settlement-origin";
