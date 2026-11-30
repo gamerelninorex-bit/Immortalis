@@ -163,6 +163,7 @@ describe("the generation registry is finite and exact", () => {
       "PEOPLE_1A_DRAFT_158",
       "WAIT_4B1_DRAFT_159",
       "PEOPLE_1B_DRAFT_160",
+      "PEOPLE_1B_INTEGRATED_DRAFT_160",
     ]);
     // CURRENT is the #153 pair plus the forward-attachment segment immediately before the next-enrolment one, under its own (new) catalogue
     expect(draftAll[0]!.binding.catalogueSha256).toBe(GM_WAIT_CATALOGUE_CURRENT_SHA256);
@@ -223,6 +224,7 @@ describe("the generation registry is finite and exact", () => {
       "PEOPLE_1A_FORWARD_158",
       "WAIT_4B1_FORWARD_159",
       "PEOPLE_1B_FORWARD_160",
+      "PEOPLE_1B_INTEGRATED_FORWARD_160",
     ]);
     expect(forward.every((c) => c.economyClass === "ECONOMY_REALIZED_ACCESS_FORWARD")).toBe(true);
     expect(forward[1]!.binding.catalogueSha256).toBe(WORKSHOP_4A1_CATALOGUE_SHA256);
@@ -276,6 +278,7 @@ describe("the generation registry is finite and exact", () => {
       "PEOPLE_1A_DRAFT_158",
       "WAIT_4B1_DRAFT_159",
       "PEOPLE_1B_DRAFT_160",
+      "PEOPLE_1B_INTEGRATED_DRAFT_160",
     ]);
   });
 });

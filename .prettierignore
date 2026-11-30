@@ -31,3 +31,6 @@ tests/fixtures/f014b-wait-4a2b-baseline-evidence/json
 
 # PEOPLE-1B: the retained predecessor package is verified by exact bytes.
 tests/fixtures/people-1b-predecessor/
+
+# SOC-1A: SHA-256 and byte lengths pin the exact predecessor fixtures.
+tests/fixtures/soc-1a-predecessor/**/*.json

@@ -343,7 +343,7 @@ describe("WAIT-4A.2b R2.1/R2.6: the successor identity, the resolver and the fro
         new Set(candidates.map((c) => c.binding.historyId + c.binding.catalogueSha256)).size,
       ).toBe(candidates.length);
     }
-    expect(WORKSHOP_RESOLVER_VERIFIER_SEGMENT).toBe("+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V9");
+    expect(WORKSHOP_RESOLVER_VERIFIER_SEGMENT).toBe("+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V10");
   });
 
   it.each([
