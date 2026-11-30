@@ -12,7 +12,12 @@ import {
   type PopulationBasis,
   type Result,
 } from "@immortalis/contracts";
-import { applyEnvelopes, eligibleEnvelopes, type Applied, type DeriveErrorCode } from "./derive.ts";
+import {
+  applyEnvelopes,
+  eligibleEnvelopes,
+  type Applied,
+  type DeriveErrorCode,
+} from "./population/derive.ts";
 
 type LegProposal = {
   readonly ledger: PopulationBasis;
