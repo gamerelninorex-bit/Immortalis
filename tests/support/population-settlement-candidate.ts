@@ -17,7 +17,7 @@ import {
   eligibleEnvelopes,
   type Applied,
   type DeriveErrorCode,
-} from "../../src/population/derive.ts";
+} from "../../packages/engine/src/population/derive.ts";
 
 type LegProposal = {
   readonly ledger: PopulationBasis;
