@@ -711,12 +711,34 @@ function prepareNativeStage(
   }
 }
 
-/** Resolve the next due original stage through the common store. An incomplete source leaves OPEN intact. */
-export async function advanceWorkshopWaitStage(
-  store: CampaignStore,
+/**
+ * WAIT-4B.1: the result of deriving the next due original stage of an OPEN GM wait WITHOUT committing it. The vocabulary is the route's own and nothing is added to it:
+ *   STAGE          the exact commit group the actual owner derives for the next due declaration: its primary derivation, or the owner-derived contrary group of the notice
+ *                  occurrence (which is credit, never a refusal). It is handed unchanged to the existing commit path and the existing owner verifiers;
+ *   UNRESOLVED     the owner cannot derive it from the committed state (an unavailable or indeterminate source). It is NOT an affirmative refusal and NOT evidence that
+ *                  nothing happened: no cause is classified from an error or from missing data;
+ *   READY_TO_SEAL  every due declaration is credited.
+ */
+export type WorkshopWaitStageDerivation =
+  | { readonly status: "UNRESOLVED" }
+  | {
+      readonly status: "STAGE";
+      readonly stage: DependencyDeclaration["stage"];
+      readonly group: CommitGroup;
+    }
+  | { readonly status: "READY_TO_SEAL" };
+
+/**
+ * WAIT-4B.1: the pure, non-writing derivation seam of the Workshop wait route, extracted unchanged from advanceWorkshopWaitStage. It reads the committed prestate
+ * (`canonicalState`, and `committedGroup` for stages already credited under this X) and returns what the actual owners derive, in the earned order of the indexed due
+ * work. It cannot write: the store it is given is typed without `commit`. Every guard, the due order, the owner lookup, each owner's derivation and the cause of the
+ * credited group are exactly those the commit path used before the extraction; the existing owner verifiers remain the sole acceptance of whatever is later committed.
+ */
+export function deriveWorkshopWaitStage(
+  store: Pick<CampaignStore, "canonicalState" | "committedGroup">,
   x: string,
   notice: WorkshopNoticeSource,
-) {
+): WorkshopWaitStageDerivation {
   const state = store.canonicalState?.();
   if (!state) return { status: "UNRESOLVED" as const };
   const view = viewOf(state);
@@ -765,7 +787,18 @@ export async function advanceWorkshopWaitStage(
         : owner &&
           prepareNativeStage(state, owner.provider, object, decl, authority, enrolment, slot);
     if (!group) return { status: "UNRESOLVED" as const };
-    return { status: "STAGE" as const, stage: decl.stage, result: await store.commit(group) };
+    return { status: "STAGE" as const, stage: decl.stage, group };
   }
   return { status: "READY_TO_SEAL" as const };
+}
+
+/** Resolve the next due original stage through the common store. An incomplete source leaves OPEN intact. */
+export async function advanceWorkshopWaitStage(
+  store: CampaignStore,
+  x: string,
+  notice: WorkshopNoticeSource,
+) {
+  const next = deriveWorkshopWaitStage(store, x, notice);
+  if (next.status !== "STAGE") return next;
+  return { status: "STAGE" as const, stage: next.stage, result: await store.commit(next.group) };
 }

@@ -21,6 +21,7 @@ import {
   ACT_1A1_LINEAGE,
   ACT_1A1_LOWERING,
 } from "../support/act-1a1-predecessor.ts";
+import { WAIT_4B1_CATALOGUE, WAIT_4B1_PACKAGE_PATHS } from "../support/wait-4b1-scoped-deltas.ts";
 import {
   atMergedB2,
   IF6B_SHARED_DELTAS,
@@ -61,6 +62,12 @@ import {
 } from "../support/historical-pin-inventory.ts";
 import {
   PEOPLE_1B_BASE,
+  PEOPLE_1B_CATALOGUE,
+  PEOPLE_1B_ORIGINAL_CATALOGUE,
+  PEOPLE_1B_ORIGINAL_HEAD,
+  PEOPLE_1B_ORIGINAL_PRODUCTION_PATHS,
+  PEOPLE_1B_PREDECESSOR_CATALOGUE,
+  PEOPLE_1B_RECONCILIATION_BASE,
   PEOPLE_1B_ECONOMY_ADMISSION,
   PEOPLE_1B_ECONOMY_ADMISSION_SHA256,
   PEOPLE_1B_PRODUCTION_PATHS,
@@ -564,13 +571,54 @@ describe("ACT-1A.1 source custody", () => {
     expect(changedFrom(ACT_1A1_INTEGRATION_BASE, PEOPLE_1B_BASE).sort()).toEqual(
       [...ACT_1A1_RELEASE_SOURCE_PATHS].sort(),
     );
+    expect(changedFrom(PEOPLE_1B_BASE, PEOPLE_1B_ORIGINAL_HEAD).sort()).toEqual(
+      [...PEOPLE_1B_ORIGINAL_PRODUCTION_PATHS].sort(),
+    );
+    expect(changedFrom(PEOPLE_1B_BASE, PEOPLE_1B_RECONCILIATION_BASE).sort()).toEqual(
+      [...WAIT_4B1_PACKAGE_PATHS, "packages/engine/src/gm-wait-catalogue-current.ts"].sort(),
+    );
     const changed = changedFrom(ACT_1A1_INTEGRATION_BASE);
     const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
+    // ACT-1A.1's own recorded paths, plus the later WAIT-4B.1 slice's declared paths (tests/support/wait-4b1-scoped-deltas.ts): any other path still fails
     expect([...new Set([...changed, ...untracked])].sort()).toEqual(
-      [...ACT_1A1_SOURCE_PATHS].sort(),
+      [...new Set([...ACT_1A1_SOURCE_PATHS, ...WAIT_4B1_PACKAGE_PATHS])].sort(),
     );
-    expect([...new Set([...changedFrom(PEOPLE_1B_BASE), ...untracked])].sort()).toEqual(
-      [...PEOPLE_1B_PRODUCTION_PATHS].sort(),
-    );
+    expect(
+      [...new Set([...changedFrom(PEOPLE_1B_RECONCILIATION_BASE), ...untracked])].sort(),
+    ).toEqual([...PEOPLE_1B_PRODUCTION_PATHS].sort());
   });
+});
+
+it("retains the original lane catalogues and reproduces the combined source fingerprints", () => {
+  const pathOf = (digest: string) => `packages/engine/gm-wait-catalogue/manifests/${digest}.json`;
+  for (const [head, digest] of [
+    [PEOPLE_1B_BASE, PEOPLE_1B_PREDECESSOR_CATALOGUE],
+    [PEOPLE_1B_RECONCILIATION_BASE, WAIT_4B1_CATALOGUE],
+    [PEOPLE_1B_ORIGINAL_HEAD, PEOPLE_1B_ORIGINAL_CATALOGUE],
+  ] as const) {
+    expect(fileAt(head, pathOf(digest))).toBe(digest);
+    expect(sha256(readFileSync(pathOf(digest)))).toBe(digest);
+  }
+
+  const wait = JSON.parse(readFileSync(pathOf(WAIT_4B1_CATALOGUE), "utf8"));
+  const people = JSON.parse(readFileSync(pathOf(PEOPLE_1B_ORIGINAL_CATALOGUE), "utf8"));
+  const combinedBytes = readFileSync(pathOf(PEOPLE_1B_CATALOGUE));
+  expect(sha256(combinedBytes)).toBe(PEOPLE_1B_CATALOGUE);
+  const combined = JSON.parse(combinedBytes.toString("utf8"));
+  const fingerprints = (manifest: typeof combined) =>
+    manifest.policy.source_policy.files as { path: string; sha256: string }[];
+  const waitFiles = fingerprints(wait);
+  const peopleFiles = fingerprints(people);
+  const combinedFiles = fingerprints(combined);
+  expect(combinedFiles.map(({ path }) => path)).toEqual(waitFiles.map(({ path }) => path));
+  expect(
+    combinedFiles
+      .filter((entry, i) => entry.sha256 !== waitFiles[i]?.sha256)
+      .map(({ path }) => path),
+  ).toEqual([PEOPLE_1B_ECONOMY_ADMISSION, "packages/engine/src/owners/workshop/generation.ts"]);
+  expect(combinedFiles.find(({ path }) => path === PEOPLE_1B_ECONOMY_ADMISSION)).toEqual(
+    peopleFiles.find(({ path }) => path === PEOPLE_1B_ECONOMY_ADMISSION),
+  );
+  combined.policy.source_policy.files = waitFiles;
+  expect(combined).toEqual(wait);
 });
