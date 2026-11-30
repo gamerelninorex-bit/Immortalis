@@ -26,6 +26,8 @@ import {
   WAIT_4A2A_IF6B_ENGINE_SHA256,
   WAIT_4A2A_IF6B_SETTLEMENT_SHA256,
   WAIT_4A2B_IF6B_ENGINE_SHA256,
+  WAIT_4B2A_BASE_COMMIT,
+  WAIT_4B2A_IF6B_ENGINE_SHA256,
   if6bSuccessorIdentity,
 } from "../support/if6b-scoped-delta.ts";
 const sha = (p: string) => createHash("sha256").update(predecessorBytes(p)).digest("hex");
@@ -132,7 +134,13 @@ describe("restored M-S composition and unchanged sibling regression pins", () =>
           .update(execFileSync("git", ["show", `${WAIT_4A2A_HEAD_COMMIT}:${path}`]))
           .digest("hex"),
       ).toBe(pin);
-    expect(sha(IF6B_ENGINE_PATH)).toBe(WAIT_4A2B_IF6B_ENGINE_SHA256);
+    // WAIT-4A.2b's file is immutable history too: it is exactly the file at the WAIT-4B.2a base (no slice between them touched it); the working tree is judged against the current slice's pin
+    expect(
+      createHash("sha256")
+        .update(execFileSync("git", ["show", `${WAIT_4B2A_BASE_COMMIT}:${IF6B_ENGINE_PATH}`]))
+        .digest("hex"),
+    ).toBe(WAIT_4A2B_IF6B_ENGINE_SHA256);
+    expect(sha(IF6B_ENGINE_PATH)).toBe(WAIT_4B2A_IF6B_ENGINE_SHA256);
     expect(sha(IF6B_SETTLEMENT_PATH)).toBe(IF6B_SETTLEMENT_SHA256);
     expect(Object.keys(composed)).toHaveLength(2);
     expect(Object.keys(unchanged)).toHaveLength(5);
