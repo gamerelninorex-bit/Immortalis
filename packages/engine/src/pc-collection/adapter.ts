@@ -110,7 +110,7 @@ import {
   factKind,
 } from "../owners/registry.ts";
 import { collectionFacts, deriveCessation, deriveTermination } from "./cessation.ts";
-import { pcClarificationIdOf, pcClarificationScope } from "./clarification.ts";
+import { pcClarificationIdOf, pcClarificationScope, statesExactDuration } from "./clarification.ts";
 import {
   buildDelegatedSelectionTask,
   interpretDelegatedSelection,
@@ -329,7 +329,11 @@ export class PcCollectionAdapter {
       pcCollectionMechanismKey(d.pc_id, d.mechanism_id),
       value.data,
       0,
-      [pcExistenceContractKey(d.pc_id), ...clarifiedPins.map((c) => c.clarification.fact_key)],
+      [
+        pcExistenceContractKey(d.pc_id),
+        ...clarifiedPins.map((c) => c.clarification.fact_key),
+        ...(!statesExactDuration(d.cycle_quote, d.cycle_duration) ? [TEMPORAL_STATE_KEY] : []),
+      ],
     );
   }
 
@@ -567,6 +571,12 @@ export class PcCollectionAdapter {
     if (!mech || !task)
       return fail("PREREQUISITE_MISSING", "the premises of the attestation are not committed");
     const vouched = readVouchedCycle(input.answer, this.#store.head().campaign_id);
+    const wordDuration = task.authored_cycle_quote !== undefined;
+    if (wordDuration && !vouched)
+      return fail(
+        "ANSWER_INVALID",
+        "the authored baseline duration requires an authenticated cycle reading",
+      );
     const interpreted = interpretCycleAnswer(task, vouched?.answer ?? input.answer);
     if (!interpreted.ok) return fail("ANSWER_INVALID", interpreted.error.message);
     const now = this.#view().get(TEMPORAL_STATE_KEY);
@@ -616,7 +626,7 @@ export class PcCollectionAdapter {
         ...(m.authored_from.clarified ?? []).map((c) => c.clarification.fact_key),
       ],
       undefined,
-      timber ? commitQualifiedCycle : undefined,
+      timber || wordDuration ? commitQualifiedCycle : undefined,
     );
   }
 

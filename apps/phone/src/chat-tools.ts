@@ -1319,7 +1319,7 @@ const PREPARATION_SCHEMA = {
     cycle_quote: {
       ...QUOTE,
       description:
-        "a verbatim quotation of an accepted statement (or of the player's accepted clarification or sealed delegated selection) that states the duration of one handling cycle: its number and the campaign's unit; in a first opening, these words must be in a locatable statement of the submitted character draft",
+        "a verbatim quotation of an accepted statement (or of the player's accepted clarification or sealed delegated selection) that states the duration of one handling cycle: its number and the campaign's unit. When an original accepted claim uses exact whole-number words, quote those words as written and put the numeric equivalent in cycle_value; in a first opening, these words must be in a locatable statement of the submitted character draft",
     },
     cycle_value: {
       type: "integer",

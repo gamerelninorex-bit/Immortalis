@@ -43,6 +43,8 @@ import {
   compareTime,
   pcCollectionCommitmentKey,
   pcCollectionMechanismKey,
+  pcDelegatedClarificationKey,
+  pcIntrinsicClarificationKey,
   pcCollectionReachKey,
   pcCollectionRequestId,
   pcCollectionRequestKey,
@@ -116,8 +118,12 @@ import {
   pcOccupancyState,
 } from "./derive.ts";
 import { lapseCauseViolation, lapseLineageHolds, pcCollectionLapseViolation } from "./lapse.ts";
-import { pcClarificationViolation } from "./clarification.ts";
-import { pcDelegationViolation } from "./delegation.ts";
+import {
+  pcClarificationIdOf,
+  pcClarificationViolation,
+  statesExactDuration,
+} from "./clarification.ts";
+import { pcDelegationIdOf, pcDelegationViolation } from "./delegation.ts";
 import { pcOccupancyRecord } from "./state.ts";
 
 /**
@@ -187,8 +193,21 @@ export function pcCollectionGroupCheck(
   }
   if (kind === "pc_collection_mechanism" && group.facet === FACET_PC_COLLECTION_MECHANISM) {
     const mech = PcCollectionMechanismSchema.parse(w.value);
+    const fromWords = !statesExactDuration(mech.cycle.authored_quote, mech.cycle.duration);
+    const pcId = mech.pc_id;
+    if (
+      fromWords &&
+      (state.facts.has(pcIntrinsicClarificationKey(pcId, pcClarificationIdOf(pcId))) ||
+        state.facts.has(pcDelegatedClarificationKey(pcId, pcDelegationIdOf(pcId))))
+    )
+      return ref("the accepted handling-cycle clarification already closed this branch", {
+        key: w.key,
+      });
     const missing = need(group, state, [
-      [pcExistenceContractKey(mech.pc_id), "the PC's released contract"],
+      [pcExistenceContractKey(pcId), "the PC's released contract"],
+      ...(fromWords
+        ? ([[TEMPORAL_STATE_KEY, "the established canonical time unit"]] as const)
+        : []),
     ]);
     if (missing) return missing;
     const v = pcCollectionMechanismViolation(w.key, mech, state.facts);
@@ -244,7 +263,17 @@ export function pcCollectionGroupCheck(
     ]);
     if (missing) return missing;
     const v = pcCycleAttestationViolation(w.key, a, state.facts);
-    return v ? ref(v, { key: w.key }) : null;
+    if (v) return ref(v, { key: w.key });
+    // The legacy digit path keeps its original admission. The word-duration path uses
+    // the existing campaign-bound GM proof consumed by the exact owner publication.
+    if (
+      !historical &&
+      !a.timber_handling &&
+      !statesExactDuration(a.cycle_ground, a.temporal_hook.per_cycle) &&
+      !consumeQualifiedCycle(group)
+    )
+      return ref("the authored baseline duration requires an authenticated cycle reading");
+    return null;
   }
   if (kind === "pc_intrinsic_clarification" && group.facet === FACET_PC_INTRINSIC_CLARIFICATION) {
     const c = PcIntrinsicClarificationSchema.parse(w.value);

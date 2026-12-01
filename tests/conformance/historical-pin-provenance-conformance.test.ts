@@ -23,7 +23,16 @@ import {
 } from "../support/act-1a1-predecessor.ts";
 import { WAIT_4B1_CATALOGUE, WAIT_4B1_PACKAGE_PATHS } from "../support/wait-4b1-scoped-deltas.ts";
 import { WAIT_4B2A_PACKAGE_PATHS } from "../support/wait-4b2a-scoped-deltas.ts";
-import { WAIT_4B2B_PACKAGE_PATHS } from "../support/wait-4b2b-scoped-deltas.ts";
+import {
+  SET_1A_BASE,
+  SET_1A_CATALOGUE,
+  SET_1A_PACKAGE_PATHS,
+  SET_1A_SOURCE_PATHS,
+} from "../support/set-1a-scoped-deltas.ts";
+import {
+  WAIT_4B2B_CATALOGUE,
+  WAIT_4B2B_PACKAGE_PATHS,
+} from "../support/wait-4b2b-scoped-deltas.ts";
 import {
   atMergedB2,
   IF6B_SHARED_DELTAS,
@@ -611,12 +620,59 @@ describe("ACT-1A.1 source custody", () => {
         SOC_1A_PRODUCTION_PATHS,
         WAIT_4B2A_PACKAGE_PATHS,
         WAIT_4B2B_PACKAGE_PATHS,
+        SET_1A_PACKAGE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
-      unionPaths(SOC_1A_PRODUCTION_PATHS, WAIT_4B2A_PACKAGE_PATHS, WAIT_4B2B_PACKAGE_PATHS),
+      unionPaths(
+        SOC_1A_PRODUCTION_PATHS,
+        WAIT_4B2A_PACKAGE_PATHS,
+        WAIT_4B2B_PACKAGE_PATHS,
+        SET_1A_PACKAGE_PATHS,
+      ),
     );
   });
+});
+
+it("pins SET-1A source scope and retains the integrated Lane 1 catalogue", () => {
+  const changed = git(
+    "-c",
+    "core.fileMode=false",
+    "diff",
+    "--name-only",
+    SET_1A_BASE,
+    "--",
+    "apps",
+    "packages",
+  );
+  const untracked = git("ls-files", "--others", "--exclude-standard", "--", "apps", "packages");
+  expect(changed).not.toBeNull();
+  expect(untracked).not.toBeNull();
+  expect(
+    unionPaths(
+      changed!.toString("utf8").split("\n").filter(Boolean),
+      untracked!.toString("utf8").split("\n").filter(Boolean),
+    ),
+  ).toEqual([...SET_1A_PACKAGE_PATHS].sort());
+
+  const pathOf = (digest: string) => `packages/engine/gm-wait-catalogue/manifests/${digest}.json`;
+  const prior = readFileSync(pathOf(WAIT_4B2B_CATALOGUE));
+  const next = readFileSync(pathOf(SET_1A_CATALOGUE));
+  expect(fileAt(SET_1A_BASE, pathOf(WAIT_4B2B_CATALOGUE))).toBe(WAIT_4B2B_CATALOGUE);
+  expect(sha256(prior)).toBe(WAIT_4B2B_CATALOGUE);
+  expect(sha256(next)).toBe(SET_1A_CATALOGUE);
+  const baseline = JSON.parse(prior.toString("utf8"));
+  const current = JSON.parse(next.toString("utf8"));
+  const priorFiles = baseline.policy.source_policy.files as { path: string; sha256: string }[];
+  const nextFiles = current.policy.source_policy.files as { path: string; sha256: string }[];
+  const before = new Map(priorFiles.map(({ path, sha256 }) => [path, sha256]));
+  const after = new Map(nextFiles.map(({ path, sha256 }) => [path, sha256]));
+  const delta = unionPaths([...before.keys()], [...after.keys()]).filter(
+    (path) => before.get(path) !== after.get(path),
+  );
+  expect(delta).toEqual([...SET_1A_SOURCE_PATHS].sort());
+  current.policy.source_policy.files = priorFiles;
+  expect(current).toEqual(baseline);
 });
 
 it("retains the original lane catalogues and reproduces the combined source fingerprints", () => {

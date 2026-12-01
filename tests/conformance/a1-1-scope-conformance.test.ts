@@ -16,6 +16,7 @@ import {
   ACT_1A1_NON_PACKAGE_PATHS,
   predecessorBytes,
 } from "../support/act-1a1-predecessor.ts";
+import { SET_1A_BASE } from "../support/set-1a-scoped-deltas.ts";
 import { B3_PACKAGE_PATHS } from "../support/b3-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
@@ -251,7 +252,12 @@ describe("A1-T08 [mechanism only] the legacy controls and the version 1 direct r
       for (const p of same) {
         const base = atBase(p);
         expect(base, `${p} exists at the base`).not.toBeNull();
-        expect(base!.equals(predecessorBytes(p)), p).toBe(true);
+        const bytes =
+          p === "apps/phone/src/route-stages.ts"
+            ? git("show", `${SET_1A_BASE}:${p}`)
+            : predecessorBytes(p);
+        expect(bytes, p).not.toBeNull();
+        expect(base!.equals(bytes!), p).toBe(true);
       }
       // F-014B A1-2a: the phone bridge's static census of apps/phone/src gains exactly ONE line, the name of the new GM waiting tool module
       // (declared in tests/support/a1-2a-scoped-deltas.ts); every other byte of the file is the base commit's.

@@ -658,6 +658,8 @@ export const PcCollectionCycleTaskSchema = z.strictObject({
     .optional(),
   actuator: Text,
   cycle: CanonicalTimeSchema,
+  /** SET-1A only. Exact baseline quote whose duration is written in words. Absent from predecessor tasks. */
+  authored_cycle_quote: Text.optional(),
   digest: Sha256,
 });
 export type PcCollectionCycleTask = z.infer<typeof PcCollectionCycleTaskSchema>;

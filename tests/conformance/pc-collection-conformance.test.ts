@@ -490,6 +490,7 @@ describe("IA-03 owner exclusivity: eight kinds (six C1 + two D-1), two new facet
       "adapter.ts",
       "admission.ts",
       "authenticated-answer.ts",
+      "baseline-duration.ts",
       "cessation.ts",
       "clarification.ts",
       "delegation.ts",

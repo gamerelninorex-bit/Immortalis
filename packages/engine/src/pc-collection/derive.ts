@@ -77,6 +77,7 @@ import { pcClaimAt } from "../pc-capability/derive.ts";
 import { pcPhysicalLocusCustodyViolation, type FactView } from "../world/pc-locus-custody.ts";
 import { pcOccupancyRecord, pcOccupancyState } from "./state.ts";
 import { resolveClarifiedClaims } from "./delegation.ts";
+import { matchesAuthoredBaselineDuration } from "./baseline-duration.ts";
 
 /**
  * CPAA-C1 lowering, first built as the v0.2 PROVISIONAL CANDIDATE (the v0.3 design is ratified, implementation acceptance pending; see
@@ -372,7 +373,7 @@ const MIN_QUOTE_LENGTH = 8;
  * committed at the pinned version; every cited claim is an accepted claim of that contract (a hypothesis or unresolved item has no
  * locator); and every statement the mechanism carries is GROUNDED in that authored content: the actuator and traversal statements
  * and the cycle's `authored_quote` are each a verbatim quotation of a cited claim, and the cycle quotation states the exact numeral
- * and the canonical unit of τ. The check is textual (the authored words say exactly this number in this unit): it cannot judge that
+ * or its bounded baseline word equivalent and the canonical unit of τ. The check is textual (the authored words say exactly this number in this unit): it cannot judge that
  * the words mean "one handling cycle", and it never supplies a number the content does not state.
  */
 export function pcCollectionMechanismViolation(
@@ -390,13 +391,14 @@ export function pcCollectionMechanismViolation(
     m.authored_from.contract.version !== contract.fact.version
   )
     return "the mechanism follows the PC's own released contract at its committed version";
-  const cited: string[] = [];
+  const citedClaims = [];
   for (const claim of m.authored_from.claims) {
     const found = pcClaimAt(contract.value, claim);
     if (found === undefined)
       return "every cited claim is an accepted claim of the PC's contract: a hypothesis or unresolved item grounds nothing";
-    cited.push(found.statement);
+    citedClaims.push(found);
   }
+  const cited = citedClaims.map((claim) => claim.statement);
   // R-5: the accepted claims of the character's own prospective clarifications are cited at their exact committed versions. They are
   // the character's accepted timing of the actuator the released contract already accepts (BLUE H-1): they ground the CYCLE quotation
   // only, never the actuator or the traversal, which stay quotations of the released contract's own accepted claims
@@ -414,12 +416,18 @@ export function pcCollectionMechanismViolation(
     return "the traversal statement is a verbatim quotation of a cited accepted claim: wording the PC's content does not state is not a mechanism";
   if (!groundedCycle(m.cycle.authored_quote))
     return "the cycle is stated by a verbatim quotation of a cited accepted claim: a cycle the PC's authored content does not state cannot be established";
-  if (!statesExactDuration(m.cycle.authored_quote, m.cycle.duration))
+  if (
+    !statesExactDuration(m.cycle.authored_quote, m.cycle.duration) &&
+    (contract.value.existing_actor_compilation !== undefined ||
+      clarified.claims.length > 0 ||
+      clockOf(facts)?.unit !== m.cycle.duration.unit ||
+      !matchesAuthoredBaselineDuration(m.cycle.authored_quote, m.cycle.duration, citedClaims))
+  )
     return "the quoted authored words state exactly this cycle's numeral and canonical time unit: a number the content does not state is not an exact cycle";
   return null;
 }
 
-export { statesExactDuration };
+export { matchesAuthoredBaselineDuration, statesExactDuration };
 
 export interface CollectionTiming {
   readonly cycles: number;
