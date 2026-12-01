@@ -54,17 +54,17 @@ import {
   workshopNoticeObject,
   workshopNoticeStage,
 } from "../owners/workshop/notice-declaration.ts";
-import { groupSha256, type CampaignState } from "../commit/campaign-core.ts";
+import {
+  groupSha256,
+  openCoreRecoveryEvidence,
+  type CampaignState,
+} from "../commit/campaign-core.ts";
 import { deriveGmWaitFence, gmWaitFenceOf, type GmWaitFence } from "../gm-wait-custody.ts";
 import { gmWaitTransactionId } from "../gm-wait-identity.ts";
 /** The one definition of "a group identity only the kernel's own X groups carry", for owner verifiers that must tell a pinned read of a settled X from a claim. */
 export { gmWaitGroupIdNamesX } from "../gm-wait-custody.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
-import {
-  openCoreRecoveryEvidence,
-  type CoreRecoveryEvidence,
-  type CoreRecoveryEvidenceSource,
-} from "../core-evidence.ts";
+import type { CoreRecoveryEvidence, CoreRecoveryEvidenceSource } from "../core-evidence.ts";
 import { stageGroupId, stageId, stageIntentId, transactionCause } from "./identity.ts";
 
 export const IF6B_POLICY = GM_WAIT_IF6B_POLICY;
@@ -828,7 +828,7 @@ export function deriveIf6bRecoveryFrontier(
   evidence: CoreRecoveryEvidence,
   x: string,
 ): If6bRecoveryFrontier {
-  const opened = openCoreRecoveryEvidence<GmWaitFence>(evidence);
+  const opened = openCoreRecoveryEvidence(evidence);
   if (!opened.ok)
     return unavailable(
       opened.failure === "FOREIGN"

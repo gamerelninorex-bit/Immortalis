@@ -22,12 +22,11 @@ import {
   temporalTransactionAuthorityKey,
 } from "@immortalis/contracts";
 import {
-  type GmWaitFence,
   gmWaitFenceMetrics,
   gmWaitFenceOf,
   registerGmWaitFence,
 } from "../../packages/engine/src/gm-wait-custody.ts";
-import { openCoreRecoveryEvidence } from "../../packages/engine/src/core-evidence.ts";
+import { openCoreRecoveryEvidence } from "../../packages/engine/src/commit/campaign-core.ts";
 import {
   deriveIf6bRecoveryFrontier,
   evaluateIf6bRecoveryFrontier,
@@ -58,7 +57,7 @@ const derived = (f: If6bRecoveryFrontier) => {
 };
 /** the opened, single-core source of the real store, for tests that corrupt exactly one member of it */
 const sourceOf = (r: LaneRig) => {
-  const opened = openCoreRecoveryEvidence<GmWaitFence>(viewOf(r));
+  const opened = openCoreRecoveryEvidence(viewOf(r));
   if (!opened.ok) throw new Error(`expected an open view, got ${opened.failure}`);
   return opened.source;
 };
@@ -190,24 +189,75 @@ describe("WAIT-4B.2b only a view minted by the commit core is a source", () => {
     }
   });
 
-  it("the minting route is the commit core's alone, and the frontier has no fact-derived fence fallback", () => {
-    const read = (p: string) =>
-      readFileSync(new URL(`../../packages/engine/src/${p}`, import.meta.url), "utf8");
-    const owners = ["campaign-core.ts", "core-evidence.ts"];
-    const files = [
-      "gm-wait-custody.ts",
-      "temporal/if6b-stage.ts",
-      "persistence/file-package.ts",
-      "persistence/checkpoint-package.ts",
-      "persistence/store.ts",
-      "commit/campaign-core.ts",
-      "core-evidence.ts",
-    ];
-    for (const f of files)
-      expect(/mintCoreRecoveryEvidence\s*[<(]/.test(read(f)), f).toBe(
-        owners.some((o) => f.endsWith(o)),
+  it("registration is confined to core issuance: no runtime export can issue a view, a view's constructor refuses outside the core, and the issuing method takes nothing from a caller", async () => {
+    const r = await laneRig({ target: 900 });
+    try {
+      await r.advance();
+      await r.advance();
+      const truth = derived(frontier(r));
+      const state = stateOf(r);
+      const mixed = {
+        state: bareCopy(state),
+        get fence() {
+          return gmWaitFenceOf(this.state);
+        },
+        committedGroup: () => null,
+        lookupReceipt: () => null,
+        ruleCheckedGroupIds: () => r.store.ruleCheckedGroupIds!(),
+      };
+      // the exact BASELINE source, offered to the entry point by every route a caller has: it is refused as a foreign source, never read
+      const open = () => ({ ok: true, source: mixed });
+      const view = viewOf(r) as any;
+      const Ctor = Object.getPrototypeOf(view).constructor;
+      const routes: [string, any][] = [
+        ["the source itself", mixed],
+        ["an opening result", open()],
+        ["an opening closure", open],
+        ["a view-shaped object holding the closure", { open }],
+        ["an object inheriting a genuine view", Object.assign(Object.create(view), { open })],
+      ];
+      for (const [label, v] of routes)
+        expectUnavailable(r, "EVIDENCE_SOURCE", () => deriveIf6bRecoveryFrontier(v, r.x), label);
+      // the module that holds the view types has no runtime export at all: there is no mint, register or open function to call
+      const evidenceModule = await import("../../packages/engine/src/core-evidence.ts");
+      expect(Object.keys(evidenceModule)).toEqual([]);
+      // the only class that can issue a view refuses to be constructed by anyone but the core, however it is reached
+      expect(() => new Ctor(open)).toThrow(/only by the commit core/);
+      expect(() => Reflect.construct(Ctor, [open])).toThrow(/only by the commit core/);
+      const forged = Object.create(Ctor.prototype);
+      expect(openCoreRecoveryEvidence(forged)).toEqual({ ok: false, failure: "FOREIGN" });
+      expect(Ctor.read(mixed)).toEqual({ ok: false, failure: "FOREIGN" });
+      expectUnavailable(
+        r,
+        "EVIDENCE_SOURCE",
+        () => deriveIf6bRecoveryFrontier(forged, r.x),
+        "a prototype-only forgery",
       );
-    const stage = read("temporal/if6b-stage.ts");
+      // the issuing method takes nothing from a caller: a guard and a rule-checked set offered to it change no byte of what the view reads
+      const lens = {
+        guard: () => ({ group: "substituted" }),
+        ruleChecked: () => new Set<string>(),
+      };
+      const lensed = (r.store.recoveryEvidence as any).call(r.store, lens);
+      expect(derived(deriveIf6bRecoveryFrontier(lensed, r.x))).toEqual(truth);
+      const issued = openCoreRecoveryEvidence(lensed);
+      expect(issued.ok).toBe(true);
+      const intent = truth.credited[0]!.intentId;
+      if (issued.ok) {
+        expect(issued.source.committedGroup(intent)).toBe(r.store.committedGroup(intent));
+        expect(issued.source.lookupReceipt(intent)).toBe(r.store.lookupReceipt(intent));
+        expect(issued.source.ruleCheckedGroupIds().has(truth.credited[0]!.groupId)).toBe(true);
+      }
+    } finally {
+      await r.close();
+    }
+  });
+
+  it("the frontier has no fact-derived fence fallback", () => {
+    const stage = readFileSync(
+      new URL("../../packages/engine/src/temporal/if6b-stage.ts", import.meta.url),
+      "utf8",
+    );
     const body = stage.slice(stage.indexOf("export function evaluateIf6bRecoveryFrontier("));
     expect(body.includes("gmWaitFenceOf(")).toBe(false);
     expect(body.includes("deriveGmWaitFence(")).toBe(false);
@@ -352,22 +402,63 @@ describe("WAIT-4B.2b stale, detached, cross-core and mixed evidence is refused b
         () => deriveIf6bRecoveryFrontier(core.recoveryEvidence(), r.x),
         "detached core, copied registration",
       );
-      // genesis is the only state a core may be seeded with and still carry the proof; verified checkpoint history is the other
-      const seeded = detachedCore(r, {
-        history: {
-          byIntent: () => null,
-          byGroup: () => null,
-          ruleChecked: () => false,
-          checkedIds: () => [],
+      // caller-supplied checkpoint history cannot buy the proof: a core cannot authenticate it, so a history-seeded core is DETACHED, whatever the history says
+      const history = (checked: boolean, mirror: boolean) => ({
+        byIntent: (id: string) =>
+          mirror
+            ? { group: r.store.committedGroup(id)!, receipt: r.store.lookupReceipt(id)! }
+            : null,
+        byGroup: (id: string) => {
+          const g = mirror ? r.store.committedGroupById!(id) : null;
+          return g ? { group: g, receipt: r.store.lookupReceipt(g.intent_id)! } : null;
         },
+        ruleChecked: () => checked,
+        checkedIds: () => [] as string[],
       });
-      expect(openCoreRecoveryEvidence(seeded.recoveryEvidence()).ok).toBe(true);
+      for (const [label, h] of [
+        ["empty history", history(false, false)],
+        ["history claiming every group rule-checked", history(true, false)],
+        ["history mirroring the real store's exact lookups and checked ids", history(true, true)],
+      ] as const) {
+        const seeded = detachedCore(r, { history: h });
+        expect(openCoreRecoveryEvidence(seeded.recoveryEvidence()), label).toEqual({
+          ok: false,
+          failure: "DETACHED",
+        });
+        expectUnavailable(
+          r,
+          "UNQUALIFIED",
+          () => deriveIf6bRecoveryFrontier(seeded.recoveryEvidence(), r.x),
+          label,
+        );
+      }
+      // nor does adoption confer it: adopting a real entry onto a detached core leaves it DETACHED
+      const adopter = detachedCore(r, { history: history(true, true) });
+      const credited = derived(frontier(r)).credited;
+      const entry = {
+        revision: state.revision + 1,
+        prev_sha256: "0".repeat(64),
+        group: r.store.committedGroup(credited[1]!.intentId)!,
+        receipt: r.store.lookupReceipt(credited[1]!.intentId)!,
+        entry_sha256: "0".repeat(64),
+      } as any;
+      adopter.adopt(entry, { ...state, revision: state.revision + 1, facts: new Map(state.facts) });
+      expect(openCoreRecoveryEvidence(adopter.recoveryEvidence())).toEqual({
+        ok: false,
+        failure: "DETACHED",
+      });
+      // a core seeded from a non-empty state at revision 0 is not genesis either
+      const forgedGenesis = detachedCore(r, { state: { ...bareCopy(state), revision: 0 } as any });
+      expect(openCoreRecoveryEvidence(forgedGenesis.recoveryEvidence())).toEqual({
+        ok: false,
+        failure: "DETACHED",
+      });
     } finally {
       await r.close();
     }
   });
 
-  it("a checkpoint core holding an ACTIVE interval has no ordered interval proof: its view opens but the fence is HELD, so the frontier is unavailable, not zero credit", async () => {
+  it("a checkpoint core holding an ACTIVE interval has no ordered interval proof: its fence is HELD and its view is DETACHED, so the frontier is unavailable, not zero credit", async () => {
     const r = await laneRig({ target: 900 });
     try {
       await r.advance();
@@ -382,7 +473,7 @@ describe("WAIT-4B.2b stale, detached, cross-core and mixed evidence is refused b
       expect(checkpoint.gmWaitFence.unknown).not.toBeNull();
       expectUnavailable(
         r,
-        "FENCE",
+        "UNQUALIFIED",
         () => deriveIf6bRecoveryFrontier(checkpoint.recoveryEvidence(), r.x),
         "checkpoint without ordered interval proof",
       );
