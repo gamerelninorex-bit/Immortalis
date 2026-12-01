@@ -23,6 +23,7 @@ import {
 } from "../support/act-1a1-predecessor.ts";
 import { WAIT_4B1_CATALOGUE, WAIT_4B1_PACKAGE_PATHS } from "../support/wait-4b1-scoped-deltas.ts";
 import { WAIT_4B2A_PACKAGE_PATHS } from "../support/wait-4b2a-scoped-deltas.ts";
+import { WAIT_4B2B_PACKAGE_PATHS } from "../support/wait-4b2b-scoped-deltas.ts";
 import {
   atMergedB2,
   IF6B_SHARED_DELTAS,
@@ -597,6 +598,7 @@ describe("ACT-1A.1 source custody", () => {
           ...ACT_1A1_SOURCE_PATHS,
           ...WAIT_4B1_PACKAGE_PATHS,
           ...WAIT_4B2A_PACKAGE_PATHS,
+          ...WAIT_4B2B_PACKAGE_PATHS,
         ]),
       ].sort(),
     );
@@ -604,10 +606,15 @@ describe("ACT-1A.1 source custody", () => {
     expect(
       [...new Set([...changedFrom(PEOPLE_1B_RECONCILIATION_BASE), ...untracked])].sort(),
     ).toEqual(
-      unionPaths(PEOPLE_1B_PRODUCTION_PATHS, SOC_1A_PRODUCTION_PATHS, WAIT_4B2A_PACKAGE_PATHS),
+      unionPaths(
+        PEOPLE_1B_PRODUCTION_PATHS,
+        SOC_1A_PRODUCTION_PATHS,
+        WAIT_4B2A_PACKAGE_PATHS,
+        WAIT_4B2B_PACKAGE_PATHS,
+      ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
-      unionPaths(SOC_1A_PRODUCTION_PATHS, WAIT_4B2A_PACKAGE_PATHS),
+      unionPaths(SOC_1A_PRODUCTION_PATHS, WAIT_4B2A_PACKAGE_PATHS, WAIT_4B2B_PACKAGE_PATHS),
     );
   });
 });

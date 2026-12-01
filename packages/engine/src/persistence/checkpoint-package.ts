@@ -30,6 +30,7 @@ import {
   stateToFile,
   entryHash,
 } from "../commit/campaign-core.ts";
+import type { CoreRecoveryEvidence } from "../core-evidence.ts";
 import { sha256Canonical } from "../hash.ts";
 import {
   gmWaitAdmissionInstalled,
@@ -839,6 +840,10 @@ class CheckpointStore implements FileCampaignStore {
       },
     };
     return view;
+  }
+  /** WAIT-4B.2b: the opaque, read-only view of this store's own commit core. A core opened from a checkpoint is DETACHED (no interval proof), so the view reads nothing from cold history. */
+  recoveryEvidence(): CoreRecoveryEvidence {
+    return this.#core.recoveryEvidence();
   }
   commit(group: unknown): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
     return this.#enqueue(group);

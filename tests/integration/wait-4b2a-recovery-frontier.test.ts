@@ -28,9 +28,9 @@ import {
 } from "../../packages/engine/src/gm-wait-custody.ts";
 import { gmWaitX } from "../../packages/engine/src/gm-wait-identity.ts";
 import { deriveWorkshopWaitStage } from "../../packages/engine/src/owners/workshop/lane-x.ts";
+import type { CampaignStore } from "../../packages/engine/src/persistence/store.ts";
 import {
-  deriveIf6bRecoveryFrontier,
-  type If6bFrontierStore,
+  evaluateIf6bRecoveryFrontier,
   type If6bFrontierUnavailable,
   type If6bRecoveryFrontier,
 } from "../../packages/engine/src/temporal/if6b-stage.ts";
@@ -47,6 +47,32 @@ import {
 } from "../support/wait-4b1-lane-rig.ts";
 import { must } from "../support/temporal.ts";
 
+// WAIT-4B.2b COVERAGE CHANGE. The evaluator's entry point (`deriveIf6bRecoveryFrontier`) now accepts ONLY an opaque view minted by a commit core, so these 4B.2a scenarios, which
+// hand the validated logic deliberately corrupted evidence (a hidden rule-checked group, a wrong receipt, a doctored fence or state), reach it through the internal
+// `evaluateIf6bRecoveryFrontier` over an already-opened single-source value. `evaluate` below is that adapter: the SAME four evidence members the 4B.2a rig injected, and, as
+// before, the fence registered for the state under test (`gmWaitFenceOf`) standing for the core's carried fence. The scenarios, expectations and exact owner effects are unchanged;
+// the fabricated-source and same-core cases are in wait-4b2b-recovery-evidence-integrity.test.ts, against the real entry point.
+type If6bFrontierStore = Pick<
+  CampaignStore,
+  "canonicalState" | "committedGroup" | "lookupReceipt" | "ruleCheckedGroupIds"
+>;
+const evaluate = (parts: If6bFrontierStore, x: string): If6bRecoveryFrontier => {
+  const state = parts.canonicalState?.();
+  return evaluateIf6bRecoveryFrontier(
+    {
+      state,
+      // lazily, exactly where the evaluator consults the fence: it must still be refused BEFORE that point where the opening groups were never rule-checked
+      get fence() {
+        return state && gmWaitFenceOf(state);
+      },
+      committedGroup: parts.committedGroup,
+      lookupReceipt: parts.lookupReceipt,
+      ruleCheckedGroupIds: parts.ruleCheckedGroupIds,
+    } as any,
+    x,
+  );
+};
+
 /** the evaluator's own parameter type: a store with the committed state, exact-key journal lookups and its rule-checked record, and NO write capability. A doctored state (never written anywhere) may stand in. */
 const storeOf = (
   r: LaneRig,
@@ -60,8 +86,7 @@ const storeOf = (
     ruleCheckedGroupIds: () => r.store.ruleCheckedGroupIds!(),
     ...over,
   }) as If6bFrontierStore;
-const frontier = (r: LaneRig, state?: CampaignState, x = r.x) =>
-  deriveIf6bRecoveryFrontier(storeOf(r, state), x);
+const frontier = (r: LaneRig, state?: CampaignState, x = r.x) => evaluate(storeOf(r, state), x);
 const derived = (f: If6bRecoveryFrontier) => {
   if (f.status !== "DERIVED") throw new Error(`expected DERIVED, got ${JSON.stringify(f)}`);
   return f;
@@ -115,7 +140,7 @@ const expectUnavailable = (
 ) => {
   const before = snap(r);
   const commit = vi.spyOn(r.store, "commit");
-  const res = deriveIf6bRecoveryFrontier(store, r.x);
+  const res = evaluate(store, r.x);
   expect(res, label).toStrictEqual({ status: "UNAVAILABLE", reason });
   expect(snap(r), `${label}: moved something`).toEqual(before);
   expect(commit, label).not.toHaveBeenCalled();
@@ -289,7 +314,7 @@ describe("WAIT-4B.2a unavailable stays unavailable: a missing, stale, foreign, m
       const foreign = (gmWaitX("session-original-2", "1") as { x: string }).x;
       for (const x of [foreign, "x-unknown"]) {
         const before = snap(r);
-        expect(deriveIf6bRecoveryFrontier(storeOf(r), x), x).toStrictEqual({
+        expect(evaluate(storeOf(r), x), x).toStrictEqual({
           status: "UNAVAILABLE",
           reason: "FENCE",
         });
@@ -431,7 +456,7 @@ describe("WAIT-4B.2a unavailable stays unavailable: a missing, stale, foreign, m
         ],
       ];
       for (const [label, edit] of cases) {
-        const res = deriveIf6bRecoveryFrontier(storeOf(r, copyWith(state, edit)), r.x);
+        const res = evaluate(storeOf(r, copyWith(state, edit)), r.x);
         expect(res, label).toMatchObject({ status: "UNAVAILABLE" });
         expect(res, label).not.toHaveProperty("due");
         expect(res, label).not.toHaveProperty("unresolved");
@@ -517,7 +542,7 @@ describe("WAIT-4B.2a unavailable stays unavailable: a missing, stale, foreign, m
           ["no earned boundary", (v) => ({ ...v, next_boundary: null })],
         ];
         for (const [label, edit] of edits) {
-          const res = deriveIf6bRecoveryFrontier(
+          const res = evaluate(
             storeOf(
               r,
               copyWith(state, (f) => f.set(key, { ...fact, value: edit(object) })),
@@ -906,7 +931,7 @@ describe("WAIT-4B.2a the credit evidence: absence of credit is never inferred fr
         "a same-instant stage uncredited, the occurrence credited",
       );
       // an uncredited LAST stage is simply the frontier (the control for the above)
-      const f = derived(deriveIf6bRecoveryFrontier(without(4), r.x));
+      const f = derived(evaluate(without(4), r.x));
       expect(f.unresolved.map(opOf)).toEqual([OPS[4]]);
       expect(f.horizon.value).toBe(600);
     } finally {
@@ -944,7 +969,7 @@ describe("WAIT-4B.2a bounded cost: only the indexed due work, one exact-key look
         "ruleCheckedGroupIds",
       ]);
       const before = { ...gmWaitFenceMetrics };
-      const f = derived(deriveIf6bRecoveryFrontier(store, r.x));
+      const f = derived(evaluate(store, r.x));
       expect(calls).toEqual({
         state: 1,
         group: f.due.length,

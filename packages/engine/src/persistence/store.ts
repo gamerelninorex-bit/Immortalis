@@ -8,6 +8,7 @@ import type {
   SpecIdentity,
 } from "@immortalis/contracts";
 import type { CampaignState, CommitErrorCode } from "../commit/campaign-core.ts";
+import type { CoreRecoveryEvidence } from "../core-evidence.ts";
 
 /**
  * IM-17 — provider-neutral persistence contract for one open campaign.
@@ -81,6 +82,11 @@ export interface CampaignStore {
    * listing. It exposes nothing `getFact`/`listFacts` do not already expose, and a store without it is simply read by listing.
    */
   canonicalState?(): CampaignState;
+  /**
+   * WAIT-4B.2b: an opaque, read-only, process-local view of this store's own commit core at its current cut, the only accepted source for the IF-6b recovery frontier. OPTIONAL:
+   * a store without it gives the frontier nothing. It exposes no writer and is minted only by the core (see core-evidence.ts).
+   */
+  recoveryEvidence?(): CoreRecoveryEvidence;
   /** Releases the campaign. Committed state is already durable; close never "saves". */
   close(): Promise<void>;
 }

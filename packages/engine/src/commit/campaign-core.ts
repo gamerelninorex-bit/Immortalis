@@ -26,6 +26,7 @@ import {
   type ObservationWitness,
 } from "../pc-collection/observation-publication.ts";
 import { IncrementalStateDigest } from "./state-digest.ts";
+import type { CoreEvidenceOpening, CoreRecoveryEvidence } from "../core-evidence.ts";
 
 /**
  * Pure, storage-free commit logic (IM-11 subset). Nothing here touches a filesystem, clock or RNG,
@@ -260,6 +261,33 @@ export interface CoreParams {
   readonly headSha256: string;
 }
 
+/**
+ * WAIT-4B.2b: the only issuer of a recovery-evidence view. NOT exported: nothing outside this module can construct one, and the constructor refuses unless a core is issuing it right
+ * now (so `new (Object.getPrototypeOf(view).constructor)(...)` throws too). The one member is a `#private` closure over the issuing core's own fields, and the reader (a module-private
+ * binding, not a property of the class) recognises a view by that brand, which a copy, a spread, an inheriting object, a proxy or a structured clone does not have.
+ */
+let issuingRecoveryEvidence = false;
+/** The branded reader. A module-private binding assigned once by the class's static initialiser: there is no property of the class (or of a view) to replace, so reaching the class through a view's constructor offers no reader to substitute. */
+let readEvidenceView: (view: unknown) => CoreEvidenceOpening<GmWaitFence>;
+class CoreEvidenceView {
+  readonly #open: () => CoreEvidenceOpening<GmWaitFence>;
+  constructor(open: () => CoreEvidenceOpening<GmWaitFence>) {
+    if (!issuingRecoveryEvidence)
+      throw new Error("a recovery evidence view can be issued only by the commit core");
+    this.#open = open;
+    Object.freeze(this);
+  }
+  static {
+    readEvidenceView = (view) =>
+      typeof view === "object" && view !== null && #open in view
+        ? view.#open()
+        : { ok: false, failure: "FOREIGN" };
+  }
+}
+/** Opens a view: refuses anything that is not a view issued by a commit core, a stale view, and a view of a core that carried no interval proof. It cannot issue one. */
+export const openCoreRecoveryEvidence = (view: unknown): CoreEvidenceOpening<GmWaitFence> =>
+  readEvidenceView(view);
+
 /** Deterministic core: validates a group against current state and computes the next state. */
 export class CampaignCore {
   #state: CampaignState;
@@ -285,11 +313,20 @@ export class CampaignCore {
    * is then HELD (it publishes nothing) until a strict replay from genesis has rebuilt it.
    */
   #fence: GmWaitFence;
+  /**
+   * WAIT-4B.2b: whether the fence this core carries can have ordered interval evidence. True only for a core seeded at GENESIS (revision 0, no facts) with NO checkpoint history,
+   * then advanced by adopting groups: every fence record it holds is one it accumulated itself. A core seeded from any other state, or from checkpoint history (which the core cannot
+   * authenticate: a caller may pass any lookups), only DERIVED its fence from facts and never gains the proof, by adoption or otherwise. Fixed at construction; read by
+   * `recoveryEvidence` only.
+   */
+  readonly #intervalProof: boolean;
 
   constructor(params: CoreParams) {
     this.#params = params;
     this.#state = params.state;
     this.#headSha256 = params.headSha256;
+    this.#intervalProof =
+      params.history === undefined && params.state.revision === 0 && params.state.facts.size === 0;
     const derived = deriveGmWaitFence(params.state);
     this.#fence =
       params.history !== undefined && derived.active !== null && derived.unknown === null
@@ -318,6 +355,41 @@ export class CampaignCore {
   /** The derived W2 custody view of the current state (read-only). */
   get gmWaitFence(): GmWaitFence {
     return this.#fence;
+  }
+
+  /**
+   * WAIT-4B.2b: a read-only, opaque view of THIS core at its current cut (state, carried fence, rule-checked record and journal evidence), the only accepted source for the IF-6b
+   * recovery frontier. It takes NO argument: every member it reads is this core's own, with no caller-supplied set, guard or callback. It is stale once this core adopts another entry,
+   * and DETACHED when the core was not seeded at genesis (see `#intervalProof`). A genesis-seeded core has no checkpoint history, so a view reads nothing a cold read could fail on. It
+   * exposes no writer and changes nothing.
+   */
+  recoveryEvidence(): CoreRecoveryEvidence {
+    const state = this.#state;
+    const head = this.#headSha256;
+    const fence = this.#fence;
+    const byIntent = this.#byIntent;
+    const ruleChecked = this.#ruleChecked;
+    issuingRecoveryEvidence = true;
+    try {
+      return new CoreEvidenceView(() => {
+        if (this.#state !== state || this.#headSha256 !== head || this.#fence !== fence)
+          return { ok: false, failure: "STALE" };
+        if (!this.#intervalProof) return { ok: false, failure: "DETACHED" };
+        return {
+          ok: true,
+          source: {
+            state,
+            fence,
+            // the core's own private ledger and journal map, read directly (a qualified core has no checkpoint history), never through publicly dispatchable methods
+            ruleCheckedGroupIds: () => ({ has: (id: string) => ruleChecked.has(id) }),
+            committedGroup: (intentId) => byIntent.get(intentId)?.group ?? null,
+            lookupReceipt: (intentId) => byIntent.get(intentId)?.receipt ?? null,
+          },
+        };
+      }) as unknown as CoreRecoveryEvidence;
+    } finally {
+      issuingRecoveryEvidence = false;
+    }
   }
 
   lookupReceipt(intentId: string): CommitReceipt | null {
