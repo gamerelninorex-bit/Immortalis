@@ -226,7 +226,7 @@ describe("WAIT-4B.2b only a view minted by the commit core is a source", () => {
       expect(() => Reflect.construct(Ctor, [open])).toThrow(/only by the commit core/);
       const forged = Object.create(Ctor.prototype);
       expect(openCoreRecoveryEvidence(forged)).toEqual({ ok: false, failure: "FOREIGN" });
-      expect(Ctor.read(mixed)).toEqual({ ok: false, failure: "FOREIGN" });
+      expect(Ctor.read).toBeUndefined();
       expectUnavailable(
         r,
         "EVIDENCE_SOURCE",
@@ -248,6 +248,105 @@ describe("WAIT-4B.2b only a view minted by the commit core is a source", () => {
         expect(issued.source.lookupReceipt(intent)).toBe(r.store.lookupReceipt(intent));
         expect(issued.source.ruleCheckedGroupIds().has(truth.credited[0]!.groupId)).toBe(true);
       }
+    } finally {
+      await r.close();
+    }
+  });
+
+  it("the branded reader is a module-private binding: reaching the class through a genuine view offers no reader to replace, and replacement attempts change nothing (real signed OPEN, two actual credits)", async () => {
+    const r = await laneRig({ target: 900 });
+    try {
+      await r.advance();
+      await r.advance();
+      const truth = derived(frontier(r));
+      expect(truth.credited).toHaveLength(2);
+      const mixed = {
+        state: bareCopy(stateOf(r)),
+        get fence() {
+          return gmWaitFenceOf(this.state);
+        },
+        committedGroup: () => null,
+        lookupReceipt: () => null,
+        ruleCheckedGroupIds: () => r.store.ruleCheckedGroupIds!(),
+      };
+      const view = viewOf(r) as any;
+      const Ctor = Object.getPrototypeOf(view).constructor;
+      // the exposed class has no reader at all: only the language-defined members
+      expect(
+        Object.getOwnPropertyNames(Ctor).filter(
+          (n) => !["length", "name", "prototype"].includes(n),
+        ),
+      ).toEqual([]);
+      const forgedReader = () => ({ ok: true, source: mixed });
+      const attempts: (() => unknown)[] = [
+        () => ((Ctor as any).read = forgedReader),
+        () => Object.defineProperty(Ctor, "read", { value: forgedReader, configurable: true }),
+        () => ((Ctor as any).open = forgedReader),
+        () => ((Ctor.prototype as any).read = forgedReader),
+        () => ((Ctor.prototype as any).open = forgedReader),
+      ];
+      try {
+        for (const attempt of attempts) {
+          try {
+            attempt();
+          } catch {
+            /* a refused replacement is as good as a harmless one */
+          }
+        }
+        // whether or not any replacement took, the entry never consults it: the exact baseline bundle is refused, never a false zero, and the authentic view is exact
+        expectUnavailable(
+          r,
+          "EVIDENCE_SOURCE",
+          () => deriveIf6bRecoveryFrontier(mixed as any, r.x),
+          "baseline bundle after reader replacement",
+        );
+        expectUnavailable(
+          r,
+          "EVIDENCE_SOURCE",
+          () => deriveIf6bRecoveryFrontier({ open: forgedReader } as any, r.x),
+          "view-shaped object after reader replacement",
+        );
+        expect(derived(deriveIf6bRecoveryFrontier(view, r.x))).toEqual(truth);
+        expect(derived(frontier(r))).toEqual(truth);
+      } finally {
+        for (const key of ["read", "open"]) {
+          delete (Ctor as any)[key];
+          delete (Ctor.prototype as any)[key];
+        }
+      }
+    } finally {
+      await r.close();
+    }
+  });
+
+  it("substituting the core's public lookup methods after a genuine view exists, or before one is issued, cannot change what the view reads (real core, signed OPEN, two actual credits)", async () => {
+    const r = await laneRig({ target: 900 });
+    try {
+      await r.advance();
+      await r.advance();
+      const truth = derived(frontier(r));
+      expect(truth.credited).toHaveLength(2);
+      const before = viewOf(r);
+      // ordinary instance/subclass dispatch on the real CampaignCore: every public evidence method answers "nothing happened"
+      const proto = CampaignCore.prototype as any;
+      const saved = {
+        lookupGroup: proto.lookupGroup,
+        lookupReceipt: proto.lookupReceipt,
+        ruleCheckedGroupIds: proto.ruleCheckedGroupIds,
+      };
+      proto.lookupGroup = () => null;
+      proto.lookupReceipt = () => null;
+      proto.ruleCheckedGroupIds = () => new Set<string>();
+      try {
+        const after = viewOf(r);
+        expect(derived(deriveIf6bRecoveryFrontier(before, r.x))).toEqual(truth);
+        expect(derived(deriveIf6bRecoveryFrontier(after, r.x))).toEqual(truth);
+      } finally {
+        Object.assign(proto, saved);
+      }
+      // restored: the public methods answer again, and the view is unchanged
+      expect(derived(frontier(r))).toEqual(truth);
+      expect(r.store.lookupReceipt(truth.credited[0]!.intentId)).not.toBeNull();
     } finally {
       await r.close();
     }
@@ -603,7 +702,7 @@ describe("WAIT-4B.2b stale, detached, cross-core and mixed evidence is refused b
         committedGroup: (i: string) => (calls.group++, s.committedGroup(i)),
         lookupReceipt: (i: string) => (calls.receipt++, s.lookupReceipt(i)),
         ruleCheckedGroupIds: () => {
-          const real = s.ruleCheckedGroupIds();
+          const real: any = s.ruleCheckedGroupIds();
           return {
             has: (id: string) => real.has(id),
             get size() {

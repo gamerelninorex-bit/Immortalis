@@ -263,10 +263,12 @@ export interface CoreParams {
 
 /**
  * WAIT-4B.2b: the only issuer of a recovery-evidence view. NOT exported: nothing outside this module can construct one, and the constructor refuses unless a core is issuing it right
- * now (so `new (Object.getPrototypeOf(view).constructor)(...)` throws too). The one member is a `#private` closure over the issuing core's own fields, and `read` recognises a view by
- * that brand, which a copy, a spread, an inheriting object, a proxy or a structured clone does not have.
+ * now (so `new (Object.getPrototypeOf(view).constructor)(...)` throws too). The one member is a `#private` closure over the issuing core's own fields, and the reader (a module-private
+ * binding, not a property of the class) recognises a view by that brand, which a copy, a spread, an inheriting object, a proxy or a structured clone does not have.
  */
 let issuingRecoveryEvidence = false;
+/** The branded reader. A module-private binding assigned once by the class's static initialiser: there is no property of the class (or of a view) to replace, so reaching the class through a view's constructor offers no reader to substitute. */
+let readEvidenceView: (view: unknown) => CoreEvidenceOpening<GmWaitFence>;
 class CoreEvidenceView {
   readonly #open: () => CoreEvidenceOpening<GmWaitFence>;
   constructor(open: () => CoreEvidenceOpening<GmWaitFence>) {
@@ -275,15 +277,16 @@ class CoreEvidenceView {
     this.#open = open;
     Object.freeze(this);
   }
-  static read(view: unknown): CoreEvidenceOpening<GmWaitFence> {
-    return typeof view === "object" && view !== null && #open in view
-      ? view.#open()
-      : { ok: false, failure: "FOREIGN" };
+  static {
+    readEvidenceView = (view) =>
+      typeof view === "object" && view !== null && #open in view
+        ? view.#open()
+        : { ok: false, failure: "FOREIGN" };
   }
 }
 /** Opens a view: refuses anything that is not a view issued by a commit core, a stale view, and a view of a core that carried no interval proof. It cannot issue one. */
 export const openCoreRecoveryEvidence = (view: unknown): CoreEvidenceOpening<GmWaitFence> =>
-  CoreEvidenceView.read(view);
+  readEvidenceView(view);
 
 /** Deterministic core: validates a group against current state and computes the next state. */
 export class CampaignCore {
@@ -364,6 +367,8 @@ export class CampaignCore {
     const state = this.#state;
     const head = this.#headSha256;
     const fence = this.#fence;
+    const byIntent = this.#byIntent;
+    const ruleChecked = this.#ruleChecked;
     issuingRecoveryEvidence = true;
     try {
       return new CoreEvidenceView(() => {
@@ -375,9 +380,10 @@ export class CampaignCore {
           source: {
             state,
             fence,
-            ruleCheckedGroupIds: () => this.ruleCheckedGroupIds(),
-            committedGroup: (intentId) => this.lookupGroup(intentId),
-            lookupReceipt: (intentId) => this.lookupReceipt(intentId),
+            // the core's own private ledger and journal map, read directly (a qualified core has no checkpoint history), never through publicly dispatchable methods
+            ruleCheckedGroupIds: () => ({ has: (id: string) => ruleChecked.has(id) }),
+            committedGroup: (intentId) => byIntent.get(intentId)?.group ?? null,
+            lookupReceipt: (intentId) => byIntent.get(intentId)?.receipt ?? null,
           },
         };
       }) as unknown as CoreRecoveryEvidence;

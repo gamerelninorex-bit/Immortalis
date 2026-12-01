@@ -11,7 +11,7 @@ import type { CampaignState } from "./commit/campaign-core.ts";
  *
  * Trust. This module has NO runtime export: it is types only, so there is nothing here to mint, register or open a view with. A view is an instance of a class that lives inside
  * the commit core's own module (commit/campaign-core.ts) and is not exported: its constructor refuses unless the core is in the middle of issuing one, its only member is a
- * `#private` field, and the reader recognises a view by that field's brand (`#open in value`), so a copy, a spread, an object inheriting a view, a proxy of one or a structured clone is
+ * `#private` field, and the reader (a module-private binding, not a property of any class) recognises a view by that field's brand (`#open in value`), so a copy, a spread, an object inheriting a view, a proxy of one or a structured clone is
  * not a view, and no exported function accepts a caller's closure. The issuing method takes no argument: the state, the carried fence, the rule-checked record and the journal lookups
  * a view reads are the core's own private fields and methods, with no caller-supplied guard, set or callback. A view is bound to the cut at which it was issued: after the core adopts
  * another entry it is STALE and gives nothing. It is read-only and exposes no writer, owner power, terminal, persisted field or public gameplay API. Nothing here is persisted.
@@ -38,8 +38,8 @@ export interface CoreRecoveryEvidenceSource<Fence = unknown> {
   readonly state: CampaignState;
   /** the fence the core itself carried (never a fact-derived fallback) */
   readonly fence: Fence;
-  /** the core's record of the groups its owner rules ran on; `has` is addressed */
-  ruleCheckedGroupIds(): ReadonlySet<string>;
+  /** the core's record of the groups its owner rules ran on, as a read-only ADDRESSED membership test (no enumeration, no size) */
+  ruleCheckedGroupIds(): Pick<ReadonlySet<string>, "has">;
   /** the exact group committed under `intentId`, an exact-key lookup */
   committedGroup(intentId: string): CommitGroup | null;
   lookupReceipt(intentId: string): CommitReceipt | null;

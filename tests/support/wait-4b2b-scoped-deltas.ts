@@ -10,7 +10,7 @@
 //                          (b793337f...) the only difference is policy.source_policy.files[]: one added leaf (core-evidence.ts) and five changed sha256 leaves (the five existing files above);
 //                          every other member of the manifest is byte-identical. The pointer module is regenerated and is already a recorded path of the earlier tables.
 export const WAIT_4B2B_CATALOGUE =
-  "a1468c765b2ce833d64c12a8d968cda8fcf6c8a7c2984a13122f33b42f9c7712";
+  "fc6bfc01d635057e8b7e40f048754a8390fe35002294888c4f76c1fd72f9e775";
 
 /** paths FIRST introduced by this slice: absent from every earlier slice's fixed historical range (core-evidence.ts and the manifest are new files; the rest were changed by earlier slices) */
 export const WAIT_4B2B_NEW_PATHS: readonly string[] = [
