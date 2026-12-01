@@ -23,7 +23,17 @@ import {
   WorkshopNoticeEnrolmentSchema,
   workshopReservationKey,
 } from "../../packages/contracts/src/workshop-opening.ts";
-import { GmWaitCustody, factKind, sha256Canonical, type CampaignState } from "@immortalis/engine";
+import {
+  CanonicalCampaign,
+  GmWaitCustody,
+  StageProviderRegistry,
+  TemporalCoordinator,
+  factKind,
+  sha256Canonical,
+  type CampaignState,
+} from "@immortalis/engine";
+import { fixtureWorld, publication } from "@immortalis/testkit";
+import type { FsOps } from "../../packages/engine/src/persistence/fs-ops.ts";
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { gmWaitFenceOf, registerGmWaitFence } from "../../packages/engine/src/gm-wait-custody.ts";
 import { gmWaitX } from "../../packages/engine/src/gm-wait-identity.ts";
@@ -51,16 +61,57 @@ export const CLASSES = [[false], [true]] as const;
  * The genuine Lane X IF-6b rig taken exactly to OPEN, for a wait whose target is `target` workshop-seconds. `revoke` first ends the original instruction through the ACTUAL
  * GIP revocation route (a signed original-office act), the one actually reachable source of an INELIGIBLE_AT_BOUNDARY contrary (C1).
  */
-export async function laneRig(o: { target?: number; forward?: boolean; revoke?: boolean } = {}) {
+export async function laneRig(
+  o: {
+    target?: number;
+    forward?: boolean;
+    revoke?: boolean;
+    /**
+     * WAIT-4B.2c TESTKIT ONLY: ascending journal revisions to which UNRELATED, ordinary canonical world publications (the real `establishWorld` owner route; an extension cannot be
+     * used, its wrapper drops the IF-6b runtime so every owner stage is refused) lengthen the journal BEFORE the wait is enrolled.
+     * Reaching a multiple of the checkpoint interval makes the package write a real, non-genesis checkpoint; after each target the campaign is cold-reopened in the ordinary
+     * (non-audit) way, so the wait is begun on a core seeded from that checkpoint. Absent, the rig is exactly the WAIT-4B.1 rig.
+     */
+    pad?: readonly number[];
+  } = {},
+) {
   const forward = o.forward ?? false;
   let signed!: ReturnType<typeof signedWorkshopLaneX>;
-  const h = await openWorkshop("glassbell", {
+  const h0 = await openWorkshop("glassbell", {
     ...(forward ? { laneXAdmission: fixtureMsEconomyForwardAdmission } : {}),
     laneX(k) {
       signed = signedWorkshopLaneX(k, !forward);
       return signed.fixture;
     },
   });
+  /** the same cold open the harness does, optionally through a byte-counting filesystem */
+  const openAgain = (audit: boolean, fs?: FsOps) =>
+    must(
+      CanonicalCampaign.open(h0.dir, {
+        ...(audit ? { audit: true as const } : {}),
+        testkitFixtureAdmission: h0.admission,
+        ...(fs ? { fs } : {}),
+      }),
+    );
+  let active0 = h0.campaign;
+  let padded = 0;
+  for (const to of o.pad ?? []) {
+    while (active0.store.head().revision < to)
+      await must(
+        active0.establishWorld({
+          ...publication(3000 + padded),
+          world: fixtureWorld({ world_id: `wait-4b2c-unrelated-world-${padded++}` }),
+        }),
+      );
+    await active0.close();
+    active0 = await openAgain(false);
+  }
+  const h = {
+    ...h0,
+    campaign: active0,
+    store: active0.store,
+    register: new TemporalCoordinator(active0.store, new StageProviderRegistry()),
+  };
   const proof = proofOf();
   const x = (gmWaitX("session-original-1", "1") as { x: string }).x;
   const target = { unit: WORKSHOP_SECOND, value: o.target ?? 600 };
@@ -143,15 +194,19 @@ export async function laneRig(o: { target?: number; forward?: boolean; revoke?: 
     duty,
     enrolment,
     pc: h.source.pc.id,
+    /** the package directory (read-only use) */
+    dir: h0.dir as string,
     forward,
     active: h.campaign,
     store: h.campaign.store,
     clock: clock0,
     /** a cold restart: close, then reopen from the retained journal (optionally under the strict audit replay) */
-    async reopen(audit = false) {
+    async reopen(audit = false, fs?: FsOps) {
       const head = rig.store.head();
       await rig.active.close();
-      rig.active = await must(audit ? h.reopen({ audit: true }) : h.reopen());
+      rig.active = fs
+        ? await openAgain(audit, fs)
+        : await must(audit ? h.reopen({ audit: true }) : h.reopen());
       rig.store = rig.active.store;
       rig.clock = new GmWaitCustody(rig.store, policy);
       return head;
