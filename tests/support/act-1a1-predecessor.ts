@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PEOPLE_1B_PRODUCTION_PATHS } from "./people-1b-scoped-delta.ts";
 import { SOC_1A_PRODUCTION_PATHS } from "./soc-1a-scoped-delta.ts";
+import { SET_1A_PACKAGE_PATHS } from "./set-1a-scoped-deltas.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -89,6 +90,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...ACT_1A1_RELEASE_SOURCE_PATHS,
     ...PEOPLE_1B_PRODUCTION_PATHS,
     ...SOC_1A_PRODUCTION_PATHS,
+    ...SET_1A_PACKAGE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(

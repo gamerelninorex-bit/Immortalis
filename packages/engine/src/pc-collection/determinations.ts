@@ -553,6 +553,9 @@ export function buildCycleTask(
   // R-5: the clarified claims the mechanism also follows, at their exact committed versions (absent for a contract-only mechanism)
   const clarified = resolveClarifiedClaims(m.pc_id, m.authored_from.clarified, facts);
   if (!clarified.ok) return refuse(clarified.message);
+  // A previously accepted mechanism always passed the existing digit gate.
+  // Keep that task body (and its historical digest) byte-identical.
+  const authoredCycleQuote = !statesExactDuration(m.cycle.authored_quote, m.cycle.duration);
   const body = {
     pc_id: m.pc_id,
     mechanism: pin(mechanism.fact),
@@ -568,6 +571,7 @@ export function buildCycleTask(
       : {}),
     actuator: m.actuator.statement,
     cycle: m.cycle.duration,
+    ...(authoredCycleQuote ? { authored_cycle_quote: m.cycle.authored_quote } : {}),
   };
   return ok(PcCollectionCycleTaskSchema.parse({ ...body, digest: sha256Canonical(body) }));
 }
@@ -599,10 +603,15 @@ export function interpretCycleAnswer(
     );
   if (a.data.actuator_ground !== task.actuator || !quotedContract(a.data.actuator_ground))
     return fail("ANSWER_INVALID", "the actuator ground is the mechanism's own quoted actuator");
-  if (!quoted(a.data.cycle_ground) || !statesExactDuration(a.data.cycle_ground, task.cycle))
+  const cycleGround = a.data.cycle_ground;
+  const exactCycle =
+    task.authored_cycle_quote === undefined
+      ? quoted(cycleGround) && statesExactDuration(cycleGround, task.cycle)
+      : cycleGround === task.authored_cycle_quote && quotedContract(cycleGround);
+  if (!exactCycle)
     return fail(
       "ANSWER_INVALID",
-      "the cycle ground is a verbatim quotation that states the exact numeral and canonical unit",
+      "the cycle ground is a verbatim quotation that states the exact duration and canonical unit",
     );
   if (!a.data.grounds.every(quoted))
     return fail("ANSWER_INVALID", "every ground is a verbatim quotation of the delivered claims");

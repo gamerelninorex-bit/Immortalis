@@ -94,6 +94,9 @@ export function collectionTaskDocument(
     purpose: cycle
       ? "Interpret the accepted I-002 claims: do they state exactly ONE same-form unit handled by the named actuator in ONE serial cycle of the stated duration? Quote the actual actuator and cycle wording. Numeral/unit matching alone is insufficient. NOT_ESTABLISHED or NOT_ONE_UNIT_ONE_SERIAL_CYCLE is a genuine refusal, not permission to invent a rate. This judges intrinsic meaning only, never source rights, reach or success. When the released claims explicitly ground a practiced timber-handling faculty using that very mechanism and separately affirm an earlier limitation in the same faculty, you may give timber_handling with the two distinct delivered claim locators. Omit it if either claim is unclear. Duration, a material name or a generic ability on its own is insufficient."
       : "Interpret only the independently committed source access, PC mechanism and complete scene delivered here. Is the path open or closed? If closed, can the actual mechanism pass it? Is there a co-present consequential interaction, or is its absence established? Quote exact delivered premises, acknowledge every listed actor, and use NOT_ESTABLISHED when evidence cannot settle it. Never invent completeness, rights, capability, consent, duration, collected material or a successful outcome.",
+    ...(cycle && "authored_cycle_quote" in context && context.authored_cycle_quote !== undefined
+      ? { cycle_ground_instruction: "For a positive reading, quote authored_cycle_quote verbatim." }
+      : {}),
     response_shape: cycle
       ? z.toJSONSchema(PcCollectionCycleAnswerSchema)
       : z.toJSONSchema(PcCollectionReachAnswerSchema),
@@ -181,10 +184,13 @@ export async function askCollection(
     const invalid = validateCollectionReading(operation, task, got.value.answer);
     if (invalid === null) {
       const answeringHost = binding.value.hosts.find((h) => h.host_id === got.value?.host_id);
+      const cycle =
+        operation === "PC_COLLECTION_CYCLE" ? PcCollectionCycleTaskSchema.parse(task) : undefined;
       const vouched =
-        operation === "PC_COLLECTION_CYCLE" &&
+        cycle &&
         answeringHost &&
-        PcCollectionCycleAnswerSchema.safeParse(got.value.answer).data?.timber_handling
+        (cycle.authored_cycle_quote !== undefined ||
+          PcCollectionCycleAnswerSchema.safeParse(got.value.answer).data?.timber_handling)
           ? vouchedCycleReading(
               got.value,
               {

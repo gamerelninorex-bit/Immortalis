@@ -6,6 +6,7 @@ import {
   type PcClaimLocator,
 } from "@immortalis/contracts";
 import {
+  matchesAuthoredBaselineDuration,
   pcClaimAt,
   pcClarificationIdOf,
   pcClarificationWordsDigest,
@@ -396,11 +397,21 @@ export function buildPreparation(f: PrepareFacts, i: PrepareInput): PreparationB
     return no(
       "traversal_quote is not a verbatim part of any accepted statement of the character: quote the character's own accepted words, exactly",
     );
-  if (!statesExactDuration(i.cycle_quote, { unit: f.canonical_unit, value: i.cycle_value }))
+  const released = holding(i.cycle_quote);
+  const duration = { unit: f.canonical_unit, value: i.cycle_value };
+  if (
+    !statesExactDuration(i.cycle_quote, duration) &&
+    (f.contract.existing_actor_compilation !== undefined ||
+      f.clarification !== null ||
+      !matchesAuthoredBaselineDuration(
+        i.cycle_quote,
+        duration,
+        [...actuator, ...traversal, ...released].map((c) => pcClaimAt(f.contract, c.locator)!),
+      ))
+  )
     return no(
       `cycle_quote does not state exactly ${i.cycle_value} and the campaign's unit "${f.canonical_unit}": the quotation must say the number and the unit itself`,
     );
-  const released = holding(i.cycle_quote);
   const clarified: { clarification_id: string; index: number }[] = [];
   if (released.length === 0 && f.clarification) {
     f.clarification.statements.forEach((s, index) => {
