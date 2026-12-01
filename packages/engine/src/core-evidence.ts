@@ -1,5 +1,4 @@
 import type { CommitGroup, CommitReceipt } from "@immortalis/contracts";
-import type { GmWaitFence } from "./gm-wait-custody.ts";
 import type { CampaignState } from "./commit/campaign-core.ts";
 
 /**
@@ -32,10 +31,10 @@ export type CoreEvidenceFailure =
   | "DETACHED";
 
 /** The evidence of one core at one cut. Every member reads the SAME core. */
-export interface CoreRecoveryEvidenceSource {
+export interface CoreRecoveryEvidenceSource<Fence = unknown> {
   readonly state: CampaignState;
   /** the fence the core itself carried (never a fact-derived fallback) */
-  readonly fence: GmWaitFence;
+  readonly fence: Fence;
   /** the core's record of the groups its owner rules ran on; `has` is addressed */
   ruleCheckedGroupIds(): ReadonlySet<string>;
   /** the exact group committed under `intentId`, an exact-key lookup */
@@ -43,21 +42,25 @@ export interface CoreRecoveryEvidenceSource {
   lookupReceipt(intentId: string): CommitReceipt | null;
 }
 
-export type CoreEvidenceOpening =
-  | { readonly ok: true; readonly source: CoreRecoveryEvidenceSource }
+export type CoreEvidenceOpening<Fence = unknown> =
+  | { readonly ok: true; readonly source: CoreRecoveryEvidenceSource<Fence> }
   | { readonly ok: false; readonly failure: CoreEvidenceFailure };
 
 const views = new WeakMap<object, () => CoreEvidenceOpening>();
 
 /** ONLY the commit core calls this (guarded by tests/security): it registers the closure that opens a view over that core's private cut. */
-export function mintCoreRecoveryEvidence(open: () => CoreEvidenceOpening): CoreRecoveryEvidence {
+export function mintCoreRecoveryEvidence<Fence>(
+  open: () => CoreEvidenceOpening<Fence>,
+): CoreRecoveryEvidence {
   const view = Object.freeze(Object.create(null)) as CoreRecoveryEvidence;
-  views.set(view, open);
+  views.set(view, open as () => CoreEvidenceOpening);
   return view;
 }
 
 /** Opens a view: refuses anything that is not a view of a commit core, a stale view, and a view of a core that carried no interval proof. */
-export function openCoreRecoveryEvidence(view: unknown): CoreEvidenceOpening {
+export function openCoreRecoveryEvidence<Fence = unknown>(
+  view: unknown,
+): CoreEvidenceOpening<Fence> {
   const open = typeof view === "object" && view !== null ? views.get(view as object) : undefined;
-  return open ? open() : { ok: false, failure: "FOREIGN" };
+  return open ? (open() as CoreEvidenceOpening<Fence>) : { ok: false, failure: "FOREIGN" };
 }

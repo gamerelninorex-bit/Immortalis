@@ -828,7 +828,7 @@ export function deriveIf6bRecoveryFrontier(
   evidence: CoreRecoveryEvidence,
   x: string,
 ): If6bRecoveryFrontier {
-  const opened = openCoreRecoveryEvidence(evidence);
+  const opened = openCoreRecoveryEvidence<GmWaitFence>(evidence);
   if (!opened.ok)
     return unavailable(
       opened.failure === "FOREIGN"
@@ -846,7 +846,7 @@ export function deriveIf6bRecoveryFrontier(
  * below refuse it; a structural bundle is never accepted by the entry point.
  */
 export function evaluateIf6bRecoveryFrontier(
-  source: CoreRecoveryEvidenceSource,
+  source: CoreRecoveryEvidenceSource<GmWaitFence>,
   x: string,
 ): If6bRecoveryFrontier {
   const state = source.state;

@@ -22,6 +22,7 @@ import {
   temporalTransactionAuthorityKey,
 } from "@immortalis/contracts";
 import {
+  type GmWaitFence,
   gmWaitFenceMetrics,
   gmWaitFenceOf,
   registerGmWaitFence,
@@ -57,7 +58,7 @@ const derived = (f: If6bRecoveryFrontier) => {
 };
 /** the opened, single-core source of the real store, for tests that corrupt exactly one member of it */
 const sourceOf = (r: LaneRig) => {
-  const opened = openCoreRecoveryEvidence(viewOf(r));
+  const opened = openCoreRecoveryEvidence<GmWaitFence>(viewOf(r));
   if (!opened.ok) throw new Error(`expected an open view, got ${opened.failure}`);
   return opened.source;
 };
@@ -203,7 +204,7 @@ describe("WAIT-4B.2b only a view minted by the commit core is a source", () => {
       "core-evidence.ts",
     ];
     for (const f of files)
-      expect(read(f).includes("mintCoreRecoveryEvidence("), f).toBe(
+      expect(/mintCoreRecoveryEvidence\s*[<(]/.test(read(f)), f).toBe(
         owners.some((o) => f.endsWith(o)),
       );
     const stage = read("temporal/if6b-stage.ts");

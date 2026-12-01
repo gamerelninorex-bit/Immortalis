@@ -343,7 +343,7 @@ export class CampaignCore {
     const state = this.#state;
     const head = this.#headSha256;
     const fence = this.#fence;
-    return mintCoreRecoveryEvidence(() => {
+    return mintCoreRecoveryEvidence<GmWaitFence>(() => {
       if (this.#state !== state || this.#headSha256 !== head || this.#fence !== fence)
         return { ok: false, failure: "STALE" };
       if (!this.#intervalProof) return { ok: false, failure: "DETACHED" };
