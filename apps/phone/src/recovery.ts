@@ -18,13 +18,17 @@ import {
   verifyEpistemicIntegrity,
 } from "@immortalis/engine";
 
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { bindingProblems, releaseProblems } from "../../../packages/operator/src/original-pc.ts";
 import {
   authorizePlayerViewHost,
+  playerViewDir,
   playerViewSecretPath,
+  readPlayerViewConfig,
   readPlayerViewSecretFile,
 } from "../../../packages/operator/src/player-view-exchange.ts";
+import { runPlayerViewBindCli } from "../../../packages/operator/src/player-view-mcp.ts";
 import {
   CHARACTER_COMMAND,
   openCharacterCampaign,
@@ -302,12 +306,72 @@ export async function captureObservation(
   }
 }
 
-/** The original character and the already-bound player view must agree on the same verified campaign open. */
-export async function captureOriginalObservation(
+function readPlayerViewCredential(path: string): string | null {
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  if (entry === undefined) return null;
+  const secret = entry.isFile() ? readPlayerViewSecretFile(path) : null;
+  if (secret === null) throw new Error("the player-view credential cannot be read");
+  return secret;
+}
+
+/** The trusted service can finish an unpublished same-actor bind through the existing operator action. */
+export async function ensurePlayerViewBinding(
   config: PhoneConfig,
-): Promise<ObservationIdentity | null> {
+  note?: (message: string) => void,
+): Promise<{ host: string; secretFile: string } | null> {
   const host = config.playerViewHostId;
-  if (host === null) return null;
+  if (host === null) {
+    note?.(
+      "IMMORTALIS_PLAYER_VIEW_HOST_ID is not set: the earned Glance is disabled and every read returns the opaque refusal",
+    );
+    return null;
+  }
+  const uid = process.getuid?.();
+  if (uid === undefined) return null;
+  const params = { stateDir: config.operatorDir, campaignId: config.campaignId };
+  const secretFile = playerViewSecretPath(params, host);
+  try {
+    const secret = readPlayerViewCredential(secretFile);
+    const view = await readPlayerViewConfig(params, uid);
+    if (
+      !view.ok &&
+      (view.error.code !== "NOT_CONFIGURED" ||
+        lstatSync(join(playerViewDir(params), "config.json"), { throwIfNoEntry: false }))
+    ) {
+      note?.("the configured player-view binding cannot be verified");
+      return null;
+    }
+    if (secret === null || !view.ok || !view.value.hosts.some((entry) => entry.host_id === host)) {
+      const code = await runPlayerViewBindCli(
+        [
+          "--campaign",
+          config.campaignDir,
+          "--campaign-id",
+          config.campaignId,
+          "--host-id",
+          host,
+          "--operator-dir",
+          config.operatorDir,
+        ],
+        { out: () => undefined, error: () => undefined },
+      );
+      if (code !== 0) {
+        note?.(`the player-view host ${host} could not be bound (exit ${code}): see the preflight`);
+        return null;
+      }
+    }
+    return { host, secretFile };
+  } catch {
+    note?.("the player-view binding could not be read: see the preflight");
+    return null;
+  }
+}
+
+/** The original character and the player view must agree on the same verified campaign open. */
+async function readOriginalObservation(
+  config: PhoneConfig,
+  host: string,
+): Promise<ObservationIdentity | "needs-binding" | null> {
   const opened = await openCharacterCampaign(config, BUILD);
   if (!opened.ok) return null;
   const { campaign, pin, keep, stateDir, uid } = opened;
@@ -332,16 +396,32 @@ export async function captureOriginalObservation(
     )
       return null;
     const params = { stateDir, campaignId: config.campaignId };
-    const secret = readPlayerViewSecretFile(playerViewSecretPath(params, host));
-    if (secret === null) return null;
-    const view = await authorizePlayerViewHost(params, uid, host, secret);
-    if (!view.ok || view.value.pc_id !== keep.pc_id) return null;
-    return observationIdentity(campaign, keep.pc_id);
+    const secret = readPlayerViewCredential(playerViewSecretPath(params, host));
+    if (secret !== null) {
+      const view = await authorizePlayerViewHost(params, uid, host, secret);
+      if (view.ok)
+        return view.value.pc_id === keep.pc_id ? observationIdentity(campaign, keep.pc_id) : null;
+      if (view.error.code !== "NOT_CONFIGURED" && view.error.code !== "HOST_UNKNOWN") return null;
+    }
+    return observationIdentity(campaign, keep.pc_id) === null ? null : "needs-binding";
   } catch {
     return null;
   } finally {
     await campaign.close().catch(() => undefined);
   }
+}
+
+export async function captureOriginalObservation(
+  config: PhoneConfig,
+): Promise<ObservationIdentity | null> {
+  const host = config.playerViewHostId;
+  if (host === null) return null;
+  const captured = await readOriginalObservation(config, host);
+  if (captured !== "needs-binding") return captured;
+  // The CLI takes its own campaign lock. Prove the opening before binding and capture the dispatch only from a freshly verified view.
+  if (!(await ensurePlayerViewBinding(config))) return null;
+  const verified = await readOriginalObservation(config, host);
+  return verified === "needs-binding" ? null : verified;
 }
 
 /**

@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { PassThrough } from "node:stream";
 import type { RequestCommitments } from "./request-commitments.ts";
 import type { OpeningSources } from "./reviews.ts";
@@ -17,11 +16,7 @@ import {
   type LocalitySetup,
 } from "@immortalis/operator";
 import { quoted } from "../../../packages/operator/src/original-pc.ts";
-import { playerViewSecretPath } from "../../../packages/operator/src/player-view-exchange.ts";
-import {
-  runPlayerViewBindCli,
-  runPlayerViewMcpCli,
-} from "../../../packages/operator/src/player-view-mcp.ts";
+import { runPlayerViewMcpCli } from "../../../packages/operator/src/player-view-mcp.ts";
 import { CHARACTER_COMMAND } from "./character-evidence.ts";
 import type { PhoneConfig } from "./config.ts";
 import { inOrder, splitConfirmation, wholeConfirmationBody } from "./confirm-text.ts";
@@ -40,6 +35,7 @@ import {
 import type { McpTool, ToolContext, ToolResult } from "./mcp-http.ts";
 import { assembleBriefing } from "./play-context.ts";
 import { PLAY_IDENTITY_UNVERIFIED, type PlayRead } from "./play-evidence.ts";
+import { ensurePlayerViewBinding } from "./recovery.ts";
 import { callRefereeTool } from "./referee-tools.ts";
 import { completeStageConfirmation } from "./route-confirm.ts";
 import type { StageRequest } from "./route-plan.ts";
@@ -856,38 +852,9 @@ const OPAQUE =
  * cause-free refusal to them, so a misconfiguration would otherwise look like a legitimate non-receipt.
  */
 async function readGlance(config: PhoneConfig, note?: (m: string) => void): Promise<ToolResult> {
-  const host = config.playerViewHostId;
-  if (host === null) {
-    note?.(
-      "IMMORTALIS_PLAYER_VIEW_HOST_ID is not set: the earned Glance is disabled and every read returns the opaque refusal",
-    );
-    return text(OPAQUE, true);
-  }
-  const params = { stateDir: config.operatorDir, campaignId: config.campaignId };
-  const secret = playerViewSecretPath(params, host);
   try {
-    // the trusted server process (the campaign's operating-system owner) binds the host once, proving the view against canon
-    if (!existsSync(secret)) {
-      const code = await runPlayerViewBindCli(
-        [
-          "--campaign",
-          config.campaignDir,
-          "--campaign-id",
-          config.campaignId,
-          "--host-id",
-          host,
-          "--operator-dir",
-          config.operatorDir,
-        ],
-        { out: () => undefined, error: () => undefined },
-      );
-      if (code !== 0) {
-        note?.(
-          `the player-view host ${host} could not be bound (exit ${code}): it needs a kept and placed character, and a free campaign`,
-        );
-        return text(OPAQUE, true);
-      }
-    }
+    const binding = await ensurePlayerViewBinding(config, note);
+    if (binding === null) return text(OPAQUE, true);
     const input = new PassThrough();
     const output = new PassThrough();
     const chunks: Buffer[] = [];
@@ -923,9 +890,9 @@ async function readGlance(config: PhoneConfig, note?: (m: string) => void): Prom
         "--operator-dir",
         config.operatorDir,
         "--host-id",
-        host,
+        binding.host,
         "--secret-file",
-        secret,
+        binding.secretFile,
       ],
       { input, output, error: () => undefined },
     );
