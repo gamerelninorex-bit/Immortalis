@@ -11,6 +11,7 @@
 //   legacy   original_setting_status, original_character_status, read_current_observation_glance, play_status   (the separate reads)
 //   one      get_play_context                                                                                    (the briefing; head only)
 //   terminal the read-only `play_status` that follows a material operation
+//   standalone readPlay                                                                                         (also used by the goal coordinator)
 //
 // The very same file runs unchanged against the exact base tree (where only the legacy journey and the terminal status exist) and the
 // exact head. Environment (all optional; defaults make a fast regression comparison):
@@ -43,6 +44,7 @@ import {
 } from "../support/play-context.ts";
 import { openOrdinary } from "../support/locality.ts";
 import { readPlayContext } from "../../apps/phone/src/play-context.ts";
+import { readPlay } from "../../apps/phone/src/play-evidence.ts";
 import { keepFileName } from "../../packages/operator/src/original-pc-keep.ts";
 
 const sizes = (process.env["PLAY_CONTEXT_SIZES"] ?? "0,40").split(",").map(Number);
@@ -178,6 +180,10 @@ describe("whole-operation cost of resuming play: matched fixture, unrelated hist
         await r.chat.call("play_status");
         const legacy = await measure(r.chat, LEGACY, proto);
         const one = hasContext ? await measure(r.chat, ["get_play_context"], proto) : null;
+        const standalone = await metered(() => readPlay(slot.config), proto);
+        expect(standalone.value).toMatchObject({ kind: "OPEN", latest: { phase: "COMPLETED" } });
+        expect(standalone.counts.open).toBe(1);
+        expect(standalone.counts.ownerVerificationPasses).toBe(1);
         // the after-operation journey: a material operation, then the read-only status that follows it
         expect((await r.chat.call("gather", { amount: 1, until: "complete" })).isError).toBe(false);
         await until(r.chat, finished);
@@ -190,6 +196,7 @@ describe("whole-operation cost of resuming play: matched fixture, unrelated hist
           journal_entries_after: after.revision,
           legacy,
           one,
+          standalone: standalone.counts,
           terminal,
         });
 
@@ -235,7 +242,7 @@ describe("whole-operation cost of resuming play: matched fixture, unrelated hist
   });
 
   it.skipIf(!comparisonBase)(
-    "returns byte-identical readbacks to the exact base on the SAME retained package",
+    "preserves exact base readbacks except for play with a missing KEEP",
     async () => {
       for (const kind of [
         "earned",
@@ -269,9 +276,20 @@ describe("whole-operation cost of resuming play: matched fixture, unrelated hist
           ],
           { input, encoding: "utf8", maxBuffer: 1024 * 1024 },
         );
-        const headOutput = JSON.stringify(await readPlayContext(config));
-        expect(headOutput, kind).toBe(baseOutput);
-        parity.push({ case: kind, sha256: createHash("sha256").update(headOutput).digest("hex") });
+        const head = await readPlayContext(config);
+        const headOutput = JSON.stringify(head);
+        if (kind === "missing-keep") {
+          const base = JSON.parse(baseOutput);
+          expect(base.play).toMatchObject({ kind: "OPEN", latest: { phase: "COMPLETED" } });
+          expect(head.play).toEqual({ kind: "UNAVAILABLE", detail: expect.any(String) });
+          expect(JSON.stringify({ ...head, play: base.play })).toBe(baseOutput);
+        } else {
+          expect(headOutput, kind).toBe(baseOutput);
+          parity.push({
+            case: kind,
+            sha256: createHash("sha256").update(headOutput).digest("hex"),
+          });
+        }
       }
     },
     120_000,
