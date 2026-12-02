@@ -190,8 +190,12 @@ it("the first bare look binds the grouped original opening and earns one red-pla
       expect(glance.isError, glance.text).toBe(false);
       expect(glance.text).toContain("a broad patch of bright red on pale plaster");
       const after = await owners();
-      const { head: _head, events: _events, packets: _packets, ...stable } = before;
-      expect(after).toMatchObject(stable);
+      expect(after).toEqual({
+        ...before,
+        head: after.head,
+        events: after.events,
+        packets: after.packets,
+      });
       expect(after.events).toHaveLength(1);
       expect(after.packets).toHaveLength(1);
       expect(after.violations).toEqual([]);
