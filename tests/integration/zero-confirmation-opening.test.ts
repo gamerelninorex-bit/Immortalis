@@ -1,12 +1,19 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- scripted MCP and owner facts */
 // MECHANISM ONLY: elicitation absent, simulated inline component decision; real operators/referee protocol/canonical owners.
+import { FACET_EXISTENCE_CONTRACT, PLAYER_CHARACTER_BINDING_KEY } from "@immortalis/contracts";
+import { nodeFs, verifyEpistemicIntegrity } from "@immortalis/engine";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { REVIEW_CALLBACK } from "../../apps/phone/src/review-card.ts";
+import { playerViewSecretPath } from "../../packages/operator/src/player-view-exchange.ts";
+import { draft } from "../support/chat-character.ts";
 import { Chat, REFEREE } from "../support/chat-client.ts";
 import { MOMENT, TAU, WORDS, hosts, routePolicy, stage } from "../support/chat-route.ts";
-import { openOrdinary, run, slot } from "../support/chat-setting.ts";
+import { courtyard, openOrdinary, run, slot } from "../support/chat-setting.ts";
+import { PC_WORDS, redScene } from "../support/observation.ts";
+import { policyOf } from "../support/play-context.ts";
+import { bindScene, scenePolicy, startScene } from "../support/scene.ts";
 import {
   journey,
   openingCharacter,
@@ -96,6 +103,118 @@ it("UI and elicitation ABSENT: exact requests realize ordered setup, then a sepa
     await r.app.close();
   }
 }, 240_000);
+
+it("the first bare look binds the grouped original opening and earns one red-plaster Glance", async () => {
+  const host = "first-look";
+  const s = await slot({ playerViewHostId: host });
+  const hs = await hosts(s, policyOf());
+  await bindScene(s.operatorDir);
+  const scene = startScene(s.operatorDir, scenePolicy());
+  const r = await run(s);
+  const j = journey();
+  const secret = playerViewSecretPath(
+    { stateDir: s.operatorDir, campaignId: s.config.campaignId },
+    host,
+  );
+  const canonicalBytes = () =>
+    readdirSync(s.campaignDir)
+      .filter((file) => /^(manifest\.json|journal\.jsonl|state\.\d+\.json)$/.test(file))
+      .map((file) => [file, readFileSync(join(s.campaignDir, file))] as const);
+  const owners = async () => {
+    const c = await openOrdinary(s.campaignDir);
+    try {
+      const binding = c.binding();
+      const pcId = binding?.value.active_pc.entity_id;
+      const facts = c.store.listFacts();
+      return {
+        head: c.store.head(),
+        binding,
+        custody: pcId ? c.pcPhysicalLocusCustody(pcId) : undefined,
+        time: (c.store.getFact("temporal/state")?.value as any)?.canonical_time,
+        worlds: facts.filter((f) => /^world\/[^/]+\/profile$/.test(f.key)),
+        characters: facts.filter((f) => f.facet === FACET_EXISTENCE_CONTRACT),
+        bindings: facts.filter((f) => f.key === PLAYER_CHARACTER_BINDING_KEY),
+        events: facts.filter((f) => /^access\/[^/]+\/event$/.test(f.key)),
+        packets: facts.filter((f) => /^access\/[^/]+\/packet\//.test(f.key)),
+        reserves: facts.filter((f) => f.key.startsWith("production/reserve/")),
+        violations: [...c.verify(), ...verifyEpistemicIntegrity(c.store)],
+      };
+    } finally {
+      await c.close();
+    }
+  };
+  try {
+    const setting = courtyard();
+    redScene()(setting);
+    await reviewProposal(r.chat, j, "propose_original_setting", {
+      ...setting,
+      opening: { chronology: MOMENT },
+    });
+    await reviewProposal(r.chat, j, "propose_original_character", {
+      ...draft({ embodiment: PC_WORDS.embodiment }),
+      opening: { presence: PC_WORDS.presence },
+    });
+    expect(await openingSettled(r.chat, j)).toMatchObject({ state: "MISSING_SOURCE" });
+    expect((await r.chat.call("get_play_context")).isError).toBe(false);
+    expect(existsSync(secret)).toBe(false);
+    expect(existsSync(s.config.scenarioFile)).toBe(false);
+    expect(scene.answered).toHaveLength(0);
+    const before = await owners();
+    expect(before.binding).toBeDefined();
+    expect(before.custody).toBeDefined();
+    expect(before.time).toEqual({ unit: MOMENT.unit, value: MOMENT.value });
+    expect(before.worlds).toHaveLength(1);
+    expect(before.characters).toHaveLength(1);
+    expect(before.bindings).toHaveLength(1);
+    expect(before.events).toEqual([]);
+    expect(before.packets).toEqual([]);
+    expect(before.reserves).toEqual([]);
+    const beforeBytes = canonicalBytes();
+    expect(beforeBytes.length).toBeGreaterThanOrEqual(2);
+    const atViewPublication: ReturnType<typeof canonicalBytes>[] = [];
+    const write = nodeFs.writeFileDurable;
+    const observeWrite = vi
+      .spyOn(nodeFs, "writeFileDurable")
+      .mockImplementation(async (path, data) => {
+        await write(path, data);
+        if (/player-view-[^/]+\/config\.json$/.test(path)) atViewPublication.push(canonicalBytes());
+      });
+    try {
+      const noApproval = () => {
+        throw new Error("ordinary looks need no extra approval");
+      };
+      const { finished } = await stage(r.chat, "observe_surroundings", {}, noApproval);
+      expect(finished.data?.exit_code, finished.text).toBe(0);
+      expect(finished.elicited).toEqual([]);
+      const glance = await r.chat.call("read_current_observation_glance");
+      expect(glance.isError, glance.text).toBe(false);
+      expect(glance.text).toContain("a broad patch of bright red on pale plaster");
+      const after = await owners();
+      const { head: _head, events: _events, packets: _packets, ...stable } = before;
+      expect(after).toMatchObject(stable);
+      expect(after.events).toHaveLength(1);
+      expect(after.packets).toHaveLength(1);
+      expect(after.violations).toEqual([]);
+      expect(
+        (await stage(r.chat, "observe_surroundings", {}, noApproval)).finished.data?.exit_code,
+      ).toBe(0);
+      expect((await r.chat.call("read_current_observation_glance")).text).toBe(glance.text);
+      expect(await owners()).toEqual(after);
+      expect(scene.answered).toHaveLength(1);
+      expect(atViewPublication).toEqual([beforeBytes]);
+      expect(existsSync(secret)).toBe(true);
+      expect(existsSync(s.config.scenarioFile)).toBe(false);
+      expect(j.reviews).toEqual([]);
+    } finally {
+      observeWrite.mockRestore();
+    }
+  } finally {
+    await scene.stop();
+    for (const h of hs) await h.stop();
+    await r.app.close();
+  }
+});
+
 it("bare Bob premises stop truthfully at the missing physical source producer without inventing placement, time, rights or workforce", async () => {
   const s = await slot();
   const hs = await hosts(s);

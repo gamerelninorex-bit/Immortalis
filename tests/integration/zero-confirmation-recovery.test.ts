@@ -10,18 +10,32 @@ import {
   TemporalCoordinator,
 } from "@immortalis/engine";
 import { spawn } from "node:child_process";
-import fs, { readFileSync, writeFileSync } from "node:fs";
+import fs, {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { readPending } from "../../apps/phone/src/recovery.ts";
 import { createPhoneServer } from "../../apps/phone/src/server.ts";
 import {
+  bindPlayerViewHost,
+  playerViewDir,
   playerViewSecretPath,
+  readPlayerViewConfig,
   readPlayerViewSecretFile,
 } from "../../packages/operator/src/player-view-exchange.ts";
-import { shape } from "../support/chat-character.ts";
+import { draft, keepFiles, shape } from "../support/chat-character.ts";
 import { hosts, MOMENT, stage } from "../support/chat-route.ts";
-import { openOrdinary, slot } from "../support/chat-setting.ts";
+import { courtyard, openOrdinary, run, slot, type Slot } from "../support/chat-setting.ts";
+import { PC_WORDS, redScene } from "../support/observation.ts";
+import { policyOf, serviceOver } from "../support/play-context.ts";
+import { bindScene } from "../support/scene.ts";
 import {
   call,
   completeOpening,
@@ -36,6 +50,296 @@ afterEach(() => {
   vi.restoreAllMocks();
   syncBuiltinESMExports();
 });
+
+describe("scenario-less first look player-view binding", () => {
+  const host = "first-look";
+  const refusal = "This observation is not available. Nothing was started.";
+  let ready: Slot;
+
+  beforeAll(async () => {
+    ready = await slot({ playerViewHostId: host });
+    const hs = await hosts(ready, policyOf());
+    await bindScene(ready.operatorDir);
+    const r = await run(ready);
+    const j = journey();
+    try {
+      const setting = courtyard();
+      redScene()(setting);
+      await reviewProposal(r.chat, j, "propose_original_setting", {
+        ...setting,
+        opening: { chronology: MOMENT },
+      });
+      await reviewProposal(r.chat, j, "propose_original_character", {
+        ...draft({ embodiment: PC_WORDS.embodiment }),
+        opening: { presence: PC_WORDS.presence },
+      });
+      expect(await openingSettled(r.chat, j)).toMatchObject({ state: "MISSING_SOURCE" });
+      expect(j.reviews).toEqual([]);
+      expect(existsSync(ready.config.scenarioFile)).toBe(false);
+    } finally {
+      for (const h of hs) await h.stop();
+      await r.app.close();
+    }
+  });
+
+  const paramsOf = (s: Slot) => ({ stateDir: s.operatorDir, campaignId: s.config.campaignId });
+  const headOf = async (s: Slot) => {
+    const c = await openOrdinary(s.campaignDir);
+    try {
+      return c.store.head();
+    } finally {
+      await c.close();
+    }
+  };
+  const noApproval = () => {
+    throw new Error("ordinary look and reconciliation need no approval");
+  };
+
+  it.each([
+    { landed: false, existingHost: false },
+    { landed: false, existingHost: true },
+    { landed: true, existingHost: false },
+  ])(
+    "recovers a lost bind across reopen (published: $landed, other host already bound: $existingHost)",
+    async ({ landed, existingHost }) => {
+      const r = await serviceOver(ready, { scene: {} });
+      let app = r.app;
+      const params = paramsOf(r.s);
+      const secretFile = playerViewSecretPath(params, host);
+      const configFile = join(playerViewDir(params), "config.json");
+      const write = nodeFs.writeFileDurable;
+      let publications = 0;
+      let inject = !existingHost;
+      const fault = vi.spyOn(nodeFs, "writeFileDurable").mockImplementation(async (path, data) => {
+        if (inject && path === configFile && ++publications === 1) {
+          if (landed) await write(path, data);
+          throw new Error("lost view binding acknowledgement");
+        }
+        await write(path, data);
+      });
+      try {
+        if (existingHost) {
+          const c = await openOrdinary(r.s.campaignDir);
+          try {
+            expect(
+              (
+                await bindPlayerViewHost({
+                  ...params,
+                  operatorUid: process.getuid!(),
+                  hostId: "another-view",
+                  pcId: c.binding()!.value.active_pc.entity_id,
+                })
+              ).ok,
+            ).toBe(true);
+          } finally {
+            await c.close();
+          }
+          inject = true;
+        }
+        const before = await headOf(r.s);
+        expect(existsSync(secretFile)).toBe(false);
+        const first = await r.chat.call("observe_surroundings");
+        expect(first.isError).toBe(true);
+        expect(first.text).toBe(refusal);
+        expect(publications).toBe(1);
+        expect(r.gm!.answered).toEqual([]);
+        expect(await headOf(r.s)).toEqual(before);
+        expect(readPending(r.s.config).kind).toBe("NONE");
+        const credential = readPlayerViewSecretFile(secretFile);
+        expect(credential !== null).toBe(true);
+        const interrupted = await readPlayerViewConfig(params, process.getuid!());
+        expect(interrupted.ok).toBe(landed || existingHost);
+        expect(interrupted.ok && interrupted.value.hosts.some((h) => h.host_id === host)).toBe(
+          landed,
+        );
+
+        await app.close();
+        app = createPhoneServer(r.s.config, { pollMs: 20 });
+        await app.listen();
+        await r.chat.init({});
+        await stage(r.chat, "reconcile_last_action", {}, noApproval);
+        await openingSettled(r.chat, journey());
+        expect(publications).toBe(1);
+        expect(await headOf(r.s)).toEqual(before);
+
+        const { finished } = await stage(r.chat, "observe_surroundings", {}, noApproval);
+        expect(finished.data?.exit_code, finished.text).toBe(0);
+        const glance = await r.chat.call("read_current_observation_glance");
+        expect(glance.text).toContain("a broad patch of bright red on pale plaster");
+        const view = await readPlayerViewConfig(params, process.getuid!());
+        expect(view.ok && view.value.hosts.map((h) => h.host_id)).toEqual(
+          existingHost ? ["another-view", host] : [host],
+        );
+        expect(readPlayerViewSecretFile(secretFile) === credential).toBe(true);
+        const after = await headOf(r.s);
+        expect(
+          (await stage(r.chat, "observe_surroundings", {}, noApproval)).finished.data?.exit_code,
+        ).toBe(0);
+        expect((await r.chat.call("read_current_observation_glance")).text).toBe(glance.text);
+        expect(await headOf(r.s)).toEqual(after);
+        expect(r.gm!.answered).toHaveLength(1);
+        expect(publications).toBe(landed ? 1 : 2);
+        expect(existsSync(r.s.config.scenarioFile)).toBe(false);
+      } finally {
+        fault.mockRestore();
+        await app.close();
+        await r.stop();
+      }
+    },
+  );
+
+  it.each([
+    "unset host",
+    "missing KEEP",
+    "mismatched KEEP",
+    "foreign campaign",
+    "non-original campaign",
+    "held lock",
+    "present scenario",
+    "orphan credential",
+    "conflicting host",
+    "other-character intent",
+    "unreadable credential",
+    "unreadable config",
+    "invalid config",
+    "host cap",
+  ] as const)("refuses %s without writing a binding or dispatching a scene", async (kind) => {
+    const r = await serviceOver(ready, {
+      scene: {},
+      configure: (s) => ({
+        ...s,
+        config: {
+          ...s.config,
+          ...(kind === "unset host" ? { playerViewHostId: null } : {}),
+          ...(kind === "foreign campaign" ? { campaignDir: join(s.root, "foreign") } : {}),
+          ...(kind === "non-original campaign"
+            ? { campaignDir: join(s.root, "non-original") }
+            : {}),
+        },
+      }),
+    });
+    const params = paramsOf(r.s);
+    const dir = playerViewDir(params);
+    const configFile = join(dir, "config.json");
+    const secretFile = playerViewSecretPath(params, host);
+    const uid = process.getuid!();
+    const viewFiles = () =>
+      existsSync(dir)
+        ? readdirSync(dir)
+            .sort()
+            .map((name) => [name, readFileSync(join(dir, name))] as const)
+        : null;
+    let held: CanonicalCampaign | undefined;
+    try {
+      const c = await openOrdinary(r.s.campaignDir);
+      const pcId = c.binding()!.value.active_pc.entity_id;
+      if (kind === "held lock") held = c;
+      else await c.close();
+      if (kind === "foreign campaign" || kind === "non-original campaign") {
+        const other = await CanonicalCampaign.create(r.s.config.campaignDir, {
+          campaignId: kind === "foreign campaign" ? "foreign-campaign" : params.campaignId,
+          buildId: "set-1c-test",
+        });
+        if (!other.ok) throw new Error(other.error.message);
+        await other.value.close();
+      }
+      const keep = join(r.s.operatorDir, ...keepFiles(r.s));
+      if (kind === "missing KEEP") rmSync(keep);
+      if (kind === "mismatched KEEP") {
+        const retained = JSON.parse(readFileSync(keep, "utf8"));
+        writeFileSync(keep, JSON.stringify({ ...retained, pc_id: "other-character" }));
+      }
+      if (kind === "present scenario")
+        writeFileSync(
+          r.s.config.scenarioFile,
+          JSON.stringify({
+            player_character: "other-character",
+            world: "world-courtyard",
+            source: "src-loose-stones",
+            reserve: "reserve-salt",
+            quantity_unit: "stone",
+            mechanism: "hand",
+            basis: "test-basis",
+          }),
+          { mode: 0o600 },
+        );
+      if (
+        kind === "orphan credential" ||
+        kind === "other-character intent" ||
+        kind === "unreadable credential"
+      ) {
+        mkdirSync(dir, { mode: 0o700 });
+        writeFileSync(secretFile, `${"ab".repeat(32)}\n`, {
+          mode: kind === "unreadable credential" ? 0o644 : 0o600,
+        });
+        if (kind === "other-character intent")
+          writeFileSync(
+            join(dir, `${host}.bind-intent.json`),
+            JSON.stringify({
+              format: "immortalis-player-view-binding-intent",
+              campaign_id: params.campaignId,
+              operator_uid: uid,
+              host_id: host,
+              pc_id: "other-character",
+            }),
+            { mode: 0o600 },
+          );
+      }
+      if (kind === "conflicting host" || kind === "unreadable config" || kind === "invalid config")
+        expect(
+          (
+            await bindPlayerViewHost({
+              ...params,
+              operatorUid: uid,
+              hostId: host,
+              pcId: kind === "conflicting host" ? "other-character" : pcId,
+            })
+          ).ok,
+        ).toBe(true);
+      if (kind === "invalid config") writeFileSync(configFile, "{");
+      if (kind === "host cap")
+        for (let i = 0; i < 8; i++)
+          expect(
+            (
+              await bindPlayerViewHost({
+                ...params,
+                operatorUid: uid,
+                hostId: `other-host-${i}`,
+                pcId,
+              })
+            ).ok,
+          ).toBe(true);
+
+      const before = held?.store.head() ?? (await headOf(r.s));
+      const originalFiles = viewFiles();
+      const read = nodeFs.readFile;
+      const unreadable = vi.spyOn(nodeFs, "readFile").mockImplementation((path) => {
+        if (kind === "unreadable config" && path === configFile)
+          return Promise.reject(new Error("test unreadable view config"));
+        return read(path);
+      });
+      try {
+        const reply = await r.chat.call("observe_surroundings");
+        expect(reply.isError).toBe(true);
+        expect(reply.text).toBe(refusal);
+        expect(r.gm!.answered).toEqual([]);
+        expect(readPending(r.s.config).kind).toBe("NONE");
+        expect(viewFiles()).toEqual(originalFiles);
+      } finally {
+        unreadable.mockRestore();
+        if (held) {
+          await held.close();
+          held = undefined;
+        }
+      }
+      expect(await headOf(r.s)).toEqual(before);
+    } finally {
+      await held?.close();
+      await r.stop();
+    }
+  });
+});
+
 let reference: unknown;
 beforeAll(async () => {
   const r = await supportedOpening();
