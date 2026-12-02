@@ -33,6 +33,7 @@ import {
   WAIT_4B2B_CATALOGUE,
   WAIT_4B2B_PACKAGE_PATHS,
 } from "../support/wait-4b2b-scoped-deltas.ts";
+import { WAIT_4B2D_PACKAGE_PATHS } from "../support/wait-4b2d-scoped-deltas.ts";
 import {
   atMergedB2,
   IF6B_SHARED_DELTAS,
@@ -608,6 +609,7 @@ describe("ACT-1A.1 source custody", () => {
           ...WAIT_4B1_PACKAGE_PATHS,
           ...WAIT_4B2A_PACKAGE_PATHS,
           ...WAIT_4B2B_PACKAGE_PATHS,
+          ...WAIT_4B2D_PACKAGE_PATHS,
         ]),
       ].sort(),
     );
@@ -620,6 +622,7 @@ describe("ACT-1A.1 source custody", () => {
         SOC_1A_PRODUCTION_PATHS,
         WAIT_4B2A_PACKAGE_PATHS,
         WAIT_4B2B_PACKAGE_PATHS,
+        WAIT_4B2D_PACKAGE_PATHS,
         SET_1A_PACKAGE_PATHS,
       ),
     );
@@ -628,6 +631,7 @@ describe("ACT-1A.1 source custody", () => {
         SOC_1A_PRODUCTION_PATHS,
         WAIT_4B2A_PACKAGE_PATHS,
         WAIT_4B2B_PACKAGE_PATHS,
+        WAIT_4B2D_PACKAGE_PATHS,
         SET_1A_PACKAGE_PATHS,
       ),
     );
@@ -653,7 +657,8 @@ it("pins SET-1A source scope and retains the integrated Lane 1 catalogue", () =>
       changed!.toString("utf8").split("\n").filter(Boolean),
       untracked!.toString("utf8").split("\n").filter(Boolean),
     ),
-  ).toEqual([...SET_1A_PACKAGE_PATHS].sort());
+    // SET-1A's own recorded paths plus the later WAIT-4B.2d slice's declared paths (tests/support/wait-4b2d-scoped-deltas.ts): any other path still fails
+  ).toEqual(unionPaths(SET_1A_PACKAGE_PATHS, WAIT_4B2D_PACKAGE_PATHS));
 
   const pathOf = (digest: string) => `packages/engine/gm-wait-catalogue/manifests/${digest}.json`;
   const prior = readFileSync(pathOf(WAIT_4B2B_CATALOGUE));

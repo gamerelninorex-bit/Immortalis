@@ -37,6 +37,11 @@ export const WAIT_4B2B_BASE_COMMIT = "183ca8c75fa004b8c840624d574d0390ef86f93b";
 /** if6b-stage.ts at WAIT-4B.2b: the recovery-frontier entry point accepts only a view of one commit core (core-evidence.ts) and evaluates that core's own carried fence. */
 export const WAIT_4B2B_IF6B_ENGINE_SHA256 =
   "805de832ad16879f852e58e539b711f0ab42abc447aca0cb3b50af09f1896267";
+/** The WAIT-4B.2d (#128) base: official main when the slice began (2ea9b6c8, accepted push CI 46799523469). if6b-stage.ts at this commit has the WAIT_4B2B sha256 above. */
+export const WAIT_4B2D_BASE_COMMIT = "2ea9b6c8a7c1531d505e0f7db3baf4ae2d093135";
+/** if6b-stage.ts at WAIT-4B.2d: adds the isolated fresh-interval entry point (deriveIf6bFreshIntervalFrontier) over the same unchanged evaluation. */
+export const WAIT_4B2D_IF6B_ENGINE_SHA256 =
+  "5d002930098269ac28fb2db7a9f98d6e0e29ba713f51fe2ef62ba3dfde54e35c";
 export const atB3EconomyBase = (path: string): Buffer =>
   execFileSync("git", ["show", `${B3_E_BASE_COMMIT}:${path}`]);
 export const IF6B_SETTLEMENT_PATH = "packages/engine/src/temporal/if6b-settlement.ts";
@@ -73,10 +78,10 @@ export const IF6B_SHARED_DELTAS: Readonly<
     base: "858fd65d9e5829c095362b67c340fc8bfb3c9e8fc07db6864d3788cfb435dd2c",
     head: "4a66b5fc9c429fa1e8a1ef2f3e64404db52cf1bdca2d50daf57fe6eb18105039",
   },
-  // WAIT-4B.2b (#128): the freight head is this file's base; the slice adds one OPTIONAL read-only member (recoveryEvidence) to the store contract
+  // WAIT-4B.2b (#128): the freight head is this file's base; WAIT-4B.2b added one OPTIONAL read-only member (recoveryEvidence) to the store contract; WAIT-4B.2d adds one more (freshIntervalEvidence), so the head pin is the 4B.2d file (the 4B.2b file a8cd94c7... is retained history at 2ea9b6c8)
   "packages/engine/src/persistence/store.ts": {
     base: "c0e03ec9395db692620289f035f8ae1fbc83a614710138ff0cfb127e34576fa3",
-    head: "a8cd94c7b1aa150b383b06da6677175b9a2dd5171cf193254f2a01744963765d",
+    head: "9c6ff5f88ee797ffa8af17369ccb5d90373b5d154b176000367429439870bcb2",
   },
   "packages/engine/src/temporal/admission.ts": {
     base: "0a0eceab61eed0ccd0251e806bdd6db17ed075a413a1e0f8f012cd91fd299ae4",
