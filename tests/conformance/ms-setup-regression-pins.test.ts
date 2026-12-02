@@ -30,6 +30,8 @@ import {
   WAIT_4B2A_IF6B_ENGINE_SHA256,
   WAIT_4B2B_BASE_COMMIT,
   WAIT_4B2B_IF6B_ENGINE_SHA256,
+  WAIT_4B2D_BASE_COMMIT,
+  WAIT_4B2D_IF6B_ENGINE_SHA256,
   if6bSuccessorIdentity,
 } from "../support/if6b-scoped-delta.ts";
 const sha = (p: string) => createHash("sha256").update(predecessorBytes(p)).digest("hex");
@@ -57,6 +59,7 @@ const unchanged: Record<string, string> = {
   "packages/engine/src/temporal/providers.ts":
     "8c0813fef2fa6f47d0da64fd698d107e58edbf7bee8708feeff22b94f4001841",
 };
+import { WAIT_4B2D_NEW_PATHS } from "../support/wait-4b2d-scoped-deltas.ts";
 describe("restored M-S composition and unchanged sibling regression pins", () => {
   it("covers every temporal/commit file and both R1 integration files without a coverage hole", () => {
     const actual = ["packages/engine/src/temporal", "packages/engine/src/commit"]
@@ -148,7 +151,13 @@ describe("restored M-S composition and unchanged sibling regression pins", () =>
         .update(execFileSync("git", ["show", `${WAIT_4B2B_BASE_COMMIT}:${IF6B_ENGINE_PATH}`]))
         .digest("hex"),
     ).toBe(WAIT_4B2A_IF6B_ENGINE_SHA256);
-    expect(sha(IF6B_ENGINE_PATH)).toBe(WAIT_4B2B_IF6B_ENGINE_SHA256);
+    // WAIT-4B.2b's file is immutable history too: it is exactly the file at the WAIT-4B.2d base (main 2ea9b6c8); the working tree is judged against the current slice's pin
+    expect(
+      createHash("sha256")
+        .update(execFileSync("git", ["show", `${WAIT_4B2D_BASE_COMMIT}:${IF6B_ENGINE_PATH}`]))
+        .digest("hex"),
+    ).toBe(WAIT_4B2B_IF6B_ENGINE_SHA256);
+    expect(sha(IF6B_ENGINE_PATH)).toBe(WAIT_4B2D_IF6B_ENGINE_SHA256);
     expect(sha(IF6B_SETTLEMENT_PATH)).toBe(IF6B_SETTLEMENT_SHA256);
     expect(Object.keys(composed)).toHaveLength(2);
     expect(Object.keys(unchanged)).toHaveLength(5);
@@ -161,6 +170,9 @@ describe("restored M-S composition and unchanged sibling regression pins", () =>
         a26Delta,
         IF6B_ENGINE_PATH,
         IF6B_SETTLEMENT_PATH,
+        // WAIT-4B.2d added one NEW file to commit/ (the internal verified-seed brand): a recorded path of that slice (tests/support/wait-4b2d-scoped-deltas.ts), policed by its own
+        // import-graph guard (tests/integration/wait-4b2d-fresh-interval-proof.test.ts), so the coverage has no hole
+        ...WAIT_4B2D_NEW_PATHS.filter((p) => p.startsWith("packages/engine/src/commit/")),
       ].sort(),
     ).toEqual(actual);
   });

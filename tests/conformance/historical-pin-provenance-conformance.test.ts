@@ -38,6 +38,9 @@ import {
 import {
   TABLE_1A_BASE,
   TABLE_1A_CATALOGUE,
+  TABLE_1A_INTEGRATION_BASE,
+  TABLE_1A_ORIGINAL_CATALOGUE,
+  TABLE_1A_ORIGINAL_HEAD,
   TABLE_1A_PACKAGE_PATHS,
   TABLE_1A_SOURCE_PATHS,
 } from "../support/table-1a-scoped-deltas.ts";
@@ -45,6 +48,10 @@ import {
   WAIT_4B2B_CATALOGUE,
   WAIT_4B2B_PACKAGE_PATHS,
 } from "../support/wait-4b2b-scoped-deltas.ts";
+import {
+  WAIT_4B2D_AMENDED_CATALOGUE,
+  WAIT_4B2D_PACKAGE_PATHS,
+} from "../support/wait-4b2d-scoped-deltas.ts";
 import {
   atMergedB2,
   IF6B_SHARED_DELTAS,
@@ -621,6 +628,7 @@ describe("ACT-1A.1 source custody", () => {
           ...WAIT_4B1_PACKAGE_PATHS,
           ...WAIT_4B2A_PACKAGE_PATHS,
           ...WAIT_4B2B_PACKAGE_PATHS,
+          ...WAIT_4B2D_PACKAGE_PATHS,
         ]),
       ].sort(),
     );
@@ -633,6 +641,7 @@ describe("ACT-1A.1 source custody", () => {
         SOC_1A_PRODUCTION_PATHS,
         WAIT_4B2A_PACKAGE_PATHS,
         WAIT_4B2B_PACKAGE_PATHS,
+        WAIT_4B2D_PACKAGE_PATHS,
         SET_1A_PACKAGE_PATHS,
         SET_1B_PACKAGE_PATHS,
         TABLE_1A_PACKAGE_PATHS,
@@ -643,6 +652,7 @@ describe("ACT-1A.1 source custody", () => {
         SOC_1A_PRODUCTION_PATHS,
         WAIT_4B2A_PACKAGE_PATHS,
         WAIT_4B2B_PACKAGE_PATHS,
+        WAIT_4B2D_PACKAGE_PATHS,
         SET_1A_PACKAGE_PATHS,
         SET_1B_PACKAGE_PATHS,
         TABLE_1A_PACKAGE_PATHS,
@@ -704,6 +714,19 @@ it("pins SET-1B source scope and preserves every predecessor catalogue", () => {
   expect(changed!.toString("utf8").split("\n").filter(Boolean).sort()).toEqual(
     [...SET_1B_PACKAGE_PATHS].sort(),
   );
+  const integrated = git(
+    "diff",
+    "--name-only",
+    SET_1B_BASE,
+    TABLE_1A_INTEGRATION_BASE,
+    "--",
+    "apps",
+    "packages",
+  );
+  expect(integrated).not.toBeNull();
+  expect(integrated!.toString("utf8").split("\n").filter(Boolean).sort()).toEqual(
+    unionPaths(SET_1B_PACKAGE_PATHS, WAIT_4B2D_PACKAGE_PATHS),
+  );
 
   const directory = "packages/engine/gm-wait-catalogue/manifests";
   const retained = git("ls-tree", "-r", "--name-only", SET_1B_BASE, "--", directory);
@@ -735,7 +758,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
     "core.fileMode=false",
     "diff",
     "--name-only",
-    TABLE_1A_BASE,
+    TABLE_1A_INTEGRATION_BASE,
     "--",
     ...roots,
   );
@@ -750,15 +773,18 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
   ).toEqual([...TABLE_1A_PACKAGE_PATHS].sort());
 
   const directory = "packages/engine/gm-wait-catalogue/manifests";
-  const retained = git("ls-tree", "-r", "--name-only", TABLE_1A_BASE, "--", directory);
+  const retained = git("ls-tree", "-r", "--name-only", TABLE_1A_INTEGRATION_BASE, "--", directory);
   expect(retained).not.toBeNull();
   for (const path of retained!.toString("utf8").split("\n").filter(Boolean)) {
-    expect(sha256(readFileSync(path)), path).toBe(fileAt(TABLE_1A_BASE, path));
+    expect(sha256(readFileSync(path)), path).toBe(fileAt(TABLE_1A_INTEGRATION_BASE, path));
   }
 
-  const beforeBytes = readFileSync(`${directory}/${SET_1B_CATALOGUE}.json`);
+  const original = `${directory}/${TABLE_1A_ORIGINAL_CATALOGUE}.json`;
+  expect(fileAt(TABLE_1A_ORIGINAL_HEAD, original)).toBe(TABLE_1A_ORIGINAL_CATALOGUE);
+  expect(sha256(readFileSync(original))).toBe(TABLE_1A_ORIGINAL_CATALOGUE);
+  const beforeBytes = readFileSync(`${directory}/${WAIT_4B2D_AMENDED_CATALOGUE}.json`);
   const afterBytes = readFileSync(`${directory}/${TABLE_1A_CATALOGUE}.json`);
-  expect(sha256(beforeBytes)).toBe(SET_1B_CATALOGUE);
+  expect(sha256(beforeBytes)).toBe(WAIT_4B2D_AMENDED_CATALOGUE);
   expect(sha256(afterBytes)).toBe(TABLE_1A_CATALOGUE);
   const before = JSON.parse(beforeBytes.toString("utf8"));
   const after = JSON.parse(afterBytes.toString("utf8"));

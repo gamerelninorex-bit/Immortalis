@@ -73,6 +73,11 @@ export async function laneRig(
      * (non-audit) way, so the wait is begun on a core seeded from that checkpoint. Absent, the rig is exactly the WAIT-4B.1 rig.
      */
     pad?: readonly number[];
+    /**
+     * WAIT-4B.2d TESTKIT ONLY: like `pad`, but the unrelated publications (and the cold reopen) come AFTER the real marker and BEFORE the real OPEN, so a real non-genesis checkpoint is written that
+     * already holds the wait's immutable marker (index MARKED, no OPEN, nothing ACTIVE). Absent, the rig is unchanged.
+     */
+    padBeforeOpen?: readonly number[];
   } = {},
 ) {
   const forward = o.forward ?? false;
@@ -160,7 +165,7 @@ export async function laneRig(
       )!,
     );
   }
-  const clock0 = new GmWaitCustody(store0, policy);
+  let clock0 = new GmWaitCustody(store0, policy);
   await must(
     clock0.publishMarker({
       proof,
@@ -183,6 +188,22 @@ export async function laneRig(
       },
     }),
   );
+  if (o.padBeforeOpen?.length) {
+    for (const to of o.padBeforeOpen) {
+      while (h.campaign.store.head().revision < to)
+        await must(
+          h.campaign.establishWorld({
+            ...publication(5000 + padded),
+            world: fixtureWorld({ world_id: `wait-4b2d-unrelated-world-${padded++}` }),
+          }),
+        );
+      await h.campaign.close();
+      h.campaign = await openAgain(false);
+      h.store = h.campaign.store;
+      h.register = new TemporalCoordinator(h.campaign.store, new StageProviderRegistry());
+    }
+    clock0 = new GmWaitCustody(h.campaign.store, policy);
+  }
   await must(clock0.open(proof));
   const rig = {
     h,
