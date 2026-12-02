@@ -15,18 +15,26 @@
 //  * ATTRIBUTION: the growth is carried by exactly two fact-walking verifiers; every other phase, and the checkpoint loader's own journal reads, are constant at every depth.
 //  * MATCHED PAIR (the discriminator): holding the history BEHIND the checkpoint fixed while only the retained facts vary (the added worlds sit in the post-checkpoint tail) still grows the read
 //    count, by re-reading one and the same range; the set of distinct entries authenticated does not change. So the growth tracks the retained-fact walk, not the depth of history behind the seed.
+//    It controls the pre-checkpoint history depth ONLY: the tail length varies with the added worlds (5, 45 and 85 replayed groups), so it is not a control of the whole tail.
 //  * SUPERSESSION (a second matched pair, over IDENTICAL checkpointed bytes): when a genuine owner stage in the tail supersedes a pre-checkpoint fact, the entry that fact named becomes
 //    historical-only and the ordinary open STOPS READING IT (read twice at zero credit, never afterwards; same journal prefix, same checkpoint, same depth). The open pays for the entries retained
 //    facts name, not for the journal's bytes. The one historical-only entry it still reads is reached only by the checkpoint loader's own constant rule-checked enumeration, never by a verifier.
 //  * COVERAGE SAFEGUARD: every retained current fact behind the checkpoint has its provenance entry authenticated by the ordinary open (the existing full current-fact verification is exercised, not
 //    skipped). It is the assertion that any later repair must keep true: it was mutation-checked to fail the moment a verifier stops authenticating a retained fact's entry.
-//  * The fresh post-checkpoint proof equals an independent strict replay of the SAME bytes, reads no journal byte and derives no fence, and the public path and every seeded core stay as #168/#170 left them.
+//  * The fresh post-checkpoint proof equals an independent strict replay of the SAME bytes, reads no journal byte of EITHER kind (addressed entry reads AND bulk range reads are both counted over the
+//    proof's own window, in calls and in bytes) and derives no fence, and the public path and every seeded core stay as #168/#170 left them. ACTUAL COVERAGE of that comparison: three depths x zero,
+//    partial and complete credit for the draft/primary class and branch ONLY, plus the four Economy class x branch cases (draft/forward x primary/contrary) at the base depth with partial credit (k=2).
+//    It is not the full Cartesian product.
 //  * Every negative fails closed under the existing path and is never read as absent credit.
 //
-// WHAT IT CANNOT SHOW (an exact evidence limitation, witnessed below, not worked around): a package that adds ONLY obsolete history at a FIXED retained-fact cardinality. Every genuine owner route
-// reachable from this rig either is create-only (`establishWorld`, every other `CanonicalCampaign` publication) or leaves a retained sealed record with each revision (the Temporal kernel's `advance`
-// seals `temporal/transaction/<id>` while it advances `temporal/state`). Making such a fixture would need a synthetic owner fact, a rewritten history or a new law, none of which is authorised.
+// WHAT IT CANNOT SHOW (an exact evidence limitation, witnessed below, not worked around): a package that adds ONLY obsolete history at a FIXED retained-fact cardinality. TWO witnesses were run on
+// this rig: a second `establishWorld` of the same world is refused (VERSION_CONFLICT), and a repeated Temporal kernel `advance` seals one retained `temporal/transaction/<id>` per revision while it
+// advances `temporal/state`. Reading `#publish`, the other `CanonicalCampaign` publications built on it share the create-only expectation. That is a statement about THIS rig and THESE witnesses,
+// NOT a proof of impossibility across every owner; making such a fixture here would need a synthetic owner fact, a rewritten history or a new law, none of which is authorised.
 // The attribution above therefore does NOT prove that historical-only publications are free in general; it proves where THIS build's reads come from.
+//
+// BASELINE WITNESSES, NOT TIMELESS REQUIREMENTS: the assertions that pin the current repeated-read pattern (the matched-pair and per-phase slope checks) are diagnostic baseline witnesses of this build. A
+// separately qualified repair may replace those cost expectations with its own measured behaviour; what must survive it are the integrity and refusal guards (the coverage safeguard and the negatives).
 //
 // NOT claimed: bounded ordinary reopen, any universal SLA, a performance fix, cost closure, a new rule, runtime activation, a checkpoint-backed runtime consumer (stays HOLD), R-8.1 invoker, R-8.5
 // writer, R-8.6 HELD/continuation, R-8.9 activation, or that omitting any verification is acceptable. The existing ordinary-open cost HOLD stays.
@@ -49,8 +57,12 @@ import {
 } from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { journalOf, manifestOf, txOf } from "./b2-support.ts";
 import { EXPECTED_ROSTER, laneRig, snap, type LaneRig } from "../support/wait-4b1-lane-rig.ts";
-import { copyDir as tempCopy } from "../support/tmp.ts";
-import { openAttributed, type Attribution } from "../support/wait-4b2e-reopen-instrument.ts";
+import { copyDir as tempCopy, tempDir } from "../support/tmp.ts";
+import {
+  attributingFs,
+  openAttributed,
+  type Attribution,
+} from "../support/wait-4b2e-reopen-instrument.ts";
 import { openWorkshop } from "../support/b3-opening.ts";
 import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
 
@@ -175,10 +187,20 @@ async function ordinary(name: string, k: number, label = `${name} k=${k}`) {
     const before = snap(rigView);
     const metrics = { ...gmWaitFenceMetrics };
     const commit = vi.spyOn(store, "commit");
-    const afterOpen = { journal: io.journal.length, index: io.index.length };
+    const afterOpen = {
+      journal: io.journal.length,
+      index: io.index.length,
+      bulkCalls: io.bulk.calls,
+      bulkBytes: io.bulk.bytes,
+    };
     const fresh = deriveIf6bFreshIntervalFrontier(store.freshIntervalEvidence(), p.r.x);
     const proof = {
+      /** ADDRESSED journal reads (one entry each) inside the proof's own window, in calls and in bytes */
       journalCalls: io.journal.length - afterOpen.journal,
+      journalBytes: io.journal.slice(afterOpen.journal).reduce((n, j) => n + j.length, 0),
+      /** BULK journal reads (a whole range or file: a tail replay or a strict audit) inside the same window, counted separately */
+      bulkCalls: io.bulk.calls - afterOpen.bulkCalls,
+      bulkBytes: io.bulk.bytes - afterOpen.bulkBytes,
       indexCalls: io.index.length - afterOpen.index,
       derivations: gmWaitFenceMetrics.derivations - metrics.derivations,
       scannedFacts: gmWaitFenceMetrics.scannedFacts - metrics.scannedFacts,
@@ -192,6 +214,14 @@ async function ordinary(name: string, k: number, label = `${name} k=${k}`) {
   }
 }
 type Ordinary = Awaited<ReturnType<typeof ordinary>>;
+
+/** the proof's measured window must show ZERO journal work of EITHER kind: addressed (calls, bytes) AND bulk (calls, bytes) */
+const expectNoJournalWork = (proof: Ordinary["proof"], label: string) => {
+  expect(proof.journalCalls, `${label}: addressed journal calls in the proof window`).toBe(0);
+  expect(proof.journalBytes, `${label}: addressed journal bytes in the proof window`).toBe(0);
+  expect(proof.bulkCalls, `${label}: bulk journal calls in the proof window`).toBe(0);
+  expect(proof.bulkBytes, `${label}: bulk journal bytes in the proof window`).toBe(0);
+};
 
 /** the explicit audit of the same bytes, attributed separately (the existing strict replay: whole-journal) */
 async function audit(name: string, k: number, label = `${name} k=${k}`) {
@@ -409,7 +439,7 @@ describe("WAIT-4B.2e ATTRIBUTION: where the ordinary open's journal reads come f
   }, 600_000);
 });
 
-describe("WAIT-4B.2e MATCHED PAIR: history behind the checkpoint FIXED at 128, only the retained facts vary (the added worlds are in the post-checkpoint tail)", () => {
+describe("WAIT-4B.2e MATCHED PAIR: history behind the checkpoint FIXED at 128, only the retained facts vary (the added worlds are in the post-checkpoint tail, so the tail length varies too)", () => {
   it("the set of entries the open authenticates does not change, yet the reads grow: the growth is the same range re-read once per retained fact, entirely in one fact-walking verifier", async () => {
     const family = [await ord("D128", 2), await ord("T40", 2), await ord("T80", 2)];
     for (const f of family) expect(f.head.checkpoint.revision, f.label).toBe(128);
@@ -574,7 +604,12 @@ describe("WAIT-4B.2e the fresh proof against an independent strict replay of the
         );
         expect(journalSha(a.dir), `${label}: the audit rewrote the journal`).toBe(o.original);
         // the proof: addressed index reads for ABSENCE only (never the journal), no fence derivation, no fact scan
-        expect(o.proof.journalCalls, `${label}: the proof reads no journal`).toBe(0);
+        // the instrument does see this open's own bulk (tail) read, so a zero in the proof window is a measurement and not a blind spot
+        expect(
+          o.attribution.bulk.calls,
+          `${label}: the open's tail read is counted as bulk`,
+        ).toBeGreaterThan(0);
+        expectNoJournalWork(o.proof, label);
         expect(o.proof.derivations, `${label}: a fence derivation ran`).toBe(0);
         expect(o.proof.scannedFacts, `${label}: facts were scanned`).toBe(0);
         expect(o.proof.indexCalls, `${label}: the proof is addressed`).toBeGreaterThan(0);
@@ -648,7 +683,7 @@ describe("WAIT-4B.2e the fresh proof against an independent strict replay of the
         o.coverage.notAuthenticated,
         `${scenario}: a retained fact was not authenticated`,
       ).toEqual([]);
-      expect(o.proof.journalCalls, scenario).toBe(0);
+      expectNoJournalWork(o.proof, scenario);
       // the same phases carry the reads whatever the Economy class or branch
       const basePhases = Object.keys((await ord("D128", 2)).attribution.journal.byPhase);
       for (const ph of Object.keys(o.attribution.journal.byPhase))
@@ -659,6 +694,39 @@ describe("WAIT-4B.2e the fresh proof against an independent strict replay of the
     },
     600_000,
   );
+});
+
+describe("WAIT-4B.2e instrument self-check (A1): both kinds of journal read are counted, so a zero in the proof window cannot hide one", () => {
+  it("an addressed range read, a bulk range read and a whole-file read of the journal each move the right counter; a read of another file moves neither", async () => {
+    const dir = tempDir("wait-4b2e-selfcheck-");
+    const journal = join(dir, "journal.jsonl");
+    const line1 = `${JSON.stringify({ revision: 1, pad: "a".repeat(20) })}\n`;
+    const line2 = `${JSON.stringify({ revision: 2, pad: "b".repeat(30) })}\n`;
+    writeFileSync(journal, line1 + line2);
+    writeFileSync(join(dir, "manifest.json"), "{}");
+    const io = attributingFs();
+    try {
+      io.fs.readRangeSync(journal, 0, Buffer.byteLength(line1));
+      expect(io.journal.map((j) => [j.revision, j.length])).toEqual([
+        [1, Buffer.byteLength(line1)],
+      ]);
+      expect(io.bulk, "an addressed read is not bulk").toEqual({ calls: 0, bytes: 0 });
+      await io.fs.readRange(journal, Buffer.byteLength(line1), Buffer.byteLength(line2));
+      expect(io.bulk, "a bulk range read is counted in calls and bytes").toEqual({
+        calls: 1,
+        bytes: Buffer.byteLength(line2),
+      });
+      expect(io.journal.length, "a bulk read is not an addressed read").toBe(1);
+      await io.fs.readFile(journal);
+      expect(io.bulk.calls, "a whole-file read of the journal is bulk").toBe(2);
+      await io.fs.readFile(join(dir, "manifest.json"));
+      expect(io.bulk.calls, "another file is not journal work").toBe(2);
+      expect(io.journal.length).toBe(1);
+      expect(io.other.map((o) => o.file)).toEqual(["manifest.json"]);
+    } finally {
+      io.restore();
+    }
+  });
 });
 
 describe("WAIT-4B.2e an ACTIVE or inconsistent checkpoint is still a forced strict replay, never a warm proof; a prior marker is never proved fresh", () => {
@@ -870,8 +938,8 @@ describe("WAIT-4B.2e fail closed under the existing path (at the 256 depth): not
   }, 600_000);
 });
 
-describe("WAIT-4B.2e EXACT EVIDENCE LIMITATION: why a history-only matched fixture cannot be built lawfully from this rig (witnesses, not workarounds)", () => {
-  it("every canonical publication is create-only: republishing the same world is refused, so no `establishWorld` can add history without adding a retained fact", async () => {
+describe("WAIT-4B.2e EXACT EVIDENCE LIMITATION: why no history-only matched fixture was found from this rig (two witnesses, not a proof of impossibility across owners)", () => {
+  it("witness 1: a second `establishWorld` of the same world is refused (VERSION_CONFLICT), so that route cannot add history without adding a retained fact", async () => {
     const h0 = await openWorkshop("glassbell", {
       laneX(k: any) {
         return signedWorkshopLaneX(k, true).fixture;
@@ -899,7 +967,7 @@ describe("WAIT-4B.2e EXACT EVIDENCE LIMITATION: why a history-only matched fixtu
     }
   }, 600_000);
 
-  it("the Temporal kernel's own advance is the one ADVANCING route a rig can drive repeatedly, and it leaves one retained sealed record per revision: history and retained facts still move together", async () => {
+  it("witness 2: the Temporal kernel's `advance`, an ADVANCING route this rig can drive repeatedly, leaves one retained sealed record per revision: history and retained facts still move together", async () => {
     const h0 = await openWorkshop("glassbell", {
       laneX(k: any) {
         return signedWorkshopLaneX(k, true).fixture;
