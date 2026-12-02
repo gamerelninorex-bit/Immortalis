@@ -548,6 +548,26 @@ describe("WAIT-4B.2c fail closed: no historical proof, however damaged, absent o
 });
 
 describe("WAIT-4B.2c whole-operation cost, measured separately (reported evidence; NOT a performance threshold)", () => {
+  /**
+   * OBSERVED replay coverage: the existing admission's own `committedView` hook is called once for every entry a core adopts while it replays (campaign-core.ts replay path), so counting
+   * its calls during an open counts the groups that open actually replayed. Test-only: the test-owned fixture admission's hook is wrapped for the duration of one open and restored;
+   * no runtime file is touched. Independent of `head.revision`, which is only the EXPECTED count it is compared with.
+   */
+  async function withReplayCount<T>(r: LaneRig, run: () => Promise<T>) {
+    const admission = r.h.admission as { committedView?: (...a: unknown[]) => unknown };
+    const original = admission.committedView;
+    let groups = 0;
+    admission.committedView = function (this: unknown, ...a: unknown[]) {
+      groups++;
+      return original?.apply(admission, a);
+    };
+    try {
+      return { value: await run(), groups };
+    } finally {
+      admission.committedView = original as never;
+    }
+  }
+
   /** the cost of ONE recovery on a package whose journal has `unrelated` unrelated revisions before X, 2 of 5 stages credited */
   async function measure(pad: readonly number[]) {
     const r = await laneRig({ target: 900, pad });
@@ -557,11 +577,13 @@ describe("WAIT-4B.2c whole-operation cost, measured separately (reported evidenc
       const dir = await closedCopy(r);
       const head = headOf(dir);
       const cp = head.checkpoint;
-      // ordinary reopen: the checkpoint seed plus the tail
+      // ordinary reopen (checkpoint seed plus tail). Fixture copying (`tempCopy`) is done BEFORE each timer starts and is NOT in any `ms` below.
       const plain = countingFs();
+      const plainDir = tempCopy(dir);
       const t0 = performance.now();
-      const p = await openCopy(tempCopy(dir), r, { fs: plain.fs });
+      const plainOpen = await withReplayCount(r, () => openCopy(plainDir, r, { fs: plain.fs }));
       const plainMs = performance.now() - t0;
+      const p = plainOpen.value;
       if (!p.ok) throw new Error(JSON.stringify(p.error));
       await p.value.close();
       const again = countingFs();
@@ -569,11 +591,15 @@ describe("WAIT-4B.2c whole-operation cost, measured separately (reported evidenc
       if (!p2.ok) throw new Error(JSON.stringify(p2.error));
       await p2.value.close();
       expect(again.c, "the same bytes cost the same reads").toEqual(plain.c);
-      // existing audit path: whole-journal strict replay
+      // existing audit path: whole-journal strict replay (timer excludes the copy)
       const audit = countingFs();
+      const auditDir = tempCopy(dir);
       const t1 = performance.now();
-      const a = await openCopy(tempCopy(dir), r, { audit: true, fs: audit.fs });
+      const auditOpen = await withReplayCount(r, () =>
+        openCopy(auditDir, r, { audit: true, fs: audit.fs }),
+      );
       const auditMs = performance.now() - t1;
+      const a = auditOpen.value;
       if (!a.ok) throw new Error(JSON.stringify(a.error));
       // the frontier read itself: addressed, exact-key lookups on the already-opened core; counted through the opened source
       const opened = openCoreRecoveryEvidence(a.value.store.recoveryEvidence!());
@@ -604,9 +630,11 @@ describe("WAIT-4B.2c whole-operation cost, measured separately (reported evidenc
         journalBytes: head.journal_bytes as number,
         tailBytes: (head.journal_bytes - cp.journal_bytes) as number,
         tailGroups: (head.revision - cp.revision) as number,
-        plain: { ...plain.c, ms: Math.round(plainMs) },
+        // OBSERVED filesystem counters (`journalBytes`, `journalCalls`, `otherBytes`, `otherCalls`), OBSERVED replayed-group count (`groupsReplayed`, from the admission hook) and a TIMING (`ms`,
+        // wall clock of the open only, fixture copying excluded; indicative, never asserted)
+        plain: { ...plain.c, groupsReplayed: plainOpen.groups, ms: Math.round(plainMs) },
         plainRepeat: again.c.journalCalls,
-        audit: { ...audit.c, groups: head.revision as number, ms: Math.round(auditMs) },
+        audit: { ...audit.c, groupsReplayed: auditOpen.groups, ms: Math.round(auditMs) },
         frontier: { ...reads, ...fence, ms: Math.round(frontierMs * 100) / 100 },
       };
     } finally {
@@ -614,7 +642,7 @@ describe("WAIT-4B.2c whole-operation cost, measured separately (reported evidenc
     }
   }
 
-  it("ordinary reopen reads exactly the tail; the audit that earns the frontier reads the WHOLE journal and grows with unrelated history; the frontier read is constant", async () => {
+  it("ordinary reopen is MEASURED (not tail-only: it is history-proportional in this build); the audit that earns the frontier replays the WHOLE journal and grows with unrelated history; the frontier read is constant", async () => {
     const small = await measure([128]);
     const large = await measure([128, 256, 384]);
     console.info(
@@ -628,8 +656,13 @@ describe("WAIT-4B.2c whole-operation cost, measured separately (reported evidenc
     expect(small.audit.journalBytes).toBeGreaterThanOrEqual(small.journalBytes);
     expect(large.audit.journalBytes).toBeGreaterThanOrEqual(large.journalBytes);
     expect(large.audit.journalBytes).toBeGreaterThan(small.audit.journalBytes);
-    expect(large.audit.groups).toBe(large.revisions);
-    expect(large.audit.groups).toBeGreaterThan(small.audit.groups);
+    // the replayed-group count is OBSERVED through the admission hook and compared with the expected whole-journal count (the head revision): the audit replayed every entry
+    expect(small.audit.groupsReplayed).toBe(small.revisions);
+    expect(large.audit.groupsReplayed).toBe(large.revisions);
+    expect(large.audit.groupsReplayed).toBeGreaterThan(small.audit.groupsReplayed);
+    // and the ordinary reopen's OBSERVED replay is only the tail (the checkpoint seeds the rest), even though its cold journal reads are history-proportional
+    expect(small.plain.groupsReplayed).toBe(small.tailGroups);
+    expect(large.plain.groupsReplayed).toBe(large.tailGroups);
     expect(large.tailGroups).toBeLessThan(128);
     // the indexed frontier read is the same exact-key work for both: it does not scale with unrelated history, derives no fence and scans no fact
     expect(large.frontier.group).toBe(small.frontier.group);
