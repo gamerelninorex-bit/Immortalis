@@ -53,7 +53,7 @@ export function isScenario(v: unknown): v is Scenario {
 
 export type ScenarioCheck =
   | { readonly ok: true; readonly scenario: Scenario }
-  | { readonly ok: false; readonly defect: string };
+  | { readonly ok: false; readonly defect: string; readonly missing?: true };
 
 const no = (defect: string): ScenarioCheck => ({ ok: false, defect });
 
@@ -70,11 +70,9 @@ export function checkScenarioFile(
   try {
     st = lstatSync(file);
   } catch (e) {
-    return no(
-      (e as NodeJS.ErrnoException).code === "ENOENT"
-        ? "the scenario file does not exist"
-        : "the scenario file cannot be examined",
-    );
+    return (e as NodeJS.ErrnoException).code === "ENOENT"
+      ? { ok: false, defect: "the scenario file does not exist", missing: true }
+      : no("the scenario file cannot be examined");
   }
   if (st.isSymbolicLink()) return no("the scenario file is a symbolic link");
   if (!st.isFile()) return no("the scenario file is not a regular file");

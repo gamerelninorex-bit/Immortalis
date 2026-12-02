@@ -284,6 +284,8 @@ import type { OrdinaryAction } from "./ordinary-action.ts";
 export interface CliEnvironment {
   /** In-process capability, never parsed from argv. */
   readonly ordinaryAction?: OrdinaryAction;
+  /** Exact basis captured by the scenario-free chat ingress, qualified only for the GM-led route. */
+  readonly originalObservationTaskId?: string;
   readonly terminal?: OperatorTerminal;
   /** owner registrations the saved campaign was written with (an embedding supplies them; the shipped binary has none) */
   readonly extension?: StageOwnerExtension;
@@ -752,6 +754,9 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
         ...(str("attention") !== undefined ? { attention: str("attention")! } : {}),
         terminal: terminal!,
         ...(env.ordinaryAction ? { ordinaryAction: env.ordinaryAction } : {}),
+        ...(env.originalObservationTaskId !== undefined
+          ? { originalObservationTaskId: env.originalObservationTaskId }
+          : {}),
         ...(str("operator-dir") !== undefined ? { operatorDir: str("operator-dir")! } : {}),
         ...(values["reclaim-stale-lock"] === true ? { reclaimStaleLock: true } : {}),
         ...(env.campaignFs ? { campaignFs: env.campaignFs } : {}),
