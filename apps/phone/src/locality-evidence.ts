@@ -111,6 +111,9 @@ type StageName = "world" | "locus" | "source";
 const STAGES: readonly StageName[] = ["world", "locus", "source"];
 const GROUP = /^operator-locality:([0-9a-f]{32}):(world|locus|source)$/;
 
+export const localityGroupId = (id: string, stage: StageName): string =>
+  `operator-locality:${id}:${stage}`;
+
 interface Stage {
   readonly name: StageName;
   readonly key: string;
@@ -125,7 +128,7 @@ function stagesOf(id: string, setup: LocalitySetup): Stage[] {
   const w = setup.world.world_id;
   const base = (name: StageName) => ({
     name,
-    groupId: `operator-locality:${id}:${name}`,
+    groupId: localityGroupId(id, name),
     intentId: `operator-locality-intent:${id}:${name}`,
     cause: `operator-locality-cause:${id}`,
     owner: "world_state",
@@ -442,7 +445,7 @@ export function readLocality(
     };
   const held = STAGES.filter((name) => {
     const group = store.committedGroup(`operator-locality-intent:${id}:${name}`);
-    return group !== null && group.group_id === `operator-locality:${id}:${name}`;
+    return group !== null && group.group_id === localityGroupId(id, name);
   });
   if (held.length < STAGES.length) return { kind: "INCOMPLETE", committed: held };
   const keyOf = (name: StageName): string | undefined =>

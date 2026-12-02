@@ -32,13 +32,13 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/world/integrity.ts":
     "09cbd5bd9f32fd2e9648067f3b87eafca1dd1d98032b4fa77ff44abdcaebee5e",
   "packages/operator/src/cli.ts":
-    "70a1da62e1df7de9c4d9e5cee047a4e8489fe17c20e4907303855ff9afe2b778",
+    "16308641df121ebd22cce835dcfb1d6e72b7a73cbc382cefdb5d8e4bedcbfe73",
   "packages/operator/src/confirmation.ts":
     "7283bae5d6144fd44f7ea6ec17a3d7e44040745339766e6b72ce274dc8ba16c7",
   "packages/operator/src/index.ts":
     "12b217c21778585ae2400402ed5a3fd63b2d12dedcb8cbcdd057f30fb2721245",
   "packages/operator/src/observation.ts":
-    "afb54d18665a1527335cea3cb5c22ceccfbe106e68e708a6f63d2575d7b61669",
+    "57f526733f7b34d0081b421a194a2828df3b60dd2f4244b22d128b118b0cef01",
   "packages/operator/src/original-pc.ts":
     "eeeb2f272bee74d1f1c37a32c342820247b04598ace307514dc6bfe041356d17",
   "packages/operator/src/referee-exchange.ts":
@@ -53,7 +53,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "6ec2d8413006cc72e4f1e40d610602e7e07f4b04a4ae2298e753c84a9b5d53f0",
   "packages/engine/src/referee": "fe497e9047e5477e2dfbe4787a8742c961028dc25e8f5a554ea60bf6e5589c8c",
-  "packages/operator/src": "d11189f90361309121b9913abdc04bed87faecf8f58e813e59b7dbbf9af48e07",
+  "packages/operator/src": "842b7736a18ca3a16729a32877117d66187484974461963c1dc34aaada7e844d",
   "packages/protocol/src": "077f30be43335217e97655b69d48997530e933a016d61993532a1421044d25d5",
 };
 

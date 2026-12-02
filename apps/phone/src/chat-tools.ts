@@ -1661,16 +1661,7 @@ export function buildChatTools(d: ChatToolDeps): McpTool[] {
         const attention = args["attention"];
         if (attention !== undefined && typeof attention !== "string")
           return text("attention must be the player's own words as text", true);
-        const sc = scenarioOr();
-        if (!sc.ok) return sc.r;
-        return start(
-          "observe-surroundings",
-          {
-            "player-character": sc.s.player_character,
-            ...(attention !== undefined ? { attention } : {}),
-          },
-          ctx,
-        );
+        return start("observe-surroundings", attention === undefined ? {} : { attention }, ctx);
       },
     },
     {

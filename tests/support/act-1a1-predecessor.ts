@@ -4,6 +4,11 @@ import { readFileSync } from "node:fs";
 import { PEOPLE_1B_PRODUCTION_PATHS } from "./people-1b-scoped-delta.ts";
 import { SOC_1A_PRODUCTION_PATHS } from "./soc-1a-scoped-delta.ts";
 import { SET_1A_PACKAGE_PATHS } from "./set-1a-scoped-deltas.ts";
+import {
+  SET_1B_BASE,
+  SET_1B_CATALOGUE_SOURCE_PATHS,
+  SET_1B_PACKAGE_PATHS,
+} from "./set-1b-scoped-deltas.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -91,6 +96,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...PEOPLE_1B_PRODUCTION_PATHS,
     ...SOC_1A_PRODUCTION_PATHS,
     ...SET_1A_PACKAGE_PATHS,
+    ...SET_1B_PACKAGE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -105,11 +111,16 @@ export const ACT_1A1_CHECKPOINT_SUFFIX =
   "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1";
 const predecessorPaths: ReadonlySet<string> = new Set(ACT_1A1_RELEASE_SOURCE_PATHS);
 
-/** Compare an earlier slice's byte pin at the last reviewed cut for a path changed by ACT-1A.1. */
+/** Read an earlier slice's pinned bytes from before the successor that changed them. */
 export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
-  return predecessorPaths.has(path)
-    ? execFileSync("git", ["show", `${base}:${path}`], { maxBuffer: 16 * 1024 * 1024 })
-    : readFileSync(path);
+  const commit = predecessorPaths.has(path)
+    ? base
+    : SET_1B_CATALOGUE_SOURCE_PATHS.includes(path)
+      ? SET_1B_BASE
+      : null;
+  return commit === null
+    ? readFileSync(path)
+    : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
 }
 
 export function predecessorHash(path: string): string {
