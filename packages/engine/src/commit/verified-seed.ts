@@ -10,6 +10,9 @@ import type { CampaignState } from "./campaign-core.ts";
  * state, history lookups, admission, head and campaign it was handed are exactly those objects (`CampaignCore` constructor), so a brand cannot be spent on any other core and a
  * `CoreParams.history` that merely looks like checkpoint history is never qualified by it.
  *
+ * Limitation, stated explicitly. This is enforced by the static import graph and by object identity, for TRUSTED in-process code. It is NOT cryptographic authentication and NOT a defence against
+ * adversarial code running in the same process, and it is no approval for any runtime consumer.
+ *
  * What it is not. It is not a trust grant: it only lets the core answer the isolated, read-only FRESH-INTERVAL view (a wait wholly begun AFTER the seed). It does not change the
  * public recovery view (still DETACHED for every seeded core), carries no authority, writer, persisted field or consumer, and cannot be minted by a caller of the engine package.
  */
@@ -25,6 +28,10 @@ export interface VerifiedCheckpointSeedFacts {
   readonly history: object;
   /** the exact admission whose policy the checkpoint was verified under (identity-compared by the core) */
   readonly admission: object;
+  /** the resolved spec-lock SHA-256 the loader built the core under (the same value it passes as the core's `specLockSha256`); the core compares it with its own */
+  readonly specLockSha256: string;
+  /** the verifier policy the checkpoint was verified under: the manifest's recorded `verification_policy`, which the loader required to equal the admission's checkpoint policy; the core re-derives that policy from its own admission and compares */
+  readonly verifierId: string;
 }
 
 let issuing = false;

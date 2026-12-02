@@ -959,8 +959,11 @@ export function evaluateIf6bRecoveryFrontier(
     const receipt = source.lookupReceipt(intent);
     const held = carried.filter((s) => canonicalEqual(s.record.stage, stage));
     let result: If6bCommittedStage | null | undefined;
-    if (!group && !receipt && held.length === 0) result = null;
-    else {
+    if (!group && !receipt && held.length === 0) {
+      // absence needs BOTH canonical identities: the intent was looked up above, the stage's group id is asked of any source that can answer it (WAIT-4B.2d); a group id held under
+      // another intent is a conflicting identity and no credit may be read from, or absent at, this stage
+      result = source.groupHeldUnderOtherIntent?.(stageGroupId(stage), intent) ? undefined : null;
+    } else {
       const record = held[0];
       result =
         group &&

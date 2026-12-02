@@ -573,7 +573,7 @@ export async function loadCheckpoint(
           state,
           cp.journal_head_sha256,
           history,
-          options.admission
+          options.admission && cp.verification_policy !== null
             ? issueVerifiedCheckpointSeed({
                 campaignId: m.campaign_id,
                 revision: cp.revision,
@@ -581,6 +581,8 @@ export async function loadCheckpoint(
                 state,
                 history,
                 admission: options.admission,
+                specLockSha256: (options.specIdentity ?? BUILD_SPEC_IDENTITY).spec_lock_sha256,
+                verifierId: cp.verification_policy,
               })
             : undefined,
         );

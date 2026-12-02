@@ -41,7 +41,7 @@ export const WAIT_4B2B_IF6B_ENGINE_SHA256 =
 export const WAIT_4B2D_BASE_COMMIT = "2ea9b6c8a7c1531d505e0f7db3baf4ae2d093135";
 /** if6b-stage.ts at WAIT-4B.2d: adds the isolated fresh-interval entry point (deriveIf6bFreshIntervalFrontier) over the same unchanged evaluation. */
 export const WAIT_4B2D_IF6B_ENGINE_SHA256 =
-  "5d002930098269ac28fb2db7a9f98d6e0e29ba713f51fe2ef62ba3dfde54e35c";
+  "052aedb02d03138017f54ac6825ceb1e75abb0f1349a8ac9de7cdca1e75a5776";
 export const atB3EconomyBase = (path: string): Buffer =>
   execFileSync("git", ["show", `${B3_E_BASE_COMMIT}:${path}`]);
 export const IF6B_SETTLEMENT_PATH = "packages/engine/src/temporal/if6b-settlement.ts";

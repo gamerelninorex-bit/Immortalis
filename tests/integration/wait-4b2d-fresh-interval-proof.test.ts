@@ -18,6 +18,7 @@ import {
   CampaignCore,
   CanonicalCampaign,
   emptyState,
+  entryHash,
   sha256Canonical,
   type CampaignState,
 } from "@immortalis/engine";
@@ -550,6 +551,9 @@ describe("WAIT-4B.2d the seed brand is checked by identity: no caller word, stru
       state,
       history,
       admission: r.h.admission,
+      specLockSha256: "0".repeat(64),
+      verifierId:
+        (r.h.admission as any).checkpointVerifierId ?? (r.h.admission as any).historyVerificationId,
       ...over.seedOver,
     };
     return new CampaignCore({
@@ -667,6 +671,10 @@ describe("WAIT-4B.2d the seed brand is checked by identity: no caller word, stru
             state,
             history,
             admission: r.h.admission,
+            // lock and verifier are THIS core's own, so the ONLY thing left to refuse the seed is its ACTIVE / incoherent custody
+            specLockSha256: "0".repeat(64),
+            verifierId: ((r.h.admission as any).checkpointVerifierId ??
+              (r.h.admission as any).historyVerificationId) as string,
           }),
         });
         expect(
@@ -755,6 +763,299 @@ describe("WAIT-4B.2d the seed brand is checked by identity: no caller word, stru
         deriveIf6bFreshIntervalFrontier(failing.freshIntervalEvidence(), r.x),
         "unreadable",
       ).toStrictEqual({ status: "UNAVAILABLE", reason: "EVIDENCE_SOURCE" });
+    } finally {
+      await r.close();
+    }
+  }, 300_000);
+});
+
+describe("WAIT-4B.2d AMEND A1: absence must cover BOTH canonical identities of every due stage (intent AND group id), never one namespace", () => {
+  type Params = ConstructorParameters<typeof CampaignCore>[0];
+  const NONE = (over: Record<string, unknown> = {}) =>
+    ({
+      byIntent: () => null,
+      byGroup: () => null,
+      ruleChecked: () => false,
+      checkedIds: () => [] as string[],
+      ...over,
+    }) as unknown as NonNullable<Params["history"]>;
+  const rig = async () => {
+    const r = await laneRig({ target: 900, pad: [128] });
+    await r.advance();
+    await r.advance();
+    const dir = await closedCopy(r);
+    const entries = journalOf(dir);
+    const stages = entries.filter(
+      (e) =>
+        e.group.cause === `transaction:${txOf(r.x)}` && e.group.owner !== OWNER_TEMPORAL_KERNEL,
+    );
+    return { r, entries, stages, genesis: manifestOf(dir).genesis_sha256 as string };
+  };
+  /** a genesis-seeded core with a genuinely issued brand, history as given, the journal adopted up to (excluding) the LAST stage: that stage is the exact DUE UNRESOLVED stage under test */
+  const coreWith = (
+    r: LaneRig,
+    genesis: string,
+    entries: ReturnType<typeof journalOf>,
+    history: NonNullable<Params["history"]>,
+  ) => {
+    const state = emptyState(r.store.head().campaign_id);
+    const core = new CampaignCore({
+      campaignId: state.campaign_id,
+      specLockSha256: "0".repeat(64),
+      owners: new Map(),
+      admission: r.h.admission,
+      state,
+      headSha256: genesis,
+      history,
+      verifiedSeed: issueVerifiedCheckpointSeed({
+        campaignId: state.campaign_id,
+        revision: 0,
+        headSha256: genesis,
+        state,
+        history,
+        admission: r.h.admission,
+        specLockSha256: "0".repeat(64),
+        verifierId:
+          (r.h.admission as any).checkpointVerifierId ??
+          (r.h.admission as any).historyVerificationId,
+      } as any),
+    });
+    for (const e of entries.slice(0, -1)) {
+      const res = core.replay(e);
+      if (!res.ok) throw new Error(JSON.stringify(res));
+    }
+    return core;
+  };
+  const verdict = (core: CampaignCore, r: LaneRig) =>
+    deriveIf6bFreshIntervalFrontier(core.freshIntervalEvidence(), r.x);
+
+  it("control: with the seed's history silent in BOTH namespaces the unresolved last stage is exact (one credit before it)", async () => {
+    const { r, entries, genesis } = await rig();
+    try {
+      const f = derived(verdict(coreWith(r, genesis, entries, NONE()), r));
+      expect(f.credited).toHaveLength(1);
+      expect(f.unresolved.length).toBeGreaterThan(0);
+    } finally {
+      await r.close();
+    }
+  }, 300_000);
+
+  it("the due unresolved stage's canonical GROUP id is already held in the seed's history under ANOTHER intent (intent lookups empty): UNAVAILABLE, never absent credit", async () => {
+    const { r, entries, stages, genesis } = await rig();
+    try {
+      const last = stages.at(-1)!;
+      const other = { ...last.group, intent_id: "intent:some-other-historical-intent" };
+      const heldElsewhere = NONE({
+        byGroup: (id: string) =>
+          id === last.group.group_id ? { group: other, receipt: last.receipt } : null,
+      });
+      expect(
+        verdict(coreWith(r, genesis, entries, heldElsewhere), r),
+        "group id held under another intent",
+      ).toStrictEqual({ status: "UNAVAILABLE", reason: "CREDIT" });
+      // a mismatched address (the group answering that id is another group entirely) is the same conflict, not an absence
+      const mismatched = NONE({
+        byGroup: (id: string) =>
+          id === last.group.group_id
+            ? {
+                group: { ...last.group, group_id: "group:not-the-requested-id" },
+                receipt: last.receipt,
+              }
+            : null,
+      });
+      expect(
+        verdict(coreWith(r, genesis, entries, mismatched), r),
+        "mismatched group address",
+      ).toStrictEqual({ status: "UNAVAILABLE", reason: "CREDIT" });
+    } finally {
+      await r.close();
+    }
+  }, 300_000);
+
+  it("an unreadable group-id address for the due stage is a failure, not an absence; and a group/intent index disagreement is UNAVAILABLE", async () => {
+    const { r, entries, stages, genesis } = await rig();
+    try {
+      const last = stages.at(-1)!;
+      const unreadable = NONE({
+        byGroup: (id: string) => {
+          if (id === last.group.group_id) throw new Error("group index node unreadable");
+          return null;
+        },
+      });
+      expect(verdict(coreWith(r, genesis, entries, unreadable), r), "unreadable").toStrictEqual({
+        status: "UNAVAILABLE",
+        reason: "EVIDENCE_SOURCE",
+      });
+      // the intent namespace answers, the group namespace does not: the two indexes disagree about one identity
+      const disagree = NONE({
+        byIntent: (id: string) =>
+          id === last.group.intent_id ? { group: last.group, receipt: last.receipt } : null,
+      });
+      expect(verdict(coreWith(r, genesis, entries, disagree), r), "disagree").toStrictEqual({
+        status: "UNAVAILABLE",
+        reason: "CREDIT",
+      });
+    } finally {
+      await r.close();
+    }
+  }, 300_000);
+
+  it("the LOCAL namespace is closed by the existing core, not by assumption: both identities of an adopted group are refused for any other intent or group (prepare and replay)", async () => {
+    const { r, entries, stages, genesis } = await rig();
+    try {
+      const core = coreWith(r, genesis, entries, NONE());
+      const adopted = stages[0]!;
+      const sameGroupOtherIntent = { ...adopted.group, intent_id: "intent:another" };
+      const refused = core.prepare(sameGroupOtherIntent);
+      expect(refused.ok).toBe(false);
+      if (!refused.ok) expect(refused.error.code).toBe("GROUP_ID_CONFLICT");
+      const sameIntentOtherGroup = { ...adopted.group, group_id: "group:another" };
+      const refusedIntent = core.prepare(sameIntentOtherGroup);
+      expect(refusedIntent.ok).toBe(false);
+      if (!refusedIntent.ok) expect(refusedIntent.error.code).toBe("INTENT_CONFLICT");
+      // replay refuses a duplicate identity in EITHER namespace (campaign-core.ts replay: lookupReceipt(intent) || lookupGroupById(group)); the entries below are correctly chained and hashed,
+      // so only the duplicate identity can refuse them
+      const chained = (group: unknown, receipt: unknown) => {
+        const partial = {
+          revision: core.state.revision + 1,
+          prev_sha256: core.headSha256,
+          group,
+          receipt,
+        } as any;
+        return { ...partial, entry_sha256: entryHash(partial) };
+      };
+      for (const [label, group] of [
+        ["same intent, same group", adopted.group],
+        ["same group id under another intent", { ...adopted.group, intent_id: "intent:another" }],
+        ["same intent under another group id", { ...adopted.group, group_id: "group:another" }],
+      ] as const) {
+        const dup = core.replay(chained(group, adopted.receipt));
+        expect(dup.ok, label).toBe(false);
+        if (!dup.ok)
+          expect(JSON.stringify(dup.error), label).toMatch(/duplicate intent or group identity/);
+      }
+    } finally {
+      await r.close();
+    }
+  }, 300_000);
+});
+
+describe("WAIT-4B.2d AMEND A2: the seed brand is bound to the resolved spec lock and the verifier policy", () => {
+  type Params = ConstructorParameters<typeof CampaignCore>[0];
+  const history = () =>
+    ({
+      byIntent: () => null,
+      byGroup: () => null,
+      ruleChecked: () => false,
+      checkedIds: () => [] as string[],
+    }) as unknown as NonNullable<Params["history"]>;
+  const build = async (seed: Record<string, unknown>, lock = "0".repeat(64)) => {
+    const r = await laneRig({ target: 900, pad: [128] });
+    try {
+      await r.advance();
+      const entries = journalOf(await closedCopy(r));
+      const genesis = manifestOf(r.dir).genesis_sha256 as string;
+      const state = emptyState(r.store.head().campaign_id);
+      const h = history();
+      const verifier =
+        (r.h.admission as any).checkpointVerifierId ?? (r.h.admission as any).historyVerificationId;
+      const core = new CampaignCore({
+        campaignId: state.campaign_id,
+        specLockSha256: lock,
+        owners: new Map(),
+        admission: r.h.admission,
+        state,
+        headSha256: genesis,
+        history: h,
+        verifiedSeed: issueVerifiedCheckpointSeed({
+          campaignId: state.campaign_id,
+          revision: 0,
+          headSha256: genesis,
+          state,
+          history: h,
+          admission: r.h.admission,
+          specLockSha256: "0".repeat(64),
+          verifierId: verifier,
+          ...seed,
+        } as any),
+      });
+      for (const e of entries) {
+        const res = core.replay(e);
+        if (!res.ok) throw new Error(JSON.stringify(res));
+      }
+      return deriveIf6bFreshIntervalFrontier(core.freshIntervalEvidence(), r.x);
+    } finally {
+      await r.close();
+    }
+  };
+  it("control: the brand naming this core's own lock and verifier qualifies it", async () => {
+    expect((await build({})).status).toBe("DERIVED");
+  }, 300_000);
+  it("a brand for a DIFFERENT spec lock, a different verifier policy, or no policy is refused (DETACHED -> UNQUALIFIED)", async () => {
+    for (const [label, seed, lock] of [
+      ["wrong lock in the brand", { specLockSha256: "1".repeat(64) }, undefined],
+      ["core running another lock than the brand", {}, "2".repeat(64)],
+      ["wrong verifier policy", { verifierId: "some-other-verifier" }, undefined],
+      ["no verifier policy", { verifierId: null }, undefined],
+    ] as const)
+      expect(await build(seed as any, lock), label).toStrictEqual({
+        status: "UNAVAILABLE",
+        reason: "UNQUALIFIED",
+      });
+  }, 300_000);
+});
+
+describe("WAIT-4B.2d AMEND A2 (cont.): a core with NO verifier policy of its own is never qualified, even by a brand that names none", () => {
+  type Params = ConstructorParameters<typeof CampaignCore>[0];
+  it("an admission that declares neither a checkpoint verifier nor a history verification id is refused whatever the brand names; the identically built core WITH a policy is qualified", async () => {
+    const r = await laneRig({ target: 900, pad: [128] });
+    try {
+      const state = emptyState(r.store.head().campaign_id);
+      const genesis = manifestOf(r.dir).genesis_sha256 as string;
+      const policyless = Object.create(r.h.admission, {
+        checkpointVerifierId: { value: undefined },
+        historyVerificationId: { value: undefined },
+      });
+      const open = (admission: object, verifierId: unknown) => {
+        const history = {
+          byIntent: () => null,
+          byGroup: () => null,
+          ruleChecked: () => false,
+          checkedIds: () => [] as string[],
+        } as unknown as NonNullable<Params["history"]>;
+        return openCoreFreshIntervalEvidence(
+          new CampaignCore({
+            campaignId: state.campaign_id,
+            specLockSha256: "0".repeat(64),
+            owners: new Map(),
+            admission: admission as any,
+            state,
+            headSha256: genesis,
+            history,
+            verifiedSeed: issueVerifiedCheckpointSeed({
+              campaignId: state.campaign_id,
+              revision: 0,
+              headSha256: genesis,
+              state,
+              history,
+              admission,
+              specLockSha256: "0".repeat(64),
+              verifierId,
+            } as any),
+          }).freshIntervalEvidence(),
+        );
+      };
+      const own =
+        (r.h.admission as any).checkpointVerifierId ?? (r.h.admission as any).historyVerificationId;
+      expect(open(r.h.admission, own).ok, "control: policy named and equal").toBe(true);
+      expect(open(policyless, undefined), "no policy on either side").toStrictEqual({
+        ok: false,
+        failure: "DETACHED",
+      });
+      expect(open(policyless, null), "no policy, brand names null").toStrictEqual({
+        ok: false,
+        failure: "DETACHED",
+      });
     } finally {
       await r.close();
     }

@@ -406,6 +406,12 @@ export class CampaignCore {
       sealed.campaignId === params.campaignId &&
       sealed.campaignId === params.state.campaign_id &&
       sealed.revision === params.state.revision &&
+      // the resolved spec lock and the verifier policy the checkpoint was verified under are THIS core's own (the policy formula is the loader's `policy()`: checkpoint verifier id, else the recorded history verification id)
+      sealed.specLockSha256 === params.specLockSha256 &&
+      (params.admission.checkpointVerifierId ?? params.admission.historyVerificationId ?? null) !==
+        null &&
+      sealed.verifierId ===
+        (params.admission.checkpointVerifierId ?? params.admission.historyVerificationId) &&
       derived.active === null &&
       derived.unknown === null
         ? { history: params.history, revision: sealed.revision }
@@ -480,6 +486,7 @@ export class CampaignCore {
     const head = this.#headSha256;
     const fence = this.#fence;
     const byIntent = this.#byIntent;
+    const byGroup = this.#byGroup;
     const ruleChecked = this.#ruleChecked;
     const seed = this.#freshSeed;
     issuingFreshEvidence = true;
@@ -517,6 +524,13 @@ export class CampaignCore {
             lookupReceipt: (intentId) => {
               const { cold, local } = prior(intentId);
               return (local?.receipt ?? cold?.receipt) || null;
+            },
+            // the second canonical namespace: a group id held under ANOTHER intent, in this core's own ledger or in the seed's authoritative history (an exact-key addressed lookup; any
+            // answer, even a mismatched one, is a conflict). The core itself refuses such an identity for any group it admits or replays, so locally this is the closed namespace made visible.
+            groupHeldUnderOtherIntent: (groupId, intentId) => {
+              const local = byGroup.get(groupId);
+              if (local !== undefined && local !== intentId) return true;
+              return history.byGroup(groupId) !== null;
             },
           },
         };

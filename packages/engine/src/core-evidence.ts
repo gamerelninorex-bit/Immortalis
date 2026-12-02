@@ -53,6 +53,13 @@ export interface CoreRecoveryEvidenceSource<Fence = unknown> {
   /** the exact group committed under `intentId`, an exact-key lookup */
   committedGroup(intentId: string): CommitGroup | null;
   lookupReceipt(intentId: string): CommitReceipt | null;
+  /**
+   * WAIT-4B.2d. OPTIONAL. Whether the canonical GROUP id of a stage is already held, under an intent other than `intentId`, by the evidence's authoritative history (an exact-key
+   * addressed lookup in the group namespace). The intent lookups alone leave the group namespace unread: a stage whose intent is absent but whose group id is already held is a
+   * conflicting identity, not "no credit". A source that defines it is asked before an uncredited stage is read as absent; a failed lookup throws. The PUBLIC recovery source does not
+   * define it, so its semantics are exactly as accepted in #168.
+   */
+  groupHeldUnderOtherIntent?(groupId: string, intentId: string): boolean;
 }
 
 export type CoreEvidenceOpening<Fence = unknown> =
