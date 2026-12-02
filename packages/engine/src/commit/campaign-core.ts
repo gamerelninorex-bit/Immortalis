@@ -26,7 +26,12 @@ import {
   type ObservationWitness,
 } from "../pc-collection/observation-publication.ts";
 import { IncrementalStateDigest } from "./state-digest.ts";
-import type { CoreEvidenceOpening, CoreRecoveryEvidence } from "../core-evidence.ts";
+import type {
+  CoreEvidenceOpening,
+  CoreFreshIntervalEvidence,
+  CoreRecoveryEvidence,
+} from "../core-evidence.ts";
+import { readVerifiedCheckpointSeed, type VerifiedCheckpointSeed } from "./verified-seed.ts";
 
 /**
  * Pure, storage-free commit logic (IM-11 subset). Nothing here touches a filesystem, clock or RNG,
@@ -250,6 +255,11 @@ export interface CoreParams {
     ruleChecked(id: string): boolean;
     checkedIds(): Iterable<string>;
   };
+  /**
+   * WAIT-4B.2d: provenance issued ONLY by the verified checkpoint loader (commit/verified-seed.ts, not exported from the package). Absent or not genuine, the core is exactly what it was:
+   * `history` alone never qualifies anything. It is checked by identity against this core's own state, history, admission, head and campaign (see `#freshSeed`).
+   */
+  readonly verifiedSeed?: VerifiedCheckpointSeed;
   readonly campaignId: string;
   /** sha256 of the spec-lock in force for new commits (IA-01); recorded in each new receipt. */
   readonly specLockSha256: string;
@@ -288,6 +298,45 @@ class CoreEvidenceView {
 export const openCoreRecoveryEvidence = (view: unknown): CoreEvidenceOpening<GmWaitFence> =>
   readEvidenceView(view);
 
+/**
+ * WAIT-4B.2d: the issuer of the FRESH-INTERVAL view. Same construction discipline as `CoreEvidenceView` (module-private class, `#private` closure, constructor refuses unless a core is issuing,
+ * branded reader that is a module-private binding), but a DIFFERENT brand: `openCoreRecoveryEvidence` refuses it as FOREIGN and `openCoreFreshIntervalEvidence` refuses a public view.
+ */
+let issuingFreshEvidence = false;
+let readFreshView: (view: unknown) => CoreEvidenceOpening<GmWaitFence>;
+class CoreFreshEvidenceView {
+  readonly #open: () => CoreEvidenceOpening<GmWaitFence>;
+  constructor(open: () => CoreEvidenceOpening<GmWaitFence>) {
+    if (!issuingFreshEvidence)
+      throw new Error("a fresh-interval evidence view can be issued only by the commit core");
+    this.#open = open;
+    Object.freeze(this);
+  }
+  static {
+    readFreshView = (view) =>
+      typeof view === "object" && view !== null && #open in view
+        ? view.#open()
+        : { ok: false, failure: "FOREIGN" };
+  }
+}
+/** Opens a fresh-interval view: refuses anything that is not one issued by a commit core, a stale one, and a view of a core whose seed was not genuinely verified. It cannot issue one. */
+export const openCoreFreshIntervalEvidence = (view: unknown): CoreEvidenceOpening<GmWaitFence> =>
+  readFreshView(view);
+
+/** A fresh-interval history lookup failed or contradicted the core's own ledger: nothing may be read from it, least of all as absent credit. */
+export class FreshIntervalHistoryError extends Error {}
+const guarded = <T>(read: () => T): T => {
+  try {
+    return read();
+  } catch (e) {
+    throw e instanceof FreshIntervalHistoryError
+      ? e
+      : new FreshIntervalHistoryError("the seed's authoritative history could not be read", {
+          cause: e,
+        });
+  }
+};
+
 /** Deterministic core: validates a group against current state and computes the next state. */
 export class CampaignCore {
   #state: CampaignState;
@@ -320,6 +369,14 @@ export class CampaignCore {
    * `recoveryEvidence` only.
    */
   readonly #intervalProof: boolean;
+  /**
+   * WAIT-4B.2d: the VERIFIED seed this core was built from, or null. Set only when the brand is genuine (issued by the verified loader), names exactly this core's own state, history, admission, head
+   * and campaign by identity, and the seed is inactive (no ACTIVE wait, no custody inconsistency) as this core itself derived it. It never affects `#intervalProof` or `recoveryEvidence`.
+   */
+  readonly #freshSeed: {
+    readonly history: NonNullable<CoreParams["history"]>;
+    readonly revision: number;
+  } | null;
 
   constructor(params: CoreParams) {
     this.#params = params;
@@ -337,6 +394,22 @@ export class CampaignCore {
           }
         : derived;
     registerGmWaitFence(params.state, this.#fence);
+    const sealed = readVerifiedCheckpointSeed(params.verifiedSeed);
+    this.#freshSeed =
+      sealed !== null &&
+      params.history !== undefined &&
+      params.admission !== undefined &&
+      sealed.history === params.history &&
+      sealed.admission === params.admission &&
+      sealed.state === params.state &&
+      sealed.headSha256 === params.headSha256 &&
+      sealed.campaignId === params.campaignId &&
+      sealed.campaignId === params.state.campaign_id &&
+      sealed.revision === params.state.revision &&
+      derived.active === null &&
+      derived.unknown === null
+        ? { history: params.history, revision: sealed.revision }
+        : null;
     // Only genesis or the existing policy-bound verified checkpoint history can seed a view.
     // A caller's detached non-genesis state is not verified-open evidence.
     if (params.state.revision === 0 || params.history !== undefined)
@@ -389,6 +462,67 @@ export class CampaignCore {
       }) as unknown as CoreRecoveryEvidence;
     } finally {
       issuingRecoveryEvidence = false;
+    }
+  }
+
+  /**
+   * WAIT-4B.2d (#128): the isolated, read-only FRESH-INTERVAL view of THIS core at its current cut, for a wait wholly begun AFTER an ordinarily verified, inactive checkpoint seed. It takes NO
+   * argument, exposes no writer, and the PUBLIC `recoveryEvidence()` is unchanged (still DETACHED for a seeded core). It is DETACHED unless this core holds a genuine verified seed.
+   *
+   * Why this is a proof and not a reconstruction. The seed is inactive, so the fence this core carries began EMPTY of any wait; every marker, OPEN, index and stage group of the wait was
+   * adopted by this very core after the seed, so each is in the core's own ledger and in its own record of the groups its owner rules ran on. The view therefore reads ONLY that local
+   * record: a group the seed already held is not "rule-checked" here, so a wait whose opening predates the seed is UNQUALIFIED. Absence is then established against the seed's own authoritative
+   * addressed history index, and fails CLOSED: a group or intent identity the seed's history already holds is a prior identity (not absent credit), and an unreadable index or journal throws
+   * `FreshIntervalHistoryError`, never null.
+   */
+  freshIntervalEvidence(): CoreFreshIntervalEvidence {
+    const state = this.#state;
+    const head = this.#headSha256;
+    const fence = this.#fence;
+    const byIntent = this.#byIntent;
+    const ruleChecked = this.#ruleChecked;
+    const seed = this.#freshSeed;
+    issuingFreshEvidence = true;
+    try {
+      return new CoreFreshEvidenceView(() => {
+        if (this.#state !== state || this.#headSha256 !== head || this.#fence !== fence)
+          return { ok: false, failure: "STALE" };
+        if (seed === null) return { ok: false, failure: "DETACHED" };
+        const history = {
+          // every read of the seed's authoritative history is typed: a failure is never an absence
+          byIntent: (id: string) => guarded(() => seed.history.byIntent(id)),
+          byGroup: (id: string) => guarded(() => seed.history.byGroup(id)),
+        };
+        const prior = (intentId: string) => {
+          const cold = history.byIntent(intentId);
+          const local = byIntent.get(intentId);
+          // an identity may live in exactly one place: this core's post-seed ledger OR the seed's history, never both
+          if (cold && local)
+            throw new FreshIntervalHistoryError("identity held on both sides of the seed");
+          return { cold, local };
+        };
+        return {
+          ok: true,
+          source: {
+            state,
+            fence,
+            ruleCheckedGroupIds: () => ({
+              // only a group this core's own admission or strict replay judged after the seed; and not one the seed's history already holds under the same group id
+              has: (id: string) => ruleChecked.has(id) && history.byGroup(id) === null,
+            }),
+            committedGroup: (intentId) => {
+              const { cold, local } = prior(intentId);
+              return (local?.group ?? cold?.group) || null;
+            },
+            lookupReceipt: (intentId) => {
+              const { cold, local } = prior(intentId);
+              return (local?.receipt ?? cold?.receipt) || null;
+            },
+          },
+        };
+      }) as unknown as CoreFreshIntervalEvidence;
+    } finally {
+      issuingFreshEvidence = false;
     }
   }
 

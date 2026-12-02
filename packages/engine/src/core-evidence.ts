@@ -25,6 +25,16 @@ export interface CoreRecoveryEvidence {
   readonly [viewBrand]: true;
 }
 
+/**
+ * WAIT-4B.2d (#128): the SEPARATE, isolated view of a core seeded from an ordinarily verified, inactive checkpoint, for a wait wholly begun AFTER that seed (`CampaignCore.freshIntervalEvidence`).
+ * A different brand from `CoreRecoveryEvidence` on purpose: neither view is accepted where the other is expected, so this candidate mechanism can never be read by the public recovery
+ * frontier, which keeps refusing every seeded core as DETACHED. Same-core, same-cut and read-only like its sibling; nothing here is persisted or writable.
+ */
+declare const freshViewBrand: unique symbol;
+export interface CoreFreshIntervalEvidence {
+  readonly [freshViewBrand]: true;
+}
+
 export type CoreEvidenceFailure =
   /** not a view issued by a commit core */
   | "FOREIGN"

@@ -8,7 +8,7 @@ import type {
   SpecIdentity,
 } from "@immortalis/contracts";
 import type { CampaignState, CommitErrorCode } from "../commit/campaign-core.ts";
-import type { CoreRecoveryEvidence } from "../core-evidence.ts";
+import type { CoreFreshIntervalEvidence, CoreRecoveryEvidence } from "../core-evidence.ts";
 
 /**
  * IM-17 — provider-neutral persistence contract for one open campaign.
@@ -87,6 +87,11 @@ export interface CampaignStore {
    * a store without it gives the frontier nothing. It exposes no writer and is minted only by the core (see core-evidence.ts).
    */
   recoveryEvidence?(): CoreRecoveryEvidence;
+  /**
+   * WAIT-4B.2d: the separate, isolated, read-only FRESH-INTERVAL view of this store's own core (a wait wholly begun after an ordinarily verified, inactive checkpoint seed). OPTIONAL and a
+   * CANDIDATE mechanism only: no runtime consumer or invoker uses it, the public recovery view is unchanged, and a store without it gives the proof nothing.
+   */
+  freshIntervalEvidence?(): CoreFreshIntervalEvidence;
   /** Releases the campaign. Committed state is already durable; close never "saves". */
   close(): Promise<void>;
 }

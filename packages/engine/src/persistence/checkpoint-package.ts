@@ -30,7 +30,8 @@ import {
   stateToFile,
   entryHash,
 } from "../commit/campaign-core.ts";
-import type { CoreRecoveryEvidence } from "../core-evidence.ts";
+import type { CoreFreshIntervalEvidence, CoreRecoveryEvidence } from "../core-evidence.ts";
+import { issueVerifiedCheckpointSeed } from "../commit/verified-seed.ts";
 import { sha256Canonical } from "../hash.ts";
 import {
   gmWaitAdmissionInstalled,
@@ -100,6 +101,7 @@ const coreOf = (
   state = emptyState(m.campaign_id),
   hash = m.genesis_sha256,
   history?: ConstructorParameters<typeof CampaignCore>[0]["history"],
+  verifiedSeed?: ConstructorParameters<typeof CampaignCore>[0]["verifiedSeed"],
 ) =>
   new CampaignCore({
     campaignId: m.campaign_id,
@@ -109,6 +111,7 @@ const coreOf = (
     state,
     headSha256: hash,
     ...(history ? { history } : {}),
+    ...(verifiedSeed ? { verifiedSeed } : {}),
   });
 const locationOf = (
   entry: JournalEntry,
@@ -560,9 +563,27 @@ export async function loadCheckpoint(
       )
         return fail("INTEGRITY_JOURNAL", "checkpoint publication proof mismatch");
     }
+    // WAIT-4B.2d: ONLY here, after the manifest seal, genesis, compatibility, checkpoint state digest, index root, last-entry publication proof, same-policy admission and the inactive-seed
+    // gate above have all passed on a NON-audit open, the loader issues the provenance of the core it seeds. The core re-checks it by identity (commit/verified-seed.ts).
     const core = options.audit
       ? coreOf(m, options)
-      : coreOf(m, options, state, cp.journal_head_sha256, history);
+      : coreOf(
+          m,
+          options,
+          state,
+          cp.journal_head_sha256,
+          history,
+          options.admission
+            ? issueVerifiedCheckpointSeed({
+                campaignId: m.campaign_id,
+                revision: cp.revision,
+                headSha256: cp.journal_head_sha256,
+                state,
+                history,
+                admission: options.admission,
+              })
+            : undefined,
+        );
     const offsetStart = options.audit ? 0 : cp.journal_bytes;
     const count = options.audit ? h.journal_entries : h.journal_entries - cp.journal_entries;
     const bytes = await fs.readRange(
@@ -844,6 +865,10 @@ class CheckpointStore implements FileCampaignStore {
   /** WAIT-4B.2b: the opaque, read-only view of this store's own commit core. A core opened from a checkpoint is DETACHED (no interval proof), so the view reads nothing from cold history. */
   recoveryEvidence(): CoreRecoveryEvidence {
     return this.#core.recoveryEvidence();
+  }
+  /** WAIT-4B.2d: the isolated, read-only FRESH-INTERVAL view (a wait wholly begun after a verified, inactive checkpoint seed). A CANDIDATE mechanism: no runtime consumer or invoker is wired to it. */
+  freshIntervalEvidence(): CoreFreshIntervalEvidence {
+    return this.#core.freshIntervalEvidence();
   }
   commit(group: unknown): Promise<Result<CommitOutcome, StoreCommitErrorCode>> {
     return this.#enqueue(group);
