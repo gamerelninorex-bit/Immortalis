@@ -9,6 +9,7 @@ import {
   SET_1B_CATALOGUE_SOURCE_PATHS,
   SET_1B_PACKAGE_PATHS,
 } from "./set-1b-scoped-deltas.ts";
+import { TABLE_1A_PACKAGE_PATHS } from "./table-1a-scoped-deltas.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -97,6 +98,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...SOC_1A_PRODUCTION_PATHS,
     ...SET_1A_PACKAGE_PATHS,
     ...SET_1B_PACKAGE_PATHS,
+    ...TABLE_1A_PACKAGE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(

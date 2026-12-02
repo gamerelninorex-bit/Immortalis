@@ -15,7 +15,12 @@ import { characterStateOf, openCharacterCampaign, readbackOf } from "./character
 import type { CharacterReadback } from "./character-evidence.ts";
 import type { PhoneConfig } from "./config.ts";
 import { readLocality, type LocalityReadback } from "./locality-evidence.ts";
-import { playOf, playUnavailable, type PlayRead } from "./play-evidence.ts";
+import {
+  playIdentityUnavailable,
+  playOf,
+  playUnavailable,
+  type PlayRead,
+} from "./play-evidence.ts";
 
 /**
  * The PLAYER-SAFE SUPPORTED-PLAY BRIEFING: one compact, transient, read-only composition of disclosures that already exist, so a Game Master
@@ -36,8 +41,8 @@ import { playOf, playUnavailable, type PlayRead } from "./play-evidence.ts";
  * ONE composition per call, from ONE owner-verified open of the campaign (`openCharacterCampaign`: operator, retained setup identity,
  * retained KEEP and the package's own journal replay and canonical verification). The readers share one fact listing; the complete
  * open verification's exact inputs are freshly re-authenticated before composition and again before any result is returned.
- * The existing readers (`readLocality`, `characterStateOf`, `playOf`) judge exactly as they always did, handed the
- * facts they would have listed themselves. The Glance runs through `readPlayerViewGlanceOnOpen`: the authentication, host binding, KEEP,
+ * The existing readers (`readLocality`, `characterStateOf`, `playOf`) share the facts of this open. The play reader uses the
+ * reconciled character before reading PC-specific owner state. The Glance runs through `readPlayerViewGlanceOnOpen`: the authentication, host binding, KEEP,
  * canonical-binding, residue, integrity, release and binding proofs of the standalone player-view read, then the unchanged gateway with
  * its fixed read trace. A player-view authorization the operator never made is that component's refusal; this read binds nothing.
  *
@@ -94,7 +99,7 @@ const blockedContext = (): PlayContextRead => ({
   status: "BLOCKED",
   setting: { state: "BLOCKED" },
   character: { state: "BLOCKED" },
-  play: playUnavailable(false),
+  play: playIdentityUnavailable(),
   observation: refusal(),
 });
 
@@ -179,7 +184,7 @@ export async function readPlayContext(
 
       const found = readLocality(campaign, config.campaignId, pin, shared);
       const state = characterStateOf(campaign, config, pin, keep, { ...shared, setting: found });
-      const play = playOf(campaign, facts);
+      const play = playOf(campaign, state, facts);
 
       const setting: SettingPart =
         found.kind === "READY"
