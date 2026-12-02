@@ -39,7 +39,7 @@ import {
 } from "./locality-evidence.ts";
 import type { McpTool, ToolContext, ToolResult } from "./mcp-http.ts";
 import { assembleBriefing } from "./play-context.ts";
-import type { PlayRead } from "./play-evidence.ts";
+import { PLAY_IDENTITY_UNVERIFIED, type PlayRead } from "./play-evidence.ts";
 import { callRefereeTool } from "./referee-tools.ts";
 import { completeStageConfirmation } from "./route-confirm.ts";
 import type { StageRequest } from "./route-plan.ts";
@@ -772,11 +772,18 @@ async function accountOf(
   runs: PlayerRuns,
   supplied?: PlayRead,
 ): Promise<{ goal: Record<string, unknown> | null; play: PlayRead | null; next: string }> {
+  const play = supplied ?? (runs.play ? await runs.play() : null);
+  if (play?.kind === "UNAVAILABLE" && play.detail === PLAY_IDENTITY_UNVERIFIED) {
+    return {
+      goal: null,
+      play,
+      next: "Have the operator check the campaign and active character before continuing gathering.",
+    };
+  }
   const view = runs.goal?.current() ?? null;
   const goal = view?.goal ?? null;
   // an IN_PROGRESS record that no chain in this process is carrying out was interrupted: repeating the SAME request resumes it
   const interrupted = goal !== null && goal.outcome === "IN_PROGRESS" && view?.live !== true;
-  const play = supplied ?? (runs.play ? await runs.play() : null);
   const phase = play?.kind === "OPEN" ? play.latest.phase : null;
   let next: string;
   if (interrupted)

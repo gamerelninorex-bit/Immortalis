@@ -36,6 +36,12 @@ import {
   SET_1B_PACKAGE_PATHS,
 } from "../support/set-1b-scoped-deltas.ts";
 import {
+  TABLE_1A_BASE,
+  TABLE_1A_CATALOGUE,
+  TABLE_1A_PACKAGE_PATHS,
+  TABLE_1A_SOURCE_PATHS,
+} from "../support/table-1a-scoped-deltas.ts";
+import {
   WAIT_4B2B_CATALOGUE,
   WAIT_4B2B_PACKAGE_PATHS,
 } from "../support/wait-4b2b-scoped-deltas.ts";
@@ -629,6 +635,7 @@ describe("ACT-1A.1 source custody", () => {
         WAIT_4B2B_PACKAGE_PATHS,
         SET_1A_PACKAGE_PATHS,
         SET_1B_PACKAGE_PATHS,
+        TABLE_1A_PACKAGE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -638,6 +645,7 @@ describe("ACT-1A.1 source custody", () => {
         WAIT_4B2B_PACKAGE_PATHS,
         SET_1A_PACKAGE_PATHS,
         SET_1B_PACKAGE_PATHS,
+        TABLE_1A_PACKAGE_PATHS,
       ),
     );
   });
@@ -687,19 +695,15 @@ it("pins SET-1B source scope and preserves every predecessor catalogue", () => {
     "diff",
     "--name-only",
     SET_1B_BASE,
+    TABLE_1A_BASE,
     "--",
     "apps",
     "packages",
   );
-  const untracked = git("ls-files", "--others", "--exclude-standard", "--", "apps", "packages");
   expect(changed).not.toBeNull();
-  expect(untracked).not.toBeNull();
-  expect(
-    unionPaths(
-      changed!.toString("utf8").split("\n").filter(Boolean),
-      untracked!.toString("utf8").split("\n").filter(Boolean),
-    ),
-  ).toEqual([...SET_1B_PACKAGE_PATHS].sort());
+  expect(changed!.toString("utf8").split("\n").filter(Boolean).sort()).toEqual(
+    [...SET_1B_PACKAGE_PATHS].sort(),
+  );
 
   const directory = "packages/engine/gm-wait-catalogue/manifests";
   const retained = git("ls-tree", "-r", "--name-only", SET_1B_BASE, "--", directory);
@@ -720,6 +724,50 @@ it("pins SET-1B source scope and preserves every predecessor catalogue", () => {
   expect(
     afterFiles.filter((file, i) => file.sha256 !== beforeFiles[i]?.sha256).map(({ path }) => path),
   ).toEqual([...SET_1B_CATALOGUE_SOURCE_PATHS].sort());
+  after.policy.source_policy.files = beforeFiles;
+  expect(after).toEqual(before);
+});
+
+it("pins TABLE-1A source scope and preserves every predecessor catalogue", () => {
+  const roots = ["apps", "packages"];
+  const changed = git(
+    "-c",
+    "core.fileMode=false",
+    "diff",
+    "--name-only",
+    TABLE_1A_BASE,
+    "--",
+    ...roots,
+  );
+  const untracked = git("ls-files", "--others", "--exclude-standard", "--", ...roots);
+  expect(changed).not.toBeNull();
+  expect(untracked).not.toBeNull();
+  expect(
+    unionPaths(
+      changed!.toString("utf8").split("\n").filter(Boolean),
+      untracked!.toString("utf8").split("\n").filter(Boolean),
+    ),
+  ).toEqual([...TABLE_1A_PACKAGE_PATHS].sort());
+
+  const directory = "packages/engine/gm-wait-catalogue/manifests";
+  const retained = git("ls-tree", "-r", "--name-only", TABLE_1A_BASE, "--", directory);
+  expect(retained).not.toBeNull();
+  for (const path of retained!.toString("utf8").split("\n").filter(Boolean)) {
+    expect(sha256(readFileSync(path)), path).toBe(fileAt(TABLE_1A_BASE, path));
+  }
+
+  const beforeBytes = readFileSync(`${directory}/${SET_1B_CATALOGUE}.json`);
+  const afterBytes = readFileSync(`${directory}/${TABLE_1A_CATALOGUE}.json`);
+  expect(sha256(beforeBytes)).toBe(SET_1B_CATALOGUE);
+  expect(sha256(afterBytes)).toBe(TABLE_1A_CATALOGUE);
+  const before = JSON.parse(beforeBytes.toString("utf8"));
+  const after = JSON.parse(afterBytes.toString("utf8"));
+  const beforeFiles = before.policy.source_policy.files as { path: string; sha256: string }[];
+  const afterFiles = after.policy.source_policy.files as typeof beforeFiles;
+  expect(afterFiles.map(({ path }) => path)).toEqual(beforeFiles.map(({ path }) => path));
+  expect(
+    afterFiles.filter((file, i) => file.sha256 !== beforeFiles[i]?.sha256).map(({ path }) => path),
+  ).toEqual([...TABLE_1A_SOURCE_PATHS].sort());
   after.policy.source_policy.files = beforeFiles;
   expect(after).toEqual(before);
 });

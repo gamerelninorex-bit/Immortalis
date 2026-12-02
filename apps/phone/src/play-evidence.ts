@@ -6,7 +6,11 @@ import {
   type OwnerFact,
 } from "@immortalis/contracts";
 import { PcCollectionAdapter, type CanonicalCampaign } from "@immortalis/engine";
-import { openCharacterCampaign } from "./character-evidence.ts";
+import {
+  characterStateOf,
+  openCharacterCampaign,
+  type CharacterState,
+} from "./character-evidence.ts";
 import type { PhoneConfig } from "./config.ts";
 
 /**
@@ -58,18 +62,25 @@ const BUILD_ID = "immortalis-chat-play-readback";
 const COMMITMENT_KEY = /^pc\/([^/]+)\/collection\/([^/]+)\/commitment$/;
 
 /**
- * The play state of an ALREADY OPEN, owner-verified campaign: what the PC owner, Production, Population and Temporal hold now. Read-only,
- * and it never closes the campaign. `facts` is the package's enumeration when the caller made one for this very open (a composed
- * briefing enumerates once for all of its readers); without it the listing is made here, exactly as before.
+ * The play state of an open campaign, using the character reconciliation from the same verified read.
+ * Before binding, only the campaign's clock and absence of an attempt can be read.
  */
-export function playOf(campaign: CanonicalCampaign, facts?: readonly OwnerFact[]): PlayRead {
+export function playOf(
+  campaign: CanonicalCampaign,
+  character: CharacterState,
+  facts: readonly OwnerFact[],
+): PlayRead {
+  if (character.kind === "BLOCKED") return playIdentityUnavailable();
+  if (character.kind === "UNAVAILABLE") return playUnavailable(false);
+  const pc = character.kind === "BOUND" ? character.pc_id : null;
+  if (pc === null && campaign.binding()) return playIdentityUnavailable();
+
   const clock = campaign.store.getFact(TEMPORAL_STATE_KEY);
   const state = clock ? TemporalStateSchema.safeParse(clock.value) : undefined;
   const time = state?.success ? state.data.canonical_time : null;
-  const pc = campaign.binding()?.value.active_pc.entity_id ?? null;
   if (pc === null) return { kind: "OPEN", time, attempts: 0, latest: { phase: "NO_ATTEMPT" } };
   const adapter = new PcCollectionAdapter(campaign.store);
-  const commitments = (facts ?? campaign.store.listFacts())
+  const commitments = facts
     .filter((f) => {
       const m = COMMITMENT_KEY.exec(f.key);
       return m !== null && m[1] === pc;
@@ -125,14 +136,37 @@ export const playUnavailable = (
     : "the campaign cannot be read now (a command may be running)",
 });
 
+export const PLAY_IDENTITY_UNVERIFIED = "the campaign or active character could not be verified";
+
+export const playIdentityUnavailable = (): Extract<PlayRead, { kind: "UNAVAILABLE" }> => ({
+  kind: "UNAVAILABLE",
+  detail: PLAY_IDENTITY_UNVERIFIED,
+});
+
 /** Reads the player's gathering state. A lock held by a running command, an unverifiable package or an unreadable record is UNAVAILABLE. */
 export async function readPlay(config: PhoneConfig): Promise<PlayRead> {
-  const open = await openCharacterCampaign(config, BUILD_ID);
-  if (!open.ok) return playUnavailable(open.state.kind === "NO_SETTING");
-  const { campaign } = open;
   try {
-    return playOf(campaign);
-  } finally {
-    await campaign.close();
+    const open = await openCharacterCampaign(config, BUILD_ID, true);
+    if (!open.ok) {
+      if (open.state.kind === "BLOCKED") return playIdentityUnavailable();
+      return playUnavailable(open.state.kind === "NO_SETTING");
+    }
+    const { campaign, pin, keep } = open;
+    try {
+      if (campaign.store.head().campaign_id !== config.campaignId) return playIdentityUnavailable();
+      return await campaign.withReadVerification(async (freshVerification) => {
+        const facts = campaign.store.listFacts();
+        const violations = freshVerification();
+        const character = characterStateOf(campaign, config, pin, keep, {
+          facts,
+          verify: () => violations,
+        });
+        return playOf(campaign, character, facts);
+      });
+    } finally {
+      await campaign.close().catch(() => undefined);
+    }
+  } catch {
+    return playUnavailable(false);
   }
 }
