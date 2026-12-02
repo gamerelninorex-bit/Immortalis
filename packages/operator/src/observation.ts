@@ -77,6 +77,8 @@ import type { OrdinaryAction } from "./ordinary-action.ts";
 
 export interface ObserveSurroundingsParams {
   readonly ordinaryAction?: OrdinaryAction;
+  /** Scenario-free chat requires this exact task and the existing GM scene path, even on a retained result. */
+  readonly originalObservationTaskId?: string;
   readonly campaignDir: string;
   readonly campaignId: string;
   readonly pcId: string;
@@ -203,6 +205,8 @@ async function run(
   const first = adapter.observationTask({ pc_id: pcId, attempt: 0, ...scope });
   if (!first.ok)
     return result("OBSERVATION_NOT_AVAILABLE", [first.error.message], first.error.code);
+  const originalChat = p.originalObservationTaskId !== undefined;
+  if (originalChat && p.originalObservationTaskId !== first.value.task_id) return notEstablished();
   const at = first.value.context.observed_at;
   const eventId = observationEventId(pcId, at);
 
@@ -210,6 +214,10 @@ async function run(
   // made and its records exist, so what remains is completed by identity and shown — nothing new is asked, confirmed or decided.
   let decisionKey: string;
   const earned = campaign.store.getFact(accessEventKey(eventId));
+  const hasScene =
+    (originalChat || !earned || p.attention !== undefined) &&
+    (await sceneHostBound(campaignId, rt));
+  if (originalChat && !hasScene) return notEstablished();
   if (earned) {
     const cited = campaign.store.committedGroup(earned.provenance.intent_id)?.reads[0]?.key;
     if (cited === undefined)
@@ -236,7 +244,7 @@ async function run(
     // A replay shows the observation this basis earned. The player's WORDS of this request are still a request of their own: where a Game
     // Master is bound, a materially new commitment in them is returned to the player rather than silently dropped. Nothing is published
     // and no confirmation is asked here (a ruling already retained for exactly these words is never asked again).
-    if (p.attention !== undefined && (await sceneHostBound(campaignId, rt))) {
+    if (p.attention !== undefined && hasScene) {
       const plan = planScene(adapter, campaign, { pcId, at, scope });
       if ("error" in plan)
         return result("OBSERVATION_NOT_AVAILABLE", [plan.error], "CONTEXT_UNAVAILABLE");
@@ -320,7 +328,7 @@ async function run(
       return null;
     };
 
-    if (await sceneHostBound(campaignId, rt)) {
+    if (hasScene) {
       const plan = planScene(adapter, campaign, {
         pcId,
         at,

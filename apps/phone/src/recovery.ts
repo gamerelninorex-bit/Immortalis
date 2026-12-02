@@ -19,8 +19,15 @@ import {
 } from "@immortalis/engine";
 
 import { join } from "node:path";
+import { bindingProblems, releaseProblems } from "../../../packages/operator/src/original-pc.ts";
+import {
+  authorizePlayerViewHost,
+  playerViewSecretPath,
+  readPlayerViewSecretFile,
+} from "../../../packages/operator/src/player-view-exchange.ts";
 import {
   CHARACTER_COMMAND,
+  openCharacterCampaign,
   validCharacterIdentity,
   type CharacterIdentity,
   type characterOutcome,
@@ -35,6 +42,7 @@ import {
   type CollectionIdentity,
 } from "./collection-recovery.ts";
 import type { PhoneConfig } from "./config.ts";
+import { localityGroupId } from "./locality-evidence.ts";
 import { finishRetainedRemoval, readRetainedFile, replaceRetainedFile } from "./retained-file.ts";
 import type { StageOutcome } from "./route-evidence.ts";
 import { validStageIdentity, type StageIdentity } from "./route-stages.ts";
@@ -250,6 +258,29 @@ export interface RecoveryDeps {
 
 const BUILD = "immortalis-chat-recovery";
 
+function observationIdentity(
+  campaign: CanonicalCampaign,
+  pcId: string,
+): ObservationIdentity | null {
+  const adapter = new RefereeAdjudicationAdapter(campaign.store);
+  const taskIds: string[] = [];
+  let basis: CanonicalTime | null = null;
+  for (let attempt = 0; attempt < OBSERVATION_ATTEMPTS; attempt++) {
+    const built = adapter.observationTask({ pc_id: pcId, attempt });
+    if (!built.ok) return null;
+    basis ??= built.value.context.observed_at;
+    taskIds.push(built.value.task_id);
+  }
+  if (basis === null) return null;
+  return {
+    pc_id: pcId,
+    basis,
+    task_id: taskIds[0]!,
+    task_ids: taskIds,
+    event_id: observationEventId(pcId, basis),
+  };
+}
+
 /**
  * Captures the identity of the observation a dispatch is about to attempt: the character, the canonical basis it would be made at and
  * the task and event identities derived from them. Taken BEFORE the command runs, so a later readback examines the ORIGINAL basis even if
@@ -263,28 +294,53 @@ export async function captureObservation(
   if (!opened.ok) return null;
   const c = opened.value;
   try {
-    if (c.store.head().campaign_id !== config.campaignId) return null;
-    const adapter = new RefereeAdjudicationAdapter(c.store);
-    const taskIds: string[] = [];
-    let basis: CanonicalTime | null = null;
-    for (let attempt = 0; attempt < OBSERVATION_ATTEMPTS; attempt++) {
-      const built = adapter.observationTask({ pc_id: pcId, attempt });
-      if (!built.ok) return null;
-      basis ??= built.value.context.observed_at;
-      taskIds.push(built.value.task_id);
-    }
-    if (basis === null) return null;
-    return {
-      pc_id: pcId,
-      basis,
-      task_id: taskIds[0]!,
-      task_ids: taskIds,
-      event_id: observationEventId(pcId, basis),
-    };
+    return c.store.head().campaign_id === config.campaignId ? observationIdentity(c, pcId) : null;
   } catch {
     return null;
   } finally {
     await c.close().catch(() => undefined);
+  }
+}
+
+/** The original character and the already-bound player view must agree on the same verified campaign open. */
+export async function captureOriginalObservation(
+  config: PhoneConfig,
+): Promise<ObservationIdentity | null> {
+  const host = config.playerViewHostId;
+  if (host === null) return null;
+  const opened = await openCharacterCampaign(config, BUILD);
+  if (!opened.ok) return null;
+  const { campaign, pin, keep, stateDir, uid } = opened;
+  try {
+    if (campaign.store.head().campaign_id !== config.campaignId || keep === null) return null;
+    const residue = campaign.store.residue;
+    if (residue.journal_tail_bytes > 0 || residue.other_files.length > 0) return null;
+    const binding = campaign.binding();
+    if (!binding || binding.value.active_pc.entity_id !== keep.pc_id) return null;
+    const { world, locus } = binding.value.coupling;
+    // The coupled world and locus must be the retained original publications. These are keyed reads of the verified open.
+    const pc = campaign.playerCharacter(keep.pc_id);
+    const profile = campaign.world(world.entity_id);
+    const stationaryLocus = campaign.locus(world.entity_id, locus.entity_id);
+    if (
+      !pc ||
+      profile?.value.reference_causal_basis.mode !== "ORIGINAL" ||
+      profile.fact.provenance.group_id !== localityGroupId(pin, "world") ||
+      stationaryLocus?.fact.provenance.group_id !== localityGroupId(pin, "locus") ||
+      releaseProblems(config.campaignId, pc.fact, keep, campaign.store).length > 0 ||
+      bindingProblems({ campaign, campaignId: config.campaignId, keep }, pc.fact).length > 0
+    )
+      return null;
+    const params = { stateDir, campaignId: config.campaignId };
+    const secret = readPlayerViewSecretFile(playerViewSecretPath(params, host));
+    if (secret === null) return null;
+    const view = await authorizePlayerViewHost(params, uid, host, secret);
+    if (!view.ok || view.value.pc_id !== keep.pc_id) return null;
+    return observationIdentity(campaign, keep.pc_id);
+  } catch {
+    return null;
+  } finally {
+    await campaign.close().catch(() => undefined);
   }
 }
 

@@ -30,6 +30,12 @@ import {
   SET_1A_SOURCE_PATHS,
 } from "../support/set-1a-scoped-deltas.ts";
 import {
+  SET_1B_BASE,
+  SET_1B_CATALOGUE,
+  SET_1B_CATALOGUE_SOURCE_PATHS,
+  SET_1B_PACKAGE_PATHS,
+} from "../support/set-1b-scoped-deltas.ts";
+import {
   WAIT_4B2B_CATALOGUE,
   WAIT_4B2B_PACKAGE_PATHS,
 } from "../support/wait-4b2b-scoped-deltas.ts";
@@ -386,7 +392,8 @@ describe("RP-1 Stage 2 pins the request binding and retained-file delta", () => 
     for (const [path, delta] of Object.entries(RP1_STAGE2_DELTAS)) {
       expect(fileAt(RP1_STAGE2_BASE_TREE, path), path).toBe(delta.base);
       expect(fileAt(RP2_BASE_TREE, path), path).toBe(delta.head);
-      expect(identityOf(path), path).toBe(delta.head);
+      const later = SET_1B_CATALOGUE_SOURCE_PATHS.includes(path);
+      expect(later ? fileAt(SET_1B_BASE, path) : identityOf(path), path).toBe(delta.head);
     }
     const output = git(
       "diff",
@@ -624,6 +631,7 @@ describe("ACT-1A.1 source custody", () => {
         WAIT_4B2B_PACKAGE_PATHS,
         WAIT_4B2D_PACKAGE_PATHS,
         SET_1A_PACKAGE_PATHS,
+        SET_1B_PACKAGE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -633,6 +641,7 @@ describe("ACT-1A.1 source custody", () => {
         WAIT_4B2B_PACKAGE_PATHS,
         WAIT_4B2D_PACKAGE_PATHS,
         SET_1A_PACKAGE_PATHS,
+        SET_1B_PACKAGE_PATHS,
       ),
     );
   });
@@ -645,20 +654,15 @@ it("pins SET-1A source scope and retains the integrated Lane 1 catalogue", () =>
     "diff",
     "--name-only",
     SET_1A_BASE,
+    SET_1B_BASE,
     "--",
     "apps",
     "packages",
   );
-  const untracked = git("ls-files", "--others", "--exclude-standard", "--", "apps", "packages");
   expect(changed).not.toBeNull();
-  expect(untracked).not.toBeNull();
-  expect(
-    unionPaths(
-      changed!.toString("utf8").split("\n").filter(Boolean),
-      untracked!.toString("utf8").split("\n").filter(Boolean),
-    ),
-    // SET-1A's own recorded paths plus the later WAIT-4B.2d slice's declared paths (tests/support/wait-4b2d-scoped-deltas.ts): any other path still fails
-  ).toEqual(unionPaths(SET_1A_PACKAGE_PATHS, WAIT_4B2D_PACKAGE_PATHS));
+  expect(changed!.toString("utf8").split("\n").filter(Boolean).sort()).toEqual(
+    [...SET_1A_PACKAGE_PATHS].sort(),
+  );
 
   const pathOf = (digest: string) => `packages/engine/gm-wait-catalogue/manifests/${digest}.json`;
   const prior = readFileSync(pathOf(WAIT_4B2B_CATALOGUE));
@@ -678,6 +682,51 @@ it("pins SET-1A source scope and retains the integrated Lane 1 catalogue", () =>
   expect(delta).toEqual([...SET_1A_SOURCE_PATHS].sort());
   current.policy.source_policy.files = priorFiles;
   expect(current).toEqual(baseline);
+});
+
+it("pins SET-1B source scope and preserves every predecessor catalogue", () => {
+  const changed = git(
+    "-c",
+    "core.fileMode=false",
+    "diff",
+    "--name-only",
+    SET_1B_BASE,
+    "--",
+    "apps",
+    "packages",
+  );
+  const untracked = git("ls-files", "--others", "--exclude-standard", "--", "apps", "packages");
+  expect(changed).not.toBeNull();
+  expect(untracked).not.toBeNull();
+  expect(
+    unionPaths(
+      changed!.toString("utf8").split("\n").filter(Boolean),
+      untracked!.toString("utf8").split("\n").filter(Boolean),
+    ),
+    // SET-1B's own recorded paths plus the later WAIT-4B.2d slice's declared paths (tests/support/wait-4b2d-scoped-deltas.ts): any other path still fails
+  ).toEqual(unionPaths(SET_1B_PACKAGE_PATHS, WAIT_4B2D_PACKAGE_PATHS));
+
+  const directory = "packages/engine/gm-wait-catalogue/manifests";
+  const retained = git("ls-tree", "-r", "--name-only", SET_1B_BASE, "--", directory);
+  expect(retained).not.toBeNull();
+  for (const path of retained!.toString("utf8").split("\n").filter(Boolean)) {
+    expect(sha256(readFileSync(path)), path).toBe(fileAt(SET_1B_BASE, path));
+  }
+
+  const beforeBytes = readFileSync(`${directory}/${SET_1A_CATALOGUE}.json`);
+  const afterBytes = readFileSync(`${directory}/${SET_1B_CATALOGUE}.json`);
+  expect(sha256(beforeBytes)).toBe(SET_1A_CATALOGUE);
+  expect(sha256(afterBytes)).toBe(SET_1B_CATALOGUE);
+  const before = JSON.parse(beforeBytes.toString("utf8"));
+  const after = JSON.parse(afterBytes.toString("utf8"));
+  const beforeFiles = before.policy.source_policy.files as { path: string; sha256: string }[];
+  const afterFiles = after.policy.source_policy.files as typeof beforeFiles;
+  expect(afterFiles.map(({ path }) => path)).toEqual(beforeFiles.map(({ path }) => path));
+  expect(
+    afterFiles.filter((file, i) => file.sha256 !== beforeFiles[i]?.sha256).map(({ path }) => path),
+  ).toEqual([...SET_1B_CATALOGUE_SOURCE_PATHS].sort());
+  after.policy.source_policy.files = beforeFiles;
+  expect(after).toEqual(before);
 });
 
 it("retains the original lane catalogues and reproduces the combined source fingerprints", () => {

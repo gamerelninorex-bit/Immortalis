@@ -28,7 +28,7 @@ interface Binding {
 const live = new WeakMap<OrdinaryAction, Binding>();
 
 /**
- * TRUSTED ADAPTER ONLY, after player-scope authentication, stored-scenario validation and durable pre-dispatch capture.
+ * TRUSTED ADAPTER ONLY, after player-scope authentication and trusted action-identity validation, with durable capture before dispatch.
  * This is bounded transport authority to attempt ONE matching action, not evidence of a human utterance or standing consent.
  * It is never serialized, exposed as a tool/argument, restored from a save, or used by recovery. The owner checks still apply.
  */

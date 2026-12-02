@@ -81,11 +81,13 @@ import { confirmPage, consentPage, landingPage, playerPage, refereePage } from "
 import {
   PENDING_FORMAT,
   captureObservation,
+  captureOriginalObservation,
   clearPending,
   completeObservation,
   observationEvidence,
   readPending,
   writePending,
+  type ObservationIdentity,
   type PendingOperation,
   type RecoveryDeps,
 } from "./recovery.ts";
@@ -1145,17 +1147,45 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       );
     launching = true;
     try {
-      const built = buildPlayerCommand(config, request);
-      if (!built.ok) return refuse(400, built.reason);
-      const command = String(request.command);
+      const command = typeof request.command === "string" ? request.command : "";
       const ordinary = lane === "chat" && CHAT_COMMANDS.has(command) && command !== "reconcile";
+      const chatObservation = ordinary && command === "observe-surroundings";
       if (
         ordinary &&
         (!authority?.scopes.includes("player") || !authority.client || !authority.grant)
-      ) {
-        built.value.cleanup();
+      )
         return refuse(403, "an authenticated player request is required; nothing was dispatched");
+
+      const options: Record<string, string> = {};
+      if (request.options && typeof request.options === "object")
+        for (const [k, v] of Object.entries(request.options as Record<string, unknown>))
+          if (typeof v === "string") options[k] = v;
+      let identity: ObservationIdentity | null = null;
+      let originalObservationTaskId: string | undefined;
+      if (chatObservation) {
+        if (unresolvedOutcome) return refuse(409, uncertainReason(lane));
+        const scenario = checkScenarioFile(config.scenarioFile, { strict: true });
+        // A present bad scenario is a configuration conflict. Only an absent one uses the bound original view.
+        const scenarioMissing = !scenario.ok && scenario.missing === true;
+        identity = scenario.ok
+          ? await rec.captureObservation(config, scenario.scenario.player_character)
+          : scenarioMissing
+            ? await captureOriginalObservation(config)
+            : null;
+        const current = checkScenarioFile(config.scenarioFile, { strict: true });
+        const agrees = scenarioMissing
+          ? !current.ok && current.missing === true
+          : scenario.ok &&
+            current.ok &&
+            scenario.scenario.player_character === identity?.pc_id &&
+            current.scenario.player_character === identity.pc_id;
+        if (!identity || !agrees)
+          return refuse(409, "This observation is not available. Nothing was started.");
+        options["player-character"] = identity.pc_id;
+        if (scenarioMissing) originalObservationTaskId = identity.task_id;
       }
+      const built = buildPlayerCommand(config, chatObservation ? { ...request, options } : request);
+      if (!built.ok) return refuse(400, built.reason);
       if (command === "reconcile" && unresolvedOutcome) {
         built.value.cleanup();
         return await recoverPending();
@@ -1186,10 +1216,6 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         built.value.cleanup();
         return refuse(409, uncertainReason(lane));
       }
-      const options: Record<string, string> = {};
-      if (request.options && typeof request.options === "object")
-        for (const [k, v] of Object.entries(request.options as Record<string, unknown>))
-          if (typeof v === "string") options[k] = v;
       const id = newRunId();
       const setupAt = built.value.argv.indexOf("--setup");
       const setup = SETUP_DOCUMENT_COMMANDS.has(command)
@@ -1208,8 +1234,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             )
           : refuse(503, "the setup identity could not be established; nothing was dispatched");
       }
-      let identity = null;
-      if (command === "observe-surroundings") {
+      if (command === "observe-surroundings" && !chatObservation) {
         identity = await rec.captureObservation(config, options["player-character"] ?? "");
         if (!identity) {
           built.value.cleanup();
@@ -1229,21 +1254,24 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           "the operation identity could not be established; nothing was dispatched",
         );
       }
-      // Re-read the operator-owned scenario after capture. No model-provided actor/owner identity may select this capability.
       let accepted: OrdinaryAction | undefined;
       if (ordinary) {
-        const sc = checkScenarioFile(config.scenarioFile, { strict: true });
         const actor = identity?.pc_id ?? collection?.pc_id;
+        // Collection still needs the operator-owned scenario after capture, before binding the capability.
+        const sc = chatObservation
+          ? null
+          : checkScenarioFile(config.scenarioFile, { strict: true });
         const matches =
-          sc.ok &&
-          actor === sc.scenario.player_character &&
-          (command !== "collect" ||
-            (options["world"] === sc.scenario.world &&
-              options["source"] === sc.scenario.source &&
-              options["reserve"] === sc.scenario.reserve &&
-              options["mechanism"] === sc.scenario.mechanism &&
-              options["basis"] === sc.scenario.basis &&
-              options["quantity-unit"] === sc.scenario.quantity_unit));
+          chatObservation ||
+          (sc?.ok &&
+            actor === sc.scenario.player_character &&
+            (command !== "collect" ||
+              (options["world"] === sc.scenario.world &&
+                options["source"] === sc.scenario.source &&
+                options["reserve"] === sc.scenario.reserve &&
+                options["mechanism"] === sc.scenario.mechanism &&
+                options["basis"] === sc.scenario.basis &&
+                options["quantity-unit"] === sc.scenario.quantity_unit)));
         if (!matches || !actor) {
           built.value.cleanup();
           return refuse(
@@ -1334,7 +1362,13 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           { quiet: false, ...(review ? { review } : {}) },
           command === LOCALITY_COMMAND ? settleLocality : settleNormal,
           (env) => {
-            const execution = accepted ? { ...env, ordinaryAction: accepted } : env;
+            const execution = accepted
+              ? {
+                  ...env,
+                  ordinaryAction: accepted,
+                  ...(originalObservationTaskId ? { originalObservationTaskId } : {}),
+                }
+              : env;
             return COLLECTION_COMMANDS.has(command)
               ? rec.runCollection(config, record, execution, false, {
                   nativeFinish: (store, finish) => {
