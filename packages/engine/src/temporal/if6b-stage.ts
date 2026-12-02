@@ -55,11 +55,14 @@ import {
   workshopNoticeStage,
 } from "../owners/workshop/notice-declaration.ts";
 import {
+  FreshIntervalHistoryError,
   groupSha256,
+  openCoreFreshIntervalEvidence,
   openCoreRecoveryEvidence,
   type CampaignState,
 } from "../commit/campaign-core.ts";
 import { deriveGmWaitFence, gmWaitFenceOf, type GmWaitFence } from "../gm-wait-custody.ts";
+import type { CoreFreshIntervalEvidence } from "../core-evidence.ts";
 import { gmWaitTransactionId } from "../gm-wait-identity.ts";
 /** The one definition of "a group identity only the kernel's own X groups carry", for owner verifiers that must tell a pinned read of a settled X from a claim. */
 export { gmWaitGroupIdNamesX } from "../gm-wait-custody.ts";
@@ -841,6 +844,35 @@ export function deriveIf6bRecoveryFrontier(
 }
 
 /**
+ * WAIT-4B.2d (#128): the CANDIDATE, isolated, nonwriting proof of a FRESH post-checkpoint interval: the exact due/credited/U/f of an OPEN wait wholly begun AFTER an ordinarily verified, same-policy,
+ * inactive checkpoint seed, from ONE seeded core's own `store.freshIntervalEvidence()` view. It is the same evaluation as `deriveIf6bRecoveryFrontier` over a source that reads only what that
+ * core itself adopted after its seed (see `CampaignCore.freshIntervalEvidence`); it is NOT the recovery frontier, is not reachable from it, and is wired to no runtime consumer, invoker, writer,
+ * terminal or permission. The public frontier still refuses every seeded core as UNQUALIFIED. Anything this cannot prove is UNAVAILABLE, never zero credit: a history lookup that fails or
+ * contradicts the core's ledger is EVIDENCE_SOURCE, and the evaluator's own fail-closed refusals (UNQUALIFIED opening groups, CREDIT, FENCE, ...) are unchanged.
+ */
+export function deriveIf6bFreshIntervalFrontier(
+  evidence: CoreFreshIntervalEvidence,
+  x: string,
+): If6bRecoveryFrontier {
+  const opened = openCoreFreshIntervalEvidence(evidence);
+  if (!opened.ok)
+    return unavailable(
+      opened.failure === "FOREIGN"
+        ? "EVIDENCE_SOURCE"
+        : opened.failure === "STALE"
+          ? "STALE"
+          : "UNQUALIFIED",
+    );
+  try {
+    return evaluateIf6bRecoveryFrontier(opened.source, x);
+  } catch (e) {
+    // an unreadable, corrupt or contradicting authoritative history is not an absence of credit
+    if (e instanceof FreshIntervalHistoryError) return unavailable("EVIDENCE_SOURCE");
+    throw e;
+  }
+}
+
+/**
  * The evaluation over an ALREADY OPENED single-core source. Not the entry point: production reads go through `deriveIf6bRecoveryFrontier`, which only accepts a core's view.
  * It is exported solely so that a test can hand the validated logic a source whose journal lookups or rule-checked record have been corrupted, to prove the cross-checks
  * below refuse it; a structural bundle is never accepted by the entry point.
@@ -927,8 +959,11 @@ export function evaluateIf6bRecoveryFrontier(
     const receipt = source.lookupReceipt(intent);
     const held = carried.filter((s) => canonicalEqual(s.record.stage, stage));
     let result: If6bCommittedStage | null | undefined;
-    if (!group && !receipt && held.length === 0) result = null;
-    else {
+    if (!group && !receipt && held.length === 0) {
+      // absence needs BOTH canonical identities: the intent was looked up above, the stage's group id is asked of any source that can answer it (WAIT-4B.2d); a group id held under
+      // another intent is a conflicting identity and no credit may be read from, or absent at, this stage
+      result = source.groupHeldUnderOtherIntent?.(stageGroupId(stage), intent) ? undefined : null;
+    } else {
       const record = held[0];
       result =
         group &&
