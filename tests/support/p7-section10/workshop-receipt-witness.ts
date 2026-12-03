@@ -11,9 +11,14 @@
 //     is the group's own;
 //   - that group EQUALS (canonically, every field) what `deriveWorkshopReceipt` derives, at the journal prestate just before it, from the
 //     prestate's committed facts (Health close, enrolment, wait index, host, PC binding) and the signed recipient authority the caller
-//     supplies. The authority is retained evidence: absent, foreign, forged or stale it derives nothing, and nothing closes;
+//     supplies. The authority is retained SIGNED evidence (public body, signature, trusted fixture public key) that the witness itself
+//     qualifies: signature, exact signed-body shape, purpose, occurrence, PC and witnessed PC binding, and the stored sidecar metadata must
+//     agree with the signed body. A name-only recipient callback is never accepted here; absent, foreign, forged, rebound or stale it
+//     derives nothing, and nothing closes. KNOWN LIMIT (reported, not repaired): the committed group does not record WHICH authority
+//     backed it, so authority attribution is conditional on the verified fixture authority (`attribution_limit`);
 //   - the order is occurrence < Health close < receipt and sealed transaction < receipt <= cut, with no fact after the cut, and the
-//     access-established instant is not later than the instant the sealed transaction stopped at (no future fact).
+//     access-established instant is not later than the instant the sealed transaction stopped at (no future fact). The sealed stop is the
+//     EARLIEST the receipt could have been published: the actual canonical receipt time and elapsed latency are NOT established.
 //
 // WHAT IT DOES NOT DO. It does not classify any section 10 member, closes no obligation of the E0 checker, and is NOT wired into it: the E0
 // checker stays exactly as accepted (generic NON_OBSERVATION_ACCESS still derives from a Temporal object declaration, DIRECT_OBSERVATION
@@ -25,6 +30,7 @@
 // the witness holds in the original window and REFUSES once by-PC reconciliation (or any later write) moved a source the derivation reads:
 // it never accepts a derivation from a source it cannot show at the original prestate. The evidence is valid only for the journal head it
 // was issued at: ANY changed head refuses and the evidence must be reissued; no ancestry is inferred.
+import { createPublicKey, verify as verifySignature } from "node:crypto";
 import {
   ACCESS_CLASS_ACTOR_ACCESSIBLE,
   ACCESS_CLASS_ENGINE_SEALED,
@@ -39,6 +45,7 @@ import {
   MODE_BOUNDED_SHARED_ACCESS,
   OWNER_EPISTEMIC_ACCESS,
   OWNER_WORLD_STATE,
+  PLAYER_CHARACTER_BINDING_KEY,
   RECIPIENT_ROLE_PLAYER_CHARACTER,
   SealedEngineProvenanceSchema,
   accessEventKey,
@@ -66,7 +73,11 @@ import {
   type WorkshopRecipientSource,
 } from "../../../packages/engine/src/owners/workshop/epistemic-notice.ts";
 import { workshopHost } from "../../../packages/engine/src/owners/workshop/glassbell.ts";
-import type { WorkshopView } from "../../../packages/engine/src/owners/workshop/publication.ts";
+import {
+  workshopMatches,
+  workshopRef,
+  type WorkshopView,
+} from "../../../packages/engine/src/owners/workshop/publication.ts";
 import { EPISTEMIC_ACCESS_RULE } from "../../../packages/engine/src/owners/registry.ts";
 import { stageGroupId, stageIntentId } from "../../../packages/engine/src/temporal/identity.ts";
 import type { ReadOnlyStore } from "./native-observation.ts";
@@ -82,10 +93,28 @@ export interface WorkshopReceiptEvidence {
 export interface WorkshopReceiptQuery {
   /** the key of the original World-State notice occurrence the receipt answers */
   readonly occurrence_key: string;
-  /** the retained, independently qualified recipient authority at the original cut (the signed source). Absent: nothing derives. */
-  readonly recipient_source: WorkshopRecipientSource | undefined;
+  /**
+   * The RETAINED signed recipient authority and the trusted fixture key it must verify under. It is qualified HERE (signature, exact signed
+   * body, agreement with the stored metadata, prestate pins): the witness never calls a caller-supplied recipient callback. Absent or
+   * unqualified: nothing closes.
+   */
+  readonly authority: RetainedRecipientAuthority | undefined;
   /** the checker's explicit canonical cut: REQUIRED. Evidence of a past receipt may lie before it, never after */
   readonly canonical_cut?: CanonicalTime | undefined;
+}
+
+/**
+ * TEST-ONLY retained original recipient authorization of the signed disposable B3 Lane X owner: the PUBLIC signed body and signature and the
+ * metadata the fixture stored beside them (never a private key), plus the one trusted disposable public key (SPKI DER, base64).
+ */
+export interface RetainedRecipientAuthority {
+  readonly trusted_public_key_spki_base64: string;
+  readonly delivered: {
+    readonly body: { readonly bytes: string; readonly signature: string };
+    readonly refs: unknown;
+    readonly occurrence: unknown;
+    readonly host: string;
+  } | null;
 }
 
 /** What the journal proves when the verdict is ok: every identity and ordering fact of the one receipt. */
@@ -106,8 +135,24 @@ export interface WorkshopReceiptWitness {
   readonly seal_revision: number;
   /** the access-established instant (F-014D basis time) */
   readonly established_at: CanonicalTime;
-  /** the instant the sealed transaction stopped at: the earliest the receipt can be published */
-  readonly sealed_stop: CanonicalTime;
+  /**
+   * The instant the sealed transaction stopped at: the EARLIEST the receipt can have been published. The receipt group carries no
+   * timestamp, so the ACTUAL canonical receipt time (and any elapsed latency after the access was established) is NOT proven here; what is
+   * proven is the journal order and the fixture's observed instants.
+   */
+  readonly earliest_publication_at: CanonicalTime;
+  readonly actual_receipt_time: "NOT_ESTABLISHED";
+  /** the qualification of the recipient authority: the signed fixture body was verified and agrees with its metadata and the prestate */
+  readonly authority: {
+    readonly qualification: "FIXTURE_SIGNED_RETAINED_AUTHORITY_VERIFIED";
+    readonly signed_body_sha256: string;
+    readonly witness_refs: readonly unknown[];
+  };
+  /**
+   * A KNOWN ORIGINAL-OWNER LIMIT, never a PASS of attribution: the committed group does not record which authority backed it (its
+   * witnesses collapse into pinned reads), so "the receipt was backed by THIS authority" is conditional on the verified fixture authority.
+   */
+  readonly attribution_limit: "RECEIPT_GROUP_DOES_NOT_BIND_AUTHORITY";
 }
 
 /** A diagnostic result: never a canonical classification. */
@@ -318,6 +363,80 @@ export function verifyWorkshopReceipt(
   }
 }
 
+/**
+ * Qualifies the RETAINED signed recipient authority independently of the owner's callback: the signature verifies under the trusted
+ * disposable key; the signed body is exactly {purpose, exact, pc, refs}; the body names THIS occurrence at its prestate version, THIS PC and
+ * witness refs that are each the prestate fact (and include the Role Registry PC binding); and the metadata stored beside the signed body
+ * (refs, occurrence, host) AGREES with the signed body. Only then is a recipient source built here from the validated refs, so a name-only
+ * callback, a detached or rebound metadata record, or a validly signed body for something else never derives a receipt.
+ */
+function qualifyRecipientAuthority(
+  authority: RetainedRecipientAuthority | undefined,
+  prestate: WorkshopView,
+  occurrence: OwnerFact,
+  pcId: string,
+): { source: WorkshopRecipientSource; signed_body_sha256: string; refs: readonly unknown[] } {
+  if (authority === undefined || authority.delivered === null)
+    return fail("RECIPIENT_AUTHORITY_ABSENT", "no retained signed recipient authority");
+  const { delivered } = authority;
+  let bytes: Buffer;
+  let signature: Buffer;
+  try {
+    bytes = Buffer.from(delivered.body.bytes, "base64");
+    signature = Buffer.from(delivered.body.signature, "base64");
+    const key = createPublicKey({
+      key: Buffer.from(authority.trusted_public_key_spki_base64, "base64"),
+      type: "spki",
+      format: "der",
+    });
+    if (!verifySignature(null, bytes, key, signature))
+      return fail("RECIPIENT_SIGNATURE_INVALID", "not signed by the trusted fixture key");
+  } catch (e) {
+    if (e instanceof Refusal) throw e;
+    return fail("RECIPIENT_SIGNATURE_INVALID", "the retained authority cannot be verified");
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    return fail("RECIPIENT_BODY_NOT_PARSABLE", "the signed bytes are not JSON");
+  }
+  const b = body as { purpose?: unknown; exact?: unknown; pc?: unknown; refs?: unknown };
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !canonicalEqual(Object.keys(body).sort(), ["exact", "pc", "purpose", "refs"])
+  )
+    return fail("RECIPIENT_BODY_NOT_THE_SIGNED_SHAPE", "unexpected fields in the signed body");
+  if (b.purpose !== "fixture:recipient") return fail("RECIPIENT_BODY_PURPOSE", String(b.purpose));
+  if (!canonicalEqual(b.exact, workshopRef(occurrence)))
+    return fail("RECIPIENT_BODY_NOT_THIS_OCCURRENCE", occurrence.key);
+  if (b.pc !== pcId) return fail("RECIPIENT_BODY_NOT_THIS_PC", String(b.pc));
+  if (
+    !canonicalEqual(delivered.refs, b.refs) ||
+    !canonicalEqual(delivered.occurrence, b.exact) ||
+    delivered.host !== b.pc
+  )
+    return fail("RECIPIENT_METADATA_DISAGREES_WITH_THE_SIGNED_BODY", occurrence.key);
+  const refs = b.refs;
+  if (!Array.isArray(refs) || refs.length === 0)
+    return fail("RECIPIENT_BODY_NO_WITNESS", "the signed body names no witness");
+  const facts: OwnerFact[] = [];
+  for (const ref of refs as Parameters<typeof workshopMatches>[1][]) {
+    const fact = prestate.get(ref.key);
+    if (!workshopMatches(fact, ref))
+      return fail("RECIPIENT_WITNESS_NOT_AT_PRESTATE", String(ref.key));
+    facts.push(fact);
+  }
+  if (!facts.some((f) => f.key === PLAYER_CHARACTER_BINDING_KEY))
+    return fail("RECIPIENT_BINDING_NOT_WITNESSED", PLAYER_CHARACTER_BINDING_KEY);
+  return {
+    source: { recipient: () => ({ witnesses: facts, capability: null }) },
+    signed_body_sha256: sha256Canonical(bytes.toString("base64")),
+    refs,
+  };
+}
+
 function verifyBound(bound: Bound, q: WorkshopReceiptQuery): WorkshopReceiptVerdict {
   if (bound.cut_error !== null) return fail("CUT_INVALID", bound.cut_error);
   const { store } = bound;
@@ -494,7 +613,8 @@ function verifyBound(bound: Bound, q: WorkshopReceiptQuery): WorkshopReceiptVerd
     revision: receiptRevision - 1,
     get: before.get,
   };
-  const derived = deriveWorkshopReceipt(prestate, occurrence.key, q.recipient_source);
+  const qualified = qualifyRecipientAuthority(q.authority, prestate, occurrence, e.pc_id);
+  const derived = deriveWorkshopReceipt(prestate, occurrence.key, qualified.source);
   if (derived === undefined)
     return fail(
       "ORIGINAL_DERIVATION_NOT_REPRODUCED",
@@ -522,7 +642,14 @@ function verifyBound(bound: Bound, q: WorkshopReceiptQuery): WorkshopReceiptVerd
       close_revision: closeRevision,
       seal_revision: sealRevision,
       established_at: event.data.established_at,
-      sealed_stop: sealedStop,
+      earliest_publication_at: sealedStop,
+      actual_receipt_time: "NOT_ESTABLISHED",
+      authority: {
+        qualification: "FIXTURE_SIGNED_RETAINED_AUTHORITY_VERIFIED",
+        signed_body_sha256: qualified.signed_body_sha256,
+        witness_refs: qualified.refs,
+      },
+      attribution_limit: "RECEIPT_GROUP_DOES_NOT_BIND_AUTHORITY",
     },
   };
 }

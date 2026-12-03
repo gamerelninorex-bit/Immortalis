@@ -5,7 +5,7 @@
 // witness (workshop-receipt-witness.ts) verifies from the journal that it was committed by the original owner. Every negative is a real
 // refusal of the real owners or a labelled read-only forgery that only the layer under test can refuse. This proves no player option,
 // comprehension or first choice, classifies no section 10 member, closes no E0 obligation and wires nothing into the E0 checker.
-import { generateKeyPairSync } from "node:crypto";
+import { createPrivateKey, generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   ACCESS_CLASS_ACTOR_ACCESSIBLE,
@@ -23,11 +23,11 @@ import { WORKSHOP_SECOND } from "../../packages/contracts/src/workshop-opening.t
 import { verifyEpistemicIntegrity } from "@immortalis/engine";
 import { sha256Canonical } from "../../packages/engine/src/hash.ts";
 import {
+  deriveWorkshopReceipt,
   workshopReceiptStage,
   type WorkshopRecipientSource,
 } from "../../packages/engine/src/owners/workshop/epistemic-notice.ts";
 import { stageGroupId, stageIntentId } from "../../packages/engine/src/temporal/identity.ts";
-import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
 import {
   establishAccess,
   establishBroadcast,
@@ -48,9 +48,18 @@ import {
   bindWorkshopReceiptEvidence,
   verifyWorkshopReceipt,
   type ReadOnlyStore,
+  type RetainedRecipientAuthority,
 } from "../support/p7-section10/workshop-receipt-witness.ts";
 
 const CUT: CanonicalTime = { unit: WORKSHOP_SECOND, value: 600 };
+
+/** the RETAINED signed recipient authority of the scenario's owner path (public body and signature, never a key) and the one trusted fixture key */
+function retainedAuthority(s: ReceiptScenario): RetainedRecipientAuthority {
+  return {
+    trusted_public_key_spki_base64: s.keys.publicKeySpkiBase64,
+    delivered: s.signed.exportAuthorizations().delivered,
+  };
+}
 
 /** the verdict of the witness for the scenario's occurrence at `store`, evidence issued NOW at the given journal cut */
 function verdictAt(
@@ -58,7 +67,7 @@ function verdictAt(
   store: ReadOnlyStore,
   opts: {
     cutRevision?: number;
-    source?: Parameters<typeof verifyWorkshopReceipt>[1]["recipient_source"];
+    authority?: RetainedRecipientAuthority | undefined;
     cut?: CanonicalTime | undefined;
     occurrenceKey?: string;
   } = {},
@@ -70,8 +79,7 @@ function verdictAt(
     ),
     {
       occurrence_key: opts.occurrenceKey ?? s.occurrence!.key,
-      recipient_source:
-        "source" in opts ? opts.source : s.signed.fixture.noticeSource.recipientSource,
+      authority: "authority" in opts ? opts.authority : retainedAuthority(s),
       canonical_cut: "cut" in opts ? opts.cut : CUT,
     },
   );
@@ -154,27 +162,31 @@ describe("P7-E2: the Workshop addressed-notice receipt is witnessed from the jou
     expect(
       GmWaitByPcIndexSchema.parse(store().getFact(temporalGmWaitByPcKey(event.pc_id))!.value),
     ).toMatchObject({ state: "OPEN", x: s.x });
-    // access-established versus actual receipt latency: the receipt is published at the sealed stop, the instant the access was established
+    // Observed fixture instants and journal order only. The sealed stop is the EARLIEST the receipt could have been published: the receipt
+    // group carries no timestamp, so the ACTUAL canonical receipt time and any elapsed latency after the access was established are NOT
+    // proven, and no generic latency certification is made.
     expect(w.established_at).toEqual(event.at);
-    expect(w.sealed_stop).toEqual(event.at);
+    expect(w.earliest_publication_at).toEqual(event.at);
+    expect(w.actual_receipt_time).toBe("NOT_ESTABLISHED");
     expect(event.at).toEqual(CUT);
+    // the recipient authority is the verified retained signed fixture body; the owner limit is carried on every success, never dropped
+    expect(w.authority).toMatchObject({
+      qualification: "FIXTURE_SIGNED_RETAINED_AUTHORITY_VERIFIED",
+      witness_refs: [expect.objectContaining({ key: PLAYER_CHARACTER_BINDING_KEY })],
+    });
+    expect(w.attribution_limit).toBe("RECEIPT_GROUP_DOES_NOT_BIND_AUTHORITY");
     // existing integrity: the one journal verifies, and the original Epistemic integrity holds under the campaign's own Workshop origin
     expect(s.campaign().verify()).toEqual([]);
     expect(
       verifyEpistemicIntegrity(store(), { workshopCampaign: store().head().campaign_id }),
     ).toEqual([]);
-    // the derivation is reproduced from RETAINED signed evidence alone: a fresh signer with the same disposable key, the public bodies and
-    // signatures exported and imported, on a COLD REOPEN of the same head
-    const retained = s.signed.exportAuthorizations();
+    // the derivation is reproduced from RETAINED signed evidence alone (public body, signature and the trusted public key; no signer, no
+    // callback), on a COLD REOPEN of the same head
+    const retained = retainedAuthority(s);
     const head = store().head();
     await s.reopen();
     expect(store().head()).toEqual(head);
-    const fresh = signedWorkshopLaneX(s.keys, true);
-    fresh.importAuthorizations(retained);
-    expect(
-      verdictAt(s, store(), { source: fresh.fixture.noticeSource.recipientSource }).witness,
-    ).toEqual(w);
-    expect(verdictAt(s, store()).witness).toEqual(w);
+    expect(verdictAt(s, store(), { authority: retained }).witness).toEqual(w);
   }, 120_000);
 
   it("replay and duplicate effects: the exact receipt replays without a new revision, no second writer is admitted, and nothing is published twice", async () => {
@@ -288,7 +300,7 @@ describe("P7-E2: the Workshop addressed-notice receipt is witnessed from the jou
         { campaign_id: real.head().campaign_id, cut_revision: real.head().revision },
         {
           occurrence_key: s.occurrence!.key,
-          recipient_source: s.signed.fixture.noticeSource.recipientSource,
+          authority: retainedAuthority(s),
           canonical_cut: CUT,
         },
       ),
@@ -453,57 +465,142 @@ describe("P7-E2: the Workshop addressed-notice receipt is witnessed from the jou
         expect(verdict.code).toBe("ORIGINAL_SOURCE_ABSENT");
     }
 
-    // forged detached evidence: no authority, an authority for another occurrence, a tampered signature and a wrong witness never derive
+    // detached / forged recipient authority: the witness qualifies the RETAINED signed body itself, never an owner callback
     expect(verdictAt(s, real), "(control) the genuine store still verifies").toMatchObject({
       ok: true,
       code: "WORKSHOP_RECEIPT_COMMITTED",
     });
-    expect(verdictAt(s, real, { source: undefined })).toMatchObject({
-      ok: false,
-      code: "ORIGINAL_DERIVATION_NOT_REPRODUCED",
+    const good = retainedAuthority(s);
+    const delivered = good.delivered!;
+    const body = JSON.parse(Buffer.from(delivered.body.bytes, "base64").toString("utf8")) as {
+      purpose: string;
+      exact: { version: number };
+      pc: string;
+      refs: { key: string; version: number }[];
+    };
+    const privateKey = createPrivateKey({
+      key: Buffer.from(s.keys.privateKeyPkcs8Base64, "base64"),
+      type: "pkcs8",
+      format: "der",
     });
-    const retained = s.signed.exportAuthorizations();
-    const tampered = signedWorkshopLaneX(s.keys, true);
-    const signature = Buffer.from(retained.delivered!.body.signature, "base64");
-    signature[0] = signature[0]! ^ 0xff;
-    tampered.importAuthorizations({
-      ...retained,
-      delivered: {
-        ...retained.delivered!,
-        body: { ...retained.delivered!.body, signature: signature.toString("base64") },
-      },
+    // a body signed by the REAL disposable key but saying something else: only the witness's own checks can refuse it
+    const resigned = (changed: unknown) => {
+      const bytes = Buffer.from(JSON.stringify(changed));
+      return {
+        bytes: bytes.toString("base64"),
+        signature: sign(null, bytes, privateKey).toString("base64"),
+      };
+    };
+    const using = (d: Partial<NonNullable<RetainedRecipientAuthority["delivered"]>>) => ({
+      ...good,
+      delivered: { ...delivered, ...d },
     });
-    expect(
-      verdictAt(s, real, { source: tampered.fixture.noticeSource.recipientSource }),
-    ).toMatchObject({ ok: false, code: "ORIGINAL_DERIVATION_NOT_REPRODUCED" });
-    const otherKeys = generateKeyPairSync("ed25519");
-    const foreignSigner = signedWorkshopLaneX(
-      {
-        ...s.keys,
-        privateKeyPkcs8Base64: otherKeys.privateKey
-          .export({ type: "pkcs8", format: "der" })
-          .toString("base64"),
-        publicKeySpkiBase64: otherKeys.publicKey
-          .export({ type: "spki", format: "der" })
-          .toString("base64"),
-      },
-      true,
-    );
-    expect(
-      verdictAt(s, real, { source: foreignSigner.fixture.noticeSource.recipientSource }),
-    ).toMatchObject({ ok: false, code: "ORIGINAL_DERIVATION_NOT_REPRODUCED" });
-    // SEAM (reported, not closed): the committed receipt does not record WHICH recipient authority backed it. The owner pins the authority's
-    // witnesses into the group's reads keyed by fact, and the signed fixture's one witness (the active PC binding) is already pinned by the host,
-    // so a detached source that merely NAMES a current fact derives the identical group. The witness therefore proves "this is exactly what the
-    // owner derives from the original prestate and the authority supplied", and is as strong as the supplied signed source (absent, foreign-keyed
-    // and tampered authorities above derive nothing). This is pinned as observed so a change in the owner's derivation is noticed.
-    const nameOnlySource: WorkshopRecipientSource = {
+    const flipped = Buffer.from(delivered.body.signature, "base64");
+    flipped[0] = flipped[0]! ^ 0xff;
+    const strangerKey = generateKeyPairSync("ed25519")
+      .publicKey.export({ type: "spki", format: "der" })
+      .toString("base64");
+    const binding = body.refs.find((r) => r.key === PLAYER_CHARACTER_BINDING_KEY)!;
+    const unqualified: [string, RetainedRecipientAuthority | undefined, string][] = [
+      [
+        "no authority at all (a name-only callback has nowhere to go)",
+        undefined,
+        "RECIPIENT_AUTHORITY_ABSENT",
+      ],
+      ["authority never retained", { ...good, delivered: null }, "RECIPIENT_AUTHORITY_ABSENT"],
+      [
+        "tampered signature",
+        using({ body: { ...delivered.body, signature: flipped.toString("base64") } }),
+        "RECIPIENT_SIGNATURE_INVALID",
+      ],
+      [
+        "a stranger's key is the trusted one",
+        { ...good, trusted_public_key_spki_base64: strangerKey },
+        "RECIPIENT_SIGNATURE_INVALID",
+      ],
+      [
+        "valid signature, other purpose",
+        using({ body: resigned({ ...body, purpose: "fixture:other" }) }),
+        "RECIPIENT_BODY_PURPOSE",
+      ],
+      [
+        "valid signature, extra field",
+        using({ body: resigned({ ...body, extra: 1 }) }),
+        "RECIPIENT_BODY_NOT_THE_SIGNED_SHAPE",
+      ],
+      [
+        "valid signature, another occurrence version",
+        using({
+          body: resigned({ ...body, exact: { ...body.exact, version: body.exact.version + 1 } }),
+        }),
+        "RECIPIENT_BODY_NOT_THIS_OCCURRENCE",
+      ],
+      [
+        "valid signature, another PC",
+        using({ body: resigned({ ...body, pc: "another-character" }) }),
+        "RECIPIENT_BODY_NOT_THIS_PC",
+      ],
+      [
+        "valid signature, no witness",
+        using({ body: resigned({ ...body, refs: [] }), refs: [] }),
+        "RECIPIENT_BODY_NO_WITNESS",
+      ],
+      [
+        "valid signature, a witness that is not the PC binding",
+        using({ body: resigned({ ...body, refs: [body.exact] }), refs: [body.exact] }),
+        "RECIPIENT_BINDING_NOT_WITNESSED",
+      ],
+      [
+        "valid signature, stale witness version",
+        using({
+          body: resigned({ ...body, refs: [{ ...binding, version: binding.version + 1 }] }),
+          refs: [{ ...binding, version: binding.version + 1 }],
+        }),
+        "RECIPIENT_WITNESS_NOT_AT_PRESTATE",
+      ],
+      // the retained metadata stored beside a VALID signed body is rebound: refs, occurrence and host each must agree with the signed body
+      [
+        "valid signature, rebound witness metadata",
+        using({ refs: [body.exact] }),
+        "RECIPIENT_METADATA_DISAGREES_WITH_THE_SIGNED_BODY",
+      ],
+      [
+        "valid signature, rebound occurrence metadata",
+        using({ occurrence: { ...body.exact, version: body.exact.version + 1 } }),
+        "RECIPIENT_METADATA_DISAGREES_WITH_THE_SIGNED_BODY",
+      ],
+      [
+        "valid signature, rebound host metadata",
+        using({ host: "another-character" }),
+        "RECIPIENT_METADATA_DISAGREES_WITH_THE_SIGNED_BODY",
+      ],
+    ];
+    for (const [label, authority, code] of unqualified)
+      expect(verdictAt(s, real, { authority }), label).toMatchObject({ ok: false, code });
+
+    // KNOWN ORIGINAL-OWNER LIMIT, labelled and NOT a pass of attribution: the owner trusts a `WorkshopRecipientSource` callback and the committed
+    // group does not record which authority backed it (the witnesses collapse into the group's pinned reads, the PC binding already being one).
+    // So the OWNER derives the IDENTICAL committed group from a callback that merely names an existing fact. The witness above therefore
+    // refuses every such source and is only a CONDITIONAL group-reproduction diagnostic on the verified signed fixture authority; the owner's
+    // equivalence is pinned here as observed so a change in the owner's derivation is noticed. No production repair is made or implied.
+    const receiptKeys = new Set([eventKey, packetKey, w.provenance_key]);
+    const prestate = {
+      campaign_id: real.head().campaign_id,
+      revision: real.head().revision - 1,
+      get: (key: string) => (receiptKeys.has(key) ? undefined : real.getFact(key)),
+    };
+    const committed = real.committedGroup(receipt.intent_id)!;
+    const nameOnly: WorkshopRecipientSource = {
       recipient: (_view, occurrence) => ({ witnesses: [occurrence], capability: null }),
     };
-    expect(verdictAt(s, real, { source: nameOnlySource })).toMatchObject({
-      ok: true,
-      code: "WORKSHOP_RECEIPT_COMMITTED",
-    });
+    expect(
+      deriveWorkshopReceipt(
+        prestate,
+        s.occurrence!.key,
+        s.signed.fixture.noticeSource.recipientSource,
+      ),
+    ).toEqual(committed);
+    expect(deriveWorkshopReceipt(prestate, s.occurrence!.key, nameOnly)).toEqual(committed);
     // a record that is not the Workshop occurrence is refused as one (the generic scheduled packet and the E1 observation are no stand-in)
     expect(verdictAt(s, real, { occurrenceKey: eventKey })).toMatchObject({
       code: "NOT_THE_WORKSHOP_OCCURRENCE",
@@ -513,7 +610,7 @@ describe("P7-E2: the Workshop addressed-notice receipt is witnessed from the jou
     });
   }, 240_000);
 
-  it("keeps broadcast exposure separate from the individualized receipt, using the genuine Epistemic owner's own events", async () => {
+  it("keeps broadcast exposure and generic bounded access routed away from the individualized receipt (ROUTE SEPARATION ONLY, not an audience-projection control)", async () => {
     const e = await seededBroadcastCampaign(tempDir());
     const broadcast = await establishBroadcast(e, 3, "event-broadcast");
     const bounded = await establishAccess(e, 4, "event-bounded");
@@ -521,7 +618,7 @@ describe("P7-E2: the Workshop addressed-notice receipt is witnessed from the jou
     const ask = (key: string) =>
       verifyWorkshopReceipt(bindWorkshopReceiptEvidence(store), {
         occurrence_key: key,
-        recipient_source: undefined,
+        authority: undefined,
         canonical_cut: CUT,
       });
     // a real BROADCAST_EXPOSURE event is never addressed receipt
@@ -529,13 +626,21 @@ describe("P7-E2: the Workshop addressed-notice receipt is witnessed from the jou
       ok: false,
       code: "BROADCAST_NOT_RECEIPT",
     });
-    // a real generic bounded access event is not the Workshop's occurrence either: it is no stand-in
+    // a real generic bounded access event is not the Workshop's occurrence either: it is no stand-in. This is route separation by occurrence
+    // type only; it is NOT a control that a different audience or a wrong-recipient projection is refused (see the OPEN todo below).
     expect(ask(accessEventKey(bounded.event_id))).toMatchObject({
       ok: false,
       code: "NOT_THE_WORKSHOP_OCCURRENCE",
     });
     await e.campaign.close();
   }, 120_000);
+
+  // OPEN, not run: no genuine audience-projection reader is readily reusable here. The Epistemic owner's BROADCAST audience is a coarse locus or
+  // population reference (F-014D 4.4), never an individual recipient, so it cannot discriminate "this PC received the notice" from "another PC
+  // did". A wrong-audience / wrong-recipient projection control therefore stays OPEN; no pass of the receipt witness is a claim about it.
+  it.todo(
+    "OPEN: a genuine audience-projection control (wrong audience / wrong recipient refused by an owner projection) is not run by this PR",
+  );
 
   it("is valid only at the head it was issued at and only in the original window: a later head or reconciliation is refused, never reconstructed", async () => {
     const { s, store } = await receipted();
@@ -548,7 +653,7 @@ describe("P7-E2: the Workshop addressed-notice receipt is witnessed from the jou
     expect(
       verifyWorkshopReceipt(stale, {
         occurrence_key: s.occurrence!.key,
-        recipient_source: s.signed.fixture.noticeSource.recipientSource,
+        authority: retainedAuthority(s),
         canonical_cut: CUT,
       }),
     ).toMatchObject({ ok: false, code: "JOURNAL_HEAD_ADVANCED" });
