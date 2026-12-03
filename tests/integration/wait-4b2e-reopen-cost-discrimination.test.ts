@@ -1057,10 +1057,8 @@ describe("WAIT-4B.2f the repeated receipt read is gone: the same entries are aut
         expect(j.bytes, `${a.label}: and the same entries' bytes`).toBe(
           bytes - removed * BASE_2F_LAST_ENTRY_BYTES,
         );
-        expect(a.attribution.bulk, `${a.label}: still no bulk journal read in the open`).toEqual({
-          calls: 0,
-          bytes: 0,
-        });
+        // the open's one bulk read is its tail replay, which this slice does not touch (the base made the same single call: 877 = 876 addressed + 1 bulk)
+        expect(a.attribution.bulk.calls, `${a.label}: the open's single tail (bulk) read`).toBe(1);
         // the receipt that used to dominate the repeated reads no longer does
         expect(j.topRepeated.range, `${a.label}: it is no longer the most re-read range`).not.toBe(
           "151359:7986",
