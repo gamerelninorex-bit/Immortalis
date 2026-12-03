@@ -339,10 +339,16 @@ export function verifyMsIntegrity(store: CampaignStore): readonly IntegrityViola
       const expected = deriveTemporalOrigin(store.head().campaign_id, ip.data, pinOf(cf), pinOf(i));
       return expected !== null && canonicalEqual(o.value, expected);
     };
+    // WAIT-4B.2f (#128; tier 2, read cost only): `last` is a const and this pass is synchronous with no write or cut transition, so its receipt revision is loop-invariant. It is read once per
+    // Completion, lazily and after the first `revision(f)` (the original evaluation order), so a missing receipt keeps the -1 sentinel and a throwing lookup surfaces from the same call as before.
+    // `revision(f)` is still read for EVERY fact (each is a distinct authenticated provenance read) and the predicate is untouched. Do NOT test the kind first: extension-owner and Workshop facts are
+    // skipped by the canonical verifier before its receipt lookup, so this read can be the only one their provenance gets.
+    let lastRevision: number | undefined;
+    const revisionOfLast = () => (lastRevision ??= revision(last));
     for (const f of all) {
       const kind = resolveKey(f.key)?.kind;
       if (
-        revision(f) < revision(last) &&
+        revision(f) < revisionOfLast() &&
         kind?.lifecycle === "SEALED" &&
         !MS_PRE_CLOCK_KINDS.has(kind.id) &&
         !(kind.id === "temporal_origin" && authenticClockOrigin(f))
