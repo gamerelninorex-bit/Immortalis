@@ -16,6 +16,7 @@
 //  * MATCHED PAIR (the discriminator): holding the history BEHIND the checkpoint fixed while only the retained facts vary (the added worlds sit in the post-checkpoint tail) still grows the read
 //    count, by re-reading one and the same range; the set of distinct entries authenticated does not change. So the growth tracks the retained-fact walk, not the depth of history behind the seed.
 //    It controls the pre-checkpoint history depth ONLY: the tail length varies with the added worlds (5, 45 and 85 replayed groups), so it is not a control of the whole tail.
+//    (WAIT-4B.2f, #128, later removed that one repeated read, so the matched pair now expects the reads NOT to grow with tail facts; see the note on that describe block. The numbers quoted above describe the base.)
 //  * SUPERSESSION (a second matched pair, over IDENTICAL checkpointed bytes): when a genuine owner stage in the tail supersedes a pre-checkpoint fact, the entry that fact named becomes
 //    historical-only and the ordinary open STOPS READING IT (read twice at zero credit, never afterwards; same journal prefix, same checkpoint, same depth). The open pays for the entries retained
 //    facts name, not for the journal's bytes. The one historical-only entry it still reads is reached only by the checkpoint loader's own constant rule-checked enumeration, never by a verifier.
@@ -440,7 +441,11 @@ describe("WAIT-4B.2e ATTRIBUTION: where the ordinary open's journal reads come f
 });
 
 describe("WAIT-4B.2e MATCHED PAIR: history behind the checkpoint FIXED at 128, only the retained facts vary (the added worlds are in the post-checkpoint tail, so the tail length varies too)", () => {
-  it("the set of entries the open authenticates does not change, yet the reads grow: the growth is the same range re-read once per retained fact, entirely in one fact-walking verifier", async () => {
+  // WAIT-4B.2f (#128) UPDATED THIS DIAGNOSTIC BASELINE WITNESS, AND ONLY THIS ONE. On the exact base (9304cf5) the reads grew with the added retained facts: exactly ONE more read of the same
+  // range (the last Completion-chain receipt) per added fact, in `verifyMsIntegrity` alone (D128 876, T40 916, T80 956 addressed calls; that range 153 / 193 / 233 times). WAIT-4B.2f reads that
+  // receipt once per verification pass instead of once per fact. The entries authenticated are unchanged and every fact's OWN provenance read is kept, so the added tail facts now add NO addressed
+  // journal read: the expectation below is the candidate's measured behaviour, not a weakened guard. Everything that proves coverage (the safeguard, the fail-closed negatives) is untouched.
+  it("the set of entries the open authenticates does not change, and neither do the reads: facts added in the tail add no addressed journal read (they added one re-read each on the base)", async () => {
     const family = [await ord("D128", 2), await ord("T40", 2), await ord("T80", 2)];
     for (const f of family) expect(f.head.checkpoint.revision, f.label).toBe(128);
     // the retained facts vary (each added revision is exactly one retained current fact) while the checkpointed history does not
@@ -468,23 +473,18 @@ describe("WAIT-4B.2e MATCHED PAIR: history behind the checkpoint FIXED at 128, o
         [...f.attribution.revisionsRead].sort((x, y) => x - y),
         `${f.label}: the very same entries`,
       ).toEqual([...base.attribution.revisionsRead].sort((x, y) => x - y));
-      // ...yet the reads grew, and ALL the growth is one range re-read (the single most-re-read range, the same range as in the base) in ONE fact-walking verifier
-      expect(j.calls, `${f.label}: reads grew`).toBeGreaterThan(base.attribution.journal.calls);
-      expect(j.topRepeated.range, `${f.label}: the same most-re-read range`).toBe(
-        base.attribution.journal.topRepeated.range,
+      // ...and so are the reads: the repeated per-fact re-read of one receipt (the growth on the base) is gone, so facts added in the tail change no addressed journal read in any phase
+      expect(added, `${f.label}: facts were added`).toBeGreaterThan(0);
+      expect(j.calls, `${f.label}: reads do not grow with tail facts`).toBe(
+        base.attribution.journal.calls,
       );
-      expect(
-        j.topRepeated.count - base.attribution.journal.topRepeated.count,
-        `${f.label}: that range is re-read once per added retained fact`,
-      ).toBe(added);
-      expect(
-        j.calls - base.attribution.journal.calls,
-        `${f.label}: the whole increase is that range`,
-      ).toBe(added);
-      const moved = Object.keys({ ...j.byPhase, ...base.attribution.journal.byPhase }).filter(
-        (ph) => (j.byPhase[ph] ?? 0) !== (base.attribution.journal.byPhase[ph] ?? 0),
+      expect(j.bytes, `${f.label}: bytes do not grow with tail facts`).toBe(
+        base.attribution.journal.bytes,
       );
-      expect(moved, `${f.label}: the increase is in one verifier`).toEqual(["verifyMsIntegrity"]);
+      expect(j.topRepeated, `${f.label}: the most-re-read range is unchanged`).toEqual(
+        base.attribution.journal.topRepeated,
+      );
+      expect(j.byPhase, `${f.label}: no phase moved`).toEqual(base.attribution.journal.byPhase);
     }
     console.info(
       `WAIT-4B.2e MATCHED PAIR (checkpoint fixed at 128): ${JSON.stringify(family.map((f) => ({ label: f.label, revisions: f.head.revision, retainedFacts: f.coverage.retainedFacts, retainedBehindCheckpoint: f.coverage.retainedBehindCheckpoint, calls: f.attribution.journal.calls, uniqueRanges: f.attribution.journal.uniqueRanges, topRepeated: f.attribution.journal.topRepeated, byPhase: f.attribution.journal.byPhase, replayedGroups: f.attribution.replayedGroups, ms: f.attribution.ms })))}`,
@@ -1006,5 +1006,107 @@ describe("WAIT-4B.2e EXACT EVIDENCE LIMITATION: why no history-only matched fixt
     } finally {
       await h0.campaign.close();
     }
+  }, 600_000);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// WAIT-4B.2f (#128) — the redundant-receipt-read elimination, measured against the RECORDED BASE. T1 MECHANISM ONLY. The BASE figures are the exact-base (9304cf5, `ms-setup/integrity.ts` blob 15812bbe) measurements
+// of THIS rig at each depth and credit count, reproduced on that base twice (a plain run and a same-byte run that opened identical closed package bytes under the verbatim base verifier and the candidate). They are
+// recorded witnesses of the base, not thresholds for any later build: a later repair that reads less replaces them with its own measurement.
+//
+// WHAT IS ASSERTED: (1) what the open AUTHENTICATES is unchanged: the same distinct ranges and distinct bytes at every depth and credit count, and every retained fact behind the checkpoint is still authenticated (the coverage
+// safeguard above is untouched); (2) the reads that went away are exactly the repeated read of the ONE receipt `verifyMsIntegrity` re-read for every fact: base calls minus the candidate's equals the retained facts minus the first
+// (that receipt is still read once, as its own fact's receipt is), in bytes the same number of that receipt's entry; (3) it happened in `verifyMsIntegrity` alone: no other phase moved; (4) the bulk journal counters stay zero.
+// NOT claimed: bounded ordinary reopen, any SLA, that the remaining repeated reads (which are the other verifiers' own, per fact) are acceptable, or cost closure. The ordinary-open cost HOLD stays.
+const BASE_2F = {
+  D128: {
+    0: [882, 5_973_260, 127, 607_474],
+    2: [876, 5_924_883, 126, 600_517],
+    5: [896, 6_071_594, 126, 600_517],
+  },
+  D256: {
+    0: [1266, 7_851_994, 255, 1_035_736],
+    2: [1260, 7_803_617, 254, 1_028_779],
+    5: [1280, 7_950_328, 254, 1_028_779],
+  },
+  D384: {
+    0: [1650, 9_730_778, 383, 1_464_024],
+    2: [1644, 9_682_401, 382, 1_457_067],
+    5: [1664, 9_829_112, 382, 1_457_067],
+  },
+} as const;
+/** the byte length of the one journal entry whose receipt the base re-read for every fact (the last Completion-chain fact's), observed on the base as the most re-read range */
+const BASE_2F_LAST_ENTRY_BYTES = 7986;
+
+describe("WAIT-4B.2f the repeated receipt read is gone: the same entries are authenticated, the surplus reads are not performed (three depths x zero/partial/complete credit)", () => {
+  it.each(["D128", "D256", "D384"] as const)(
+    "%s: every credit count reads (retained facts - 1) fewer addressed entries than the base, authenticates the same distinct entries, and moves no other phase",
+    async (name) => {
+      for (const k of CREDITS) {
+        const [calls, bytes, uniqueRanges, uniqueBytes] = BASE_2F[name][k];
+        const a = await ord(name, k);
+        const j = a.attribution.journal;
+        const removed = a.coverage.retainedFacts - 1;
+        expect(a.coverage.notAuthenticated, `${a.label}: coverage`).toEqual([]);
+        expect(j.uniqueRanges, `${a.label}: same distinct ranges`).toBe(uniqueRanges);
+        expect(j.uniqueBytes, `${a.label}: same distinct bytes`).toBe(uniqueBytes);
+        expect(j.distinctRevisions, `${a.label}: one range per distinct entry`).toBe(uniqueRanges);
+        expect(j.calls, `${a.label}: the base's calls less the repeated receipt reads`).toBe(
+          calls - removed,
+        );
+        expect(j.bytes, `${a.label}: and the same entries' bytes`).toBe(
+          bytes - removed * BASE_2F_LAST_ENTRY_BYTES,
+        );
+        expect(a.attribution.bulk, `${a.label}: still no bulk journal read in the open`).toEqual({
+          calls: 0,
+          bytes: 0,
+        });
+        // the receipt that used to dominate the repeated reads no longer does
+        expect(j.topRepeated.range, `${a.label}: it is no longer the most re-read range`).not.toBe(
+          "151359:7986",
+        );
+        expectNoJournalWork(a.proof, a.label);
+      }
+    },
+    600_000,
+  );
+
+  it("only verifyMsIntegrity's reads changed: every other phase reads exactly what it read on the base, and the removal is linear in the retained facts", async () => {
+    const [a, b, c] = [await ord("D128", 2), await ord("D256", 2), await ord("D384", 2)];
+    // the exact-base per-phase addressed reads at k=2 (base): canonical, loader and the three small verifiers did not move; the MS verifier carried every removed read
+    const BASE_PHASE = {
+      D128: { verifyMsIntegrity: 667, verifyCanonicalIntegrity: 165 },
+      D256: { verifyMsIntegrity: 923, verifyCanonicalIntegrity: 293 },
+    } as const;
+    for (const [x, ph] of [
+      [a, BASE_PHASE.D128],
+      [b, BASE_PHASE.D256],
+    ] as const) {
+      expect(x.attribution.journal.byPhase["verifyCanonicalIntegrity"], x.label).toBe(
+        ph.verifyCanonicalIntegrity,
+      );
+      expect(x.attribution.journal.byPhase["verifyMsIntegrity"], x.label).toBe(
+        ph.verifyMsIntegrity - (x.coverage.retainedFacts - 1),
+      );
+      for (const other of [
+        "loader",
+        "verifyPcPhysicalLocusCustodyIntegrity",
+        "verifyRefereeIntegrity",
+        "verifyGipIntegrity",
+      ])
+        expect(x.attribution.journal.byPhase[other], `${x.label}: ${other}`).toBe(
+          a.attribution.journal.byPhase[other],
+        );
+    }
+    const per = (x: Ordinary, y: Ordinary) =>
+      (y.attribution.journal.calls - x.attribution.journal.calls) /
+      (y.coverage.retainedFacts - x.coverage.retainedFacts);
+    console.info(
+      `WAIT-4B.2f MARGINAL addressed reads per added retained fact behind the checkpoint (base was ${(1260 - 876) / (267 - 139)} -> ${(1644 - 1260) / (395 - 267)}): ${JSON.stringify({ D128toD256: per(a, b), D256toD384: per(b, c) })}`,
+    );
+    expect(per(a, b), "the marginal reads per retained fact are one fewer than the base").toBe(
+      (1260 - 876) / (267 - 139) - 1,
+    );
+    expect(per(b, c)).toBe(per(a, b));
   }, 600_000);
 });

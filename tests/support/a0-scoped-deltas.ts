@@ -61,9 +61,11 @@ export const A0_SCOPED_DELTAS: Readonly<
     base: "97fce41b09626dc1d6cdcb9b45f5b06fe2578632722f3ec0a3e1e6c6c03c03f8",
     head: "b111f0d09cbe0f2a335cff8fc2c63c06cd82a9541e12cd74a0c69b4162aae122",
   },
+  // RE-BASELINED by WAIT-4B.2f (#128, a later slice; the header of this table says a later change updates this table only): the head is the present-day identity of the file with the loop-invariant
+  // last-receipt read taken out of the per-fact loop. Its A0 end state (a0c77f74...) is recorded, by hash, length and diff scope, as the base of that transition in tests/support/wait-4b2f-scoped-deltas.ts.
   "packages/engine/src/ms-setup/integrity.ts": {
     base: "9f15bf0ffd39f386e608a3a64825fc0bbab5c082bfd42ac0a6960700c1876894",
-    head: "a0c77f7498de4f4a7b1706f44fbacdc3c65931d561fec43663bb4c94a727e2cc",
+    head: "4e075402588b0d4295b35d4d43379c31a8fe6de9dd3d50b2e6416102765fdbdf",
   },
   "packages/engine/src/ms-setup/prefix.ts": {
     base: "daebf3a72475f89511ba08be7ffb258c5e1d0dc1e082014be36cc732b6c4f79e",
