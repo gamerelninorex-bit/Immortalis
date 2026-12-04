@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson, TEMPORAL_STATE_KEY, type CommitGroup } from "@immortalis/contracts";
 import {
   CampaignCore,
+  CanonicalCampaign,
   canonicalAdmission,
   createFileCampaign,
+  nodeFs,
   openFileCampaign,
   sha256Canonical,
   type FileCampaignStore,
@@ -25,6 +27,7 @@ import {
   must,
   tempDir,
   FIXTURE_ADMISSION,
+  SYNTH_EXTENSION,
 } from "./b2-support.ts";
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
@@ -281,6 +284,50 @@ it("R4-G3 upgrades an earlier policy, then reuses its matched seed and strictly 
   expect(rebuilt.listFacts()).toEqual(facts);
   await rebuilt.close();
 });
+
+it.each([128, 129])(
+  "R4-G3 refuses a successor at revision %i that fails its preparing open before replacing the old checkpoint",
+  async (revision) => {
+    const rig = await seededRig(tempDir());
+    for (let n = rig.store.head().revision; n < revision; n++)
+      await must(rig.store.commit(foreignGroup(n + 6000)));
+    const head = rig.store.head();
+    await rig.campaign.close();
+    rewriteCheckpoint(rig.dir, (cp) => {
+      cp.verification_policy = String(cp.verification_policy).replace(verifierSegment, "");
+      delete cp.health_guard_seed;
+    });
+    const manifestPath = join(rig.dir, "manifest.json");
+    const snapshotPath = join(rig.dir, manifestOf(rig.dir).head.state_file);
+    const successorPath = join(rig.dir, `state.${String(head.revision).padStart(10, "0")}.json`);
+    const oldManifest = readFileSync(manifestPath);
+    // Valid JSON whose bytes would change if the upgrade rewrote the published snapshot in place.
+    const oldSnapshot = Buffer.concat([readFileSync(snapshotPath), Buffer.from("\n")]);
+    writeFileSync(snapshotPath, oldSnapshot);
+    let lookups = 0;
+
+    const opened = await CanonicalCampaign.open(rig.dir, {
+      audit: true,
+      extension: SYNTH_EXTENSION,
+      testkitFixtureAdmission: FIXTURE_ADMISSION,
+      fs: {
+        ...nodeFs,
+        // The byte read-back alone can succeed. The successor's own open must also find the snapshot.
+        fileSize: (path, options) =>
+          path === successorPath && ++lookups > (successorPath === snapshotPath ? 1 : 0)
+            ? Promise.resolve(null)
+            : nodeFs.fileSize(path, options),
+      },
+    });
+    if (opened.ok) await opened.value.close();
+    expect(readFileSync(manifestPath).equals(oldManifest)).toBe(true);
+    expect(readFileSync(snapshotPath).equals(oldSnapshot)).toBe(true);
+    expect(opened).toMatchObject({ ok: false, error: { code: "MISSING_STATE" } });
+    const retried = await must(reopen(rig.dir));
+    expect(retried.store.head()).toEqual(head);
+    await retried.close();
+  },
+);
 
 it("R4-G2 preserves inert detached-core progress and holds an unseeded evidence reader", async () => {
   const dir = tempDir();

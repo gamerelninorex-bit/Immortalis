@@ -710,8 +710,13 @@ export async function loadCheckpoint(
           "INTEGRITY_STATE",
           "strict replay did not establish the condition guard prefix",
         );
-      const snapshot = Buffer.from(`${canonicalJson(stateToFile(core.state))}\n`);
-      await fs.writeFileDurable(join(dir, stateFile), snapshot);
+      // The strict replay already verified a snapshot at this revision. During the first G seed
+      // upgrade, keep the published file intact if the successor would use the same path.
+      if (!seedingHealthGuard || stateFile !== h.state_file)
+        await fs.writeFileDurable(
+          join(dir, stateFile),
+          `${canonicalJson(stateToFile(core.state))}\n`,
+        );
       const { self_sha256: oldSeal, ...body } = m;
       void oldSeal;
       const fresh = seal({
@@ -740,21 +745,15 @@ export async function loadCheckpoint(
       });
       if ((await lock.check()) !== "owned")
         throw new Error("writer authority lost during checkpoint verification");
-      if (seedingHealthGuard) {
-        // The first G seed comes from the strict replay above. Read back its exact snapshot before proving the index.
-        if (!(await fs.readFile(join(dir, stateFile))).equals(snapshot))
-          return fail("INTEGRITY_STATE", "policy successor snapshot differs from strict replay");
-      } else {
-        const successor = await loadCheckpoint(
-          dir,
-          fs,
-          lock,
-          { ...requested, audit: false },
-          fresh,
-          true,
-        );
-        if (!successor.ok) return successor;
-      }
+      const successor = await loadCheckpoint(
+        dir,
+        fs,
+        lock,
+        { ...requested, audit: false },
+        fresh,
+        true,
+      );
+      if (!successor.ok) return successor;
       await proveSuccessor(dir, fs, index, fresh, verifiedEntries, strictBytesSha256);
       if ((await lock.check()) !== "owned")
         throw new Error("writer authority lost before checkpoint publication");

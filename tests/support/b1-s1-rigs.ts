@@ -45,7 +45,6 @@ import { at } from "@immortalis/testkit";
 import { GM_INTERPRETED_PC_WAIT } from "../../packages/contracts/src/temporal-gm-wait.ts"; // the merged B0 module; unexported from the contracts index
 import {
   emptyHealthProjection,
-  HEALTH_GUARD_CHECKPOINT_SEGMENT,
   healthSeedDigest,
 } from "../../packages/engine/src/temporal/health-guard.ts";
 import {
@@ -160,14 +159,13 @@ export function stampCheckpointPolicy(dir: string, policy: string): void {
   const checkpoint = m.head.checkpoint;
   checkpoint.verification_policy = policy;
   // This test matrix simulates a checkpoint earned by the selected inert verifier. Its G fold is empty.
-  if (policy.includes(HEALTH_GUARD_CHECKPOINT_SEGMENT))
-    checkpoint.health_guard_seed = healthSeedDigest(
-      m.campaign_id,
-      checkpoint.revision,
-      checkpoint.journal_head_sha256,
-      policy,
-      emptyHealthProjection,
-    );
+  checkpoint.health_guard_seed = healthSeedDigest(
+    m.campaign_id,
+    checkpoint.revision,
+    checkpoint.journal_head_sha256,
+    policy,
+    emptyHealthProjection,
+  );
   const { self_sha256: old, ...body } = m;
   void old;
   writeFileSync(
