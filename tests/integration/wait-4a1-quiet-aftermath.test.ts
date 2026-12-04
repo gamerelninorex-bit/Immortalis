@@ -619,6 +619,7 @@ describe("WAIT-4A.1 original generations are frozen history: G1 replays unchange
       "PEOPLE_1B_INTEGRATED_DRAFT_160",
       "SOC_1A_INTEGRATED_DRAFT_162",
       "PRE_HEALTH_G_DRAFT",
+      "PRE_P5_S0_DRAFT",
     ]);
     const fwd = workshopCandidates(
       { ...inputs, laneX: { economyDraft: false, choiceSha256: "b".repeat(64) } },
@@ -637,6 +638,7 @@ describe("WAIT-4A.1 original generations are frozen history: G1 replays unchange
       "PEOPLE_1B_INTEGRATED_FORWARD_160",
       "SOC_1A_INTEGRATED_FORWARD_162",
       "PRE_HEALTH_G_FORWARD",
+      "PRE_P5_S0_FORWARD",
     ]);
   });
 

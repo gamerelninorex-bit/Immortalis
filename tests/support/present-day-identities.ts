@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 
 export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
-    "e51ad3adbea3a7d850a626ce84f08e13b42f691acc7c023b66bbd4d37c20480e",
+    "5cfe5467d9ccb629f2fc2e6185733fed1d8b2fae27758bc5d95495048bb9e0ab",
   "packages/contracts/src/referee.ts":
     "dd4a8a062d31e17ef5879edf8edf6be5ea625209910a70368a5d5a99fcf176f9",
   "packages/engine/src/epistemic/observation.ts":
@@ -16,7 +16,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/index.ts":
     "eceef22d0045ce18c13e3ff29ea8b1fc0330e06c28d8becb1e278612b94d9973",
   "packages/engine/src/owners/admission.ts":
-    "848fe359a440bff9e2161e8fa1e301e98f8250289c540529af4d105c21875b16",
+    "83e8963ca1ccfe0fee44ac43aab72657cf07c43fcfb4a60b32f1fda925507618",
   "packages/engine/src/referee/adapter.ts":
     "366444215f6558c8a407407b86a8a2332560e5093640ab30830d116e39a74314",
   "packages/engine/src/referee/admission.ts":
@@ -30,7 +30,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/world/fallback-custody.ts":
     "89a02e4ef44529557c7eb5564e5a3b29b33eb2b11f1aaac1149151c9ef8cf49f",
   "packages/engine/src/world/integrity.ts":
-    "09cbd5bd9f32fd2e9648067f3b87eafca1dd1d98032b4fa77ff44abdcaebee5e",
+    "205b87911330d319a312aab49bc1a5962ee91b9dbea6548e92233cb543328949",
   "packages/operator/src/cli.ts":
     "16308641df121ebd22cce835dcfb1d6e72b7a73cbc382cefdb5d8e4bedcbfe73",
   "packages/operator/src/confirmation.ts":

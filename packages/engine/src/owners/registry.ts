@@ -221,6 +221,8 @@ import {
   WorldCorridorSchema,
   WorldLocusSchema,
   WorldProfileSchema,
+  WorldWorkshopPickupPossessionSchema,
+  FACET_WORLD_WORKSHOP_PICKUP_POSSESSION,
   type SourceRef,
   type ValueSchema,
 } from "@immortalis/contracts";
@@ -420,6 +422,10 @@ export const WORLD_FALLBACK_FACT_KIND_IDS = ["world_fallback_entity"] as const;
 export const WORLD_ENTITY_TRANSITION_FACT_KIND_IDS = ["world_entity_transition"] as const;
 export const WORLD_ACTOR_COUPLING_FACT_KIND_IDS = ["world_actor_coupling"] as const;
 export const WORLD_PC_LOCUS_CUSTODY_FACT_KIND_IDS = ["world_pc_locus_custody"] as const;
+/** P5 S0: the DORMANT workshop pickup possession relation (inert shape only; no writer): see `WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS`. */
+export const WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KIND_IDS = [
+  "world_workshop_pickup_possession",
+] as const;
 export const WORLD_SCENE_FACT_KIND_IDS = ["world_pc_current_viewing"] as const;
 export const WORLD_ACTOR_PRESENCE_FACT_KIND_IDS = [
   "actor_setup_placement",
@@ -562,6 +568,7 @@ export type FactKindId =
   | (typeof WORLD_ENTITY_TRANSITION_FACT_KIND_IDS)[number]
   | (typeof WORLD_ACTOR_COUPLING_FACT_KIND_IDS)[number]
   | (typeof WORLD_PC_LOCUS_CUSTODY_FACT_KIND_IDS)[number]
+  | (typeof WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KIND_IDS)[number]
   | (typeof WORLD_SCENE_FACT_KIND_IDS)[number]
   | (typeof WORLD_ACTOR_PRESENCE_FACT_KIND_IDS)[number]
   | (typeof WORLD_AUDITORY_PREMISES_FACT_KIND_IDS)[number]
@@ -1175,6 +1182,61 @@ export const WORLD_ENTITY_TRANSITION_FACT_KINDS: readonly FactKind[] = [
     keyPattern: new RegExp(`^world/${ID}/entity/${ID}/transition$`),
     valueSchema: EntityTransitionCloseSchema,
     rule: WORLD_ENTITY_TRANSITION_RULE,
+  },
+];
+
+/**
+ * P5 S0 — the exact ratified sources of the DORMANT workshop pickup possession relation (Notion native pins). None is a spec-lock
+ * pin: `spec/f027/spec-lock.json` is frozen for this construction and is not edited, so the citation below carries an
+ * `effective_basis` that names the design-only ratification and never `pinned-by-spec-lock`.
+ */
+export const P5_POSSESSION_RATIFICATION_SOURCE = {
+  artifact: "https://app.notion.com/p/42c20af901e0812bae8dd26149ce0545",
+  native_pin: "2026-12-04T01:21:48.455Z",
+} as const;
+const P5_POSSESSION_RATIFIED_LINEAGE = `Sovereign ratification of P5-A + P5-B One Released Workshop Durable, 4 Dec 2026, DESIGN ONLY, native pin ${P5_POSSESSION_RATIFICATION_SOURCE.native_pin} (${P5_POSSESSION_RATIFICATION_SOURCE.artifact}), fetch identity 2026-12-04T01:21:48.482Z: "P5-B — Physical possession: express new World-State owner scope for a separate create-only same-locus possession relation keyed to the conserved reference and release; atomic single use, no modification of the original accepted entity, no automatic legal title, Economy holding, inventory, carry or transfer. The no-carry fence and original-history verification are mandatory."`;
+const P5_POSSESSION_RED_LINEAGE =
+  "RED Independent Source Review — P5 One Released Workshop Durable, native pin 2026-12-04T01:13:16.316Z (https://app.notion.com/p/42c20af901e0813f8fa4e3387dbfa990), §1 K-1 and K-2 (a PC–object physical possession relation is a NEW, express World-State owner-scope grant; it is a separate create-only fact keyed to the conserved reference, and the accepted entity is not versioned) and §3 clause 5 (Possession)";
+const P5_POSSESSION_S0_LINEAGE =
+  "BLUE P5 Assignment C §7 S0 — inert shape for the ratified World-State possession relation, fetch identity 2026-12-04T05:57:29.478Z (https://app.notion.com/p/42c20af901e08174a37df85889dbb57f); pinned PASS brief https://github.com/gamerelninorex-bit/Immortalis/issues/124#issuecomment-7415352702 and Sovereign construction order https://github.com/gamerelninorex-bit/Immortalis/issues/124#issuecomment-7415419724, cited as the construction objective and acceptance boundary only (NOT a game-design source, NOT a spec-lock pin). S0 admits no writer, endpoint, stage, profile, allowlist entry or owner-capability grant; its field and key spellings are BLUE TECHNICAL ENCODINGS of the ratified clauses and await independent BLUE exact-HEAD review";
+
+/**
+ * The governing rule of the dormant possession kind: P5-B (the express new World-State possession facet: a separate create-only
+ * same-locus relation keyed to the conserved reference, no title, Economy holding, inventory, carry or transfer) with RED §3 clause 5.
+ * The rule is registered so the shape has one owner, one address and one citation; it authorizes NO write in S0.
+ */
+export const WORLD_WORKSHOP_PICKUP_POSSESSION_RULE: SourceRef = {
+  artifact: P5_POSSESSION_RATIFICATION_SOURCE.artifact,
+  native_pin: P5_POSSESSION_RATIFICATION_SOURCE.native_pin,
+  clause:
+    "P5-B Physical possession (a separate create-only same-locus World-State possession relation keyed to the conserved reference and release; the original accepted entity is not modified; no automatic legal title, Economy holding, inventory, carry or transfer; the no-carry fence and original-history verification are mandatory); RED §3 clause 5 (Possession); BLUE Assignment C §7 S0 (inert shape and refusal only)",
+  authority_lineage: [
+    P5_POSSESSION_RATIFIED_LINEAGE,
+    P5_POSSESSION_RED_LINEAGE,
+    P5_POSSESSION_S0_LINEAGE,
+    RUNTIME_TRANSLATION_LINEAGE,
+  ],
+  effective_basis: "sovereign-ratified-design-only-prospective-inert-shape-only",
+  supersedes: null,
+};
+
+/**
+ * SEALED and DORMANT: the sole address is `world/<worldId>/pickup-possession/<conservedReference>` (a release, version or request
+ * identity is never part of it), so a second possession of the same conserved object is a version conflict, never a sibling. No
+ * admission, stage, endpoint, profile or capability writes this kind in S0: the commit core refuses the whole reserved
+ * `world/<worldId>/pickup-possession` subtree before any admission policy is consulted (see `owners/pickup-possession.ts`).
+ */
+export const WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS: readonly FactKind[] = [
+  {
+    id: "world_workshop_pickup_possession",
+    owner: OWNER_WORLD_STATE,
+    facet: FACET_WORLD_WORKSHOP_PICKUP_POSSESSION,
+    im: "IM-03",
+    rc: ["RC-02"],
+    lifecycle: "SEALED",
+    keyPattern: new RegExp(`^world/${ID}/pickup-possession/${ID}$`),
+    valueSchema: WorldWorkshopPickupPossessionSchema,
+    rule: WORLD_WORKSHOP_PICKUP_POSSESSION_RULE,
   },
 ];
 
@@ -4196,6 +4258,8 @@ export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...MS_FACT_KINDS,
   ...FREIGHT_FACT_KINDS,
   ...PC_STANDING_LEDGER_FACT_KINDS,
+  // P5 S0: the one dormant World-State possession kind, appended last so every earlier registry order is untouched.
+  ...WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS,
 ];
 
 export const factKind = (id: FactKindId): FactKind => {

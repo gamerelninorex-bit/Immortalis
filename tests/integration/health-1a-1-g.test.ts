@@ -46,6 +46,9 @@ import {
 const lockMessage = "reserved condition enrollment surface";
 const base = "health-guard-g4";
 const verifierSegment = "+HEALTH-1A-1-G-CHECKPOINT-V1";
+// P5 S0 appends its own additive checkpoint-only segment after G's; the pre-G policy these tests rewrite to carries neither
+const possessionSegment = "+P5-S0-INERT-POSSESSION-V1";
+const laterSegments = verifierSegment + possessionSegment;
 const reserved = [
   ["health/actor/pc bad/hearing/condition/condition", false],
   ["world/w/locus/l/acoustic-emission/a", { emission_class_id: null }],
@@ -226,10 +229,10 @@ it("R4-G3 upgrades an earlier policy, then reuses its matched seed and strictly 
   expect(FIXTURE_ADMISSION.checkpointVerifierId).toBe(
     FIXTURE_ADMISSION.historyVerificationId +
       "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1" +
-      verifierSegment,
+      laterSegments,
   );
   rewriteCheckpoint(rig.dir, (cp) => {
-    cp.verification_policy = String(cp.verification_policy).replace(verifierSegment, "");
+    cp.verification_policy = String(cp.verification_policy).replace(laterSegments, "");
     delete cp.health_guard_seed;
   });
   const auditDir = copyPackage(rig.dir);
@@ -294,7 +297,7 @@ it.each([128, 129])(
     const head = rig.store.head();
     await rig.campaign.close();
     rewriteCheckpoint(rig.dir, (cp) => {
-      cp.verification_policy = String(cp.verification_policy).replace(verifierSegment, "");
+      cp.verification_policy = String(cp.verification_policy).replace(laterSegments, "");
       delete cp.health_guard_seed;
     });
     const manifestPath = join(rig.dir, "manifest.json");

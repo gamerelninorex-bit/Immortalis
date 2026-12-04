@@ -78,6 +78,8 @@ export interface IntegrityViolation {
     | "ACTOR_PRESENCE_STATE"
     /** GM-led first play: the owner-published current viewing circumstance: see verifySceneIntegrity */
     | "SCENE_STATE"
+    /** P5 S0: a persisted record on the dormant workshop pickup possession surface, which has no writer: see verifyCanonicalIntegrity */
+    | "POSSESSION_NOT_ADMITTED"
     /** S1-P1 raw sensory states, acoustic emissions and typed acoustic profiles: see verifyAuditoryPremisesIntegrity */
     | "AUDITORY_PREMISES_STATE"
     /** World-State active-PC post-handover physical-locus custody: see verifyPcPhysicalLocusCustodyIntegrity */
@@ -226,6 +228,16 @@ export function verifyCanonicalIntegrity(
       continue;
     }
     const { kind, ids } = resolved;
+    // P5 S0: the possession kind is registered so the shape has one owner, one address and one citation, but NO writer exists, so a
+    // persisted record of it is fabricated by construction: it is never a canonical fact of this build, however well it is shaped.
+    if (kind.id === "world_workshop_pickup_possession") {
+      bad(
+        fact.key,
+        "POSSESSION_NOT_ADMITTED",
+        "the workshop pickup possession surface is dormant: no writer exists, so a persisted record is fabricated",
+      );
+      continue;
+    }
     if (fact.owner !== kind.owner || fact.facet !== kind.facet) {
       bad(fact.key, "WRONG_OWNER_FACET", `owner/facet is not ${kind.owner}/${kind.facet}`);
       continue;

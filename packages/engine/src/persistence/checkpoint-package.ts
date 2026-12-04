@@ -15,6 +15,7 @@ import {
   Sha256,
   canonicalJson,
   fail,
+  isReservedWorldWorkshopPickupPossessionWrite,
   ok,
   type CommitGroup,
   type CommitReceipt,
@@ -516,6 +517,13 @@ export async function loadCheckpoint(
   )
     return fail("INTEGRITY_STATE", "checkpoint state digest mismatch");
   if (!options.audit && [...state.facts.values()].some(isReservedHealthWrite))
+    options = { ...options, audit: true };
+  // P5 S0: no writer of the dormant possession surface exists, so a checkpoint state that holds any fact on it is never trusted warm:
+  // one strict replay from genesis judges every entry at its actual prestate, where the commit core refuses the surface.
+  if (
+    !options.audit &&
+    [...state.facts.values()].some(isReservedWorldWorkshopPickupPossessionWrite)
+  )
     options = { ...options, audit: true };
   // F-014B B2 W2: a checkpoint that holds an ACTIVE GM wait (or custody facts that do not cohere) carries no ordered original-interval
   // proof, so it is never trusted warm: ONE strict replay from genesis rebuilds the interval at its actual prestates before any

@@ -238,6 +238,8 @@ describe("registry: every key space has exactly one owner/facet and there is no 
           "world_scene_closure",
           "world_site_condition",
           "world_source_condition",
+          // P5 S0 (dormant, inert): one more facet of the same owner for the workshop pickup possession kind
+          "world_workshop_pickup_possession",
         ],
       ],
       // IM-07 (twenty-eighth slice): the PC capability profile is a second FACET of the one existing PC owner, never a second PC owner

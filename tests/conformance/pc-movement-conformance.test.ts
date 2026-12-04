@@ -256,6 +256,8 @@ describe("IA-03 owner exclusivity: one facet and two kinds under the existing PC
       "world_site_condition",
       "world_governing_premise",
       "world_governing_premise_head",
+      // P5 S0 (dormant, inert): the one sealed possession kind, under its own new facet of the same owner
+      "world_workshop_pickup_possession",
     ]);
     expect(ALL_FACT_KINDS.filter((k) => k.owner === "logistics").map((k) => k.id)).toEqual([
       "logistics_commitment",
