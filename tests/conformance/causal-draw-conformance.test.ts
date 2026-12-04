@@ -407,9 +407,11 @@ describe("explicit exclusions: nothing outside the bounded slice was implemented
 
   it("no Temporal-specific stochastic mechanic, provider adoption or generic RNG service exists: the temporal modules never name a draw, and the layer exports no `random`/`rng` facility", () => {
     for (const f of readdirSync("packages/engine/src/temporal")) {
-      expect(code(`packages/engine/src/temporal/${f}`), f).not.toMatch(
-        /draw|entropy|seed|stochastic/i,
-      );
+      const source = code(`packages/engine/src/temporal/${f}`);
+      // G3's seed digest identifies a verified checkpoint prefix.
+      const mechanics =
+        f === "health-guard.ts" ? source.replaceAll(/\bhealthSeedDigest\b/g, "") : source;
+      expect(mechanics, f).not.toMatch(/draw|entropy|seed|stochastic/i);
     }
     for (const f of DRAW_SOURCES) {
       expect(code(f), f).not.toMatch(

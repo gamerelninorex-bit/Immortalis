@@ -54,6 +54,7 @@ import { canonicalEqual } from "../hash.ts";
 import { gipEnrollmentPendingViolation } from "../gip/declaration.ts";
 import { TEMPORAL_CAPTURED_V2_GENESIS_RULE } from "../initial-setup/rules.ts";
 import { continuationRequestViolation } from "./admission.ts";
+import { HEALTH_GUARD_HELD, healthAdvanceHeldAtStore } from "./health-guard.ts";
 import { freightDispatchPendingViolation } from "../freight/dispatch-fence.ts";
 import {
   TEMPORAL_PC_COLLECTION_LAPSE_RETIREMENT_RULE,
@@ -525,6 +526,8 @@ export class TemporalCoordinator {
     const state = stateTyped.value;
     const t0 = state.canonical_time;
     const target = req.requested.target;
+    if (healthAdvanceHeldAtStore(this.#store, target))
+      return failure("ENROLLMENT_PENDING", HEALTH_GUARD_HELD.message);
 
     if (target) {
       const c = compareTime(t0, target);

@@ -461,6 +461,20 @@ const WORKSHOP_GENERATION_162_INTEGRATED_FORWARD: WorkshopGeneration = Object.fr
   catalogueSha256: WORKSHOP_162_INTEGRATED_CATALOGUE_SHA256,
 });
 
+/** Main 1d734c6 used the 4A.2b identities for both classes under this exact catalogue. */
+const WORKSHOP_PRE_HEALTH_G_CATALOGUE_SHA256 =
+  "1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f";
+const WORKSHOP_PRE_HEALTH_G_DRAFT: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_DRAFT,
+  id: "PRE_HEALTH_G_DRAFT",
+  catalogueSha256: WORKSHOP_PRE_HEALTH_G_CATALOGUE_SHA256,
+});
+const WORKSHOP_PRE_HEALTH_G_FORWARD: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_FORWARD,
+  id: "PRE_HEALTH_G_FORWARD",
+  catalogueSha256: WORKSHOP_PRE_HEALTH_G_CATALOGUE_SHA256,
+});
+
 /**
  * The generation a build writes NEW history under. Today it spells exactly G0's recipe from the live constants; a successor
  * generation changes THIS entry (its recipe and its catalogue pointer) in the same change that appends G0's frozen entry above
@@ -501,8 +515,8 @@ export const workshopEconomyForwardGeneration = (
 
 /**
  * The version of the historical verifier that selects an original policy. A workshop admission's checkpoint-cache identity is its recorded identity plus
- * this segment, so a checkpoint earned before the resolver existed is replayed strictly once instead of being trusted. Any change to the registry or to
- * how a lineage is bound is a change to this verifier and MUST move this version.
+ * this segment and a digest of the candidate registry, so a checkpoint earned under a different resolver or registry is replayed
+ * strictly instead of being trusted. A change to the binding algorithm must move this version.
  */
 export const WORKSHOP_RESOLVER_VERIFIER_SEGMENT = "+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V11";
 
@@ -543,6 +557,8 @@ export function workshopCandidates(
     WORKSHOP_GENERATION_160_INTEGRATED_DRAFT,
     WORKSHOP_GENERATION_162_INTEGRATED_FORWARD,
     WORKSHOP_GENERATION_162_INTEGRATED_DRAFT,
+    WORKSHOP_PRE_HEALTH_G_FORWARD,
+    WORKSHOP_PRE_HEALTH_G_DRAFT,
   ],
 ): readonly WorkshopGenerationCandidate[] {
   const out: WorkshopGenerationCandidate[] = [];

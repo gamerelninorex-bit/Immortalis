@@ -1,4 +1,4 @@
-import type { CampaignState } from "./campaign-core.ts";
+import type { AddressedCommit, CampaignState } from "./campaign-core.ts";
 
 /**
  * WAIT-4B.2d (#128) — the provenance of a core seeded from an ORDINARILY VERIFIED checkpoint. INTERNAL: this module is deliberately NOT re-exported from the package index, and
@@ -27,11 +27,13 @@ export interface VerifiedCheckpointSeedFacts {
   /** the exact addressed history the loader built from the verified index (identity-compared by the core) */
   readonly history: object;
   /** the exact admission whose policy the checkpoint was verified under (identity-compared by the core) */
-  readonly admission: object;
+  readonly admission: object | undefined;
   /** the resolved spec-lock SHA-256 the loader built the core under (the same value it passes as the core's `specLockSha256`); the core compares it with its own */
   readonly specLockSha256: string;
   /** the verifier policy the checkpoint was verified under: the manifest's recorded `verification_policy`, which the loader required to equal the admission's checkpoint policy; the core re-derives that policy from its own admission and compares */
   readonly verifierId: string;
+  readonly healthGuardSeed?: string;
+  readonly lastAccepted?: AddressedCommit;
 }
 
 let issuing = false;

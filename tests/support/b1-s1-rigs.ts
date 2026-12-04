@@ -44,6 +44,10 @@ import {
 import { at } from "@immortalis/testkit";
 import { GM_INTERPRETED_PC_WAIT } from "../../packages/contracts/src/temporal-gm-wait.ts"; // the merged B0 module; unexported from the contracts index
 import {
+  emptyHealthProjection,
+  healthSeedDigest,
+} from "../../packages/engine/src/temporal/health-guard.ts";
+import {
   advanceOriginal,
   originalSunsetCampaign,
   trustedOriginalTarget,
@@ -152,7 +156,16 @@ export const identityBeforeB2 = (id: string): string => {
 /** Re-stamps a PRIVATE COPY's checkpoint with `policy` and re-seals the manifest, as an earlier build of that identity would have left it. */
 export function stampCheckpointPolicy(dir: string, policy: string): void {
   const m = manifestOf(dir);
-  m.head.checkpoint.verification_policy = policy;
+  const checkpoint = m.head.checkpoint;
+  checkpoint.verification_policy = policy;
+  // This test matrix simulates a checkpoint earned by the selected inert verifier. Its G fold is empty.
+  checkpoint.health_guard_seed = healthSeedDigest(
+    m.campaign_id,
+    checkpoint.revision,
+    checkpoint.journal_head_sha256,
+    policy,
+    emptyHealthProjection,
+  );
   const { self_sha256: old, ...body } = m;
   void old;
   writeFileSync(

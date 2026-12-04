@@ -243,6 +243,7 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
         ...ACT_1A1_PACKAGE_PATHS,
       ]);
       const expected = new Set([
+        ".dockerignore",
         ...B1_S1_PACKAGE_PATHS,
         ...B1_S1_NON_PACKAGE_PATHS,
         ...ACT_1A1_NON_PACKAGE_PATHS,

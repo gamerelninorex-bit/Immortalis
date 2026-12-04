@@ -1,4 +1,5 @@
 import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../pc-collection/rules.ts";
+import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../temporal/health-guard.ts";
 import {
   B3_ECONOMY_FORWARD_HISTORY_SEGMENT,
   IF6B_POLICY,
@@ -715,7 +716,10 @@ function buildCanonicalAdmission(
   const historicalContexts = new Map(candidates.slice(1).map((c) => [c, contextOf(c)] as const));
   // the identity (and IF-6b runtime) a historical group is fenced under: only these two fields are read by the W2 fence
   const judgingView = (ctx: ReturnType<typeof contextOf>) => {
-    const view = { historyVerificationId: ctx.id };
+    const view = {
+      historyVerificationId: ctx.id,
+      ...(ctx.binding ? { historyCatalogueSha256: ctx.binding.catalogueSha256 } : {}),
+    };
     return ctx.if6b ? installIf6b(view, ctx.if6b) : view;
   };
   const touchesWorkshop = workshopBearing;
@@ -749,11 +753,15 @@ function buildCanonicalAdmission(
     // Checkpoint evidence is reusable only under this same historical rule policy. Any semantic change to any composed historical
     // verifier must change this identity (and force strict replay): see the composition above.
     historyVerificationId: selectedHistoryId,
+    ...(currentCandidate
+      ? { historyCatalogueSha256: currentCandidate.binding.catalogueSha256 }
+      : {}),
     // F-014B (BLUE F1): the verifier changed, the RECORDED identity above did not, so checkpoint reuse is keyed on its own version
     checkpointVerifierId:
       selectedHistoryId +
       (workshop ? WORKSHOP_RESOLVER_VERIFIER_SEGMENT + ":" + sha256Canonical(candidates) : "") +
-      "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1",
+      "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1" +
+      HEALTH_GUARD_CHECKPOINT_SEGMENT,
     historicalFenceAdmission(group, state) {
       return judgedFor(group, state).view;
     },
@@ -1184,6 +1192,10 @@ export function legacyContractAdmission(base: WriteAdmission): WriteAdmission {
   return {
     ...(base.initializeView ? { initializeView: base.initializeView } : {}),
     ...(base.committedView ? { committedView: base.committedView } : {}),
+    ...(base.healthGuardEvidence
+      ? { healthGuardEvidence: (view) => base.healthGuardEvidence!(view) }
+      : {}),
+    ...(base.historyCatalogueSha256 ? { historyCatalogueSha256: base.historyCatalogueSha256 } : {}),
     historyVerificationId: `${base.historyVerificationId ?? "structural"}+LEGACY-PRE-V9-RUNTIME-CONTRACT`,
     ...(base.checkpointVerifierId
       ? { checkpointVerifierId: `${base.checkpointVerifierId}+LEGACY-PRE-V9-RUNTIME-CONTRACT` }
