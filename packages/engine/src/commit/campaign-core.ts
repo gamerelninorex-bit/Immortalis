@@ -5,6 +5,7 @@ import {
   REFEREE_OP_PC_COLLECTION_EXECUTION,
   fail,
   ok,
+  reservedWorldWorkshopPickupPossessionKey,
   type CommitGroup,
   type CommitReceipt,
   type Failure,
@@ -1047,6 +1048,14 @@ export class CampaignCore {
     const reserved = group.writes.find(isReservedHealthWrite)?.key;
     if (reserved !== undefined)
       return bad("KEY_NOT_ADMITTED", "reserved condition enrollment surface", { key: reserved });
+    // P5 S0: the dormant workshop pickup possession surface. Like the reservation above it reads only the group's own addresses and facet,
+    // never an admission, owner registry, extension binding or recorded policy, so a live commit AND a replayed entry are refused under
+    // every admitted policy (canonical, legacy, extension-wrapped or none), at the actual incremental prestate. No writer exists in S0.
+    const dormant = reservedWorldWorkshopPickupPossessionKey(group);
+    if (dormant !== undefined)
+      return bad("KEY_NOT_ADMITTED", "dormant workshop pickup possession surface", {
+        key: dormant,
+      });
     if (healthCommitHeld(this.#healthFenceProjection, group, state)) return HEALTH_GUARD_HELD;
     if (
       group.authority.role !== CANON_WRITE_AUTHORITY.role ||

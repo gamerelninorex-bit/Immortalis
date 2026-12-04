@@ -122,6 +122,7 @@ import {
   HEALTH_G_CATALOGUE,
   HEALTH_G_PACKAGE_PATHS,
 } from "../support/health-g-scoped-deltas.ts";
+import { P5_S0_CATALOGUE, P5_S0_PACKAGE_PATHS } from "../support/p5-s0-scoped-deltas.ts";
 import {
   SOC_1A_BASE,
   SOC_1A_CATALOGUE,
@@ -667,6 +668,7 @@ describe("ACT-1A.1 source custody", () => {
         SET_1C_PACKAGE_PATHS,
         WAIT_4B2F_PACKAGE_PATHS,
         HEALTH_G_PACKAGE_PATHS,
+        P5_S0_PACKAGE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -681,6 +683,7 @@ describe("ACT-1A.1 source custody", () => {
         SET_1C_PACKAGE_PATHS,
         WAIT_4B2F_PACKAGE_PATHS,
         HEALTH_G_PACKAGE_PATHS,
+        P5_S0_PACKAGE_PATHS,
       ),
     );
   });
@@ -813,6 +816,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       SET_1C_PACKAGE_PATHS,
       WAIT_4B2F_PACKAGE_PATHS,
       HEALTH_G_PACKAGE_PATHS,
+      P5_S0_PACKAGE_PATHS,
     ),
   );
 
@@ -861,7 +865,14 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       changed!.toString("utf8").split("\n").filter(Boolean),
       untracked!.toString("utf8").split("\n").filter(Boolean),
     ),
-  ).toEqual(unionPaths(SET_1C_PACKAGE_PATHS, WAIT_4B2F_PACKAGE_PATHS, HEALTH_G_PACKAGE_PATHS));
+  ).toEqual(
+    unionPaths(
+      SET_1C_PACKAGE_PATHS,
+      WAIT_4B2F_PACKAGE_PATHS,
+      HEALTH_G_PACKAGE_PATHS,
+      P5_S0_PACKAGE_PATHS,
+    ),
+  );
 
   const directory = "packages/engine/gm-wait-catalogue/manifests";
   const retained = git("ls-tree", "-r", "--name-only", SET_1C_BASE, "--", directory);
@@ -904,7 +915,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       changed!.toString("utf8").split("\n").filter(Boolean),
       untracked!.toString("utf8").split("\n").filter(Boolean),
     ),
-  ).toEqual(unionPaths(WAIT_4B2F_PACKAGE_PATHS, HEALTH_G_PACKAGE_PATHS));
+  ).toEqual(unionPaths(WAIT_4B2F_PACKAGE_PATHS, HEALTH_G_PACKAGE_PATHS, P5_S0_PACKAGE_PATHS));
 
   // every manifest the base retained is byte-identical now (immutable history); this slice adds exactly one
   const directory = "packages/engine/gm-wait-catalogue/manifests";
@@ -918,7 +929,9 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
     .map((name) => `${directory}/${name}`)
     .filter((path) => !retainedPaths.includes(path));
   expect(added.sort()).toEqual(
-    [WAIT_4B2F_CATALOGUE, HEALTH_G_CATALOGUE].map((digest) => `${directory}/${digest}.json`).sort(),
+    [WAIT_4B2F_CATALOGUE, HEALTH_G_CATALOGUE, P5_S0_CATALOGUE]
+      .map((digest) => `${directory}/${digest}.json`)
+      .sort(),
   );
 
   // the base's current manifest and this slice's differ in exactly the one source leaf, and in nothing else

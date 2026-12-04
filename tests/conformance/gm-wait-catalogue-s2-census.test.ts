@@ -70,11 +70,13 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
   it("[S2] [mechanism only] the kind, owner, owner-facet and lifecycle counts equal the Codex census, recounted from the manifest alone", () => {
     // 124 = the Codex census's 122 plus the two Temporal kinds F-014B B2 registered (temporal_gm_wait_marker, SEALED, and
     // temporal_gm_wait_pc_index, ADVANCING): the B1 archive keeps the Codex figures byte-for-byte (tests/conformance/b2-catalogue-conformance.test.ts)
-    expect(manifest.kinds.length).toBe(125);
-    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(125);
+    // 126 = those 125 plus P5 S0's one dormant World-State possession kind (SEALED, its own new facet of the existing owner, UNDECLARED:
+    // tests/integration/p5-s0-inert-possession.test.ts); it adds no owner and no ADVANCING kind
+    expect(manifest.kinds.length).toBe(126);
+    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(126);
     expect(new Set(manifest.kinds.map((k) => k.owner)).size).toBe(17);
-    expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(37);
-    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(85);
+    expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(38);
+    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(86);
     expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(40);
     // the owner policy is a second structure (the owner registry) and must agree with the kinds
     const pairs = manifest.policy.owner_policy.owners

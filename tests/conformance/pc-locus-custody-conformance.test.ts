@@ -225,6 +225,8 @@ describe("IA-03 owner exclusivity: the World-State custodian gained one fact kin
       "world_site_condition",
       "world_governing_premise",
       "world_governing_premise_head",
+      // P5 S0 (dormant, inert): the one sealed possession kind, under its own new facet of the same owner
+      "world_workshop_pickup_possession",
     ]);
     expect([...expectedKindIds({ owner: "world_state" })].sort()).toEqual(
       ALL_FACT_KINDS.filter((k) => k.owner === "world_state")
@@ -246,6 +248,8 @@ describe("IA-03 owner exclusivity: the World-State custodian gained one fact kin
       "world_scene_closure",
       "world_site_condition",
       "world_source_condition",
+      // P5 S0 (dormant, inert): one more facet of the same owner for the workshop pickup possession kind
+      "world_workshop_pickup_possession",
     ]);
     expect([...CANONICAL_OWNER_REGISTRY.get("role_registry")!]).toEqual([
       "player_character_binding",

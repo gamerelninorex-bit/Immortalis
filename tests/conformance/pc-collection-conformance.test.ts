@@ -430,6 +430,8 @@ describe("IA-03 owner exclusivity: eight kinds (six C1 + two D-1), two new facet
       "world_site_condition",
       "world_governing_premise",
       "world_governing_premise_head",
+      // P5 S0 (dormant, inert): the one sealed possession kind, under its own new facet of the same owner
+      "world_workshop_pickup_possession",
     ]);
   });
 

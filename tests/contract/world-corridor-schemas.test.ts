@@ -130,6 +130,8 @@ describe("the registered kind", () => {
         "world_scene_closure",
         "world_site_condition",
         "world_source_condition",
+        // P5 S0 (dormant, inert): one more facet of the same owner for the workshop pickup possession kind
+        "world_workshop_pickup_possession",
       ].sort(),
     );
     expect(resolveKey(worldCorridorKey(W, "locus-a", "locus-b"))).toMatchObject({

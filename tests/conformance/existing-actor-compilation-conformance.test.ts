@@ -288,6 +288,8 @@ describe("IA-03 owner exclusivity: no new owner, facet, key space, fact kind, ad
       "governing-rule.ts",
       "pc-standing-ledger-admission.ts",
       "pc-standing-ledger.ts",
+      // P5 S0 (dormant, inert): the pure, nonwriting shape check of the one possession kind
+      "pickup-possession.ts",
       "registry.ts",
       "rejection.ts",
       "workshop",

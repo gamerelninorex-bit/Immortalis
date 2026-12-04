@@ -475,6 +475,20 @@ const WORKSHOP_PRE_HEALTH_G_FORWARD: WorkshopGeneration = Object.freeze({
   catalogueSha256: WORKSHOP_PRE_HEALTH_G_CATALOGUE_SHA256,
 });
 
+/** Main 66662cf (HEALTH-1A-1-G, #182) used the 4A.2b identities for both classes under this exact catalogue; P5 S0 rotates it. */
+const WORKSHOP_PRE_P5_S0_CATALOGUE_SHA256 =
+  "6bed6d7d616934c9e9086dace445e51fa2f022a31d2f798fe08927cb495b67ec";
+const WORKSHOP_PRE_P5_S0_DRAFT: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_DRAFT,
+  id: "PRE_P5_S0_DRAFT",
+  catalogueSha256: WORKSHOP_PRE_P5_S0_CATALOGUE_SHA256,
+});
+const WORKSHOP_PRE_P5_S0_FORWARD: WorkshopGeneration = Object.freeze({
+  ...WORKSHOP_GENERATION_4A2B_FORWARD,
+  id: "PRE_P5_S0_FORWARD",
+  catalogueSha256: WORKSHOP_PRE_P5_S0_CATALOGUE_SHA256,
+});
+
 /**
  * The generation a build writes NEW history under. Today it spells exactly G0's recipe from the live constants; a successor
  * generation changes THIS entry (its recipe and its catalogue pointer) in the same change that appends G0's frozen entry above
@@ -559,6 +573,8 @@ export function workshopCandidates(
     WORKSHOP_GENERATION_162_INTEGRATED_DRAFT,
     WORKSHOP_PRE_HEALTH_G_FORWARD,
     WORKSHOP_PRE_HEALTH_G_DRAFT,
+    WORKSHOP_PRE_P5_S0_FORWARD,
+    WORKSHOP_PRE_P5_S0_DRAFT,
   ],
 ): readonly WorkshopGenerationCandidate[] {
   const out: WorkshopGenerationCandidate[] = [];

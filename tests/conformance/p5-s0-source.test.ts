@@ -1,0 +1,163 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { BUILD_SPEC_IDENTITY } from "@immortalis/contracts";
+import { sunsetPolicyOf } from "@immortalis/engine";
+import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import {
+  ALL_FACT_KINDS,
+  WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS,
+  WORLD_WORKSHOP_PICKUP_POSSESSION_RULE,
+} from "../../packages/engine/src/owners/registry.ts";
+import {
+  P5_S0_BASE,
+  P5_S0_CATALOGUE,
+  P5_S0_KIND_ID,
+  P5_S0_PACKAGE_PATHS,
+  P5_S0_PREVIOUS_CATALOGUE,
+} from "../support/p5-s0-scoped-deltas.ts";
+
+const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
+const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
+const directory = "packages/engine/gm-wait-catalogue/manifests";
+const manifest = (digest: string) =>
+  JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
+
+describe("P5 S0 scoped source custody", () => {
+  it("accounts for the exact shipped scope: production paths only, no spec, tool, workflow or generator edit", () => {
+    const roots = ["apps", "packages", "spec", "tools", ".github", ".dockerignore"];
+    const actual = new Set([
+      ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S0_BASE, "--", ...roots)),
+      ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
+    ]);
+    expect([...actual].sort()).toEqual([...P5_S0_PACKAGE_PATHS].sort());
+  });
+
+  it("preserves the spec lock, the generated spec identity and the unmodified census generator byte for byte", () => {
+    for (const file of [
+      "spec/f027/spec-lock.json",
+      "packages/contracts/src/spec-identity.ts",
+      "tools/gen-gm-wait-catalogue.ts",
+      "tools/check-spec.ts",
+    ])
+      expect(readFileSync(file), file).toEqual(git("show", `${P5_S0_BASE}:${file}`));
+    expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(
+      createHash("sha256").update(readFileSync("spec/f027/spec-lock.json")).digest("hex"),
+    );
+  });
+
+  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added", () => {
+    const archived = paths(git("ls-tree", "-r", "--name-only", P5_S0_BASE, "--", directory));
+    expect(
+      paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S0_BASE, "--", directory)),
+    ).toEqual([]);
+    expect(
+      readdirSync(directory)
+        .map((name) => `${directory}/${name}`)
+        .filter((path) => !archived.includes(path)),
+    ).toEqual([`${directory}/${P5_S0_CATALOGUE}.json`]);
+    expect(archived).toContain(`${directory}/${P5_S0_PREVIOUS_CATALOGUE}.json`);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S0_CATALOGUE);
+  });
+});
+
+describe("P5 S0 census: one kind, UNDECLARED, and nothing else moved", () => {
+  const before = manifest(P5_S0_PREVIOUS_CATALOGUE);
+  const after = manifest(P5_S0_CATALOGUE);
+  const byId = (m: typeof after) =>
+    new Map((m.kinds as { id: string }[]).map((k) => [k.id, k] as const));
+
+  it("adds exactly the one kind, and no earlier kind changed", () => {
+    const [was, now] = [byId(before), byId(after)];
+    expect([...now.keys()].filter((id) => !was.has(id))).toEqual([P5_S0_KIND_ID]);
+    expect([...was.keys()].filter((id) => !now.has(id))).toEqual([]);
+    for (const [id, kind] of was) expect(now.get(id), id).toEqual(kind);
+  });
+
+  it("classifies the new kind SEALED and UNDECLARED: no provider, no stage, no route and no site was added", () => {
+    const kind = byId(after).get(P5_S0_KIND_ID) as Record<string, unknown>;
+    expect(kind).toMatchObject({
+      id: P5_S0_KIND_ID,
+      owner: "world_state",
+      facet: P5_S0_KIND_ID,
+      lifecycle: "SEALED",
+      disposition: "UNDECLARED",
+      im: "IM-03",
+      rc: ["RC-02"],
+    });
+    for (const part of [
+      "providers",
+      "sites",
+      "object_routes",
+      "event_triggers",
+      "culture_route",
+      "extension_dispatch",
+      "closes",
+      "unresolved_declarations",
+      "scope",
+      "format",
+      "manifest_version",
+    ])
+      expect(after[part], part).toEqual(before[part]);
+  });
+
+  it("changes the policy only by the one World-State facet and the source fingerprints of the files S0 edits or adds", () => {
+    const owner = (m: typeof after, name: string) =>
+      m.policy.owner_policy.owners.find((o: { owner: string }) => o.owner === name);
+    expect(owner(after, "world_state").facets).toEqual([
+      ...owner(before, "world_state").facets,
+      P5_S0_KIND_ID,
+    ]);
+    for (const o of before.policy.owner_policy.owners)
+      if (o.owner !== "world_state") expect(owner(after, o.owner), o.owner).toEqual(o);
+    const policyRest = (m: typeof after) => {
+      const { owner_policy: _o, source_policy: _s, ...rest } = m.policy;
+      void _o;
+      void _s;
+      return rest;
+    };
+    expect(policyRest(after)).toEqual(policyRest(before));
+    type Fingerprint = { path: string; sha256: string };
+    const fingerprints = (m: typeof after) =>
+      new Map((m.policy.source_policy.files as Fingerprint[]).map((f) => [f.path, f.sha256]));
+    const [was, now] = [fingerprints(before), fingerprints(after)];
+    const touched = [...now.keys()].filter((p) => was.get(p) !== now.get(p)).sort();
+    expect(touched).toEqual(
+      P5_S0_PACKAGE_PATHS.filter(
+        (p) => p.endsWith(".ts") && !p.endsWith("gm-wait-catalogue-current.ts"),
+      ).sort(),
+    );
+    expect([...was.keys()].filter((p) => !now.has(p))).toEqual([]);
+  });
+
+  it("adds exactly the one governing rule and the one source citation the kind owns", () => {
+    const ruleIds = (m: typeof after) =>
+      new Set((m.rules as { rule_id: string }[]).map((r) => r.rule_id));
+    const added = [...ruleIds(after)].filter((id) => !ruleIds(before).has(id));
+    expect(added).toHaveLength(1);
+    const sourcesAdded = (after.sources as { rule_ids?: string[] }[]).filter((s) =>
+      (s.rule_ids ?? []).some((id) => added.includes(id)),
+    );
+    expect(sourcesAdded).toHaveLength(1);
+    expect(after.sources).toHaveLength(before.sources.length + 1);
+    expect(after.rules).toHaveLength(before.rules.length + 1);
+  });
+});
+
+describe("P5 S0 registry: one dormant sealed kind of the existing owner, and no sunset grant", () => {
+  it("registers exactly one kind, last, of the existing World-State owner under its own facet, create-only", () => {
+    expect(
+      WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS.map((k) => [k.id, k.owner, k.facet, k.lifecycle]),
+    ).toEqual([[P5_S0_KIND_ID, "world_state", P5_S0_KIND_ID, "SEALED"]]);
+    expect(ALL_FACT_KINDS.at(-1)?.id).toBe(P5_S0_KIND_ID);
+    expect(ALL_FACT_KINDS.filter((k) => k.id === P5_S0_KIND_ID)).toHaveLength(1);
+    expect(WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS[0]!.rule).toBe(
+      WORLD_WORKSHOP_PICKUP_POSSESSION_RULE,
+    );
+  });
+
+  it("carries no sunset-policy row, so the bootstrap sunset guard withholds it (fail closed), exactly as an unreviewed kind", () => {
+    expect(sunsetPolicyOf(P5_S0_KIND_ID)).toBeUndefined();
+  });
+});

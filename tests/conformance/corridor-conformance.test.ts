@@ -111,6 +111,8 @@ describe("the corridor reuses the existing World-State owner and facet and adds 
         "world_scene_closure",
         "world_site_condition",
         "world_source_condition",
+        // P5 S0 (dormant, inert): one more facet of the same owner for the workshop pickup possession kind
+        "world_workshop_pickup_possession",
       ].sort(),
     );
     // exactly one kind was added to the registry (no owner, facet, route family, hub or carrier kind)

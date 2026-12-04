@@ -1062,6 +1062,15 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     group: "FREIGHT_FACT_KINDS",
     exampleKey: "logistics/freight-dispatch-enrollment",
   },
+  // P5 S0: the one dormant World-State possession kind, registered last (after every earlier kind) under its own new facet
+  {
+    id: "world_workshop_pickup_possession",
+    owner: "world_state",
+    facet: "world_workshop_pickup_possession",
+    lifecycle: "SEALED",
+    group: "WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS",
+    exampleKey: "world/w1/pickup-possession/e1",
+  },
 ];
 
 /** The owner → facet registration, written out independently of the kind table above. */
@@ -1077,6 +1086,7 @@ export const EXPECTED_OWNER_FACETS: Readonly<Record<string, readonly string[]>> 
     "world_opening_provenance",
     "world_site_condition",
     "world_governing_premise",
+    "world_workshop_pickup_possession",
   ],
   pc_existence: [
     "existence_contract",

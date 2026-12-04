@@ -17,6 +17,12 @@ import {
   HEALTH_G_CHANGED_SOURCE_PATHS,
   HEALTH_G_PACKAGE_PATHS,
 } from "./health-g-scoped-deltas.ts";
+import {
+  P5_S0_BASE,
+  P5_S0_CHANGED_SOURCE_PATHS,
+  P5_S0_PACKAGE_PATHS,
+  withoutP5S0Kind,
+} from "./p5-s0-scoped-deltas.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -109,6 +115,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...SET_1C_PACKAGE_PATHS,
     ...WAIT_4B2F_PACKAGE_PATHS,
     ...HEALTH_G_PACKAGE_PATHS,
+    ...P5_S0_PACKAGE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -131,7 +138,9 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
       ? SET_1B_BASE
       : HEALTH_G_CHANGED_SOURCE_PATHS.includes(path)
         ? HEALTH_G_BASE
-        : null;
+        : P5_S0_CHANGED_SOURCE_PATHS.includes(path)
+          ? P5_S0_BASE
+          : null;
   return commit === null
     ? readFileSync(path)
     : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
@@ -150,5 +159,10 @@ export function predecessorCode(path: string): string {
     .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 }
 
+/**
+ * The kinds every retained sunset-policy table was written against. Two later kinds are deliberately NOT in any table: ACT-1A.1's
+ * development kind and P5 S0's one dormant possession kind. Neither has a policy row, so `sunsetPolicyOf` is undefined and the guard
+ * withholds it (fail closed); p5-s0-inert-possession.test.ts pins exactly that for the S0 kind.
+ */
 export const preDevelopmentKinds = <T extends { readonly id: string }>(kinds: readonly T[]): T[] =>
-  kinds.filter((kind) => kind.id !== "pc_intrinsic_amendment");
+  withoutP5S0Kind(kinds).filter((kind) => kind.id !== "pc_intrinsic_amendment");
