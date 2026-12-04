@@ -377,6 +377,7 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "captured-chronology.ts",
       "coordinator.ts",
       "graph.ts",
+      "health-guard.ts",
       "identity.ts",
       "if6b-settlement.ts",
       "if6b-stage.ts",

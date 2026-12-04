@@ -170,6 +170,8 @@ describe("restored M-S composition and unchanged sibling regression pins", () =>
         a26Delta,
         IF6B_ENGINE_PATH,
         IF6B_SETTLEMENT_PATH,
+        // G3a accounts for this successor in the scoped source and archive conformance check.
+        "packages/engine/src/temporal/health-guard.ts",
         // WAIT-4B.2d added one NEW file to commit/ (the internal verified-seed brand): a recorded path of that slice (tests/support/wait-4b2d-scoped-deltas.ts), policed by its own
         // import-graph guard (tests/integration/wait-4b2d-fresh-interval-proof.test.ts), so the coverage has no hole
         ...WAIT_4B2D_NEW_PATHS.filter((p) => p.startsWith("packages/engine/src/commit/")),
