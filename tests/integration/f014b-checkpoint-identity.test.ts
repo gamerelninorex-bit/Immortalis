@@ -7,7 +7,12 @@
 // PRE-REPAIR cache identity (the recorded identity, i.e. `checkpointVerifierId` removed); they are constructed, not genuine pre-repair journals.
 import { ACT_1A1_CHECKPOINT_SUFFIX } from "../support/act-1a1-predecessor.ts";
 import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../../packages/engine/src/temporal/health-guard.ts";
-const checkpointSuffix = ACT_1A1_CHECKPOINT_SUFFIX + HEALTH_GUARD_CHECKPOINT_SEGMENT;
+import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-possession.ts";
+// the checkpoint-only verifier segments are additive and appended in slice order: Act 1A.1, the Temporal health guard (G), then the dormant P5 S0 possession surface
+const checkpointSuffix =
+  ACT_1A1_CHECKPOINT_SUFFIX +
+  HEALTH_GUARD_CHECKPOINT_SEGMENT +
+  PICKUP_POSSESSION_CHECKPOINT_SEGMENT;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

@@ -24,8 +24,7 @@ import { resolveKey } from "./registry.ts";
 export const PICKUP_POSSESSION_CHECKPOINT_SEGMENT = "+P5-S0-INERT-POSSESSION-V1";
 
 export type PickupPossessionShape =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: string };
+  { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
 /**
  * Pure strict-shape and address/value equality check of a would-be possession fact. A valid result states only that the value is

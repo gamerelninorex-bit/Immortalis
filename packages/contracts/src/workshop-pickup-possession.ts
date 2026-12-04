@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { CommitReceiptSchema } from "./commit.ts";
 import { OWNER_GIP } from "./gip.ts";
-import { Id, Revision, Sha256 } from "./ids.ts";
+import { Id, Sha256 } from "./ids.ts";
 import { FACET_WORLD_FALLBACK_ENTITY, worldFallbackEntityKey } from "./production.ts";
 import { CanonicalTimeSchema } from "./temporal.ts";
 import { WorkshopFactRefSchema, WorkshopPolicySchema } from "./workshop-opening.ts";
@@ -90,13 +91,15 @@ export const reservedWorldWorkshopPickupPossessionKey = (group: {
 
 /**
  * The identifying part of an ORIGINAL commit receipt (RC-16), by reference: the committing group and intent, the campaign
- * revision it produced and the canonical group hash. Foreign receipts are referenced, never copied (RC-02 guard).
+ * revision it produced and the canonical group hash. Derived from the one receipt schema (`CommitReceiptSchema`), so the pin's
+ * field types can never drift from the receipt's, and still strict: a copy of the foreign receipt's other fields is refused
+ * (foreign receipts are referenced, never copied; RC-02 guard).
  */
-export const OriginalReceiptPinSchema = z.strictObject({
-  group_id: Id,
-  intent_id: Id,
-  revision: Revision.min(1),
-  group_sha256: Sha256,
+export const OriginalReceiptPinSchema = CommitReceiptSchema.pick({
+  group_id: true,
+  intent_id: true,
+  revision: true,
+  group_sha256: true,
 });
 export type OriginalReceiptPin = z.infer<typeof OriginalReceiptPinSchema>;
 
