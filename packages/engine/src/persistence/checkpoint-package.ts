@@ -441,15 +441,15 @@ export async function loadCheckpoint(
     return fail("SCHEMA_INVALID", "invalid v2 manifest", {
       issues: parsed.error.issues.slice(0, 5),
     });
-  const m = parsed.data;
+  let m = parsed.data;
   // What the caller asked for. An untrusted/changed policy forces ONE strict replay below, but that is not the caller's audit
   // request: the verified successor is reopened with the caller's own options, as any later ordinary open would be.
   const requested = options;
   const verifier = policy(options);
   const previous = m.head.checkpoint;
+  const seedingHealthGuard = previous.health_guard_seed === undefined;
   const transition =
-    verifier !== null &&
-    (verifier !== previous.verification_policy || previous.health_guard_seed === undefined);
+    verifier !== null && (verifier !== previous.verification_policy || seedingHealthGuard);
   const emptySeedMatches =
     previous.health_guard_seed ===
     healthSeedDigest(
@@ -692,6 +692,9 @@ export async function loadCheckpoint(
       if (before && !before.ok) return before;
       // A changed/untrusted verifier cannot inherit checked flags. Strict replay above earned each
       // proof anew. Build a separate generation, compare it, then publish one verified anchor.
+      // A pre-G package checkpointed at genesis can have a journal tail and no history directory.
+      if (seedingHealthGuard && cp.index === null && verifiedEntries.length > 0)
+        await fs.mkdirp(join(dir, "history"));
       let root: IndexRef | null = null;
       for (let start = 0; start < verifiedEntries.length; start += CHECKPOINT_INTERVAL) {
         const batch = verifiedEntries.slice(start, start + CHECKPOINT_INTERVAL);
@@ -707,10 +710,8 @@ export async function loadCheckpoint(
           "INTEGRITY_STATE",
           "strict replay did not establish the condition guard prefix",
         );
-      await fs.writeFileDurable(
-        join(dir, stateFile),
-        `${canonicalJson(stateToFile(core.state))}\n`,
-      );
+      const snapshot = Buffer.from(`${canonicalJson(stateToFile(core.state))}\n`);
+      await fs.writeFileDurable(join(dir, stateFile), snapshot);
       const { self_sha256: oldSeal, ...body } = m;
       void oldSeal;
       const fresh = seal({
@@ -739,19 +740,21 @@ export async function loadCheckpoint(
       });
       if ((await lock.check()) !== "owned")
         throw new Error("writer authority lost during checkpoint verification");
-      // Independent pre-publication check of the derived successor, from durable files and without a second replay: the strict
-      // pass above already judged every historical group once, against its actual incremental pre-state, with the current
-      // verifier. Replaying the same bytes again cannot reach a different verdict, so the successor is instead proved to
-      // describe exactly that replay (see proveSuccessor), and its state file and publication proof are read back as for any open.
-      const successor = await loadCheckpoint(
-        dir,
-        fs,
-        lock,
-        { ...requested, audit: false },
-        fresh,
-        true,
-      );
-      if (!successor.ok) return successor;
+      if (seedingHealthGuard) {
+        // The first G seed comes from the strict replay above. Read back its exact snapshot before proving the index.
+        if (!(await fs.readFile(join(dir, stateFile))).equals(snapshot))
+          return fail("INTEGRITY_STATE", "policy successor snapshot differs from strict replay");
+      } else {
+        const successor = await loadCheckpoint(
+          dir,
+          fs,
+          lock,
+          { ...requested, audit: false },
+          fresh,
+          true,
+        );
+        if (!successor.ok) return successor;
+      }
       await proveSuccessor(dir, fs, index, fresh, verifiedEntries, strictBytesSha256);
       if ((await lock.check()) !== "owned")
         throw new Error("writer authority lost before checkpoint publication");
@@ -761,13 +764,21 @@ export async function loadCheckpoint(
       // leaves the exceptional, fully proved R-01 reconciliation to the next open; nothing is ever removed unproved.
       if (h.state_file !== stateFile)
         await removeSuperseded(dir, fs, lock, fresh, h.state_file, snapshotSha256);
-      // Reopen the published successor as any later open would (bounded tail), unless the caller itself asked for a strict audit.
-      return loadCheckpoint(dir, fs, lock, requested, fresh);
+      // Keep the separate audit of a policy-only successor. A strict G seed upgrade already replayed every entry.
+      if (
+        !seedingHealthGuard ||
+        (!requested.audit &&
+          core.healthProjection.size === 0 &&
+          !gmWaitCheckpointNeedsStrictReplay(core.state))
+      )
+        return loadCheckpoint(dir, fs, lock, requested, fresh);
+      m = fresh;
+      tail.length = 0;
     }
     const known = new Set([
       "manifest.json",
       "journal.jsonl",
-      h.state_file,
+      m.head.state_file,
       "history",
       "legacy-manifest.v1.backup",
       "legacy-journal.v1.backup",
@@ -777,8 +788,7 @@ export async function loadCheckpoint(
       .filter((name) => !known.has(name) && name !== "LOCK" && !name.startsWith("LOCK."))
       .sort();
     const store = new CheckpointStore(dir, fs, lock, core, m, options, size, tail, residue);
-    // Independently verify hypothetical migration/policy successors without touching old files.
-    // Only the published manifest can authorize automatic residue reconciliation.
+    // Only a published manifest may authorize automatic residue reconciliation.
     const reconciled = preparing
       ? ok(residue)
       : await reconcileCheckpointStates(dir, fs, lock, options, m, store, size, residue);

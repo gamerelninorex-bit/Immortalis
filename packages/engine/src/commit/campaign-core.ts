@@ -476,7 +476,7 @@ export class CampaignCore {
           emptyHealthProjection,
         );
     this.#healthProjection = this.#intervalProof || guardSeedMatches ? emptyHealthProjection : null;
-    bindHealthProjection(params.state, this.#healthProjection);
+    bindHealthProjection(params.state, this.#healthFenceProjection);
     const lastAccepted = verifiedCheckpoint ? sealed.lastAccepted : undefined;
     const originalPolicy = lastAccepted
       ? this.#fenceAdmission(lastAccepted.group, params.state)
@@ -506,6 +506,14 @@ export class CampaignCore {
   }
   get healthProjection(): HealthProjection | null {
     return this.#healthProjection;
+  }
+  get #healthFenceProjection(): HealthProjection | null {
+    // An inert admission has no positive inputs at any prefix. The checkpoint loader still
+    // requires verified seed evidence before warm reuse. An evidence reader needs a known fold.
+    return (
+      this.#healthProjection ??
+      (this.#params.admission?.healthGuardEvidence === undefined ? emptyHealthProjection : null)
+    );
   }
   /** The derived W2 custody view of the current state (read-only). */
   get gmWaitFence(): GmWaitFence {
@@ -716,7 +724,7 @@ export class CampaignCore {
     const view = callback && this.#acceptedView(entry, replaying);
     this.adopt(entry, nextState, replaying);
     this.#healthProjection = healthProjection;
-    bindHealthProjection(nextState, healthProjection);
+    bindHealthProjection(nextState, this.#healthFenceProjection);
     if (callback && view)
       callback.call(this.#params.admission, before, nextState, entry.group, view);
   }
@@ -1039,7 +1047,7 @@ export class CampaignCore {
     const reserved = group.writes.find(isReservedHealthWrite)?.key;
     if (reserved !== undefined)
       return bad("KEY_NOT_ADMITTED", "reserved condition enrollment surface", { key: reserved });
-    if (healthCommitHeld(this.#healthProjection, group, state)) return HEALTH_GUARD_HELD;
+    if (healthCommitHeld(this.#healthFenceProjection, group, state)) return HEALTH_GUARD_HELD;
     if (
       group.authority.role !== CANON_WRITE_AUTHORITY.role ||
       group.authority.permission !== CANON_WRITE_AUTHORITY.permission

@@ -1,8 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { canonicalJson, type CommitGroup } from "@immortalis/contracts";
+import { canonicalJson, TEMPORAL_STATE_KEY, type CommitGroup } from "@immortalis/contracts";
 import {
+  CampaignCore,
   canonicalAdmission,
   createFileCampaign,
   openFileCampaign,
@@ -228,6 +229,17 @@ it("R4-G3 upgrades an earlier policy, then reuses its matched seed and strictly 
     cp.verification_policy = String(cp.verification_policy).replace(verifierSegment, "");
     delete cp.health_guard_seed;
   });
+  const auditDir = copyPackage(rig.dir);
+  const audit = await openCounting(auditDir, FIXTURE_ADMISSION, { audit: true });
+  const audited = mustResult(audit.opened);
+  expect(audit.calls()).toBe(head.revision);
+  expect(audited.head()).toEqual(head);
+  expect(audited.listFacts()).toEqual(facts);
+  await audited.close();
+  expect(manifestOf(auditDir).head.checkpoint.revision).toBe(head.revision);
+  expect(manifestOf(auditDir).head.checkpoint.verification_policy).toBe(
+    FIXTURE_ADMISSION.checkpointVerifierId,
+  );
   const upgrade = await openCounting(rig.dir);
   const upgraded = mustResult(upgrade.opened);
   expect(upgrade.calls()).toBe(head.revision);
@@ -268,6 +280,51 @@ it("R4-G3 upgrades an earlier policy, then reuses its matched seed and strictly 
   expect(rebuilt.head()).toEqual(head);
   expect(rebuilt.listFacts()).toEqual(facts);
   await rebuilt.close();
+});
+
+it("R4-G2 preserves inert detached-core progress and holds an unseeded evidence reader", async () => {
+  const dir = tempDir();
+  const store = await must(createFileCampaign(dir, { campaignId: base, owners: TEST_OWNERS }));
+  await must(store.commit(group(base, 1, [write("g4/before", 1)])));
+  const head = store.head();
+  const params = {
+    campaignId: base,
+    specLockSha256: head.spec_identity.spec_lock_sha256,
+    owners: TEST_OWNERS,
+    state: store.canonicalState(),
+    headSha256: head.journal_head_sha256,
+  };
+  const progress = group(base, 2, [
+    write(TEMPORAL_STATE_KEY, {
+      canonical_time: { unit: "test", value: 1 },
+      last_transaction: null,
+      continuation: null,
+    }),
+  ]);
+  await must(store.commit(progress));
+  const entry = journalOf(dir).at(-1)!;
+  await store.close();
+
+  const detached = new CampaignCore(params);
+  expect(detached.healthProjection).toBeNull();
+  expect(detached.prepare(progress)).toMatchObject({ ok: true });
+  expect(detached.replay(entry)).toEqual({ ok: true, value: undefined });
+  const evidenceReader = new CampaignCore({
+    ...params,
+    admission: {
+      check: () => null,
+      healthGuardEvidence: () => undefined,
+    },
+  });
+  expect(evidenceReader.healthProjection).toBeNull();
+  expect(evidenceReader.prepare(progress)).toMatchObject({
+    ok: false,
+    error: { code: "PREREQUISITE_MISSING" },
+  });
+  expect(evidenceReader.replay(entry)).toMatchObject({
+    ok: false,
+    error: { code: "REPLAY_MISMATCH" },
+  });
 });
 
 it("R4-G3 still strictly replays a matched ACTIVE wait checkpoint", async () => {
