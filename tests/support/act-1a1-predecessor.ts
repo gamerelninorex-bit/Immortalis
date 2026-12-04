@@ -12,6 +12,11 @@ import {
 import { SET_1C_PACKAGE_PATHS } from "./set-1c-scoped-deltas.ts";
 import { WAIT_4B2F_PACKAGE_PATHS } from "./wait-4b2f-scoped-deltas.ts";
 import { TABLE_1A_PACKAGE_PATHS } from "./table-1a-scoped-deltas.ts";
+import {
+  HEALTH_G_BASE,
+  HEALTH_G_CHANGED_SOURCE_PATHS,
+  HEALTH_G_PACKAGE_PATHS,
+} from "./health-g-scoped-deltas.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -103,6 +108,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...TABLE_1A_PACKAGE_PATHS,
     ...SET_1C_PACKAGE_PATHS,
     ...WAIT_4B2F_PACKAGE_PATHS,
+    ...HEALTH_G_PACKAGE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -123,7 +129,9 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
     ? base
     : SET_1B_CATALOGUE_SOURCE_PATHS.includes(path)
       ? SET_1B_BASE
-      : null;
+      : HEALTH_G_CHANGED_SOURCE_PATHS.includes(path)
+        ? HEALTH_G_BASE
+        : null;
   return commit === null
     ? readFileSync(path)
     : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });

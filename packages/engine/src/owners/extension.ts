@@ -81,6 +81,10 @@ export function storeBindings(
   const admission: WriteAdmission = {
     ...(base.initializeView ? { initializeView: base.initializeView } : {}),
     ...(base.committedView ? { committedView: base.committedView } : {}),
+    ...(base.healthGuardEvidence
+      ? { healthGuardEvidence: (view) => base.healthGuardEvidence!(view) }
+      : {}),
+    ...(base.historyCatalogueSha256 ? { historyCatalogueSha256: base.historyCatalogueSha256 } : {}),
     ...(base.historyVerificationId ? { historyVerificationId: base.historyVerificationId } : {}),
     ...(base.checkpointVerifierId ? { checkpointVerifierId: base.checkpointVerifierId } : {}),
     ...(base.historicalFenceAdmission

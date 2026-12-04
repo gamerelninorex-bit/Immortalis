@@ -305,6 +305,7 @@ describe("what A0 must NOT change is byte-identical to the A0 base", () => {
       "captured-chronology.ts",
       "coordinator.ts",
       "graph.ts",
+      "health-guard.ts",
       "identity.ts",
       "if6b-settlement.ts",
       "if6b-stage.ts",

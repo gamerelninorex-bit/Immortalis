@@ -108,6 +108,7 @@ describe("[scope] [mechanism only] B1 S2/S3 declared scope", () => {
         (p) => !p.startsWith("tests/"),
       );
       const declared = new Set([
+        ".dockerignore",
         ...B1_S1_PACKAGE_PATHS,
         ...A1_2A_PACKAGE_PATHS,
         ...B1_S2S3_PACKAGE_PATHS,

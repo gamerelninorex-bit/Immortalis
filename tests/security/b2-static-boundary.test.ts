@@ -7,6 +7,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import ts from "typescript";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const PRODUCTION_ROOTS = [
@@ -115,4 +116,62 @@ describe("B2-T07 static boundary of the GM-wait custody", () => {
     expect(text("packages/contracts/src/temporal-custody.ts")).not.toMatch(/\.commit\(/);
     expect(index).toContain('"./temporal-custody.ts"');
   });
+});
+
+it("G5 rehearsal is unreachable from production imports and exports and excluded from the Docker context", () => {
+  const fixture = "tests/support/health-g-rehearsal/";
+  const sourceFile = `${fixture}fixture.ts`;
+  const consumer = "tests/integration/health-g-rehearsal.test.ts";
+  const options: ts.CompilerOptions = { moduleResolution: ts.ModuleResolutionKind.Bundler };
+  const resolution = ts.createModuleResolutionCache(ROOT, (path) => path, options);
+  const edges = (file: string): string[] => {
+    const source = ts.createSourceFile(file, text(file), ts.ScriptTarget.Latest, true);
+    const imports: string[] = [];
+    const visit = (node: ts.Node) => {
+      const specifier =
+        ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
+          ? node.moduleSpecifier
+          : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+            ? node.arguments[0]
+            : undefined;
+      if (specifier && ts.isStringLiteralLike(specifier)) imports.push(specifier.text);
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return imports.flatMap((id) => {
+      const resolved = ts.resolveModuleName(
+        id,
+        join(ROOT, file),
+        options,
+        ts.sys,
+        resolution,
+      ).resolvedModule;
+      if (!resolved) return [];
+      const target = relative(ROOT, resolved.resolvedFileName);
+      return target.startsWith("../") || target.includes("node_modules/") ? [] : [target];
+    });
+  };
+  expect(edges(consumer)).toContain(sourceFile);
+  const pending = [...files];
+  const census = new Set<string>();
+  while (pending.length > 0) {
+    const file = pending.pop()!;
+    if (census.has(file)) continue;
+    census.add(file);
+    pending.push(...edges(file));
+  }
+  expect([...census].filter((file) => file.startsWith(fixture))).toEqual([]);
+  for (const file of census)
+    expect(text(file), file).not.toMatch(
+      /health_g_rehearsal_owner|rehearsal\/g\/|HEALTH-G-REHEARSAL-/,
+    );
+  for (const { name } of readdirSync(join(ROOT, "packages"), { withFileTypes: true }).filter(
+    (entry) => entry.isDirectory(),
+  )) {
+    const manifest = JSON.parse(text(`packages/${name}/package.json`)) as { exports?: unknown };
+    expect(JSON.stringify(manifest.exports ?? {}), name).not.toMatch(
+      /health-g-rehearsal|\*|\.\.\//,
+    );
+  }
+  expect(text(".dockerignore").split(/\r?\n/)).toContain(fixture);
 });

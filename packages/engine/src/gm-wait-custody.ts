@@ -55,6 +55,7 @@ import {
   type If6bCommittedStage,
 } from "./temporal/if6b-stage.ts";
 import { if6bSettlement } from "./temporal/if6b-settlement.ts";
+import { HEALTH_GUARD_HELD, healthAdvanceHeldAtStore } from "./temporal/health-guard.ts";
 import type { CampaignState, CommitErrorCode } from "./commit/campaign-core.ts";
 import {
   GM_WAIT_CATALOGUE_CURRENT_SHA256,
@@ -2032,6 +2033,8 @@ export class GmWaitCustody {
           );
     }
     if (!built.ok) return built;
+    if (healthAdvanceHeldAtStore(this.#store, built.value.marker.request.requested.target))
+      return { ok: false, error: HEALTH_GUARD_HELD };
     const committed = await this.#publish(built.value.group, input.proof);
     return committed.ok ? ok(this.#result(committed.value, d.x)) : committed;
   }
@@ -2043,6 +2046,9 @@ export class GmWaitCustody {
     if (done) return done;
     const group = buildOpenGroup({ get: (k) => this.#store.getFact(k) }, d.x);
     if (!group.ok) return group;
+    const marker = parseMarker(this.#store.getFact(temporalGmWaitMarkerKey(d.x)));
+    if (healthAdvanceHeldAtStore(this.#store, marker?.request.requested.target ?? null))
+      return { ok: false, error: HEALTH_GUARD_HELD };
     const committed = await this.#publish(group.value, proof);
     return committed.ok ? ok(this.#result(committed.value, d.x)) : committed;
   }
@@ -2058,6 +2064,12 @@ export class GmWaitCustody {
       this.#store.canonicalState?.(),
     );
     if (!group.ok) return group;
+    const tx = GmWaitStoredTransactionSchema.safeParse(
+      group.value.writes.find((w) => w.key === temporalTransactionKey(gmWaitTransactionId(x)))
+        ?.value,
+    );
+    if (healthAdvanceHeldAtStore(this.#store, tx.success ? tx.data.outcome.actual_stop : null))
+      return { ok: false, error: HEALTH_GUARD_HELD };
     const committed = await this.#publish(group.value, undefined);
     return committed.ok ? ok(this.#result(committed.value, x)) : committed;
   }

@@ -24,6 +24,7 @@ import {
 } from "@immortalis/contracts";
 import {
   CampaignCore,
+  type AddressedCommit,
   emptyState,
   stateFromFile,
   stateSha256,
@@ -33,6 +34,12 @@ import {
 import type { CoreFreshIntervalEvidence, CoreRecoveryEvidence } from "../core-evidence.ts";
 import { issueVerifiedCheckpointSeed } from "../commit/verified-seed.ts";
 import { sha256Canonical } from "../hash.ts";
+import {
+  emptyHealthProjection,
+  healthProjectionOf,
+  healthSeedDigest,
+  isReservedHealthWrite,
+} from "../temporal/health-guard.ts";
 import {
   gmWaitAdmissionInstalled,
   gmWaitCheckpointNeedsStrictReplay,
@@ -74,6 +81,7 @@ const CheckpointSchema = z.strictObject({
   index: RefSchema.nullable(),
   last_entry: LocationSchema.nullable(),
   verification_policy: z.string().nullable(),
+  health_guard_seed: Sha256.optional(),
 });
 const HeadSchema = ManifestSchema.shape.head.extend({ checkpoint: CheckpointSchema });
 export const CheckpointManifestSchema = ManifestSchema.omit({
@@ -357,6 +365,9 @@ export async function migrateLegacy(
     void oldSeal;
     void oldVersion;
     const successorStateFile = stateName(m.head.revision);
+    const state = legacy.canonicalState?.();
+    const pending = state && healthProjectionOf(state);
+    if (!pending) throw new Error("legacy replay did not establish the condition guard prefix");
     if (successorStateFile !== m.head.state_file)
       await fs.writeFileDurable(join(dir, successorStateFile), stateBytes);
     const next = seal({
@@ -375,6 +386,13 @@ export async function migrateLegacy(
           index: root,
           last_entry: lastEntry,
           verification_policy: policy(options),
+          health_guard_seed: healthSeedDigest(
+            m.campaign_id,
+            m.head.revision,
+            m.head.journal_head_sha256,
+            policy(options),
+            pending,
+          ),
         },
       },
     });
@@ -427,9 +445,21 @@ export async function loadCheckpoint(
   // What the caller asked for. An untrusted/changed policy forces ONE strict replay below, but that is not the caller's audit
   // request: the verified successor is reopened with the caller's own options, as any later ordinary open would be.
   const requested = options;
+  const verifier = policy(options);
+  const previous = m.head.checkpoint;
   const transition =
-    policy(options) !== null && policy(options) !== m.head.checkpoint.verification_policy;
-  options = policy(options) === null || transition ? { ...options, audit: true } : options;
+    verifier !== null &&
+    (verifier !== previous.verification_policy || previous.health_guard_seed === undefined);
+  const emptySeedMatches =
+    previous.health_guard_seed ===
+    healthSeedDigest(
+      m.campaign_id,
+      previous.revision,
+      previous.journal_head_sha256,
+      verifier,
+      emptyHealthProjection,
+    );
+  if (verifier === null || transition || !emptySeedMatches) options = { ...options, audit: true };
   const { self_sha256, ...unsealed } = m;
   if (sha256Canonical(unsealed) !== self_sha256)
     return fail("INTEGRITY_MANIFEST", "v2 manifest hash mismatch");
@@ -485,6 +515,8 @@ export async function loadCheckpoint(
     stateSha256(state) !== cp.state_sha256
   )
     return fail("INTEGRITY_STATE", "checkpoint state digest mismatch");
+  if (!options.audit && [...state.facts.values()].some(isReservedHealthWrite))
+    options = { ...options, audit: true };
   // F-014B B2 W2: a checkpoint that holds an ACTIVE GM wait (or custody facts that do not cohere) carries no ordered original-interval
   // proof, so it is never trusted warm: ONE strict replay from genesis rebuilds the interval at its actual prestates before any
   // writable access. (The commit core also holds such a state HELD, as defence in depth.)
@@ -539,6 +571,7 @@ export async function loadCheckpoint(
     },
   };
   try {
+    let lastAccepted: AddressedCommit | undefined;
     if (cp.index) index.read(cp.index);
     if ((cp.revision === 0) !== (cp.index === null))
       return fail("INTEGRITY_JOURNAL", "checkpoint has no verified history index");
@@ -562,6 +595,7 @@ export async function loadCheckpoint(
         last.receipt.state_sha256 !== cp.state_sha256
       )
         return fail("INTEGRITY_JOURNAL", "checkpoint publication proof mismatch");
+      lastAccepted = { group: last.group, receipt: last.receipt };
     }
     // WAIT-4B.2d: ONLY here, after the manifest seal, genesis, compatibility, checkpoint state digest, index root, last-entry publication proof, same-policy admission and the inactive-seed
     // gate above have all passed on a NON-audit open, the loader issues the provenance of the core it seeds. The core re-checks it by identity (commit/verified-seed.ts).
@@ -573,7 +607,7 @@ export async function loadCheckpoint(
           state,
           cp.journal_head_sha256,
           history,
-          options.admission && cp.verification_policy !== null
+          cp.verification_policy !== null && cp.health_guard_seed !== undefined
             ? issueVerifiedCheckpointSeed({
                 campaignId: m.campaign_id,
                 revision: cp.revision,
@@ -583,6 +617,8 @@ export async function loadCheckpoint(
                 admission: options.admission,
                 specLockSha256: (options.specIdentity ?? BUILD_SPEC_IDENTITY).spec_lock_sha256,
                 verifierId: cp.verification_policy,
+                healthGuardSeed: cp.health_guard_seed,
+                ...(lastAccepted ? { lastAccepted } : {}),
               })
             : undefined,
         );
@@ -666,6 +702,11 @@ export async function loadCheckpoint(
         );
       }
       const stateFile = stateName(h.revision);
+      if (core.healthProjection === null)
+        return fail(
+          "INTEGRITY_STATE",
+          "strict replay did not establish the condition guard prefix",
+        );
       await fs.writeFileDurable(
         join(dir, stateFile),
         `${canonicalJson(stateToFile(core.state))}\n`,
@@ -686,6 +727,13 @@ export async function loadCheckpoint(
             index: root,
             last_entry: verifiedEntries[verifiedEntries.length - 1]?.location ?? null,
             verification_policy: policy(options),
+            health_guard_seed: healthSeedDigest(
+              m.campaign_id,
+              h.revision,
+              h.journal_head_sha256,
+              policy(options),
+              core.healthProjection,
+            ),
           },
         },
       });
@@ -928,6 +976,8 @@ class CheckpointStore implements FileCampaignStore {
       await this.#fs.appendDurable(join(this.#dir, "journal.jsonl"), line);
       const journalBytes = loc.offset + loc.length;
       if (tail.length >= CHECKPOINT_INTERVAL) {
+        if (prepared.value.healthProjection === null)
+          throw new Error("cannot checkpoint an unverified condition guard prefix");
         const index = await new HistoryIndex(
           this.#dir,
           this.#fs,
@@ -947,6 +997,13 @@ class CheckpointStore implements FileCampaignStore {
           index,
           last_entry: loc,
           verification_policy: policy(this.#options),
+          health_guard_seed: healthSeedDigest(
+            entry.group.campaign_id,
+            entry.revision,
+            entry.entry_sha256,
+            policy(this.#options),
+            prepared.value.healthProjection,
+          ),
         };
       }
       const { self_sha256: oldSeal, ...base } = previous;

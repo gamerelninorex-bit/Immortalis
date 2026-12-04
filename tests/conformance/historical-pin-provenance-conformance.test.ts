@@ -118,6 +118,11 @@ import {
 } from "../support/people-1b-scoped-delta.ts";
 import { PRESENT_DAY_CODE_IDENTITIES, identityOf } from "../support/present-day-identities.ts";
 import {
+  HEALTH_G_BASE,
+  HEALTH_G_CATALOGUE,
+  HEALTH_G_PACKAGE_PATHS,
+} from "../support/health-g-scoped-deltas.ts";
+import {
   SOC_1A_BASE,
   SOC_1A_CATALOGUE,
   SOC_1A_CULTURE_VERIFIER,
@@ -661,6 +666,7 @@ describe("ACT-1A.1 source custody", () => {
         TABLE_1A_PACKAGE_PATHS,
         SET_1C_PACKAGE_PATHS,
         WAIT_4B2F_PACKAGE_PATHS,
+        HEALTH_G_PACKAGE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -674,6 +680,7 @@ describe("ACT-1A.1 source custody", () => {
         TABLE_1A_PACKAGE_PATHS,
         SET_1C_PACKAGE_PATHS,
         WAIT_4B2F_PACKAGE_PATHS,
+        HEALTH_G_PACKAGE_PATHS,
       ),
     );
   });
@@ -800,7 +807,14 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       changed!.toString("utf8").split("\n").filter(Boolean),
       untracked!.toString("utf8").split("\n").filter(Boolean),
     ),
-  ).toEqual(unionPaths(TABLE_1A_PACKAGE_PATHS, SET_1C_PACKAGE_PATHS, WAIT_4B2F_PACKAGE_PATHS));
+  ).toEqual(
+    unionPaths(
+      TABLE_1A_PACKAGE_PATHS,
+      SET_1C_PACKAGE_PATHS,
+      WAIT_4B2F_PACKAGE_PATHS,
+      HEALTH_G_PACKAGE_PATHS,
+    ),
+  );
 
   const directory = "packages/engine/gm-wait-catalogue/manifests";
   const retained = git("ls-tree", "-r", "--name-only", TABLE_1A_INTEGRATION_BASE, "--", directory);
@@ -847,7 +861,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       changed!.toString("utf8").split("\n").filter(Boolean),
       untracked!.toString("utf8").split("\n").filter(Boolean),
     ),
-  ).toEqual(unionPaths(SET_1C_PACKAGE_PATHS, WAIT_4B2F_PACKAGE_PATHS));
+  ).toEqual(unionPaths(SET_1C_PACKAGE_PATHS, WAIT_4B2F_PACKAGE_PATHS, HEALTH_G_PACKAGE_PATHS));
 
   const directory = "packages/engine/gm-wait-catalogue/manifests";
   const retained = git("ls-tree", "-r", "--name-only", SET_1C_BASE, "--", directory);
@@ -890,7 +904,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       changed!.toString("utf8").split("\n").filter(Boolean),
       untracked!.toString("utf8").split("\n").filter(Boolean),
     ),
-  ).toEqual([...WAIT_4B2F_PACKAGE_PATHS].sort());
+  ).toEqual(unionPaths(WAIT_4B2F_PACKAGE_PATHS, HEALTH_G_PACKAGE_PATHS));
 
   // every manifest the base retained is byte-identical now (immutable history); this slice adds exactly one
   const directory = "packages/engine/gm-wait-catalogue/manifests";
@@ -903,7 +917,9 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
   const added = readdirSync(directory)
     .map((name) => `${directory}/${name}`)
     .filter((path) => !retainedPaths.includes(path));
-  expect(added).toEqual([`${directory}/${WAIT_4B2F_CATALOGUE}.json`]);
+  expect(added.sort()).toEqual(
+    [WAIT_4B2F_CATALOGUE, HEALTH_G_CATALOGUE].map((digest) => `${directory}/${digest}.json`).sort(),
+  );
 
   // the base's current manifest and this slice's differ in exactly the one source leaf, and in nothing else
   const beforeBytes = readFileSync(`${directory}/${WAIT_4B2F_PRIOR_CATALOGUE}.json`);
@@ -927,10 +943,10 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
     expect(base, path).not.toBeNull();
     expect(sha256(base!), `${path}: base`).toBe(t.baseSha256);
     expect(base!.length, `${path}: base length`).toBe(t.baseBytes);
-    const now = readFileSync(path);
+    const now = git("show", `${HEALTH_G_BASE}:${path}`)!;
     expect(sha256(now), `${path}: now`).toBe(t.sha256);
     expect(now.length, `${path}: length`).toBe(t.bytes);
-    const numstat = git("diff", "--numstat", WAIT_4B2F_BASE, "--", path);
+    const numstat = git("diff", "--numstat", WAIT_4B2F_BASE, HEALTH_G_BASE, "--", path);
     expect(numstat?.toString("utf8").trim().split(/\s+/).slice(0, 2), path).toEqual([
       String(t.added),
       String(t.deleted),

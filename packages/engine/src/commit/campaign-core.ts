@@ -32,6 +32,17 @@ import type {
   CoreRecoveryEvidence,
 } from "../core-evidence.ts";
 import { readVerifiedCheckpointSeed, type VerifiedCheckpointSeed } from "./verified-seed.ts";
+import {
+  HEALTH_GUARD_HELD,
+  bindHealthProjection,
+  emptyHealthProjection,
+  foldHealthGuard,
+  healthCommitHeld,
+  healthSeedDigest,
+  isReservedHealthWrite,
+  type HealthGuardEvidence,
+  type HealthProjection,
+} from "../temporal/health-guard.ts";
 
 /**
  * Pure, storage-free commit logic (IM-11 subset). Nothing here touches a filesystem, clock or RNG,
@@ -47,6 +58,37 @@ export type OwnerRegistry = ReadonlyMap<string, ReadonlySet<string>>;
 export interface AddressedCommit {
   readonly group: CommitGroup;
   readonly receipt: CommitReceipt;
+}
+
+export interface AcceptedPrefix {
+  readonly campaignId: string;
+  readonly revision: number;
+  readonly headSha256: string;
+}
+
+export interface AcceptedView {
+  readonly previous: AcceptedPrefix;
+  readonly accepted: AcceptedPrefix;
+  readonly policy: HistoricalPolicyView;
+  readonly prestate: CampaignState;
+  readonly group: CommitGroup;
+  readonly receipt: CommitReceipt;
+  /** Addressed evidence at the validated prestate, including every version-checked read and dependency. */
+  priorGroup(id: string): AddressedCommit | undefined;
+}
+
+interface HistoricalPolicyView {
+  readonly historyVerificationId?: string;
+  readonly historyCatalogueSha256?: string;
+}
+
+interface InitialView {
+  readonly prefix: AcceptedPrefix;
+  readonly policy: HistoricalPolicyView;
+  readonly verifiedCheckpoint: boolean;
+  readonly checkpointVerifierId: string | null;
+  readonly lastAccepted?: AddressedCommit;
+  readonly lookup: (groupId: string) => AddressedCommit | undefined;
 }
 
 /** Addressed evidence for one serialized admission. Only this module can construct it. */
@@ -95,10 +137,17 @@ export const admissionCommittedGroup = AdmissionHistory.group;
  * behavior). With one, the build can also bind key spaces, typed values and cross-owner
  * prerequisites to the owner that the governing source assigns (IA-03).
  */
-export interface WriteAdmission {
+export interface WriteAdmission extends HistoricalPolicyView {
   /** Internal transient-view lifecycle, never a group field or persisted authority. */
-  initializeView?(state: CampaignState, checked: (id: string) => boolean): void;
-  committedView?(before: CampaignState, after: CampaignState, group: CommitGroup): void;
+  initializeView?(state: CampaignState, checked: (id: string) => boolean, view?: InitialView): void;
+  committedView?(
+    before: CampaignState,
+    after: CampaignState,
+    group: CommitGroup,
+    view?: AcceptedView,
+  ): void;
+  /** Optional qualified evidence at a checked transition; canonical G composes no producer. */
+  healthGuardEvidence?(view: AcceptedView): HealthGuardEvidence | undefined;
   /** Stable identity of the historical verifier. Absent => checkpoint history cannot be trusted. */
   readonly historyVerificationId?: string;
   /**
@@ -132,10 +181,7 @@ export interface WriteAdmission {
    * itself runs before every owner rule judges a recorded stage under the policy it was written under. Absent, the fence consults the
    * admission itself, exactly as before. A live commit never asks: it is judged under the admission's own (current) identity.
    */
-  historicalFenceAdmission?(
-    group: CommitGroup,
-    state: CampaignState,
-  ): { readonly historyVerificationId?: string };
+  historicalFenceAdmission?(group: CommitGroup, state: CampaignState): HistoricalPolicyView;
 }
 
 export const CommitErrorCodes = [
@@ -245,6 +291,7 @@ export type Prepared =
       readonly kind: "apply";
       readonly nextState: CampaignState;
       readonly entry: JournalEntry;
+      readonly healthProjection: HealthProjection | null;
     };
 
 export interface CoreParams {
@@ -341,6 +388,7 @@ const guarded = <T>(read: () => T): T => {
 export class CampaignCore {
   #state: CampaignState;
   #headSha256: string;
+  #healthProjection: HealthProjection | null;
   readonly #byIntent = new Map<string, LedgerRecord>();
   readonly #byGroup = new Map<string, string>(); // group_id -> intent_id
   /**
@@ -395,10 +443,12 @@ export class CampaignCore {
         : derived;
     registerGmWaitFence(params.state, this.#fence);
     const sealed = readVerifiedCheckpointSeed(params.verifiedSeed);
-    this.#freshSeed =
+    const verifierId = params.admission
+      ? (params.admission.checkpointVerifierId ?? params.admission.historyVerificationId ?? null)
+      : "structural-v1";
+    const verifiedCheckpoint =
       sealed !== null &&
       params.history !== undefined &&
-      params.admission !== undefined &&
       sealed.history === params.history &&
       sealed.admission === params.admission &&
       sealed.state === params.state &&
@@ -406,22 +456,45 @@ export class CampaignCore {
       sealed.campaignId === params.campaignId &&
       sealed.campaignId === params.state.campaign_id &&
       sealed.revision === params.state.revision &&
-      // the resolved spec lock and the verifier policy the checkpoint was verified under are THIS core's own (the policy formula is the loader's `policy()`: checkpoint verifier id, else the recorded history verification id)
       sealed.specLockSha256 === params.specLockSha256 &&
-      (params.admission.checkpointVerifierId ?? params.admission.historyVerificationId ?? null) !==
-        null &&
-      sealed.verifierId ===
-        (params.admission.checkpointVerifierId ?? params.admission.historyVerificationId) &&
+      verifierId !== null &&
+      sealed.verifierId === verifierId &&
       derived.active === null &&
-      derived.unknown === null
+      derived.unknown === null;
+    this.#freshSeed =
+      verifiedCheckpoint && params.admission !== undefined && params.history !== undefined
         ? { history: params.history, revision: sealed.revision }
         : null;
+    const guardSeedMatches =
+      verifiedCheckpoint &&
+      sealed.healthGuardSeed ===
+        healthSeedDigest(
+          params.campaignId,
+          params.state.revision,
+          params.headSha256,
+          verifierId,
+          emptyHealthProjection,
+        );
+    this.#healthProjection = this.#intervalProof || guardSeedMatches ? emptyHealthProjection : null;
+    bindHealthProjection(params.state, this.#healthProjection);
+    const lastAccepted = verifiedCheckpoint ? sealed.lastAccepted : undefined;
+    const originalPolicy = lastAccepted
+      ? this.#fenceAdmission(lastAccepted.group, params.state)
+      : params.admission;
     // Only genesis or the existing policy-bound verified checkpoint history can seed a view.
     // A caller's detached non-genesis state is not verified-open evidence.
     if (params.state.revision === 0 || params.history !== undefined)
       params.admission?.initializeView?.(
         params.state,
         (id) => params.history?.ruleChecked(id) ?? false,
+        {
+          prefix: this.#prefix(params.state, params.headSha256),
+          policy: originalPolicy ?? {},
+          verifiedCheckpoint,
+          checkpointVerifierId: verifiedCheckpoint ? verifierId : null,
+          ...(lastAccepted ? { lastAccepted } : {}),
+          lookup: (id) => this.#addressedGroup(params.state, id),
+        },
       );
   }
 
@@ -430,6 +503,9 @@ export class CampaignCore {
   }
   get headSha256(): string {
     return this.#headSha256;
+  }
+  get healthProjection(): HealthProjection | null {
+    return this.#healthProjection;
   }
   /** The derived W2 custody view of the current state (read-only). */
   get gmWaitFence(): GmWaitFence {
@@ -592,10 +668,57 @@ export class CampaignCore {
   /** Called by a store after the entry is durable. */
   accept(prepared: Extract<Prepared, { kind: "apply" }>): void {
     this.endReplay();
-    const before = this.#state;
-    this.adopt(prepared.entry, prepared.nextState);
-    this.#params.admission?.committedView?.(before, prepared.nextState, prepared.entry.group);
+    this.#acceptViews(prepared, false);
     if (this.#params.admission !== undefined) this.#ruleChecked.add(prepared.entry.group.group_id);
+  }
+
+  #prefix(state: CampaignState, headSha256: string): AcceptedPrefix {
+    return { campaignId: state.campaign_id, revision: state.revision, headSha256 };
+  }
+
+  #acceptedView(entry: JournalEntry, replaying: boolean): AcceptedView {
+    const before = this.#state;
+    const policy = replaying ? this.#fenceAdmission(entry.group, before) : this.#params.admission;
+    return {
+      previous: this.#prefix(before, entry.prev_sha256),
+      accepted: {
+        campaignId: before.campaign_id,
+        revision: entry.revision,
+        headSha256: entry.entry_sha256,
+      },
+      policy: {
+        ...(policy?.historyVerificationId
+          ? { historyVerificationId: policy.historyVerificationId }
+          : {}),
+        ...(policy?.historyCatalogueSha256
+          ? { historyCatalogueSha256: policy.historyCatalogueSha256 }
+          : {}),
+      },
+      prestate: before,
+      group: entry.group,
+      receipt: entry.receipt,
+      priorGroup: (id) => this.#addressedGroup(before, id),
+    };
+  }
+
+  #projectHealth(entry: JournalEntry, replaying: boolean): HealthProjection | null {
+    const pending = this.#healthProjection;
+    const read = this.#params.admission?.healthGuardEvidence;
+    if (pending === null || read === undefined) return pending;
+    const view = this.#acceptedView(entry, replaying);
+    return foldHealthGuard(pending, view, read.call(this.#params.admission, view));
+  }
+
+  #acceptViews(prepared: Extract<Prepared, { kind: "apply" }>, replaying: boolean): void {
+    const { entry, nextState, healthProjection } = prepared;
+    const before = this.#state;
+    const callback = this.#params.admission?.committedView;
+    const view = callback && this.#acceptedView(entry, replaying);
+    this.adopt(entry, nextState, replaying);
+    this.#healthProjection = healthProjection;
+    bindHealthProjection(nextState, healthProjection);
+    if (callback && view)
+      callback.call(this.#params.admission, before, nextState, entry.group, view);
   }
 
   /** The ids of groups with live, replayed or verified checkpoint owner-rule evidence (see `#ruleChecked`). */
@@ -769,7 +892,12 @@ export class CampaignCore {
 
     const rejection = this.#validate(state, group, true);
     if (rejection) return { ok: false, error: rejection };
-    return ok({ kind: "apply", ...this.#compute(group, digest, this.#params.specLockSha256) });
+    const computed = this.#compute(group, digest, this.#params.specLockSha256);
+    return ok({
+      kind: "apply",
+      ...computed,
+      healthProjection: this.#projectHealth(computed.entry, false),
+    });
   }
 
   /**
@@ -826,12 +954,13 @@ export class CampaignCore {
     }
     if (canonicalEqual(computed.entry, entry) === false)
       return mismatch("recomputed entry differs");
-    const beforeAdoption = this.#state;
-    this.adopt(computed.entry, computed.nextState, true);
-    this.#params.admission?.committedView?.(
-      beforeAdoption,
-      computed.nextState,
-      computed.entry.group,
+    this.#acceptViews(
+      {
+        kind: "apply",
+        ...computed,
+        healthProjection: this.#projectHealth(computed.entry, true),
+      },
+      true,
     );
     if (historical !== undefined) this.#ruleChecked.add(entry.group.group_id);
     return ok(undefined);
@@ -907,6 +1036,10 @@ export class CampaignCore {
         actual: group.campaign_id,
       });
     }
+    const reserved = group.writes.find(isReservedHealthWrite)?.key;
+    if (reserved !== undefined)
+      return bad("KEY_NOT_ADMITTED", "reserved condition enrollment surface", { key: reserved });
+    if (healthCommitHeld(this.#healthProjection, group, state)) return HEALTH_GUARD_HELD;
     if (
       group.authority.role !== CANON_WRITE_AUTHORITY.role ||
       group.authority.permission !== CANON_WRITE_AUTHORITY.permission
