@@ -17,6 +17,11 @@ import {
   P5_S0_PACKAGE_PATHS,
   P5_S0_PREVIOUS_CATALOGUE,
 } from "../support/p5-s0-scoped-deltas.ts";
+import {
+  P5_S1_CATALOGUE,
+  P5_S1_PACKAGE_PATHS,
+  withoutP5S1Kind,
+} from "../support/p5-s1-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -31,7 +36,10 @@ describe("P5 S0 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S0_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    expect([...actual].sort()).toEqual([...P5_S0_PACKAGE_PATHS].sort());
+    // S0's own scope, plus the later P5 S1 slice's declared paths (tests/support/p5-s1-scoped-deltas.ts): any other path still fails
+    expect([...actual].sort()).toEqual(
+      [...new Set([...P5_S0_PACKAGE_PATHS, ...P5_S1_PACKAGE_PATHS])].sort(),
+    );
   });
 
   it("preserves the spec lock, the generated spec identity and the unmodified census generator byte for byte", () => {
@@ -47,7 +55,7 @@ describe("P5 S0 scoped source custody", () => {
     );
   });
 
-  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added", () => {
+  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added (then the later S1 rotation adds its own)", () => {
     const archived = paths(git("ls-tree", "-r", "--name-only", P5_S0_BASE, "--", directory));
     expect(
       paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S0_BASE, "--", directory)),
@@ -56,9 +64,12 @@ describe("P5 S0 scoped source custody", () => {
       readdirSync(directory)
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path)),
-    ).toEqual([`${directory}/${P5_S0_CATALOGUE}.json`]);
+    ).toEqual(
+      [`${directory}/${P5_S0_CATALOGUE}.json`, `${directory}/${P5_S1_CATALOGUE}.json`].sort(),
+    );
     expect(archived).toContain(`${directory}/${P5_S0_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S0_CATALOGUE);
+    // S0's catalogue stays retained; the current one is the later S1 rotation's (tests/conformance/p5-s1-source.test.ts)
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S1_CATALOGUE);
   });
 });
 
@@ -150,7 +161,8 @@ describe("P5 S0 registry: one dormant sealed kind of the existing owner, and no 
     expect(
       WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS.map((k) => [k.id, k.owner, k.facet, k.lifecycle]),
     ).toEqual([[P5_S0_KIND_ID, "world_state", P5_S0_KIND_ID, "SEALED"]]);
-    expect(ALL_FACT_KINDS.at(-1)?.id).toBe(P5_S0_KIND_ID);
+    // last as S0 registered it: the later S1 slice appends its own one dormant kind after it (tests/conformance/p5-s1-source.test.ts)
+    expect(withoutP5S1Kind(ALL_FACT_KINDS).at(-1)?.id).toBe(P5_S0_KIND_ID);
     expect(ALL_FACT_KINDS.filter((k) => k.id === P5_S0_KIND_ID)).toHaveLength(1);
     expect(WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS[0]!.rule).toBe(
       WORLD_WORKSHOP_PICKUP_POSSESSION_RULE,

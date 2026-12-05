@@ -110,14 +110,14 @@ export const S1_CONSTITUTION_SHA256 = sha256Canonical(noncanonicalConstitution()
 
 const gipPin = (key: string, group: string) => ({
   owner: "gip" as const,
-  facet: FACET_GIP_INSTITUTION_IDENTITY,
+  facet: FACET_GIP_INSTITUTION_IDENTITY as typeof FACET_GIP_INSTITUTION_IDENTITY,
   key,
   version: 1,
   group_id: group,
 });
 export const S1_V1_PIN = {
   owner: "gip" as const,
-  facet: FACET_GIP_WORKSHOP_PICKUP_RELEASE,
+  facet: FACET_GIP_WORKSHOP_PICKUP_RELEASE as typeof FACET_GIP_WORKSHOP_PICKUP_RELEASE,
   key: S1_KEY,
   version: 1 as const,
   group_id: S1_V1_GROUP,

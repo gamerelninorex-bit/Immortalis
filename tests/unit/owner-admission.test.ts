@@ -274,7 +274,8 @@ describe("registry: every key space has exactly one owner/facet and there is no 
       // IM-09 (forty-sixth slice): the Culture & Society owner, one facet; there is no fallback Culture owner
       ["culture", ["culture_social"]],
       // IM-06 (twelfth slice): the GIP owner, one Institution Identity facet; there is no fallback GIP owner
-      ["gip", ["gip_institution_identity"]],
+      // P5 S1 (dormant, inert): one more facet of the same owner for the workshop pickup release kind
+      ["gip", ["gip_institution_identity", "gip_workshop_pickup_release"]],
       // IM-06 (seventeenth slice): the Diplomacy owner, one External Recognition facet; there is no fallback Diplomacy owner
       // IM-06 (eighteenth slice): the same Diplomacy owner gains one exclusive Externalized Claim / Dispute facet; no second owner
       // IM-06 (nineteenth slice): the same Diplomacy owner gains one exclusive Relation Edge facet; no second owner

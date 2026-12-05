@@ -58,6 +58,7 @@ import {
   IF6B_POLICY,
 } from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-possession.ts";
+import { PICKUP_RELEASE_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-release.ts";
 import {
   HistoryIndex,
   type Location,
@@ -67,6 +68,7 @@ import {
   healthSeedDigest,
 } from "../../packages/engine/src/temporal/health-guard.ts";
 import { P5_S0_PREVIOUS_CATALOGUE, P5_S0_CATALOGUE } from "../support/p5-s0-scoped-deltas.ts";
+import { P5_S1_CATALOGUE } from "../support/p5-s1-scoped-deltas.ts";
 import {
   P5_KEY,
   P5_REF,
@@ -521,17 +523,23 @@ describe("S0 checkpoint identity: the verifier segment is additive and the selec
   const ACT = "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1";
   const HEALTH = "+HEALTH-1A-1-G-CHECKPOINT-V1";
 
-  it("appends exactly one segment after the health guard's, and leaves historyVerificationId byte-identical", () => {
+  it("appends exactly one segment after the health guard's (S1's own additive segment follows it), and leaves historyVerificationId byte-identical", () => {
     expect(PICKUP_POSSESSION_CHECKPOINT_SEGMENT).toBe("+P5-S0-INERT-POSSESSION-V1");
     expect(canonicalAdmission.historyVerificationId).toBe(CANONICAL_HISTORY);
+    // S0's segment is unchanged and still immediately after the health guard's; the later S1 slice appends its own after it
     expect(canonicalAdmission.checkpointVerifierId).toBe(
-      CANONICAL_HISTORY + ACT + HEALTH + PICKUP_POSSESSION_CHECKPOINT_SEGMENT,
+      CANONICAL_HISTORY +
+        ACT +
+        HEALTH +
+        PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
+        PICKUP_RELEASE_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.checkpointVerifierId).toBe(
       FIXTURE_ADMISSION.historyVerificationId! +
         ACT +
         HEALTH +
-        PICKUP_POSSESSION_CHECKPOINT_SEGMENT,
+        PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
+        PICKUP_RELEASE_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.historyVerificationId).not.toContain("P5-S0");
     expect(canonicalAdmission.historyVerificationId).not.toContain("P5-S0");
@@ -580,9 +588,10 @@ describe("S0 checkpoint identity: the verifier segment is additive and the selec
 });
 
 describe("S0 catalogue rotation: histories recorded under the previous catalogue keep resolving", () => {
-  it("rotates the current catalogue once, to the one S0 names, and keeps every retained manifest", () => {
+  it("rotated the current catalogue once, to the one S0 names, and keeps every retained manifest (S1 later rotates onward from it)", () => {
     expect(P5_S0_PREVIOUS_CATALOGUE).not.toBe(P5_S0_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S0_CATALOGUE);
+    // S0's catalogue is retained and byte-identical; the later S1 slice's rotation is the current one
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S1_CATALOGUE);
     const retained = readdirSync("packages/engine/gm-wait-catalogue/manifests");
     expect(retained).toContain(`${P5_S0_PREVIOUS_CATALOGUE}.json`);
     expect(retained).toContain(`${P5_S0_CATALOGUE}.json`);
