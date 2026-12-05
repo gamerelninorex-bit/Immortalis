@@ -18,9 +18,6 @@ const directory = "packages/engine/gm-wait-catalogue/manifests";
 const manifest = (digest: string) =>
   JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
 
-/** the blob the BLUE brief names for the F-027 lock: the lock gains no entry, no hash and no byte */
-const F027_LOCK_BLOB = "d1d1633d7e000cd2f616180e3967b91b088421b8";
-
 describe("P5 S1 scoped source custody", () => {
   it("accounts for the exact shipped scope: production paths only, no spec, tool, workflow or generator edit", () => {
     const roots = ["apps", "packages", "spec", "tools", ".github", ".dockerignore"];
@@ -39,8 +36,9 @@ describe("P5 S1 scoped source custody", () => {
       "tools/check-spec.ts",
     ])
       expect(readFileSync(file), file).toEqual(git("show", `${P5_S1_BASE}:${file}`));
+    // the lock gains no entry, no hash and no byte: its git blob is the base's own (no value is restated here, so no second copy of today's identity exists)
     expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
-      F027_LOCK_BLOB,
+      git("rev-parse", `${P5_S1_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
     );
     expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(
       createHash("sha256").update(readFileSync("spec/f027/spec-lock.json")).digest("hex"),
