@@ -8,6 +8,7 @@
 import { ACT_1A1_CHECKPOINT_SUFFIX } from "../support/act-1a1-predecessor.ts";
 import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../../packages/engine/src/temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-possession.ts";
+import { PICKUP_RELEASE_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-release.ts";
 import { describe, expect, it } from "vitest";
 import {
   GmWaitCustody,
@@ -131,6 +132,7 @@ describe("class authority: a lineage is judged only by the constructor of its ow
       "SOC_1A_INTEGRATED_DRAFT_162",
       "PRE_HEALTH_G_DRAFT",
       "PRE_P5_S0_DRAFT",
+      "PRE_P5_S1_DRAFT",
     ]);
     expect(forward.map((c) => c.id)).toEqual([
       "CURRENT",
@@ -146,6 +148,7 @@ describe("class authority: a lineage is judged only by the constructor of its ow
       "SOC_1A_INTEGRATED_FORWARD_162",
       "PRE_HEALTH_G_FORWARD",
       "PRE_P5_S0_FORWARD",
+      "PRE_P5_S1_FORWARD",
     ]);
     expect(draft.some((c) => c.economyClass !== undefined)).toBe(false);
     expect(forward.every((c) => c.economyClass === "ECONOMY_REALIZED_ACCESS_FORWARD")).toBe(true);
@@ -263,7 +266,8 @@ describe("every accepted generation is frozen history, and nothing unaccepted is
     const checkpointSuffix =
       ACT_1A1_CHECKPOINT_SUFFIX +
       HEALTH_GUARD_CHECKPOINT_SEGMENT +
-      PICKUP_POSSESSION_CHECKPOINT_SEGMENT;
+      PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
+      PICKUP_RELEASE_CHECKPOINT_SEGMENT;
     expect(id.slice(0, -checkpointSuffix.length)).toMatch(
       /\+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V11:[0-9a-f]{64}$/,
     );

@@ -46,9 +46,10 @@ import {
 const lockMessage = "reserved condition enrollment surface";
 const base = "health-guard-g4";
 const verifierSegment = "+HEALTH-1A-1-G-CHECKPOINT-V1";
-// P5 S0 appends its own additive checkpoint-only segment after G's; the pre-G policy these tests rewrite to carries neither
+// P5 S0 and S1 append their own additive checkpoint-only segments after G's, in slice order; the pre-G policy these tests rewrite to carries none
 const possessionSegment = "+P5-S0-INERT-POSSESSION-V1";
-const laterSegments = verifierSegment + possessionSegment;
+const releaseSegment = "+P5-S1-INERT-RELEASE-V1";
+const laterSegments = verifierSegment + possessionSegment + releaseSegment;
 const reserved = [
   ["health/actor/pc bad/hearing/condition/condition", false],
   ["world/w/locus/l/acoustic-emission/a", { emission_class_id: null }],
