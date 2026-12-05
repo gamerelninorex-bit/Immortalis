@@ -130,6 +130,30 @@ const VALUES: readonly (readonly [string, () => unknown])[] = [
     () => ({ ...noncanonicalIssued(), terms: { payment: "PRICE" } }),
   ],
   ["a value with an extra field", () => ({ ...noncanonicalIssued(), price: 5 })],
+  [
+    "a value that pins the card text digest alone, with no original card fact digest",
+    () => {
+      const value = JSON.parse(JSON.stringify(noncanonicalIssued()));
+      delete value.card.fact_sha256;
+      return value;
+    },
+  ],
+  [
+    "a value whose card fact digest merely repeats the card text digest",
+    () => {
+      const value = JSON.parse(JSON.stringify(noncanonicalIssued()));
+      value.card.fact_sha256 = value.card.text_sha256;
+      return value;
+    },
+  ],
+  [
+    "a well-formed version 2 whose ORIGINAL card fact digest differs from the issue's",
+    () => {
+      const value = JSON.parse(JSON.stringify(noncanonicalRevoked()));
+      value.card.fact_sha256 = "8".repeat(64);
+      return value;
+    },
+  ],
   ["a scalar", () => 1],
   ["null", () => null],
 ];

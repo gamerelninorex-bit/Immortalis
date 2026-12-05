@@ -193,6 +193,7 @@ export function noncanonicalIssued(
         version: 1,
         group_id: "p5-fixture-card-group",
       },
+      fact_sha256: sha("7"),
       text_sha256: sha("e"),
     },
     terms: S1_TERMS,

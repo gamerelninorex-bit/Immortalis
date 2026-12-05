@@ -397,6 +397,123 @@ describe("P5 S1 falsifiers: identity, key, world, operation, campaign, profile, 
   });
 });
 
+describe("P5 S1 amend S1-01: the card pins the ORIGINAL fact's digest, distinct from the card text digest (RED clause C)", () => {
+  const parse = (value: unknown) => GipWorkshopPickupReleaseSchema.safeParse(value);
+  const messages = (value: unknown) => {
+    const result = parse(value);
+    return result.success ? [] : result.error.issues.map((i) => i.message);
+  };
+
+  it("is the positive control: the pin names the fact (owner, facet, key, version, group) and its content digest, beside the text digest", () => {
+    const { card } = issued();
+    expect(card.fact).toMatchObject({ owner: "world_state", key: "p5-fixture/card", version: 1 });
+    expect(card.fact_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(card.text_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(card.fact_sha256).not.toBe(card.text_sha256);
+    expect(parse(issued()).success).toBe(true);
+    expect(parse(revoked()).success).toBe(true);
+    expect(gipWorkshopPickupReleaseRecordViolation(v1Record())).toBeNull();
+    expect(gipWorkshopPickupReleaseRecordViolation(v2Record())).toBeNull();
+  });
+
+  it("refuses a card that pins the text digest alone, at either lifecycle status: text equality does not stand for fact identity", () => {
+    for (const base of [issued, revoked]) {
+      const textOnly = mutated(base(), (v) => delete v.card.fact_sha256);
+      expect(parse(textOnly).success, base.name).toBe(false);
+      expect(
+        gipWorkshopPickupReleaseRecordViolation(
+          base === issued ? v1Record(textOnly) : v2Record(textOnly),
+        ),
+        base.name,
+      ).toBe("the value violates the release contract");
+      expect(pickupReleaseShape(S1_KEY, textOnly), base.name).toMatchObject({ ok: false });
+    }
+  });
+
+  it("refuses a missing, malformed or aliased fact digest and any extra key beside the pin", () => {
+    const bad: [string, (v: any) => void][] = [
+      ["null", (v) => (v.card.fact_sha256 = null)],
+      ["an empty string", (v) => (v.card.fact_sha256 = "")],
+      ["a number", (v) => (v.card.fact_sha256 = 7)],
+      ["a short digest", (v) => (v.card.fact_sha256 = "7".repeat(63))],
+      ["a long digest", (v) => (v.card.fact_sha256 = "7".repeat(65))],
+      ["an uppercase digest", (v) => (v.card.fact_sha256 = "A".repeat(64))],
+      ["a non-hex digest", (v) => (v.card.fact_sha256 = "g".repeat(64))],
+      ["a prefixed digest", (v) => (v.card.fact_sha256 = `sha256:${"7".repeat(64)}`)],
+      ["a digest on the pin instead", (v) => (v.card.fact.fact_sha256 = "7".repeat(64))],
+      [
+        "an aliased digest name",
+        (v) => ((v.card.fact_digest = v.card.fact_sha256), delete v.card.fact_sha256),
+      ],
+      ["an extra key beside the pin", (v) => (v.card.price = 1)],
+    ];
+    for (const [name, change] of bad)
+      expect(parse(mutated(issued(), change)).success, name).toBe(false);
+  });
+
+  it("refuses a fact digest that merely repeats the card text digest: the digest of a fact's value is not the digest of its text", () => {
+    for (const value of [
+      mutated(issued(), (v) => (v.card.fact_sha256 = v.card.text_sha256)),
+      mutated(revoked(), (v) => (v.card.fact_sha256 = v.card.text_sha256)),
+    ]) {
+      expect(messages(value)).toContain(
+        "the card fact digest is the original fact's, never the card text's",
+      );
+      expect(
+        gipWorkshopPickupReleaseRecordViolation(v1Record(value as GipWorkshopPickupRelease)),
+      ).toBe("the value violates the release contract");
+    }
+  });
+
+  it("holds the original card fact and its digest immutable from version 1 to version 2", () => {
+    const changes: [string, (v: any) => void][] = [
+      ["the fact digest", (v) => (v.card.fact_sha256 = "8".repeat(64))],
+      ["the fact key", (v) => (v.card.fact.key = "p5-fixture/other-card")],
+      ["the fact version", (v) => (v.card.fact.version = 2)],
+      [
+        "the fact's committing group",
+        (v) => (v.card.fact.group_id = "p5-fixture-other-card-group"),
+      ],
+      ["the card text digest", (v) => (v.card.text_sha256 = "c".repeat(64))],
+    ];
+    for (const [name, change] of changes) {
+      const next = v2Record(GipWorkshopPickupReleaseSchema.parse(mutated(revoked(), change)));
+      expect(gipWorkshopPickupReleaseTransitionViolation(v1Record(), next), name).toBe(
+        "the original issue is immutable: card changed",
+      );
+    }
+    // the control: an unchanged card carries through unchanged, digest included
+    expect(revoked().card).toEqual(issued().card);
+    expect(gipWorkshopPickupReleaseTransitionViolation(v1Record(), v2Record())).toBeNull();
+  });
+
+  it("keeps the constitution out of fact identity: it adopts the card TEXT, so a matching text never establishes which fact carries it", () => {
+    const c = noncanonicalConstitution();
+    expect("fact_sha256" in c.card).toBe(false);
+    // the constitution check judges text only and is silent about the fact digest: it neither requires nor vouches for it
+    expect(
+      gipWorkshopPickupReleaseConstitutionViolation(
+        c,
+        S1_CONSTITUTION_SHA256,
+        mutated(issued(), (v) => (v.card.fact_sha256 = "8".repeat(64))),
+      ),
+    ).toBeNull();
+    expect(
+      gipWorkshopPickupReleaseConstitutionViolation(
+        c,
+        S1_CONSTITUTION_SHA256,
+        mutated(issued(), (v) => (v.card.text_sha256 = "9".repeat(64))),
+      ),
+    ).toBe("the card text is not the constitution's");
+    // a constitution section that tried to supply the fact digest is not representable
+    expect(
+      PickupReleaseConstitutionSchema.safeParse(
+        mutated(c, (v) => (v.card.fact_sha256 = "7".repeat(64))),
+      ).success,
+    ).toBe(false);
+  });
+});
+
 describe("P5 S1 constitution: the release repeats and never supplies", () => {
   const c = noncanonicalConstitution();
   const check = (
@@ -784,6 +901,30 @@ describe("P5 S1 structural join to the S0 possession's original v1 release pin a
     expect(join((p) => (p.accepted.receipt.group_id = "p5-fixture-issue-source-group"))).toBe(
       "the acceptance receipt is not the release's source receipt",
     );
+  });
+
+  it("keeps two receipt roles distinct: the GIP committed-issue receipt and the signed-source receipt are never equated", () => {
+    const possession = noncanonicalJoinedPossession();
+    const signedSource = issued().exercise.source_receipt;
+    // the join passes while the two receipts differ in every field: no equality between the roles is required or invented
+    expect(possession.release.exercise.group_id).toBe(S1_V1_GROUP);
+    expect(signedSource.group_id).not.toBe(possession.release.exercise.group_id);
+    expect(signedSource.intent_id).not.toBe(possession.release.exercise.intent_id);
+    expect(signedSource.revision).not.toBe(possession.release.exercise.revision);
+    expect(signedSource.group_sha256).not.toBe(possession.release.exercise.group_sha256);
+    expect(workshopPickupReleaseSourceJoinViolation(possession, v1Record())).toBeNull();
+    // the join compares the possession's exercise to the commit that wrote version 1, and does NOT accept the signed-source receipt in its place
+    expect(
+      join((p) => {
+        p.release.exercise = { ...p.release.exercise, ...signedSource };
+      }),
+    ).toBe("the exercise receipt is the receipt of the group that committed the original issue");
+    // and a release that cites its own commit as the signed source is refused by the release itself (the roles cannot coincide)
+    expect(
+      gipWorkshopPickupReleaseSelfGrantViolation(
+        v1Record(mutated(issued(), (v) => (v.exercise.source_receipt.group_id = S1_V1_GROUP))),
+      ),
+    ).toBe("a release cannot be sourced from its own commit group");
   });
 
   it("joins only the ORIGINAL version 1, never the revocation, and never an invalid release record", () => {

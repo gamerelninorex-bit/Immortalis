@@ -182,6 +182,7 @@ export const PickupReleaseConstitutionSchema = z.strictObject({
     offer: z.literal("RELEASE_POSSESSION_OF_CONSERVED_OUTPUT_OF_THE_ONE_OPERATION"),
     withdraw: z.literal("ONLY_BEFORE_DURABLE_ACCEPTANCE_OF_THE_PICKUP"),
   }),
+  /** the one holder this qualification profile adopts: shape only, never current competence and never a succession rule (see the constitution check) */
   initial_holder_id: EntityId,
   signer_key_id: EntityId,
   source_purpose: EntityId,
@@ -219,9 +220,23 @@ const ExpectedAcceptanceSchema = z.strictObject({
   key: z.string().min(1),
   version: z.literal(1),
 });
-/** The card as the ORIGINAL world fact it is (RED clause C): a notice with a text digest, never an authority. */
+/**
+ * The card as the ORIGINAL world fact it is (RED clause C): "the release pins the card's original world fact (owner, key, version,
+ * digest), whose text must equal the adopted terms". A notice, never an authority. Two DISTINCT digests, never one standing for the other:
+ *   - `fact` + `fact_sha256` identify the committed original fact. `fact` carries owner, facet, key, version and the group that
+ *     committed it; `fact_sha256` is the content digest of that fact: the lowercase hex SHA-256 of the UTF-8 canonical JSON
+ *     (this repository's `canonicalJson`, as `sha256Canonical` in the engine) of the committed fact's `value` ONLY: never of the
+ *     pin, the key, the version, the group or the card text alone. It is the same convention the present reader records as a
+ *     fact witness (`factWitnessHash` = `sha256Canonical(fact.value)`). This module computes no hash and reads no fact: it
+ *     establishes only that a well-formed digest is pinned, immutably, beside the pin. Resolving the historical fact and
+ *     recomputing the digest is the later writer stage's authority.
+ *   - `text_sha256` is the digest of the card TEXT, which must equal the adopted terms' (the constitution's card text digest).
+ * Equality of text says nothing about which fact carried it, so a release that supplies a text digest alone, or whose fact digest
+ * merely repeats the text digest, does not pin the fact.
+ */
 const CardPinSchema = z.strictObject({
   fact: WorkshopFactRefSchema.extend({ owner: z.literal(OWNER_WORLD_STATE) }),
+  fact_sha256: Sha256,
   text_sha256: Sha256,
 });
 
@@ -307,6 +322,9 @@ const bodyViolation = (v: BodyShape): string | null => {
     return "the office pin is an office of the pinned institution";
   if (!binding || binding[1] !== inst[1] || binding[2] !== office[2])
     return "the Scope Binding pin is a binding of the pinned office";
+  // text equality alone must not stand for fact identity: the fact digest is a digest of the committed fact's value, so it cannot be the card text's digest
+  if (v.card.fact_sha256 === v.card.text_sha256)
+    return "the card fact digest is the original fact's, never the card text's";
   return null;
 };
 
@@ -559,6 +577,10 @@ export function gipWorkshopPickupReleaseConstitutionViolation(
     if (act.signer_key_id !== c.signer_key_id) return "the signer key is not the admitted one";
     if (act.purpose !== c.source_purpose)
       return "the signed source purpose is not the constitution's";
+    // This profile adopts exactly ONE holder (and signer): the equality below is the narrow qualification-profile boundary, not a rule
+    // of succession. It shows only that the act names the one holder this constitution section names. It cannot establish that holder's
+    // CURRENT competence, and it does not forbid an otherwise lawful successor holder under a different profile or constitution
+    // section. No holder-transition authority is created, assumed or requested here.
     if (act.holder.holder_id !== c.initial_holder_id)
       return "the acting holder is not the constitution's holder";
   }
@@ -609,6 +631,14 @@ export function gipWorkshopPickupReleaseSetViolation(
  * stage). It establishes that the possession names this release address, version 1 and the group that committed it, and repeats
  * the release's campaign, profile, policy, object, PC and locality. It never establishes that the release is validly signed, in
  * force, applicable, accepted or revoked, and it orders nothing in time.
+ *
+ * TWO DISTINCT RECEIPT ROLES, never equated here:
+ *   - the GIP committed-issue receipt: `possession.release.exercise`, the receipt of the commit group that WROTE version 1 of this
+ *     release (compared to `record.group_id`, the group that committed the original issue);
+ *   - the signed-source receipt: `value.exercise.source_receipt`, the receipt of the commit that carried the signed ISSUE message
+ *     the release cites. It is a different commit by construction (a release cannot be sourced from its own commit group).
+ * No equality between the two is required, implied or invented: the join compares the first to the release's own commit group and
+ * leaves the second to the release's own checks. Whether either receipt's integrity holds is the writer stage's verification.
  */
 export function workshopPickupReleaseSourceJoinViolation(
   possession: WorldWorkshopPickupPossession,
@@ -657,8 +687,9 @@ export function workshopPickupReleaseSourceJoinViolation(
     return "the acceptance is a different commit from the release";
   if (possession.result_cause.key === record.key)
     return "a release cannot be the cause of the possession it releases";
-  const source = v.exercise.source_receipt.group_id;
-  if (source === possession.accepted.receipt.group_id)
+  // a third role, kept apart from the two above: the durable ACCEPTANCE receipt is neither the signed-source receipt nor the release's own commit
+  const signedSource = v.exercise.source_receipt.group_id;
+  if (signedSource === possession.accepted.receipt.group_id)
     return "the acceptance receipt is not the release's source receipt";
   return null;
 }
