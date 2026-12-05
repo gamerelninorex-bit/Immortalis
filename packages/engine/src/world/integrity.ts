@@ -80,6 +80,8 @@ export interface IntegrityViolation {
     | "SCENE_STATE"
     /** P5 S0: a persisted record on the dormant workshop pickup possession surface, which has no writer: see verifyCanonicalIntegrity */
     | "POSSESSION_NOT_ADMITTED"
+    /** P5 S1: a persisted record on the dormant typed GIP workshop pickup release surface, which has no writer: see verifyCanonicalIntegrity */
+    | "RELEASE_NOT_ADMITTED"
     /** S1-P1 raw sensory states, acoustic emissions and typed acoustic profiles: see verifyAuditoryPremisesIntegrity */
     | "AUDITORY_PREMISES_STATE"
     /** World-State active-PC post-handover physical-locus custody: see verifyPcPhysicalLocusCustodyIntegrity */
@@ -235,6 +237,15 @@ export function verifyCanonicalIntegrity(
         fact.key,
         "POSSESSION_NOT_ADMITTED",
         "the workshop pickup possession surface is dormant: no writer exists, so a persisted record is fabricated",
+      );
+      continue;
+    }
+    // P5 S1: likewise the dormant typed GIP release kind: no writer exists, so a persisted record of it is fabricated by construction.
+    if (kind.id === "gip_workshop_pickup_release") {
+      bad(
+        fact.key,
+        "RELEASE_NOT_ADMITTED",
+        "the workshop pickup release surface is dormant: no writer exists, so a persisted record is fabricated",
       );
       continue;
     }

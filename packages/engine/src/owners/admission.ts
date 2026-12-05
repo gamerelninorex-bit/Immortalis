@@ -1,6 +1,7 @@
 import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../pc-collection/rules.ts";
 import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "./pickup-possession.ts";
+import { PICKUP_RELEASE_CHECKPOINT_SEGMENT } from "./pickup-release.ts";
 import {
   B3_ECONOMY_FORWARD_HISTORY_SEGMENT,
   IF6B_POLICY,
@@ -763,7 +764,8 @@ function buildCanonicalAdmission(
       (workshop ? WORKSHOP_RESOLVER_VERIFIER_SEGMENT + ":" + sha256Canonical(candidates) : "") +
       "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1" +
       HEALTH_GUARD_CHECKPOINT_SEGMENT +
-      PICKUP_POSSESSION_CHECKPOINT_SEGMENT,
+      PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
+      PICKUP_RELEASE_CHECKPOINT_SEGMENT,
     historicalFenceAdmission(group, state) {
       return judgedFor(group, state).view;
     },
@@ -772,6 +774,9 @@ function buildCanonicalAdmission(
       // recorded group may hold it under ANY recorded policy: it is judged ahead of every lineage and owner rule, at the actual prestate.
       const dormantPossession = dormantPossessionViolation(group);
       if (dormantPossession) return dormantPossession;
+      // P5 S1: the same for the dormant typed GIP release surface, at the same point.
+      const dormantRelease = dormantReleaseViolation(group);
+      if (dormantRelease) return dormantRelease;
       // F-014B replay prerequisite: a workshop lineage is judged under the ORIGINAL generation its committed charter recomputes to.
       const lineage = workshop ? bindWorkshopLineage(candidates, group, state) : undefined;
       if (lineage?.status === "UNKNOWN" && touchesWorkshop(group))
@@ -824,6 +829,8 @@ function buildCanonicalAdmission(
       // P5 S0: the dormant workshop pickup possession surface has no writer: refused ahead of every fence, key, value and owner rule.
       const dormantPossession = dormantPossessionViolation(group);
       if (dormantPossession) return dormantPossession;
+      const dormantRelease = dormantReleaseViolation(group);
+      if (dormantRelease) return dormantRelease;
       const fence = msFenceCheck(group, state);
       if (fence) return fence;
       // F-014B B2 W2: the common fence runs before every key, value and owner rule, for every owner including the extension owners.
@@ -1205,6 +1212,14 @@ function dormantPossessionViolation(group: CommitGroup): Rejection | null {
     : reject("KEY_NOT_ADMITTED", "dormant workshop pickup possession surface", { key });
 }
 
+/** P5 S1: the one refusal of the dormant typed GIP workshop pickup release surface (the commit core applies the same predicate before any admission). */
+function dormantReleaseViolation(group: CommitGroup): Rejection | null {
+  const key = reservedGipWorkshopPickupReleaseKey(group);
+  return key === undefined
+    ? null
+    : reject("KEY_NOT_ADMITTED", "dormant workshop pickup release surface", { key });
+}
+
 export function legacyContractAdmission(base: WriteAdmission): WriteAdmission {
   return {
     ...(base.initializeView ? { initializeView: base.initializeView } : {}),
@@ -1403,6 +1418,11 @@ export function identityMismatch(
         ids[1]!,
         value as WorldWorkshopPickupPossession,
       );
+    case "gip_workshop_pickup_release":
+      return gipWorkshopPickupReleaseIdentityViolation(
+        gipWorkshopPickupReleaseKey(ids[0]!, ids[1]!),
+        value as GipWorkshopPickupRelease,
+      );
     case "world_pc_locus_custody":
       return v["pc_id"] === ids[0] ? null : "PC identity does not match the key";
     case "world_pc_current_viewing":
@@ -1599,9 +1619,13 @@ function dependencyCheck(
   }
 }
 import {
+  gipWorkshopPickupReleaseIdentityViolation,
+  gipWorkshopPickupReleaseKey,
   namedActorExistenceBasisKey,
+  reservedGipWorkshopPickupReleaseKey,
   reservedWorldWorkshopPickupPossessionKey,
   worldWorkshopPickupPossessionIdentityViolation,
+  type GipWorkshopPickupRelease,
   type WorldWorkshopPickupPossession,
 } from "@immortalis/contracts";
 import { msActorGroupCheck } from "../ms-setup/admission.ts";
