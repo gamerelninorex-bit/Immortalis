@@ -9,12 +9,14 @@ import { ACT_1A1_CHECKPOINT_SUFFIX } from "../support/act-1a1-predecessor.ts";
 import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../../packages/engine/src/temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-possession.ts";
 import { PICKUP_RELEASE_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-release.ts";
-// the checkpoint-only verifier segments are additive and appended in slice order: Act 1A.1, the Temporal health guard (G), the dormant P5 S0 possession surface, then the dormant P5 S1 release surface
+import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-occupancy.ts";
+// the checkpoint-only verifier segments are additive and appended in slice order: Act 1A.1, the Temporal health guard (G), the dormant P5 S0 possession surface, the dormant P5 S1 release surface, then the dormant P5 S2 occupancy surface
 const checkpointSuffix =
   ACT_1A1_CHECKPOINT_SUFFIX +
   HEALTH_GUARD_CHECKPOINT_SEGMENT +
   PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
-  PICKUP_RELEASE_CHECKPOINT_SEGMENT;
+  PICKUP_RELEASE_CHECKPOINT_SEGMENT +
+  PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

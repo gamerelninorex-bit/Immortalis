@@ -74,12 +74,14 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
     // tests/integration/p5-s0-inert-possession.test.ts); it adds no owner and no ADVANCING kind
     // 127 = those 126 plus P5 S1's one dormant GIP release kind (ADVANCING, its own new facet of the existing GIP owner, UNDECLARED:
     // tests/integration/p5-s1-inert-release.test.ts); it adds no owner and no SEALED kind
-    expect(manifest.kinds.length).toBe(127);
-    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(127);
+    // 128 = those 127 plus P5 S2's one dormant Population occupancy kind (ADVANCING, its own new facet of the existing Population owner, UNDECLARED:
+    // tests/integration/p5-s2-inert-occupancy.test.ts); it adds no owner and no SEALED kind
+    expect(manifest.kinds.length).toBe(128);
+    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(128);
     expect(new Set(manifest.kinds.map((k) => k.owner)).size).toBe(17);
-    expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(39);
+    expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(40);
     expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(86);
-    expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(41);
+    expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(42);
     // the owner policy is a second structure (the owner registry) and must agree with the kinds
     const pairs = manifest.policy.owner_policy.owners
       .flatMap((o) => o.facets.map((f) => `${o.owner}|${f}`))

@@ -1080,6 +1080,15 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     group: "GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS",
     exampleKey: "gip/workshop-pickup-release/w1/o1",
   },
+  // P5 S2: the one dormant Population workshop pickup occupancy kind, registered last (after S1's) under its own new facet of the existing Population owner
+  {
+    id: "population_workshop_pickup_occupancy",
+    owner: "population",
+    facet: "population_workshop_pickup_occupancy",
+    lifecycle: "ADVANCING",
+    group: "POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KINDS",
+    exampleKey: "population/p5-pickup-occupancy/pc1",
+  },
 ];
 
 /** The owner → facet registration, written out independently of the kind table above. */
@@ -1107,7 +1116,12 @@ export const EXPECTED_OWNER_FACETS: Readonly<Record<string, readonly string[]>> 
   ],
   role_registry: ["player_character_binding"],
   temporal_kernel: ["temporal_coordination"],
-  population: ["population_state", "population_pc_occupancy", "population_workforce_scope"],
+  population: [
+    "population_state",
+    "population_pc_occupancy",
+    "population_workforce_scope",
+    "population_workshop_pickup_occupancy",
+  ],
   production: ["production_state"],
   economy: ["economy_state"],
   logistics: ["logistics_state"],

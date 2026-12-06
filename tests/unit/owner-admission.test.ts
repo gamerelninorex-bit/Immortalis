@@ -258,7 +258,16 @@ describe("registry: every key space has exactly one owner/facet and there is no 
       ["role_registry", ["player_character_binding"]],
       ["temporal_kernel", ["temporal_coordination"]],
       // IM-04 (fourth slice): Population is the sole Unit/Count custodian, one facet
-      ["population", ["population_pc_occupancy", "population_state", "population_workforce_scope"]],
+      // P5 S2 (dormant, inert): one more facet of the same owner for the workshop pickup occupancy kind
+      [
+        "population",
+        [
+          "population_pc_occupancy",
+          "population_state",
+          "population_workforce_scope",
+          "population_workshop_pickup_occupancy",
+        ],
+      ],
       // IM-05 (fifth slice): Production, one facet; there is no fallback Production owner
       ["production", ["production_state"]],
       // IM-06 (sixth slice): Economy, one facet; there is no fallback Economy owner

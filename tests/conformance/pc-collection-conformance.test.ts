@@ -396,6 +396,8 @@ describe("IA-03 owner exclusivity: eight kinds (six C1 + two D-1), two new facet
       "population_pc_occupancy",
       "population_state",
       "population_workforce_scope",
+      // P5 S2 (dormant, inert): one more facet of the same owner for the workshop pickup occupancy kind (no new owner)
+      "population_workshop_pickup_occupancy",
     ]);
     // World-State gained exactly the scene closure; Logistics gained nothing: the finite source and the movement path are reused
     expect(ALL_FACT_KINDS.filter((k) => k.owner === "world_state").map((k) => k.id)).toEqual([
