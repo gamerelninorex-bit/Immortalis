@@ -36,11 +36,11 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/confirmation.ts":
     "7283bae5d6144fd44f7ea6ec17a3d7e44040745339766e6b72ce274dc8ba16c7",
   "packages/operator/src/index.ts":
-    "12b217c21778585ae2400402ed5a3fd63b2d12dedcb8cbcdd057f30fb2721245",
+    "0ec8229dea8c12312e529867850cb67d013984f699f3c623af4b970ccc620e2a",
   "packages/operator/src/observation.ts":
     "57f526733f7b34d0081b421a194a2828df3b60dd2f4244b22d128b118b0cef01",
   "packages/operator/src/original-pc.ts":
-    "eeeb2f272bee74d1f1c37a32c342820247b04598ace307514dc6bfe041356d17",
+    "6230278624c09cba8914302d627a257b4be40f978b19f513996b7fc82768d882",
   "packages/operator/src/referee-exchange.ts":
     "48440b44da2928bc665d336f4ca46184b4ec8cd411c255b80a8d8cff3e9e231f",
   "packages/operator/src/referee-mcp.ts":
@@ -53,7 +53,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "6ec2d8413006cc72e4f1e40d610602e7e07f4b04a4ae2298e753c84a9b5d53f0",
   "packages/engine/src/referee": "fe497e9047e5477e2dfbe4787a8742c961028dc25e8f5a554ea60bf6e5589c8c",
-  "packages/operator/src": "842b7736a18ca3a16729a32877117d66187484974461963c1dc34aaada7e844d",
+  "packages/operator/src": "507886aa7d071159b9bf324557a6f4f1703ae72c5b20c5a2c04e89408e1976ab",
   "packages/protocol/src": "077f30be43335217e97655b69d48997530e933a016d61993532a1421044d25d5",
 };
 

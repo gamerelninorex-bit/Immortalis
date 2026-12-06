@@ -9,6 +9,10 @@
 //      suite names a base commit, the value at THAT commit. A shallow checkout skips these and says so; it never claims them;
 //   4. present-day identities are stated only in tests/support/present-day-identities.ts, and the table matches the working tree;
 //   5. a contemporary hash substituted into a historical assertion is caught, and the genuine historical values are not flagged.
+import {
+  SET_1_STRICT_S1_CATALOGUE,
+  SET_1_STRICT_S1_PACKAGE_PATHS,
+} from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../../packages/engine/src/pc-collection/rules.ts";
 import {
   ACT_1A1_BASE,
@@ -673,6 +677,7 @@ describe("ACT-1A.1 source custody", () => {
         P5_S0_PACKAGE_PATHS,
         P5_S1_PACKAGE_PATHS,
         P5_S2_PACKAGE_PATHS,
+        SET_1_STRICT_S1_PACKAGE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -690,6 +695,7 @@ describe("ACT-1A.1 source custody", () => {
         P5_S0_PACKAGE_PATHS,
         P5_S1_PACKAGE_PATHS,
         P5_S2_PACKAGE_PATHS,
+        SET_1_STRICT_S1_PACKAGE_PATHS,
       ),
     );
   });
@@ -825,6 +831,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       P5_S0_PACKAGE_PATHS,
       P5_S1_PACKAGE_PATHS,
       P5_S2_PACKAGE_PATHS,
+      SET_1_STRICT_S1_PACKAGE_PATHS,
     ),
   );
 
@@ -881,6 +888,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       P5_S0_PACKAGE_PATHS,
       P5_S1_PACKAGE_PATHS,
       P5_S2_PACKAGE_PATHS,
+      SET_1_STRICT_S1_PACKAGE_PATHS,
     ),
   );
 
@@ -932,6 +940,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       P5_S0_PACKAGE_PATHS,
       P5_S1_PACKAGE_PATHS,
       P5_S2_PACKAGE_PATHS,
+      SET_1_STRICT_S1_PACKAGE_PATHS,
     ),
   );
 
@@ -947,7 +956,14 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
     .map((name) => `${directory}/${name}`)
     .filter((path) => !retainedPaths.includes(path));
   expect(added.sort()).toEqual(
-    [WAIT_4B2F_CATALOGUE, HEALTH_G_CATALOGUE, P5_S0_CATALOGUE, P5_S1_CATALOGUE, P5_S2_CATALOGUE]
+    [
+      WAIT_4B2F_CATALOGUE,
+      HEALTH_G_CATALOGUE,
+      P5_S0_CATALOGUE,
+      P5_S1_CATALOGUE,
+      P5_S2_CATALOGUE,
+      SET_1_STRICT_S1_CATALOGUE,
+    ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),
   );

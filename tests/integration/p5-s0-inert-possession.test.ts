@@ -2,6 +2,7 @@
 // P5 S0 WITNESSES. Everything here is a refusal or an identity witness of the DORMANT workshop pickup possession surface. Nothing writes the
 // kind, nothing here is a positive possession, and the one value used (tests/support/p5-s0-possession-fixture.ts) is a NONCANONICAL shape
 // fixture: no original acceptance, release, exercise, election or handling result exists behind any pin.
+import { SET_1_STRICT_S1_CATALOGUE } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -69,7 +70,6 @@ import {
   healthSeedDigest,
 } from "../../packages/engine/src/temporal/health-guard.ts";
 import { P5_S0_PREVIOUS_CATALOGUE, P5_S0_CATALOGUE } from "../support/p5-s0-scoped-deltas.ts";
-import { P5_S2_CATALOGUE } from "../support/p5-s2-scoped-deltas.ts";
 import {
   P5_KEY,
   P5_REF,
@@ -591,10 +591,10 @@ describe("S0 checkpoint identity: the verifier segment is additive and the selec
 });
 
 describe("S0 catalogue rotation: histories recorded under the previous catalogue keep resolving", () => {
-  it("rotated the current catalogue once, to the one S0 names, and keeps every retained manifest (S1 and S2 later rotate onward from it)", () => {
+  it("rotated the current catalogue once, to the one S0 names, and keeps every retained manifest (later P5 and SET-1 rotations follow)", () => {
     expect(P5_S0_PREVIOUS_CATALOGUE).not.toBe(P5_S0_CATALOGUE);
-    // S0's catalogue is retained and byte-identical; the latest slice's rotation (S2's) is the current one
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S2_CATALOGUE);
+    // The P5 catalogue is retained while SET-1 strict setup S1 supplies the current one.
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S1_CATALOGUE);
     const retained = readdirSync("packages/engine/gm-wait-catalogue/manifests");
     expect(retained).toContain(`${P5_S0_PREVIOUS_CATALOGUE}.json`);
     expect(retained).toContain(`${P5_S0_CATALOGUE}.json`);

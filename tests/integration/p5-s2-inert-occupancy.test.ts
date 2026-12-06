@@ -3,6 +3,7 @@
 // Nothing writes the kind, nothing here is a positive registration, and the values used (tests/support/p5-s2-occupancy-fixture.ts) are
 // NONCANONICAL shape fixtures: no profile was adopted, no duration was authored, no election was accepted and no original possession
 // receipt exists behind any pin. A structurally valid fixture proves no receipt and publishes nothing: every attempt to publish one refuses.
+import { SET_1_STRICT_S1_CATALOGUE } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -832,9 +833,9 @@ describe("S2 checkpoint identity: the verifier segment is additive and the selec
 });
 
 describe("S2 catalogue rotation: histories recorded under every previous catalogue keep resolving", () => {
-  it("rotates the current catalogue once, to the one S2 names, and keeps every retained manifest", () => {
+  it("keeps S2's catalogue and every predecessor while SET-1 advances the current pointer", () => {
     expect(P5_S2_PREVIOUS_CATALOGUE).not.toBe(P5_S2_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S1_CATALOGUE);
     const retained = readdirSync("packages/engine/gm-wait-catalogue/manifests");
     for (const sha of [
       P5_S0_PREVIOUS_CATALOGUE,

@@ -1,3 +1,8 @@
+import {
+  SET_1_STRICT_S1_BASE,
+  SET_1_STRICT_S1_CATALOGUE,
+  SET_1_STRICT_S1_PACKAGE_PATHS,
+} from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -25,7 +30,10 @@ describe("P5 S2 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S2_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    expect([...actual].sort()).toEqual([...P5_S2_PACKAGE_PATHS].sort());
+    // P5-S2 and the SET-1 successor declare their own paths. Any other live change still fails.
+    expect([...actual].sort()).toEqual(
+      [...new Set([...P5_S2_PACKAGE_PATHS, ...SET_1_STRICT_S1_PACKAGE_PATHS])].sort(),
+    );
   });
 
   it("preserves the spec lock (no new entry or hash), the generated spec identity and the unmodified census generator byte for byte", () => {
@@ -56,18 +64,26 @@ describe("P5 S2 scoped source custody", () => {
       expect(readFileSync(file), file).toEqual(git("show", `${P5_S2_BASE}:${file}`));
   });
 
-  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added", () => {
+  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added per declared rotation", () => {
     const archived = paths(git("ls-tree", "-r", "--name-only", P5_S2_BASE, "--", directory));
-    expect(
-      paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S2_BASE, "--", directory)),
-    ).toEqual([]);
+    expect([
+      ...paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S2_BASE, "--", directory)),
+      ...paths(
+        git("diff", "--name-only", "--diff-filter=DMRT", SET_1_STRICT_S1_BASE, "--", directory),
+      ),
+    ]).toEqual([]);
     expect(
       readdirSync(directory)
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path)),
-    ).toEqual([`${directory}/${P5_S2_CATALOGUE}.json`]);
+    ).toEqual(
+      [
+        `${directory}/${P5_S2_CATALOGUE}.json`,
+        `${directory}/${SET_1_STRICT_S1_CATALOGUE}.json`,
+      ].sort(),
+    );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S1_CATALOGUE);
   });
 });
 
