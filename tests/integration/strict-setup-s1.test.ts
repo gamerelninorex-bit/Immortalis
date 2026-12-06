@@ -498,6 +498,30 @@ describe("strict initial writers (T1 mechanism)", () => {
 });
 
 describe("ordinary phone setup launches (T1 mechanism)", () => {
+  async function expectPhoneRefusal(s: Awaited<ReturnType<typeof slot>>, cut: string) {
+    expect(writeRouteRecord(s.config, { ...emptyRoute(s.config), chronology: MOMENT })).toBe(true);
+    const driver = vi.fn();
+    const phone = await run(s, { ...SHORT, runCli: driver });
+    try {
+      for (const [tool, input] of [
+        ["place_original_character", { statement: WORDS.presence }],
+        ["establish_character_location", {}],
+        ["state_starting_moment", MOMENT],
+        ["propose_collection_preparation", preparation()],
+        ["declare_closed_setting", DECLARATION],
+        ["finish_collection_setup", {}],
+        ["resume_collection_setup", {}],
+      ] as const) {
+        const response = await phone.chat.call(tool, input);
+        expect(response.isError, cut + " " + tool + ": " + response.text).toBe(true);
+        expect(response.text, cut + " " + tool).toContain("This setup action is not available.");
+      }
+      expect(driver).not.toHaveBeenCalled();
+    } finally {
+      await phone.app.close();
+    }
+  }
+
   it("refuses explicit stages and retained chronology through B2, including canonical-only reopen", async () => {
     const s = await slot();
     const f = await setupFixture(undefined, s.root);
@@ -507,32 +531,22 @@ describe("ordinary phone setup launches (T1 mechanism)", () => {
         await f.advance(cut);
         unlinkSync(f.path);
       }
-      expect(writeRouteRecord(s.config, { ...emptyRoute(s.config), chronology: MOMENT })).toBe(
-        true,
-      );
-      const driver = vi.fn();
-      const phone = await run(s, { ...SHORT, runCli: driver });
-      try {
-        for (const [tool, input] of [
-          ["place_original_character", { statement: WORDS.presence }],
-          ["establish_character_location", {}],
-          ["state_starting_moment", MOMENT],
-          ["propose_collection_preparation", preparation()],
-          ["declare_closed_setting", DECLARATION],
-          ["finish_collection_setup", {}],
-          ["resume_collection_setup", {}],
-        ] as const) {
-          const response = await phone.chat.call(tool, input);
-          expect(response.isError, cut + " " + tool + ": " + response.text).toBe(true);
-          expect(response.text, cut + " " + tool).toContain("This setup action is not available.");
-        }
-        expect(driver).not.toHaveBeenCalled();
-      } finally {
-        await phone.app.close();
-      }
+      await expectPhoneRefusal(s, cut);
       if (cut !== "selected") writeFileSync(f.path, record);
     }
   });
+
+  it.each(["SCOPE", "SCENE", "ACTOR"] as const)(
+    "refuses each explicit ordinary phone writer after terminal %s on a cold reopen",
+    async (phase) => {
+      const s = await slot();
+      const f = await setupFixture(phase, s.root);
+      if (phase === "ACTOR") await f.advance("completion");
+      await f.advance("terminal");
+      unlinkSync(f.path);
+      await expectPhoneRefusal(s, phase);
+    },
+  );
 
   it("refuses ordinary grouped opening after authored setup and keeps the lawful KEEP", async () => {
     const s = await slot();
