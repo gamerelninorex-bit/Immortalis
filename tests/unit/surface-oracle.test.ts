@@ -482,7 +482,9 @@ describe("the oracle accessors and the lawful-sibling vocabulary", () => {
     ]);
     expect(expectedKindIds({ group: "FACT_KINDS" })).toHaveLength(4);
     expect(expectedKindIds({})).toHaveLength(EXPECTED_FACT_KINDS.length);
-    expect(expectedOwnerFacetSet("gip")).toEqual(new Set(["gip_institution_identity"]));
+    expect(expectedOwnerFacetSet("gip")).toEqual(
+      new Set(["gip_institution_identity", "gip_workshop_pickup_release"]),
+    );
     expect(expectedOwnerFacetSet("no_such_owner")).toEqual(new Set());
     expect(expectedAdapterMethods("KtiAdapter")).toContain("establishTransferBasis");
     expect(() => expectedAdapterMethods("TradeAdapter")).toThrow(/no expected adapter surface/);

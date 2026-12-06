@@ -10,6 +10,7 @@ import {
   HEALTH_G_PACKAGE_PATHS,
 } from "../support/health-g-scoped-deltas.ts";
 import { P5_S0_CATALOGUE, P5_S0_PACKAGE_PATHS } from "../support/p5-s0-scoped-deltas.ts";
+import { P5_S1_CATALOGUE, P5_S1_PACKAGE_PATHS } from "../support/p5-s1-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -23,9 +24,16 @@ describe("R4-G3a scoped source custody", () => {
       ),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    // G's own scope, plus the later P5 S0 slice's declared paths (tests/support/p5-s0-scoped-deltas.ts): any other path still fails
+    // G's own scope, plus the later P5 S0 and S1 slices' declared paths (tests/support/p5-s{0,1}-scoped-deltas.ts): any other path still fails
     expect([...actual].sort()).toEqual(
-      [...new Set([...HEALTH_G_PACKAGE_PATHS, ...P5_S0_PACKAGE_PATHS, ".dockerignore"])].sort(),
+      [
+        ...new Set([
+          ...HEALTH_G_PACKAGE_PATHS,
+          ...P5_S0_PACKAGE_PATHS,
+          ...P5_S1_PACKAGE_PATHS,
+          ".dockerignore",
+        ]),
+      ].sort(),
     );
     const lock = "spec/f027/spec-lock.json";
     expect(readFileSync(lock)).toEqual(git("show", `${HEALTH_G_BASE}:${lock}`));
@@ -44,14 +52,16 @@ describe("R4-G3a scoped source custody", () => {
     expect(
       paths(git("diff", "--name-only", "--diff-filter=DMRT", HEALTH_G_BASE, "--", directory)),
     ).toEqual([]);
-    // G's manifest, then the one manifest of the later P5 S0 rotation (G's stays retained and byte-identical: the diff above is empty)
+    // G's manifest, then the one manifest each of the later P5 S0 and S1 rotations (G's stays retained and byte-identical: the diff above is empty)
     expect(
       readdirSync(directory)
         .filter((name) => !archived.has(`${directory}/${name}`))
         .sort(),
-    ).toEqual([`${HEALTH_G_CATALOGUE}.json`, `${P5_S0_CATALOGUE}.json`].sort());
+    ).toEqual(
+      [`${HEALTH_G_CATALOGUE}.json`, `${P5_S0_CATALOGUE}.json`, `${P5_S1_CATALOGUE}.json`].sort(),
+    );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S0_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S1_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");

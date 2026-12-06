@@ -223,6 +223,8 @@ import {
   WorldProfileSchema,
   WorldWorkshopPickupPossessionSchema,
   FACET_WORLD_WORKSHOP_PICKUP_POSSESSION,
+  GipWorkshopPickupReleaseSchema,
+  FACET_GIP_WORKSHOP_PICKUP_RELEASE,
   type SourceRef,
   type ValueSchema,
 } from "@immortalis/contracts";
@@ -426,6 +428,8 @@ export const WORLD_PC_LOCUS_CUSTODY_FACT_KIND_IDS = ["world_pc_locus_custody"] a
 export const WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KIND_IDS = [
   "world_workshop_pickup_possession",
 ] as const;
+/** P5 S1: the DORMANT typed GIP workshop pickup release (inert shape only; no writer): see `GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS`. */
+export const GIP_WORKSHOP_PICKUP_RELEASE_FACT_KIND_IDS = ["gip_workshop_pickup_release"] as const;
 export const WORLD_SCENE_FACT_KIND_IDS = ["world_pc_current_viewing"] as const;
 export const WORLD_ACTOR_PRESENCE_FACT_KIND_IDS = [
   "actor_setup_placement",
@@ -569,6 +573,7 @@ export type FactKindId =
   | (typeof WORLD_ACTOR_COUPLING_FACT_KIND_IDS)[number]
   | (typeof WORLD_PC_LOCUS_CUSTODY_FACT_KIND_IDS)[number]
   | (typeof WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KIND_IDS)[number]
+  | (typeof GIP_WORKSHOP_PICKUP_RELEASE_FACT_KIND_IDS)[number]
   | (typeof WORLD_SCENE_FACT_KIND_IDS)[number]
   | (typeof WORLD_ACTOR_PRESENCE_FACT_KIND_IDS)[number]
   | (typeof WORLD_AUDITORY_PREMISES_FACT_KIND_IDS)[number]
@@ -1237,6 +1242,62 @@ export const WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS: readonly FactKind[] = 
     keyPattern: new RegExp(`^world/${ID}/pickup-possession/${ID}$`),
     valueSchema: WorldWorkshopPickupPossessionSchema,
     rule: WORLD_WORKSHOP_PICKUP_POSSESSION_RULE,
+  },
+];
+
+/**
+ * P5 S1 — the exact ratified sources of the DORMANT typed GIP workshop pickup release (Notion native pins). None is a spec-lock pin:
+ * `spec/f027/spec-lock.json` is frozen for this construction and is not edited, so the citation below carries an `effective_basis`
+ * that names the design-only ratification and never `pinned-by-spec-lock`.
+ */
+export const P5_RELEASE_RATIFICATION_SOURCE = {
+  artifact: "https://app.notion.com/p/42c20af901e081739818c15b0e4ac435",
+  native_pin: "2026-12-04T06:54:40.838Z",
+} as const;
+const P5_RELEASE_RATIFIED_LINEAGE = `Sovereign ratification of P5 C1/C2 Release Authority and Handling, 4 Dec 2026, DESIGN ONLY, native pin ${P5_RELEASE_RATIFICATION_SOURCE.native_pin} (${P5_RELEASE_RATIFICATION_SOURCE.artifact}), fetch identity 2026-12-04T06:54:40.877Z: "C1 — release authority: one separately adopted disposable Workshop profile; independently constituted control and release office, authenticated holder exercise, one dedicated typed GIP release kind with exact scope, exclusive identity, original-history verification and amended revocation cut. Truthful observable card supplies notice, not permission. The expressly bounded profile-only live/raw/historical publication roster restriction in RED D is adopted; it does not itself prove absence of competing claims." and "This is design authority, not profile adoption or executable acceptance."`;
+const P5_RELEASE_RED_LINEAGE =
+  "RED Independent Source Review — P5 C1/C2 Release Authority and Handling, review pin 2026-12-04T06:36:11.931Z (https://app.notion.com/p/42c20af901e081479e30d39815e800d6), §2 clauses A (the strict pickup_release_constitution section with its own digest inside the adopted profile bytes), B (revocation only by a current competent holder before the durable acceptance of the pickup, never after), C (the card is notice, not authority) and D (the profile-only closed publication roster), over BLUE P5 Assignment C §2, fetch identity 2026-12-04T05:57:29.478Z (https://app.notion.com/p/42c20af901e08174a37df85889dbb57f)";
+const P5_RELEASE_S1_LINEAGE =
+  "BLUE P5-S1 construction qualification PASS (bounded) https://github.com/gamerelninorex-bit/Immortalis/issues/124#issuecomment-7440954900 and Sovereign construction order https://github.com/gamerelninorex-bit/Immortalis/issues/124#issuecomment-7441035576, cited as the construction objective and acceptance boundary only (NOT a game-design source, NOT a spec-lock pin). S1 admits no active ISSUE/REVOKE writer, signer activation, profile adoption, roster enablement, endpoint, stage, provider or horizon; its field and key spellings are BLUE TECHNICAL ENCODINGS of the ratified clauses and await independent BLUE exact-HEAD review";
+
+/**
+ * The governing rule of the dormant release kind: P5 C1 as amended by RED A-D (one dedicated typed GIP release kind at an exclusive
+ * key, original-history verification and the amended revocation cut). The rule is registered so the shape has one owner, one
+ * address and one citation; it authorizes NO write in S1.
+ */
+export const GIP_WORKSHOP_PICKUP_RELEASE_RULE: SourceRef = {
+  artifact: P5_RELEASE_RATIFICATION_SOURCE.artifact,
+  native_pin: P5_RELEASE_RATIFICATION_SOURCE.native_pin,
+  clause:
+    "P5 C1 release authority (one dedicated typed GIP release kind with exact scope and an exclusive key; version 1 issued only before OPEN, at most one version 2 revoked and terminal; scope, terms and original issue immutable) as amended by RED A (constitution section), B (revocation cut), C (card is notice, not authority) and D (profile-only closed publication roster); BLUE P5-S1 (inert shape, pure structural lifecycle and refusal only)",
+  authority_lineage: [
+    P5_RELEASE_RATIFIED_LINEAGE,
+    P5_RELEASE_RED_LINEAGE,
+    P5_RELEASE_S1_LINEAGE,
+    RUNTIME_TRANSLATION_LINEAGE,
+  ],
+  effective_basis: "sovereign-ratified-design-only-prospective-inert-shape-only",
+  supersedes: null,
+};
+
+/**
+ * ADVANCING and DORMANT: the sole address is `gip/workshop-pickup-release/<worldId>/<operationId>` (a request alias, holder or
+ * signer is never part of it), so a second release of the same operation is the same slot, never a sibling. It has its own facet,
+ * so the other GIP kinds, which share the Institution Identity facet, are neither widened nor narrowed. No admission, stage,
+ * endpoint, profile or capability writes this kind in S1: the commit core refuses the whole reserved
+ * `gip/workshop-pickup-release` subtree before any admission policy is consulted (see `owners/pickup-release.ts`).
+ */
+export const GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS: readonly FactKind[] = [
+  {
+    id: "gip_workshop_pickup_release",
+    owner: OWNER_GIP,
+    facet: FACET_GIP_WORKSHOP_PICKUP_RELEASE,
+    im: "IM-06",
+    rc: ["RC-02"],
+    lifecycle: "ADVANCING",
+    keyPattern: new RegExp(`^gip/workshop-pickup-release/${ID}/${ID}$`),
+    valueSchema: GipWorkshopPickupReleaseSchema,
+    rule: GIP_WORKSHOP_PICKUP_RELEASE_RULE,
   },
 ];
 
@@ -4260,6 +4321,8 @@ export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...PC_STANDING_LEDGER_FACT_KINDS,
   // P5 S0: the one dormant World-State possession kind, appended last so every earlier registry order is untouched.
   ...WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS,
+  // P5 S1: the one dormant GIP release kind, appended after S0's so every earlier registry order is untouched.
+  ...GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS,
 ];
 
 export const factKind = (id: FactKindId): FactKind => {

@@ -5,6 +5,7 @@ import {
   REFEREE_OP_PC_COLLECTION_EXECUTION,
   fail,
   ok,
+  reservedGipWorkshopPickupReleaseKey,
   reservedWorldWorkshopPickupPossessionKey,
   type CommitGroup,
   type CommitReceipt,
@@ -1055,6 +1056,13 @@ export class CampaignCore {
     if (dormant !== undefined)
       return bad("KEY_NOT_ADMITTED", "dormant workshop pickup possession surface", {
         key: dormant,
+      });
+    // P5 S1: the dormant typed GIP workshop pickup release surface, refused by the same rule and at the same point: before any admission,
+    // extension early return or recorded policy, for a live commit AND a replayed entry, with no writer in S1.
+    const dormantRelease = reservedGipWorkshopPickupReleaseKey(group);
+    if (dormantRelease !== undefined)
+      return bad("KEY_NOT_ADMITTED", "dormant workshop pickup release surface", {
+        key: dormantRelease,
       });
     if (healthCommitHeld(this.#healthFenceProjection, group, state)) return HEALTH_GUARD_HELD;
     if (

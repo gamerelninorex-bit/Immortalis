@@ -1071,6 +1071,15 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     group: "WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS",
     exampleKey: "world/w1/pickup-possession/e1",
   },
+  // P5 S1: the one dormant GIP workshop pickup release kind, registered last (after S0's) under its own new facet of the existing GIP owner
+  {
+    id: "gip_workshop_pickup_release",
+    owner: "gip",
+    facet: "gip_workshop_pickup_release",
+    lifecycle: "ADVANCING",
+    group: "GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS",
+    exampleKey: "gip/workshop-pickup-release/w1/o1",
+  },
 ];
 
 /** The owner → facet registration, written out independently of the kind table above. */
@@ -1106,7 +1115,7 @@ export const EXPECTED_OWNER_FACETS: Readonly<Record<string, readonly string[]>> 
   epistemic_access: ["epistemic_access"],
   kti: ["kti_development"],
   culture: ["culture_social"],
-  gip: ["gip_institution_identity"],
+  gip: ["gip_institution_identity", "gip_workshop_pickup_release"],
   diplomacy: [
     "diplomacy_external_recognition",
     "diplomacy_externalized_claim_dispute",
