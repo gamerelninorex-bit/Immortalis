@@ -30,7 +30,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/world/fallback-custody.ts":
     "89a02e4ef44529557c7eb5564e5a3b29b33eb2b11f1aaac1149151c9ef8cf49f",
   "packages/engine/src/world/integrity.ts":
-    "2c9d482cb54700ccf3798e07dc4f043cd2b14ca7b2c219754f1833d3da84a9cb",
+    "4991f3158b9dbd18805fd5282546399243ebab3423d2fc04bb0203232986c284",
   "packages/operator/src/cli.ts":
     "16308641df121ebd22cce835dcfb1d6e72b7a73cbc382cefdb5d8e4bedcbfe73",
   "packages/operator/src/confirmation.ts":
