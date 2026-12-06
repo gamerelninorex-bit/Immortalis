@@ -173,7 +173,15 @@ export const plainFact = (key: string, owner: string, value: unknown = { n: 1 })
       group_id: "fixture-group",
       intent_id: "fixture-intent",
       cause: "fixture-cause",
-      rule: {} as never,
+      // a complete RC-02 SourceRef: the kernel validates the whole committed-fact envelope, so a hand-made fact must be a lawful one
+      rule: {
+        artifact: "fixture-artifact",
+        native_pin: "fixture-pin",
+        clause: "fixture-clause",
+        authority_lineage: ["fixture-lineage"],
+        effective_basis: "fixture-effective-basis",
+        supersedes: null,
+      },
     },
   }) as OwnerFact;
 

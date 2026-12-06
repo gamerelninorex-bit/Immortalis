@@ -1066,3 +1066,532 @@ describe("P5-S3 Q13 kernel — deterministic operation counts (one census scan)"
     expect(r2.refusals.filter((x) => x.code === "CENSUS_UNRECOGNISED_CARRIER")).toHaveLength(50);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// BLUE's exact-head review of 132a03be (S3-01, the seam): the mandatory RC-02 committed-fact envelope, one prestate, and the
+// registry-injection seam. Each case here was a defect or an open door in that head: the version-0 and wrong-owner cases below
+// were EXECUTED against it and returned CURRENT / DERIVED.
+// ---------------------------------------------------------------------------------------------
+
+/** Each way a committed fact can fail to be a complete RC-02 OwnerFact (positive integer version, full provenance, unit, basis, secrecy). */
+const ENVELOPE_BREAKS: readonly (readonly [string, (f: any) => void])[] = [
+  ["version 0", (f) => (f.version = 0)],
+  ["negative version", (f) => (f.version = -1)],
+  ["noninteger version", (f) => (f.version = 1.5)],
+  ["missing version", (f) => delete f.version],
+  ["version as a string", (f) => (f.version = "1")],
+  ["missing provenance", (f) => delete f.provenance],
+  ["provenance without group_id", (f) => delete f.provenance.group_id],
+  ["provenance rule is not a SourceRef", (f) => (f.provenance.rule = {})],
+  ["provenance with an undeclared field", (f) => (f.provenance.extra = 1)],
+  ["missing unit (omitted, not null)", (f) => delete f.unit],
+  ["missing basis", (f) => delete f.basis],
+  ["empty secrecy", (f) => (f.secrecy = "")],
+  ["undeclared top-level field", (f) => (f.extra = true)],
+];
+
+/** Each way a point read can return a DIFFERENT fact than the enumeration holds, with the same value and the same version. */
+const READ_FORGERIES: readonly (readonly [string, (f: any) => void])[] = [
+  ["wrong owner", (f) => (f.owner = "not-population")],
+  ["wrong facet", (f) => (f.facet = "not-the-facet")],
+  ["wrong key", (f) => (f.key = "population/other/ledger")],
+  ["other provenance cause", (f) => (f.provenance.cause = "forged-cause")],
+  ["other provenance group", (f) => (f.provenance.group_id = "forged-group")],
+  ["other provenance rule", (f) => (f.provenance.rule.clause = "forged-clause")],
+  ["other unit", (f) => (f.unit = "forged-unit")],
+  ["other basis", (f) => (f.basis = "forged-basis")],
+  ["other secrecy", (f) => (f.secrecy = "forged-secrecy")],
+];
+
+/** `m` with ONLY its point read of `key` replaced by a forged copy: the enumeration, `has` and every other read stay as they are. */
+const forgedRead = (m: ReadonlyMap<string, OwnerFact>, key: string, forge: (f: any) => void) => ({
+  get: (k: string) => {
+    if (k !== key) return m.get(k);
+    const copy: any = structuredClone(m.get(k));
+    forge(copy);
+    return copy as OwnerFact;
+  },
+  has: (k: string) => m.has(k),
+  values: () => m.values(),
+});
+
+const OCC_KEY = popPcOccupancyKey(PC);
+const UNRELATED_KEY = populationLedgerKey("ledger-unrelated");
+
+/** Lawful carriers of every kind a fixture can hold, at the three stages of the two future writes. */
+const richViews = async () => {
+  const f = await q13Fixture();
+  const now = (f.vacant.get(TEMPORAL_STATE_KEY)!.value as any).canonical_time;
+  const occupancy = {
+    pc_id: PC,
+    act_id: "act-fixture",
+    status: PC_OCCUPANCY_OPEN,
+    interval: { from: now, to: { ...now, value: now.value + 10 } },
+    commitment: { fact_key: "pc-collection/fixture/commitment", version: 1 },
+    mechanism: { fact_key: "pc-collection/fixture/mechanism", version: 1 },
+    representation: { fact_key: REP_KEY, version: 1 },
+    committer: { owner: "population", facet: FACET_POPULATION_PC_OCCUPANCY },
+  };
+  const decorate = (m: Facts): Facts =>
+    edit(
+      addLedger(m, "ledger-unrelated", [unit("unit-u", "place-elsewhere")], {
+        world: FIXTURE_WORLD_ID,
+        locus: OTHER_LOCUS,
+      }),
+      (c) => {
+        c.set(OCC_KEY, {
+          ...plainFact(OCC_KEY, "population", occupancy),
+          facet: FACET_POPULATION_PC_OCCUPANCY,
+        });
+        c.set(S2_KEY, {
+          ...plainFact(S2_KEY, "population", noncanonicalOpen()),
+          facet: OCCUPANCY_FACET,
+        });
+      },
+    );
+  return {
+    f,
+    vacant: decorate(f.vacant),
+    scoped: decorate(await f.withScope()),
+    full: decorate(await f.withRepresentation()),
+  };
+};
+
+describe("P5-S3 Q13 kernel — the committed-fact envelope and one prestate (BLUE S3-01)", () => {
+  it("[control] lawful carriers of every kind pass: the strict envelope and the cross-check never overblock", async () => {
+    const r = await richViews();
+    expect(censusPopulationCarriers(r.full).verdict).toBe("COMPLETE");
+    expect(deriveQ13Scope(r.vacant, premises(), DECLARATION).verdict).toBe("DERIVED");
+    expect(deriveQ13Representation(r.scoped, premises()).verdict).toBe("DERIVED");
+    expect(verifyQ13Currentness(r.full, premises()).verdict).toBe("CURRENT");
+    // an unrelated owner's fact with a broken envelope is still never examined and never blocks (the census is Population's alone)
+    const k = "unrelated-owner/broken-envelope";
+    const unrelated = edit(r.vacant, (c) =>
+      c.set(k, { ...plainFact(k, "unrelated-owner"), version: 0, provenance: undefined } as any),
+    );
+    expect(deriveQ13Scope(unrelated, premises(), DECLARATION).verdict).toBe("DERIVED");
+  });
+
+  it("the two examples of the review, executed: a representation at version 0 or without provenance was CURRENT, and a wrong-owner scope read let phase 2 derive", async () => {
+    const r = await richViews();
+    for (const brk of [(f: any) => (f.version = 0), (f: any) => delete f.provenance]) {
+      const view = editFact(r.full, REP_KEY, brk);
+      const out = withheld(verifyQ13Currentness(view, premises()));
+      expect(codes(out)).toEqual(["CENSUS_MALFORMED_ENVELOPE"]);
+      expect(out.refusals[0]!.key).toBe(REP_KEY);
+    }
+    const out = withheld(
+      deriveQ13Representation(
+        forgedRead(r.scoped, SCOPE_KEY, (f) => (f.owner = "not-population")) as any,
+        premises(),
+      ),
+    );
+    expect(codes(out)).toEqual(["CENSUS_ENUMERATION_DISAGREES_WITH_READ"]);
+    expect(out.refusals[0]!.key).toBe(SCOPE_KEY);
+  });
+
+  it("every Population carrier must be a complete RC-02 fact: each break, on each kind, at each stage, withholds at that carrier alone", async () => {
+    const r = await richViews();
+    const stages = [
+      ["vacant", r.vacant, [REQUIRED_LEDGER_KEY, UNRELATED_KEY, OCC_KEY, S2_KEY]],
+      ["scoped", r.scoped, [REQUIRED_LEDGER_KEY, UNRELATED_KEY, OCC_KEY, S2_KEY, SCOPE_KEY]],
+      ["full", r.full, [REQUIRED_LEDGER_KEY, UNRELATED_KEY, OCC_KEY, S2_KEY, SCOPE_KEY, REP_KEY]],
+    ] as const;
+    let cases = 0;
+    for (const [stage, view, keys] of stages)
+      for (const key of keys)
+        for (const [name, brk] of ENVELOPE_BREAKS) {
+          const broken = editFact(view, key, brk);
+          const run =
+            stage === "vacant"
+              ? deriveQ13Scope(broken, premises(), DECLARATION)
+              : stage === "scoped"
+                ? deriveQ13Representation(broken, premises())
+                : verifyQ13Currentness(broken, premises());
+          for (const out of [withheld(run), withheld(censusPopulationCarriers(broken))]) {
+            const label = `${stage} ${key}: ${name}`;
+            expect(codes(out), label).toEqual(["CENSUS_MALFORMED_ENVELOPE"]);
+            expect(
+              out.refusals.map((x) => x.key),
+              label,
+            ).toEqual([key]);
+          }
+          cases += 1;
+        }
+    expect(cases).toBe(15 * ENVELOPE_BREAKS.length);
+  });
+
+  it("the derived records Population really wrote (ledger, close, Cohort) are held to the same envelope and the same one-prestate cross-check", async () => {
+    const s = await seededPopulationCampaign(tempDir());
+    await must(s.coordinator.advance(advanceToRequest("tx-pop-1", POP_TP)));
+    const facts = new Map(s.campaign.store.listFacts().map((x) => [x.key, structuredClone(x)]));
+    expect(censusPopulationCarriers(facts).verdict).toBe("COMPLETE");
+    const keys = [...facts.keys()].filter((k) => k.startsWith("population/"));
+    expect(keys.length).toBeGreaterThanOrEqual(3);
+    for (const key of keys) {
+      for (const [name, brk] of ENVELOPE_BREAKS) {
+        const out = withheld(censusPopulationCarriers(editFact(facts, key, brk)));
+        expect(codes(out), `${key}: ${name}`).toEqual(["CENSUS_MALFORMED_ENVELOPE"]);
+      }
+      for (const [name, forge] of READ_FORGERIES) {
+        const out = withheld(censusPopulationCarriers(forgedRead(facts, key, forge) as any));
+        expect(codes(out), `${key}: ${name}`).toEqual(["CENSUS_ENUMERATION_DISAGREES_WITH_READ"]);
+        expect(out.refusals.map((x) => x.key)).toEqual([key]);
+      }
+    }
+  });
+
+  it("a point read that returns another fact than the enumeration holds withholds, whatever differs and whichever carrier it concerns (value and version unchanged)", async () => {
+    const r = await richViews();
+    const stages = [
+      ["vacant", r.vacant, [REQUIRED_LEDGER_KEY, UNRELATED_KEY, OCC_KEY, S2_KEY]],
+      ["scoped", r.scoped, [REQUIRED_LEDGER_KEY, UNRELATED_KEY, OCC_KEY, S2_KEY, SCOPE_KEY]],
+      ["full", r.full, [REQUIRED_LEDGER_KEY, UNRELATED_KEY, OCC_KEY, S2_KEY, SCOPE_KEY, REP_KEY]],
+    ] as const;
+    for (const [stage, view, keys] of stages)
+      for (const key of keys)
+        for (const [name, forge] of READ_FORGERIES) {
+          const forged: any = forgedRead(view, key, forge);
+          const run =
+            stage === "vacant"
+              ? deriveQ13Scope(forged, premises(), DECLARATION)
+              : stage === "scoped"
+                ? deriveQ13Representation(forged, premises())
+                : verifyQ13Currentness(forged, premises());
+          const out = withheld(run);
+          expect(codes(out), `${stage} ${key}: ${name}`).toEqual([
+            "CENSUS_ENUMERATION_DISAGREES_WITH_READ",
+          ]);
+          expect(out.refusals.map((x) => x.key)).toEqual([key]);
+        }
+  });
+
+  it("a slot the enumeration does not hold must be absent from every read too, and present and absent must agree", async () => {
+    const r = await richViews();
+    const wrongOwnerCopy: any = structuredClone(r.full.get(REP_KEY)!);
+    // the representation slot is vacant in the enumeration (stage 'scoped') but a read returns a fact, or `has` says so
+    const readsFact = {
+      get: (k: string) => (k === REP_KEY ? (wrongOwnerCopy as OwnerFact) : r.scoped.get(k)),
+      has: (k: string) => r.scoped.has(k),
+      values: () => r.scoped.values(),
+    };
+    const saysHas = {
+      get: (k: string) => r.scoped.get(k),
+      has: (k: string) => k === REP_KEY || r.scoped.has(k),
+      values: () => r.scoped.values(),
+    };
+    // the scope slot is vacant in the enumeration (stage 'vacant') and a read returns a fact
+    const scopeReads = {
+      get: (k: string) => (k === SCOPE_KEY ? r.scoped.get(SCOPE_KEY) : r.vacant.get(k)),
+      has: (k: string) => r.vacant.has(k),
+      values: () => r.vacant.values(),
+    };
+    for (const [view, key, run] of [
+      [readsFact, REP_KEY, (v: any) => deriveQ13Representation(v, premises())],
+      [saysHas, REP_KEY, (v: any) => deriveQ13Representation(v, premises())],
+      [scopeReads, SCOPE_KEY, (v: any) => deriveQ13Scope(v, premises(), DECLARATION)],
+    ] as const) {
+      const out = withheld(run(view));
+      expect(codes(out)).toEqual(["CENSUS_ENUMERATION_DISAGREES_WITH_READ"]);
+      expect(out.refusals.map((x) => x.key)).toEqual([key]);
+    }
+    // an enumerated carrier that `has` denies, or that a read cannot return
+    const denies = {
+      get: (k: string) => r.full.get(k),
+      has: (k: string) => k !== UNRELATED_KEY && r.full.has(k),
+      values: () => r.full.values(),
+    };
+    const out = withheld(verifyQ13Currentness(denies as any, premises()));
+    expect(out.refusals.map((x) => x.key)).toEqual([UNRELATED_KEY]);
+    expect(codes(out)).toEqual(["CENSUS_ENUMERATION_DISAGREES_WITH_READ"]);
+    // a view with no `has` at all cannot confirm presence
+    const noHas = { get: (k: string) => r.full.get(k), values: () => r.full.values() };
+    expect(() => verifyQ13Currentness(noHas as any, premises())).not.toThrow();
+    expect(verifyQ13Currentness(noHas as any, premises()).verdict).toBe("WITHHELD");
+  });
+
+  it("a point read that throws is a refusal, never an escape: of a carrier, of an absent slot, of presence, or of another owner's fact", async () => {
+    const r = await richViews();
+    const base = {
+      get: (k: string) => r.full.get(k),
+      has: (k: string) => r.full.has(k),
+      values: () => r.full.values(),
+    };
+    const boom = () => {
+      throw new Error("hostile read");
+    };
+    const cases: [string, any, string][] = [
+      [
+        "get of a carrier",
+        { ...base, get: (k: string) => (k === UNRELATED_KEY ? boom() : base.get(k)) },
+        "CENSUS_ENUMERATION_DISAGREES_WITH_READ",
+      ],
+      [
+        "has of a carrier",
+        { ...base, has: (k: string) => (k === OCC_KEY ? boom() : base.has(k)) },
+        "CENSUS_ENUMERATION_DISAGREES_WITH_READ",
+      ],
+      [
+        "get of the PC's custody (another owner's fact)",
+        { ...base, get: (k: string) => (k === CUSTODY_KEY ? boom() : base.get(k)) },
+        "VIEW_READ_FAILED",
+      ],
+      [
+        "get of the clock (another owner's fact)",
+        { ...base, get: (k: string) => (k === TEMPORAL_STATE_KEY ? boom() : base.get(k)) },
+        "VIEW_READ_FAILED",
+      ],
+    ];
+    for (const [name, view, code] of cases) {
+      let out: Q13Withheld | undefined;
+      expect(() => (out = withheld(verifyQ13Currentness(view, premises()))), name).not.toThrow();
+      expect(codes(out!), name).toContain(code);
+    }
+    // an absent slot whose read throws
+    const vac = {
+      get: (k: string) => (k === SCOPE_KEY ? boom() : r.vacant.get(k)),
+      has: (k: string) => r.vacant.has(k),
+      values: () => r.vacant.values(),
+    };
+    expect(codes(withheld(deriveQ13Scope(vac as any, premises(), DECLARATION)))).toContain(
+      "CENSUS_ENUMERATION_DISAGREES_WITH_READ",
+    );
+  });
+
+  it("the derivations read Population state only from the validated snapshot: each Population key is read from the raw view exactly once, and the work counts say so", async () => {
+    const r = await richViews();
+    const stages = [
+      ["vacant", r.vacant, (v: any) => deriveQ13Scope(v, premises(), DECLARATION), "DERIVED"],
+      ["scoped", r.scoped, (v: any) => deriveQ13Representation(v, premises()), "DERIVED"],
+      ["full", r.full, (v: any) => verifyQ13Currentness(v, premises()), "CURRENT"],
+    ] as const;
+    for (const [stage, view, run, verdict] of stages) {
+      const rawGets = new Map<string, number>();
+      let rawHas = 0;
+      let rawValues = 0;
+      const raw = {
+        get: (k: string) => {
+          rawGets.set(k, (rawGets.get(k) ?? 0) + 1);
+          return view.get(k);
+        },
+        has: (k: string) => {
+          rawHas += 1;
+          return view.has(k);
+        },
+        values: () => {
+          rawValues += 1;
+          return view.values();
+        },
+      };
+      const out = run(raw);
+      expect(out.verdict, stage).toBe(verdict);
+      // a Population key, held or vacant, is read from the raw view once (the cross-check or the slot check): the derivations and the
+      // kernel's own occupancy checks never reach it for one, so they cannot see anything the census did not validate
+      const population = [...rawGets].filter(([k]) => /^population/.test(k));
+      for (const [k, n] of population) expect(n, `${stage} ${k}`).toBe(1);
+      const held = [...view.keys()].filter((k) => /^population/.test(k));
+      for (const k of held) expect(rawGets.has(k), `${stage} ${k}`).toBe(true);
+      // and the accounting is honest: the counters equal the calls the view actually received
+      expect(rawValues, stage).toBe(out.work.full_scans);
+      expect(out.work.point_reads, stage).toBe([...rawGets.values()].reduce((a, b) => a + b, 0));
+      expect(out.work.presence_checks, stage).toBe(rawHas);
+    }
+  });
+});
+
+describe("P5-S3 Q13 kernel — the registry-injection seam is additive only (BLUE)", () => {
+  const ledgerKind = ALL_FACT_KINDS.find((k) => k.id === "population_ledger")!;
+  const scopeKind = ALL_FACT_KINDS.find((k) => k.id === "population_workforce_scope")!;
+  const acceptsAnything = { safeParse: (v: unknown) => ({ success: true, data: v }) };
+  const futureKind = (over: Record<string, unknown> = {}): FactKind =>
+    ({
+      ...ledgerKind,
+      id: "population_future_kind",
+      keyPattern: /^p5-future\/([A-Za-z0-9][A-Za-z0-9._:-]*)$/,
+      ...over,
+    }) as unknown as FactKind;
+
+  it("a list that replaces, omits, re-declares or duplicates a registered kind is refused before anything is read", async () => {
+    const f = await q13Fixture();
+    const withLedgerReplaced = ALL_FACT_KINDS.map((k) =>
+      k === ledgerKind ? ({ ...k, valueSchema: acceptsAnything } as unknown as FactKind) : k,
+    );
+    const withScopeRelaxedOwner = ALL_FACT_KINDS.map((k) =>
+      k === scopeKind ? ({ ...k, owner: "not-population" } as unknown as FactKind) : k,
+    );
+    const lists: [string, any][] = [
+      ["a registered kind replaced by a copy with another schema", withLedgerReplaced],
+      ["a registered kind replaced by a copy with another owner", withScopeRelaxedOwner],
+      ["a registered kind omitted", ALL_FACT_KINDS.filter((k) => k !== ledgerKind)],
+      [
+        "a registered kind re-declared by identifier, original kept",
+        [...ALL_FACT_KINDS, { ...ledgerKind, valueSchema: acceptsAnything }],
+      ],
+      ["a registered kind listed twice", [...ALL_FACT_KINDS, ledgerKind]],
+      ["two additive kinds with one identifier", [...ALL_FACT_KINDS, futureKind(), futureKind()]],
+      ["an additive kind that is not a kind", [...ALL_FACT_KINDS, { id: "nope" }]],
+      [
+        "an additive kind with a stateful pattern",
+        [...ALL_FACT_KINDS, futureKind({ keyPattern: /^p5-future\/(.*)$/g })],
+      ],
+      ["something that is not a list", { length: 0 }],
+    ];
+    for (const [name, kinds] of lists) {
+      const probe = counting(f.vacant);
+      for (const run of [
+        () => deriveQ13Scope(probe.view as any, premises(), DECLARATION, { kinds }),
+        () => deriveQ13Representation(probe.view as any, premises(), { kinds }),
+        () => verifyQ13Currentness(probe.view as any, premises(), { kinds }),
+        () => censusPopulationCarriers(probe.view as any, { kinds }),
+      ]) {
+        const out = withheld(run());
+        expect(codes(out), name).toEqual(["KINDS_OPTION_INVALID"]);
+        expect(out.work.full_scans, name).toBe(0);
+      }
+      expect(probe.calls.values, name).toBe(0);
+      expect(probe.calls.get, name).toBe(0);
+    }
+  });
+
+  it("[control] a purely additive future kind is accepted and fails classification, and a registered kind always resolves before it", async () => {
+    const f = await q13Fixture();
+    const future = futureKind();
+    // additive, listed anywhere: accepted, and the census of the real prestate is unchanged
+    const base = deriveQ13Scope(f.vacant, premises(), DECLARATION);
+    for (const kinds of [
+      [...ALL_FACT_KINDS, future],
+      [future, ...ALL_FACT_KINDS],
+    ]) {
+      expect(censusPopulationCarriers(f.vacant, { kinds }).verdict).toBe("COMPLETE");
+      expect(deriveQ13Scope(f.vacant, premises(), DECLARATION, { kinds })).toEqual(base);
+    }
+    // an additive kind whose pattern would also catch a registered kind's keys cannot shadow it: the registered kind answers first
+    const shadow = futureKind({
+      id: "population_shadow",
+      keyPattern: /^(population\/[^/]+\/ledger)$/,
+    });
+    const shadowed = deriveQ13Scope(f.vacant, premises(), DECLARATION, {
+      kinds: [shadow, ...ALL_FACT_KINDS],
+    });
+    expect(shadowed).toEqual(base);
+    // and it never lets a fact qualify: the future address is a fact no registered kind addresses, so it withholds
+    const futureKey = "p5-future/anything";
+    const owned = edit(f.vacant, (c) => c.set(futureKey, plainFact(futureKey, "population")));
+    const out = withheld(
+      deriveQ13Scope(owned, premises(), DECLARATION, { kinds: [...ALL_FACT_KINDS, future] }),
+    );
+    expect(codes(out)).toEqual(["CENSUS_UNCLASSIFIED_KIND"]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// BLUE S3-02: the other two growth dimensions, applicable carriers and bounded units, on the failure and the success path. The
+// counters are the kernel's own accounting of what it did (see `Q13Work`): the legacy derivations' own sorts and re-parses are not
+// counted, but the ledgers handed to them are (`ledger_items_offered`), and the number of passes they make is.
+// ---------------------------------------------------------------------------------------------
+
+type WorkRecord = Record<string, number>;
+/** The exact per-unit growth of every counter; fails unless each counter is exactly linear in the size. */
+const slopes = (sizes: readonly number[], works: readonly WorkRecord[]): WorkRecord => {
+  const out: WorkRecord = {};
+  for (const k of Object.keys(works[0]!)) {
+    const each = sizes.slice(1).map((n, i) => {
+      const d = works[i + 1]![k]! - works[i]![k]!;
+      const dn = n - sizes[i]!;
+      expect(d % dn, `${k} grows by a whole number per item`).toBe(0);
+      return d / dn;
+    });
+    expect(new Set(each).size, `${k} is exactly linear (slopes ${each.join(",")})`).toBe(1);
+    out[k] = each[0]!;
+  }
+  return out;
+};
+
+describe("P5-S3 Q13 kernel — operation counts across applicable carriers and bounded units (BLUE S3-02)", () => {
+  it("many applicable ledgers: every counter grows exactly linearly, including on the refusal that names each of them", async () => {
+    const f = await q13Fixture();
+    const sizes = [1, 2, 4, 8, 16, 32];
+    const works: WorkRecord[] = [];
+    for (const m of sizes) {
+      let view = f.vacant;
+      for (let i = 0; i < m; i++)
+        view = addLedger(view, `ledger-app-${String(i).padStart(3, "0")}`, [
+          unit(`unit-a-${i}-0`, FIXTURE_LOCUS_ID),
+          unit(`unit-a-${i}-1`, FIXTURE_LOCUS_ID),
+        ]);
+      const out = withheld(deriveQ13Scope(view, premises(), DECLARATION));
+      expect(out.refusals.filter((x) => x.code === "EXTRA_APPLICABLE_LEDGER")).toHaveLength(m);
+      expect(deriveQ13Scope(view, premises(), DECLARATION).work).toEqual(out.work); // deterministic
+      works.push(out.work as unknown as WorkRecord);
+    }
+    expect(slopes(sizes, works)).toEqual({
+      full_scans: 0, // exactly one scan whatever the size
+      facts_enumerated: 1,
+      population_candidates: 1,
+      schema_parses: 1,
+      envelope_parses: 1,
+      point_reads: 1, // one cross-check read per carrier, and no more
+      presence_checks: 1,
+      ledger_view_passes: 0, // the existing derivation makes the same one pass however many ledgers it is given
+      ledger_items_offered: 1, // ...and re-parses and re-sorts every ledger it is offered
+      unit_visits: 4, // two units per ledger, visited once for the PC and once for the locality: never repeated per ledger
+      index_operations: 7, // indexed lookups, not scans
+      sorted_elements: 2, // one ledger, one refusal
+    });
+    expect(works.every((w) => w.full_scans === 1)).toBe(true);
+  });
+
+  it("many bounded units: every counter grows exactly linearly in the units, on the success path and on the mismatch refusal", async () => {
+    const f = await q13Fixture();
+    const sizes = [8, 16, 32, 64];
+    const ok: WorkRecord[] = [];
+    const bad: WorkRecord[] = [];
+    for (const u of sizes) {
+      const ids = Array.from({ length: u }, (_, i) => `unit-b-${String(i).padStart(4, "0")}`);
+      const view = editFact(f.vacant, REQUIRED_LEDGER_KEY, (x) => {
+        x.value.units = ids.map((id) => unit(id, FIXTURE_LOCUS_ID));
+        x.value.count = { semantics: "EXACT", count: u };
+      });
+      const derived = deriveQ13Scope(view, premises({ bounded_unit_ids: ids }), DECLARATION);
+      expect(derived.verdict).toBe("DERIVED");
+      ok.push(derived.work as unknown as WorkRecord);
+      // the bounds differ by exactly one unit each way
+      const out = withheld(
+        deriveQ13Scope(
+          view,
+          premises({ bounded_unit_ids: [...ids.slice(1), "unit-z-9999"] }),
+          DECLARATION,
+        ),
+      );
+      expect(codes(out)).toEqual(["LEDGER_UNIT_IDS_MISMATCH"]);
+      bad.push(out.work as unknown as WorkRecord);
+    }
+    const perUnit = {
+      full_scans: 0,
+      facts_enumerated: 0,
+      population_candidates: 0,
+      schema_parses: 0,
+      envelope_parses: 0,
+      point_reads: 0,
+      presence_checks: 0,
+      ledger_view_passes: 0,
+      ledger_items_offered: 0,
+      unit_visits: 1, // the one pass over the ledger's units
+      index_operations: 4, // two sets built, two compared: no nested scan of the unit lists
+      sorted_elements: 0, // the existing derivation sorts the unit identities, not the kernel
+    };
+    expect(slopes(sizes, ok)).toEqual(perUnit);
+    expect(slopes(sizes, bad)).toEqual(perUnit);
+  });
+
+  it("no linear lookup hides in a loop: the kernel indexes ledgers and unit sets, and searches nothing by scan", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(
+      new URL("../../packages/engine/src/population/p5-q13-accounting.ts", import.meta.url),
+      "utf8",
+    );
+    expect(src).not.toMatch(/\.find\(|\.findIndex\(|\.indexOf\(|\.lastIndexOf\(/);
+    // the one remaining `includes` is the premise check that the PC is not a bounded unit, made once before any census
+    expect(src.match(/\.includes\(/g) ?? []).toHaveLength(1);
+  });
+});
