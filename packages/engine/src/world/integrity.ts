@@ -12,6 +12,7 @@ import {
   PlayerCharacterBindingSchema,
   WorldCorridorSchema,
   WorldLocusSchema,
+  isReservedPopulationWorkshopPickupOccupancyWrite,
   pcExistenceContractKey,
   pcStandingLedgerHeadKey,
   pcStandingLedgerVersionKey,
@@ -82,6 +83,8 @@ export interface IntegrityViolation {
     | "POSSESSION_NOT_ADMITTED"
     /** P5 S1: a persisted record on the dormant typed GIP workshop pickup release surface, which has no writer: see verifyCanonicalIntegrity */
     | "RELEASE_NOT_ADMITTED"
+    /** P5 S2: a persisted record on the dormant Population workshop pickup occupancy surface, which has no writer: see verifyCanonicalIntegrity */
+    | "OCCUPANCY_NOT_ADMITTED"
     /** S1-P1 raw sensory states, acoustic emissions and typed acoustic profiles: see verifyAuditoryPremisesIntegrity */
     | "AUDITORY_PREMISES_STATE"
     /** World-State active-PC post-handover physical-locus custody: see verifyPcPhysicalLocusCustodyIntegrity */
@@ -223,6 +226,17 @@ export function verifyCanonicalIntegrity(
         !store.ruleCheckedGroupIds?.().has(fact.provenance.group_id)
       )
         bad(fact.key, "RULE_DRIFT", "workshop fact lacks original owner replay verification");
+      continue;
+    }
+    // P5 S2: the dormant Population pickup occupancy surface has no writer, so ANY persisted record on it is fabricated by construction.
+    // Judged by the reserved-surface predicate (the reserved subtree or the occupancy facet), not by the resolved kind: a fact planted at
+    // `population/p5-pickup-occupancy/ledger` resolves to the Population ledger kind and would otherwise pass as a ledger.
+    if (isReservedPopulationWorkshopPickupOccupancyWrite(fact)) {
+      bad(
+        fact.key,
+        "OCCUPANCY_NOT_ADMITTED",
+        "the workshop pickup occupancy surface is dormant: no writer exists, so a persisted record is fabricated",
+      );
       continue;
     }
     if (!resolved) {
