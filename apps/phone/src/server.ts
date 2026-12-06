@@ -5,6 +5,7 @@ import {
   judgeStatement,
   LocalitySetupSchema,
   missingOf,
+  ordinarySetupRefused,
   runCli,
   runRefereeConsole,
   secretPath,
@@ -544,6 +545,16 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   const UNKNOWN_STATUS = /STATUS \S*(OUTCOME_UNKNOWN|RECONCILIATION_REQUIRED)\b/;
 
   const refuse = (status: number, reason: string): Launch => ({ ok: false, status, reason });
+  const openingUnavailable = () => refuse(409, "This setup action is not available.");
+  const openingBlocked = () => ordinarySetupRefused(config.campaignDir, config.campaignId);
+  const openingCommands = new Set([
+    CHARACTER_COMMAND,
+    "establish-character-locus",
+    "initialize-time",
+    "prepare-collection",
+    "declare-closed-setting",
+  ]);
+  const openingStages = new Set(["LOCUS", "CHRONOLOGY", "PREPARE", "DECLARE", "FINISH"]);
   const uncertainReason = (lane: "page" | "chat"): string =>
     `an earlier action${pending ? ` (${pending.command}, run ${pending.run_id})` : ""} ended with an UNCERTAIN outcome and is not yet resolved${blocker ? `: ${blocker}` : ""}. ${
       structuralBlock
@@ -1148,6 +1159,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
     launching = true;
     try {
       const command = typeof request.command === "string" ? request.command : "";
+      if (openingCommands.has(command) && (await openingBlocked())) return openingUnavailable();
       const ordinary = lane === "chat" && CHAT_COMMANDS.has(command) && command !== "reconcile";
       const chatObservation = ordinary && command === "observe-surroundings";
       if (
@@ -1656,6 +1668,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       );
     launching = true;
     try {
+      if (req.kind === "PLACE" && (await openingBlocked())) return openingUnavailable();
       // the trusted operator may have inspected, replaced or removed the durable record: it is read afresh, never taken from memory
       const again = readPending(config);
       pending = again.kind === "PENDING" ? again.pending : null;
@@ -1881,6 +1894,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           };
           // the release is finished from exactly what was kept: it needs the referee's classification evidence the player already saw
         } else if (st.kind === "RELEASED_UNBOUND") {
+          if (await openingBlocked()) return openingUnavailable();
           const statement = held?.placement?.statement;
           if (statement === undefined)
             return refuse(
@@ -2193,6 +2207,8 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             403,
             "the original setup request belongs to another authority or is unavailable",
           );
+        if (openingStages.has(cur.stage.kind) && (await openingBlocked()))
+          return openingUnavailable();
         const ev = await rec.stageOutcome(config, cur.stage);
         if (closing) return refuse(503, "the server is closing; nothing was dispatched");
         if (ev.kind !== "PARTIAL" || cur.stage.kind === "FINISH") {
@@ -2250,6 +2266,8 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             );
           request = retained;
         } else request = req;
+        if (openingStages.has(request.kind) && (await openingBlocked()))
+          return openingUnavailable();
         const coverage = await refereeCoverage(config);
         const read = await readRoute(config, (facts) => probeFor(config, facts, request));
         if (closing) return refuse(503, "the server is closing; nothing was dispatched");
@@ -2706,6 +2724,10 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       return !closing;
     };
     const chain = async () => {
+      if (await openingBlocked()) {
+        reviews.opening = { state: "BLOCKED", detail: "This setup action is not available." };
+        return;
+      }
       reviews.opening = {
         state: "REALIZING",
         detail: "Realizing the accepted opening through its existing owners.",

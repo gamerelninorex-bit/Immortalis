@@ -31,6 +31,7 @@ import { OOC_BANNER } from "./ooc.ts";
 import { newKeepSecret, readKeep, writeKeep, type KeepRecord } from "./original-pc-keep.ts";
 import { askI002, askIr, refereeConfigured, type RefereeRuntime } from "./referee-session.ts";
 import { LocalOperatorSession, defaultOperatorDir } from "./session.ts";
+import { strictSetupRefuses } from "./strict-setup-selection.ts";
 import type { OperatorTerminal } from "./terminal.ts";
 
 /**
@@ -763,6 +764,8 @@ export interface AuthorCharacterParams {
   readonly refereePollMs?: number;
   /** a chat front end's staged run (see `ChatAuthoring`); absent for the console */
   readonly chat?: ChatAuthoring;
+  /** Trusted operator custody for staged placement after verified B2. */
+  readonly strictSetupMacKey?: Buffer;
 }
 
 export const BUILD_ID = "immortalis-operator";
@@ -1148,6 +1151,15 @@ export async function authorCharacter(p: AuthorCharacterParams): Promise<Charact
   if (!opened.ok) return opened.refusal;
   const session = opened.session;
   try {
+    if (
+      p.chat?.stage !== "KEEP" &&
+      (await strictSetupRefuses(
+        session.campaign,
+        p.campaignDir,
+        p.chat?.stage === "PLACE" ? p.strictSetupMacKey : undefined,
+      ))
+    )
+      return result("SESSION_UNAVAILABLE", ["no such action is available"]);
     return await run(p, session);
   } catch {
     // an unexpected failure after any write may have left that write landed or not: an unknown outcome, never a success

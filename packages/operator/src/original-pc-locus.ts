@@ -14,6 +14,7 @@ import {
   type FsOps,
 } from "@immortalis/engine";
 import { consumeConfirmation, requestOperatorDecision, subjectOf } from "./confirmation.ts";
+import { strictSetupRefuses } from "./strict-setup-selection.ts";
 import { OOC_BANNER } from "./ooc.ts";
 import { readKeep, type KeepRecord } from "./original-pc-keep.ts";
 import {
@@ -66,6 +67,8 @@ export interface EstablishCharacterLocusParams {
   readonly ledgerVersion?: LedgerVersion;
   readonly refereePolls?: number;
   readonly refereePollMs?: number;
+  /** Trusted operator custody for original physical placement after verified B2. */
+  readonly strictSetupMacKey?: Buffer;
 }
 
 const REFEREE_PREFIX = "referee/";
@@ -188,6 +191,8 @@ export async function establishCharacterLocus(
   if (!opened.ok) return opened.refusal;
   const session = opened.session;
   try {
+    if (await strictSetupRefuses(session.campaign, p.campaignDir, p.strictSetupMacKey))
+      return result("SESSION_UNAVAILABLE", ["no such action is available"]);
     return await run(p, session);
   } catch {
     // an unexpected failure after any write may have left that write landed or not: an unknown outcome, never a success
