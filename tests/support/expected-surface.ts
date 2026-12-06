@@ -1087,7 +1087,7 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     facet: "population_workshop_pickup_occupancy",
     lifecycle: "ADVANCING",
     group: "POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KINDS",
-    exampleKey: "population/p5-pickup-occupancy/pc1",
+    exampleKey: "population-p5-pickup-occupancy/pc1",
   },
 ];
 

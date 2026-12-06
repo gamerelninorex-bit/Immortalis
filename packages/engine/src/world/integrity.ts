@@ -229,8 +229,9 @@ export function verifyCanonicalIntegrity(
       continue;
     }
     // P5 S2: the dormant Population pickup occupancy surface has no writer, so ANY persisted record on it is fabricated by construction.
-    // Judged by the reserved-surface predicate (the reserved subtree or the occupancy facet), not by the resolved kind: a fact planted at
-    // `population/p5-pickup-occupancy/ledger` resolves to the Population ledger kind and would otherwise pass as a ledger.
+    // Judged by the reserved-surface predicate (the reserved namespace or the occupancy facet), not by the resolved kind: an alias inside
+    // the namespace resolves to no kind and a fact carrying the facet at any other key would otherwise be reported as another fault.
+    // The namespace is disjoint from every registered key space, so a lawful Population ledger, close or Cohort is never reached here.
     if (isReservedPopulationWorkshopPickupOccupancyWrite(fact)) {
       bad(
         fact.key,

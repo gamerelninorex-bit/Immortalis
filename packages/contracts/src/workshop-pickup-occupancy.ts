@@ -51,8 +51,10 @@ import {
  * D = reference_end - reference_start and its exact checks; and (2) the typed address and value of ONE Population occupancy fact
  * (ADVANCING; version 1 OPEN, one terminal version 2 CLOSED with three distinct typed arms) that a FUTURE, separately authorized
  * writer could record as "the one operative PC is occupied for the one earned handling interval (S, J] of its one accepted pickup
- * election". The sole storage address is `population/p5-pickup-occupancy/<pcId>`: one PC slot, with no re-open and no second
- * registration. It is distinct from the legacy CPAA-C1 occupancy (`population-pc/<pcId>/occupancy`), whose schema is untouched.
+ * election". The sole storage address is `population-p5-pickup-occupancy/<pcId>`: one PC slot, with no re-open and no second
+ * registration. The address lives in a namespace of its own, disjoint from every registered key space (the Population ledger,
+ * close and Cohort addresses under `population/<id>/...` included), so no ledger or PC identifier is reserved and no key
+ * resolves to two kinds. It is distinct from the legacy CPAA-C1 occupancy (`population-pc/<pcId>/occupancy`), whose schema is untouched.
  *
  * What this is NOT: no writer, endpoint, stage, provider, profile adoption, Q13 producer, roster enablement, runtime activation
  * or actual numerical calibration admits or supplies anything in S2 (see the reserved-address perimeter in the commit core). No
@@ -63,6 +65,10 @@ import {
  * passes is a well-shaped, internally consistent, NONCANONICAL fixture. Identifiers and field spellings are technical encodings of
  * the ratified clauses, not source literals; they await independent BLUE review.
  */
+
+/** The namespace (first key segment) of the occupancy address; a namespace of its own, not an identifier of any other key space. */
+export const POPULATION_WORKSHOP_PICKUP_OCCUPANCY_NAMESPACE = "population-p5-pickup-occupancy";
+const OCCUPANCY_NAMESPACE = POPULATION_WORKSHOP_PICKUP_OCCUPANCY_NAMESPACE;
 
 /** The Population facet of the pickup occupancy: a facet of its own, never the legacy PC occupancy facet (CPAA-C1) it is distinct from. */
 export const FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY = "population_workshop_pickup_occupancy";
@@ -75,32 +81,38 @@ export const PICKUP_OCCUPANCY_ARM_POSSESSED = "POSSESSED";
 export const PICKUP_OCCUPANCY_ARM_REFUSED = "REFUSED";
 export const PICKUP_OCCUPANCY_ARM_UNSTARTED = "UNSTARTED";
 
-/** The one storage address of an occupancy: the operative PC only (one PC slot; never an act, request, version or release identity). */
+/**
+ * The one storage address of an occupancy: the operative PC only (one PC slot; never an act, request, version or release identity).
+ *
+ * A TECHNICAL ADDRESS ENCODING, not game law. The ratified source asks only for "an exclusive key"; the spelling is ours. The first
+ * segment `population-p5-pickup-occupancy` is a namespace of its own: every registered Population address is anchored at
+ * `population/`, `population-pc/` or `population-scope/`, so no registered pattern can match a key in this namespace and this
+ * pattern can match no other registered key. A Population ledger, close or Cohort whose identifier is `p5-pickup-occupancy`, and a PC
+ * whose identifier is `ledger` or `close`, keep their original addresses and their original meaning.
+ */
 export const populationWorkshopPickupOccupancyKey = (pcId: string): string =>
-  `population/p5-pickup-occupancy/${pcId}`;
+  `${OCCUPANCY_NAMESPACE}/${pcId}`;
 
 const KEY_ID = "[A-Za-z0-9][A-Za-z0-9._:-]*";
-const RESERVED_ADDRESS = /^population\/p5-pickup-occupancy(?:\/|$)/u;
+const RESERVED_ADDRESS = new RegExp(`^${OCCUPANCY_NAMESPACE}(?:/|$)`, "u");
 /**
- * The one registered address. The leaves `ledger` and `close` are excluded BY CONSTRUCTION: `population/<id>/ledger` and
- * `population/<id>/close` are existing Population ledger addresses, so for a ledger named `p5-pickup-occupancy` those two strings
- * would be one key for two different kinds. Excluding them keeps every registered key resolving to exactly one kind (the owner
- * registry's `resolveKey` takes the first match), instead of resolving by registry order.
+ * The one registered address. No leaf of it is excluded: the namespace shares no key with any other registered kind, so every
+ * registered key resolves to exactly one kind whatever the registry order is (the owner registry's `resolveKey` takes the first match).
  */
 export const POPULATION_WORKSHOP_PICKUP_OCCUPANCY_ADDRESS = new RegExp(
-  `^population/p5-pickup-occupancy/(?!(?:ledger|close)$)(${KEY_ID})$`,
+  `^${OCCUPANCY_NAMESPACE}/(${KEY_ID})$`,
   "u",
 );
 
 /**
- * Whether a key lies in the reserved occupancy key space. Deliberately wider than the one registered address pattern: the whole
- * `population/p5-pickup-occupancy` subtree is reserved, so an alias, a sibling or a Population ledger of that name cannot be
- * written by any owner or under any admission policy while S2 is inert.
+ * Whether a key lies in the reserved occupancy key space: exactly the new namespace, bare root and every descendant. Deliberately
+ * wider than the one registered address pattern, so an alias or a sibling inside the namespace cannot be written by any owner or
+ * under any admission policy while S2 is inert. It reserves NO identifier of any pre-existing key space.
  */
 export const isPopulationWorkshopPickupOccupancyAddress = (key: string): boolean =>
   RESERVED_ADDRESS.test(key);
 
-/** The PC of the one registered occupancy address, or null for any other key (including a sibling under the subtree). */
+/** The PC of the one registered occupancy address, or null for any other key (including a sibling inside the reserved namespace). */
 export const parsePopulationWorkshopPickupOccupancyKey = (
   key: string,
 ): { readonly pcId: string } | null => {
@@ -293,13 +305,24 @@ const LegacySlotReadSchema = z
   });
 
 /**
- * The interval of the one handling (RED F): I is the canonical instant of the durably accepted election, S >= I is the canonical
- * time of reconciled discharge, D is the derived positive duration and J = S + D the result boundary, all in one canonical unit.
- * The interval (S, J] is ordinary Temporal advance and nothing here interrupts, credits partially or cancels it.
+ * The interval of the one handling, with each of its instants carried under its OWN identity and role (RED A/B clause 3, RED C2-F):
+ *
+ *  - I (`ordered_cut`): the canonical time of the earned FIRST-OPTION ORDERED CUT, before any PAUSED or INTERRUPTED outcome. It is
+ *    pinned to the original fact that records that cut. It is NOT the time of the accepted election, NOT the receipt of its commit
+ *    and NOT the reconciled discharge: the election is a later, separate step (clause 4), and nothing here infers that the cut, the
+ *    player's choice, its receipt and the reconciliation share an instant, a fact or a group.
+ *  - S (`start`): the canonical time of the RECONCILED DISCHARGE, S >= I (equality is allowed, never assumed), pinned by its own
+ *    structural witness (`reconciliation`), a different pin from the cut and from the election's.
+ *  - D (`duration`): the derived positive duration; J (`end`) = S + D the result boundary, all in one canonical unit.
+ *
+ * The interval (S, J] is ordinary Temporal advance and nothing here interrupts, credits partially or cancels it. The witnesses are
+ * shape-only references: whether each pinned fact really is the earned cut or the reconciliation is judged by the later verifier
+ * against the original owner fact, and no new receipt, writer or authority is created by carrying them.
  */
 const IntervalSchema = z.strictObject({
-  initiated_at: CanonicalTimeSchema,
+  ordered_cut: z.strictObject({ at: CanonicalTimeSchema, pin: WorkshopFactRefSchema }),
   start: CanonicalTimeSchema,
+  reconciliation: WorkshopFactRefSchema,
   duration: PositiveDurationSchema,
   end: CanonicalTimeSchema,
 });
@@ -307,7 +330,8 @@ type Interval = z.infer<typeof IntervalSchema>;
 
 /**
  * The exact rules of an interval against the authored source it rests on. Returns the first violated rule, or null:
- * one canonical unit throughout; S >= I; the duration is exactly the source's D; J = S + D exactly and representable.
+ * one canonical unit throughout; S >= I (I the earned first-option ordered cut, S the reconciled discharge); the duration is exactly
+ * the source's D; J = S + D exactly and representable. Whether the pinned witnesses are the original facts is not judged here.
  */
 export function pickupHandlingIntervalViolation(
   interval: Interval,
@@ -315,12 +339,12 @@ export function pickupHandlingIntervalViolation(
 ): string | null {
   const derived = derivePickupHandlingDuration(source);
   if (!derived.ok) return `the duration source is invalid: ${derived.reason}`;
-  const times = [interval.initiated_at, interval.start, interval.duration, interval.end];
+  const times = [interval.ordered_cut.at, interval.start, interval.duration, interval.end];
   if (times.some((t) => t.unit !== source.unit))
     return "I, S, D and J are all in the one canonical unit of the duration source";
-  const order = compareTime(interval.start, interval.initiated_at);
+  const order = compareTime(interval.start, interval.ordered_cut.at);
   if (order === null || order < 0)
-    return "S is the reconciled discharge time and is not before I, the accepted election";
+    return "S is the reconciled discharge time and is not before I, the earned first-option ordered cut";
   if (!timeEquals(interval.duration, derived.duration))
     return "the interval's duration is not exactly the source's D";
   if (interval.start.value > Number.MAX_SAFE_INTEGER - derived.duration.value)
@@ -337,10 +361,15 @@ const bodyFields = {
   campaign_id: EntityId,
   profile: z.strictObject({ profile_id: EntityId, raw_sha256: Sha256 }),
   policy: WorkshopPolicySchema,
-  /** the operative PC and the Role Registry binding it is operative under (the standing the binding pin establishes) */
+  /**
+   * the operative PC and the Role Registry binding slot that identifies it (the one slot the S0 possession and the S1 release pin).
+   * The pin establishes WHICH PC and WHICH binding version this registration was read under. It is NOT claimed to prove that the PC
+   * has standing for the election: whatever source fact the ratified rule requires for that standing is a separate original fact,
+   * verified later against its owner, and where no existing source maps it, it remains an unresolved production prerequisite here.
+   */
   pc: z.strictObject({ pc_id: EntityId, binding: BindingPinSchema }),
   locality: z.strictObject({ world: FactRefSchema, locus: FactRefSchema }),
-  /** the ORIGINAL election: the genuine player choice, the accepted action and the receipt of the commit that durably accepted it */
+  /** the ORIGINAL election (clause 4, after the cut): the genuine player choice, the accepted action and the receipt of the commit that durably accepted it */
   election: z.strictObject({
     choice: WorkshopFactRefSchema,
     action: WorkshopFactRefSchema,
@@ -379,6 +408,37 @@ const sameFact = (
   b: { readonly owner: string; readonly facet: string; readonly key: string },
 ): boolean => a.owner === b.owner && a.facet === b.facet && a.key === b.key;
 
+/** Whether two pins are one and the same pin: owner, facet, key, version and commit group (a fact at two versions is two pins). */
+const samePin = (
+  a: {
+    readonly owner: string;
+    readonly facet: string;
+    readonly key: string;
+    readonly version: number;
+    readonly group_id: string;
+  },
+  b: {
+    readonly owner: string;
+    readonly facet: string;
+    readonly key: string;
+    readonly version: number;
+    readonly group_id: string;
+  },
+): boolean => sameFact(a, b) && a.version === b.version && a.group_id === b.group_id;
+
+/**
+ * The evidence pins whose ROLES must stay separate: the election's choice and action, the earned first-option ordered cut and the
+ * reconciled-discharge witness. Substituting one role's pin for another's (the cut offered as the election, the reconciliation as
+ * the cut, and so on) is refused; nothing here says that any of them is the right original fact.
+ */
+const rolePins = (v: BodyShape) =>
+  [
+    { role: "election choice", pin: v.election.choice },
+    { role: "election action", pin: v.election.action },
+    { role: "earned first-option ordered cut", pin: v.interval.ordered_cut.pin },
+    { role: "reconciled-discharge witness", pin: v.interval.reconciliation },
+  ] as const;
+
 /** Key-independent internal consistency of one occupancy value. Returns the violated rule, or null. */
 const bodyViolation = (v: BodyShape): string | null => {
   const world = v.locality.world.entity_id;
@@ -403,13 +463,18 @@ const bodyViolation = (v: BodyShape): string | null => {
     return "the election's choice and its accepted action are two different facts";
   if (v.election.accepted.group_id !== v.election.choice.group_id)
     return "the acceptance receipt is the receipt of the group that committed the choice";
+  const roles = rolePins(v);
+  for (let a = 0; a < roles.length; a++)
+    for (let b = a + 1; b < roles.length; b++)
+      if (samePin(roles[a]!.pin, roles[b]!.pin))
+        return `the ${roles[a]!.role} and the ${roles[b]!.role} are two different roles and cannot be one and the same pin`;
   if (canonicalJson(v.premises) !== canonicalJson(v.duration.source.premises))
     return "the pinned premises are not the authored source's: a changed or doubtful premise withholds the class";
   const interval = pickupHandlingIntervalViolation(v.interval, v.duration.source);
   if (interval) return interval;
-  const cut = compareTime(v.read.basis.at, v.interval.initiated_at);
+  const cut = compareTime(v.read.basis.at, v.interval.ordered_cut.at);
   if (cut === null || cut < 0)
-    return "the read cut is in the interval's canonical unit and is not before the accepted election";
+    return "the read cut is in the interval's canonical unit and is not before the earned first-option ordered cut";
   return null;
 };
 
@@ -490,9 +555,9 @@ const terminalViolation = (v: BodyShape, t: Terminal): string | null => {
       return null;
     }
     case PICKUP_OCCUPANCY_ARM_UNSTARTED: {
-      const order = compareTime(t.earned, v.interval.initiated_at);
+      const order = compareTime(t.earned, v.interval.ordered_cut.at);
       if (order === null || order < 0)
-        return "the earned time is in the interval's canonical unit and is not before the accepted election";
+        return "the earned time is in the interval's canonical unit and is not before the earned first-option ordered cut";
       return null;
     }
   }
@@ -541,15 +606,32 @@ export function populationWorkshopPickupOccupancyIdentityViolation(
   return null;
 }
 
+/** Whether a pin is the one Role Registry PC-binding fact itself: its exact owner, facet and key. */
+const isRoleRegistryBindingFact = (p: {
+  readonly owner: string;
+  readonly facet: string;
+  readonly key: string;
+}): boolean =>
+  p.owner === OWNER_ROLE_REGISTRY &&
+  p.facet === FACET_PLAYER_CHARACTER_BINDING &&
+  p.key === PLAYER_CHARACTER_BINDING_KEY;
+
 /**
  * Structural self-reference: the occupancy appearing as its own cause, authority or outcome. STRUCTURAL ONLY (an address, facet or
  * commit group coinciding); whether any pinned owner fact really grants or proves anything is the later verifier's judgement.
+ *
+ * The PC binding slot is barred where it would be a FAKE election, cut, reconciliation or result cause (the choice, the action, the
+ * earned cut, the reconciliation witness, the locus read, the workforce pins and the successful possession). It is NOT barred as an
+ * invalidating or failed-premise pin: a changed PC binding (or its owner's version) is exactly the kind of original owner fact that
+ * can invalidate the effect or fail a premise (the result rechecks the PC and its owner versions). There the exact Role Registry
+ * binding fact is allowed, and only that exact fact; that the pinned version really is a change, and that the failure is proved, is the
+ * later verifier's judgement against the original owner fact, never inferred from the key.
  */
 export function populationWorkshopPickupOccupancySelfReferenceViolation(
   record: PopulationWorkshopPickupOccupancyRecord,
 ): string | null {
   const v = record.value;
-  const pins: readonly {
+  const causes: readonly {
     readonly owner: string;
     readonly facet: string;
     readonly key: string;
@@ -557,28 +639,43 @@ export function populationWorkshopPickupOccupancySelfReferenceViolation(
   }[] = [
     v.election.choice,
     v.election.action,
+    v.interval.ordered_cut.pin,
+    v.interval.reconciliation,
     v.read.locus,
     v.workforce.determination,
     v.workforce.scope,
-    ...(v.status === "CLOSED"
-      ? v.terminal.arm === PICKUP_OCCUPANCY_ARM_POSSESSED
-        ? [v.terminal.possession]
-        : v.terminal.arm === PICKUP_OCCUPANCY_ARM_REFUSED
-          ? v.terminal.invalidating
-          : [v.terminal.failed_premise]
+    ...(v.status === "CLOSED" && v.terminal.arm === PICKUP_OCCUPANCY_ARM_POSSESSED
+      ? [v.terminal.possession]
       : []),
   ];
-  for (const p of pins) {
+  const outcomes: readonly {
+    readonly owner: string;
+    readonly facet: string;
+    readonly key: string;
+    readonly group_id: string;
+  }[] =
+    v.status === "CLOSED"
+      ? v.terminal.arm === PICKUP_OCCUPANCY_ARM_REFUSED
+        ? v.terminal.invalidating
+        : v.terminal.arm === PICKUP_OCCUPANCY_ARM_UNSTARTED
+          ? [v.terminal.failed_premise]
+          : []
+      : [];
+  for (const p of [...causes, ...outcomes, v.pc.binding]) {
     if (
       p.key === record.key ||
       (p.owner === OWNER_POPULATION && p.facet === FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY)
     )
       return "an occupancy cannot be its own cause, basis or outcome";
-    if (p.key === PLAYER_CHARACTER_BINDING_KEY)
-      return "the PC binding slot is not an election, basis or outcome fact";
     if (p.group_id === record.group_id)
       return "an occupancy cannot be sourced from its own commit group";
   }
+  for (const p of causes)
+    if (p.key === PLAYER_CHARACTER_BINDING_KEY)
+      return "the PC binding slot is not an election, cut, reconciliation, basis or result-cause fact";
+  for (const p of outcomes)
+    if (p.key === PLAYER_CHARACTER_BINDING_KEY && !isRoleRegistryBindingFact(p))
+      return "the PC binding slot is the Role Registry's binding fact only";
   if (v.election.accepted.group_id === record.group_id)
     return "the acceptance receipt is a different commit from the occupancy";
   if (v.status === "CLOSED" && v.terminal.arm === PICKUP_OCCUPANCY_ARM_POSSESSED) {
@@ -703,9 +800,16 @@ export function populationWorkshopPickupOccupancySetViolation(
 /**
  * Structural compatibility of an S0 possession with the CLOSED POSSESSED terminal of an occupancy: the closure pins this exact
  * possession address, version and commit group, the earned time is the possession's, and the possession repeats the occupancy's
- * campaign, profile digest, policy, PC binding and locality. It never establishes that the possession is original, that the
- * receipt is genuine, that the PC was eligible or that the object was handed over, and it orders nothing in time beyond the exact
- * equality of J.
+ * campaign, profile digest, policy, PC binding and locality.
+ *
+ * WHAT THIS JOIN DOES NOT PROVE. Every comparison is an equality of fields the two values both carry. None of them is, or implies,
+ * an identity of election or of object: the occupancy carries no conserved-object identity and the possession carries no election
+ * identity, so no equality here shows that the possession's result cause is this occupancy's election, that the object handed over
+ * is the object the PC elected to pick up, or that the acceptance and release the possession pins belong to that election. It
+ * does not establish that the possession is original, that the receipt is genuine, that the PC was eligible or that anything was
+ * handed over, and it orders nothing in time beyond the exact equality of J. The explicit receipt/cause binding between the
+ * election and the original possession (the possession's own result cause, verified against the original owner facts) is a
+ * runtime obligation of the later, separately authorized writer stage; nothing here carries or replaces it.
  */
 export function populationWorkshopPickupOccupancyPossessionJoinViolation(
   possession: WorldWorkshopPickupPossession,

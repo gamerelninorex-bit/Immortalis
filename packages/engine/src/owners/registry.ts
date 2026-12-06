@@ -1352,13 +1352,14 @@ export const POPULATION_WORKSHOP_PICKUP_OCCUPANCY_RULE: SourceRef = {
 };
 
 /**
- * ADVANCING and DORMANT: the sole address is `population/p5-pickup-occupancy/<pcId>` (one PC slot; an act, request, release,
+ * ADVANCING and DORMANT: the sole address is `population-p5-pickup-occupancy/<pcId>` (one PC slot; an act, request, release,
  * version or holder is never part of it), so a second registration for the same PC is the same slot, never a sibling. It has its
  * own facet, distinct from the legacy CPAA-C1 `population_pc_occupancy` facet, whose kinds are neither widened nor narrowed. No
- * admission, stage, endpoint, profile or capability writes this kind in S2: the commit core refuses the whole reserved
- * `population/p5-pickup-occupancy` subtree before any admission policy is consulted (see `owners/pickup-occupancy.ts`). The
- * registered pattern is the contract's own single source and excludes the leaves `ledger` and `close`, which are Population
- * ledger addresses, so a registered key resolves to exactly one kind.
+ * admission, stage, endpoint, profile or capability writes this kind in S2: the commit core refuses the reserved
+ * `population-p5-pickup-occupancy` namespace and the occupancy facet before any admission policy is consulted (see
+ * `owners/pickup-occupancy.ts`). The namespace is disjoint from every other registered key space (the Population `population/<id>/...`
+ * addresses included), so the registered pattern excludes nothing, no identifier of any other kind is reserved, and a registered key
+ * resolves to exactly one kind whatever the registry order is.
  */
 export const POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KINDS: readonly FactKind[] = [
   {

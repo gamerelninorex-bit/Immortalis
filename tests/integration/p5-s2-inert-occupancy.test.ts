@@ -13,6 +13,7 @@ import {
   isReservedGipWorkshopPickupReleaseWrite,
   isReservedPopulationWorkshopPickupOccupancyWrite,
   isReservedWorldWorkshopPickupPossessionWrite,
+  populationWorkshopPickupOccupancyKey,
   type CommitGroup,
   type JournalEntry,
   type OwnerFact,
@@ -117,16 +118,16 @@ const SURFACES: readonly (readonly [string, (n: number) => CommitGroup])[] = [
   ],
   ["an alias below the reserved subtree", (n) => group(C, n, [write(`${S2_KEY}/alias`, value())])],
   [
-    "the bare reserved subtree root",
-    (n) => group(C, n, [write("population/p5-pickup-occupancy", value())]),
+    "the bare reserved namespace root",
+    (n) => group(C, n, [write("population-p5-pickup-occupancy", value())]),
   ],
   [
-    "the reserved ledger leaf that would otherwise be a Population's own ledger",
-    (n) => group(C, n, [write("population/p5-pickup-occupancy/ledger", value())]),
+    "the occupancy slot of a PC whose identifier is `ledger` (an ordinary slot of the namespace, dormant like every other)",
+    (n) => group(C, n, [write(populationWorkshopPickupOccupancyKey("ledger"), value())]),
   ],
   [
-    "the reserved close leaf that would otherwise be a Population's own close",
-    (n) => group(C, n, [write("population/p5-pickup-occupancy/close", value())]),
+    "the occupancy slot of a PC whose identifier is `close` (an ordinary slot of the namespace, dormant like every other)",
+    (n) => group(C, n, [write(populationWorkshopPickupOccupancyKey("close"), value())]),
   ],
   [
     "a group labelled with the occupancy facet whose writes carry another facet",
@@ -328,14 +329,19 @@ describe("S2 live refusal: the dormant surface is refused under every admitted p
   });
 
   it("the control group commits where the consulting-forbidden admission is not asked, and a lawful write does not trip the refusal", async () => {
-    // adjacent key spaces are not in the reserved subtree: the prefix is exact (a sibling spelling, a longer first segment, and the
-    // ordinary Population ledger of another population)
+    // adjacent key spaces are not in the reserved namespace: the prefix is exact (a sibling spelling, a longer first segment, the
+    // ordinary Population ledger of another population, and EVERY address of a Population whose ledger identifier is the old
+    // reserved spelling, which S2 no longer reserves)
     const store = await must(createFileCampaign(tempDir(), { campaignId: C, owners: TEST_OWNERS }));
     let n = 1;
     for (const key of [
-      "population/p5-pickup-occupancies/x",
-      "population/p5-pickup-occupancy-x/ledger",
+      "population-p5-pickup-occupancies/x",
+      "population-p5-pickup-occupancy-x/ledger",
       "population/p5-other-population/ledger",
+      "population/p5-pickup-occupancy/ledger",
+      "population/p5-pickup-occupancy/close",
+      "population/p5-pickup-occupancy/cohort/c1",
+      "population/p5-pickup-occupancy/p5-pc",
       "population-pc/p5-pc/occupancy",
     ])
       expect(await store.commit(group(C, n++, [write(key, 1)])), key).toMatchObject({ ok: true });
@@ -484,8 +490,8 @@ describe("S2 persisted history: a forged package is refused on open, whatever it
     ],
     ["an alias below the reserved subtree", (n) => foreignGroup(n, `${S2_KEY}/alias`)],
     [
-      "the reserved ledger leaf of the subtree",
-      (n) => foreignGroup(n, "population/p5-pickup-occupancy/ledger"),
+      "the occupancy slot of a PC whose identifier is `ledger`",
+      (n) => foreignGroup(n, populationWorkshopPickupOccupancyKey("ledger")),
     ],
   ];
 
@@ -714,11 +720,11 @@ describe("S2 canonical integrity: a persisted record of the kind is fabricated b
       expect(verifyCanonicalIntegrity(storeOf([fact]))).toEqual(fabricated(S2_KEY));
   });
 
-  it("reports an alias and the reserved Population leaves below the subtree: the whole subtree is the reserved surface", () => {
+  it("reports an alias, and the slots of PCs named `ledger` and `close`, inside the namespace: the whole namespace is the reserved surface", () => {
     for (const key of [
       `${S2_KEY}/alias`,
-      "population/p5-pickup-occupancy/ledger",
-      "population/p5-pickup-occupancy/close",
+      populationWorkshopPickupOccupancyKey("ledger"),
+      populationWorkshopPickupOccupancyKey("close"),
     ])
       expect(verifyCanonicalIntegrity(storeOf([factOf(key)])), key).toEqual(fabricated(key));
   });
@@ -732,7 +738,13 @@ describe("S2 canonical integrity: a persisted record of the kind is fabricated b
   });
 
   it("does not report the neighbouring key spaces: the refusal is exact", () => {
-    for (const key of ["population/p5-pickup-occupancies/x", "population-pc/p5-pc/occupancy"])
+    for (const key of [
+      "population-p5-pickup-occupancies/x",
+      "population-pc/p5-pc/occupancy",
+      "population/p5-pickup-occupancy/ledger",
+      "population/p5-pickup-occupancy/close",
+      "population/p5-pickup-occupancy/cohort/c1",
+    ])
       expect(
         verifyCanonicalIntegrity(
           storeOf([factOf(key, 1, "population", "population_pc_occupancy")]),

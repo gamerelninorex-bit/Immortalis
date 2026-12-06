@@ -43,7 +43,7 @@ export const S2_KEY = populationWorkshopPickupOccupancyKey(S2_PC);
 export const S2_V1_GROUP = "p5-fixture-occupancy-v1-group";
 export const S2_V2_GROUP = "p5-fixture-occupancy-v2-group";
 
-/** TEST COORDINATES, not a calibration: I = 1000, S = 1100, D = 60 (reference 40 -> 100), floor 30, J = 1160. */
+/** TEST COORDINATES, not a calibration: I (the earned first-option ordered cut) = 1000, S (the reconciled discharge) = 1100, D = 60 (reference 40 -> 100), floor 30, J = 1160. */
 export const S2_I = { unit: S2_UNIT, value: 1000 };
 export const S2_S = { unit: S2_UNIT, value: 1100 };
 export const S2_D = { unit: S2_UNIT, value: 60 };
@@ -97,6 +97,32 @@ const pin = (owner: string, facet: string, key: string, group: string, version =
   version,
   group_id: group,
 });
+
+/**
+ * The interval with each instant under its OWN role: I is the earned first-option ordered cut (pinned to its own original fact), S the
+ * reconciled discharge (pinned by its own structural witness), D and J as derived. NONCANONICAL: no cut was earned and nothing was reconciled.
+ */
+export const noncanonicalInterval = () =>
+  fresh({
+    ordered_cut: {
+      at: S2_I,
+      pin: pin(
+        "p5_fixture_cut_owner",
+        "p5_fixture_cut_facet",
+        "p5-fixture/ordered-cut",
+        "p5-fixture-cut-group",
+      ),
+    },
+    start: S2_S,
+    reconciliation: pin(
+      "p5_fixture_reconciliation_owner",
+      "p5_fixture_reconciliation_facet",
+      "p5-fixture/reconciliation",
+      "p5-fixture-reconciliation-group",
+    ),
+    duration: S2_D,
+    end: S2_J,
+  });
 
 export function noncanonicalOpen(over: Partial<Open> = {}): Open {
   return fresh({
@@ -172,7 +198,7 @@ export function noncanonicalOpen(over: Partial<Open> = {}): Open {
     },
     premises: noncanonicalPremises(),
     duration: { source_sha256: S2_SOURCE_SHA256, source: noncanonicalDurationSource() },
-    interval: { initiated_at: S2_I, start: S2_S, duration: S2_D, end: S2_J },
+    interval: noncanonicalInterval(),
     ...over,
   } as Open);
 }

@@ -5,7 +5,9 @@
 // verdict ONLY: it never proves an original receipt, an eligibility, a workforce scope or a premise, and it publishes nothing.
 import { describe, expect, it } from "vitest";
 import {
+  PLAYER_CHARACTER_BINDING_KEY,
   FACET_POPULATION_PC_OCCUPANCY,
+  FACET_POPULATION_STATE,
   FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY,
   PICKUP_OCCUPANCY_ARM_POSSESSED,
   PICKUP_OCCUPANCY_ARM_REFUSED,
@@ -20,6 +22,9 @@ import {
   parsePopulationWorkshopPickupOccupancyKey,
   pickupHandlingIntervalViolation,
   popPcOccupancyKey,
+  populationCloseKey,
+  populationCohortKey,
+  populationLedgerKey,
   populationWorkshopPickupOccupancyDurationDigestViolation,
   populationWorkshopPickupOccupancyIdentityViolation,
   populationWorkshopPickupOccupancyKey,
@@ -50,6 +55,7 @@ import {
   noncanonicalClosedRefused,
   noncanonicalClosedUnstarted,
   noncanonicalDurationSource,
+  noncanonicalInterval,
   noncanonicalJoinedPossession,
   noncanonicalOpen,
   v1Record,
@@ -225,9 +231,204 @@ describe("S2 the authored duration source: exact D = end - start, positive, not 
   });
 });
 
+describe("S2 the interval's ROLES: I is the earned first-option ordered cut, distinct from the election and from the reconciled discharge (BLUE S2-02)", () => {
+  const SEPARATE = "cannot be one and the same pin";
+  const refusedMessage = (value: unknown) => {
+    const result = parse(value);
+    return result.success ? null : result.error.issues.map((i) => i.message).join("; ");
+  };
+
+  it("carries I under its own identity: a time AND the original fact that records the earned cut, in a role of its own", () => {
+    const value = noncanonicalOpen();
+    expect(value.interval.ordered_cut.at).toEqual(S2_I);
+    expect(value.interval.ordered_cut.pin).toMatchObject({ key: "p5-fixture/ordered-cut" });
+    // the cut is a different fact from the election's choice and action, and from the reconciliation witness
+    for (const other of [
+      value.election.choice,
+      value.election.action,
+      value.interval.reconciliation,
+    ]) {
+      expect(other.key).not.toBe(value.interval.ordered_cut.pin.key);
+      expect(other.group_id).not.toBe(value.interval.ordered_cut.pin.group_id);
+    }
+    expect(parse(value).success).toBe(true);
+  });
+
+  it("rejects the superseded shape: I as a bare 'initiated_at' instant with no role of its own", () => {
+    expect(
+      refusedMessage(
+        mutated(noncanonicalOpen(), (v) => {
+          v.interval.initiated_at = v.interval.ordered_cut.at;
+          delete v.interval.ordered_cut;
+        }),
+      ),
+    ).not.toBeNull();
+    // and an extra legacy field beside a lawful cut is an unknown key: the shape is strict
+    expect(
+      parse(mutated(noncanonicalOpen(), (v) => (v.interval.initiated_at = S2_I))).success,
+    ).toBe(false);
+  });
+
+  const MISSING: readonly (readonly [string, (v: any) => void])[] = [
+    ["the ordered cut", (v) => delete v.interval.ordered_cut],
+    ["the ordered cut's instant", (v) => delete v.interval.ordered_cut.at],
+    ["the ordered cut's pin", (v) => delete v.interval.ordered_cut.pin],
+    ["the reconciliation witness", (v) => delete v.interval.reconciliation],
+    ["the reconciled discharge instant", (v) => delete v.interval.start],
+  ];
+  it.each(MISSING)("rejects a value with no %s", (_n, change) => {
+    expect(parse(mutated(noncanonicalOpen(), change)).success).toBe(false);
+  });
+
+  const WRONG_SHAPE: readonly (readonly [string, (v: any) => void])[] = [
+    [
+      "the accepted election's RECEIPT offered as the cut's pin (a receipt is not a fact pin)",
+      (v) => (v.interval.ordered_cut.pin = { ...v.election.accepted }),
+    ],
+    [
+      "the accepted election's receipt offered as the reconciliation witness",
+      (v) => (v.interval.reconciliation = { ...v.election.accepted }),
+    ],
+    [
+      "a cut pin carrying a receipt's extra field",
+      (v) => (v.interval.ordered_cut.pin.revision = 20),
+    ],
+    ["an instant that is a bare number", (v) => (v.interval.ordered_cut.at = 1000)],
+    ["an instant with a non-integer value", (v) => (v.interval.ordered_cut.at.value = 1000.5)],
+    [
+      "a cut pin of version 0 (no original fact has version 0)",
+      (v) => (v.interval.ordered_cut.pin.version = 0),
+    ],
+    ["a reconciliation witness with no group", (v) => delete v.interval.reconciliation.group_id],
+  ];
+  it.each(WRONG_SHAPE)("rejects %s", (_n, change) => {
+    expect(parse(mutated(noncanonicalOpen(), change)).success).toBe(false);
+  });
+
+  // SUBSTITUTION: one pin standing in for two roles. Each row makes exactly one role's pin a copy of another's.
+  const SUBSTITUTION: readonly (readonly [string, (v: any) => void, string])[] = [
+    [
+      "the election's choice offered as the earned cut",
+      (v) => (v.interval.ordered_cut.pin = { ...v.election.choice }),
+      "election choice and the earned first-option ordered cut",
+    ],
+    [
+      "the election's action offered as the earned cut",
+      (v) => (v.interval.ordered_cut.pin = { ...v.election.action }),
+      "election action and the earned first-option ordered cut",
+    ],
+    [
+      "the earned cut offered as the reconciled discharge",
+      (v) => (v.interval.reconciliation = { ...v.interval.ordered_cut.pin }),
+      "earned first-option ordered cut and the reconciled-discharge witness",
+    ],
+    [
+      "the election's choice offered as the reconciled discharge",
+      (v) => (v.interval.reconciliation = { ...v.election.choice }),
+      "election choice and the reconciled-discharge witness",
+    ],
+    [
+      "the election's action offered as the reconciled discharge",
+      (v) => (v.interval.reconciliation = { ...v.election.action }),
+      "election action and the reconciled-discharge witness",
+    ],
+  ];
+  it.each(SUBSTITUTION)("rejects %s", (_n, change, roles) => {
+    const message = refusedMessage(mutated(noncanonicalOpen(), change));
+    expect(message).toContain(SEPARATE);
+    expect(message).toContain(roles);
+  });
+  it("keeps the roles separate on a CLOSED value too (the closure repeats the same immutable body)", () => {
+    for (const make of [
+      noncanonicalClosedPossessed,
+      noncanonicalClosedRefused,
+      noncanonicalClosedUnstarted,
+    ])
+      expect(
+        refusedMessage(
+          mutated(make(), (v) => (v.interval.reconciliation = { ...v.interval.ordered_cut.pin })),
+        ),
+      ).toContain(SEPARATE);
+  });
+
+  it("separates by the WHOLE pin, never by a string: one fact at another version and another commit is a different pin and is not refused", () => {
+    // the pin is owner, facet, key, version and group. A cut and a reconciliation that are two versions of one owner fact are two
+    // pins; the contract infers neither that they are the same occurrence nor that they differ in fact.
+    const later = mutated(noncanonicalOpen(), (v) => {
+      v.interval.reconciliation = {
+        ...v.interval.ordered_cut.pin,
+        version: v.interval.ordered_cut.pin.version + 1,
+        group_id: "p5-fixture-reconciliation-group",
+      };
+    });
+    expect(parse(later).success).toBe(true);
+    // and the same version in a different commit group is likewise not "the same pin"
+    const otherGroup = mutated(noncanonicalOpen(), (v) => {
+      v.interval.reconciliation = {
+        ...v.interval.ordered_cut.pin,
+        group_id: "p5-fixture-reconciliation-group",
+      };
+    });
+    expect(parse(otherGroup).success).toBe(true);
+  });
+
+  it("does not infer I from the election, nor the election from I: each moves alone, and S >= I is the only time relation between the instants", () => {
+    // the election's receipt is arbitrary with respect to I: neither its revision nor its digest is compared with any instant
+    for (const change of [
+      (v: any) => (v.election.accepted.revision = 1),
+      (v: any) => (v.election.accepted.revision = 9_999_999),
+      (v: any) => (v.election.accepted.group_sha256 = "f".repeat(64)),
+    ])
+      expect(parse(mutated(noncanonicalOpen(), change)).success).toBe(true);
+    // I moves without any change to the election, down and up to S (S >= I admits equality, which is a permission, not an inference)
+    for (const value of [0, 1, 999, 1000, 1099, 1100])
+      expect(
+        parse(mutated(noncanonicalOpen(), (v) => (v.interval.ordered_cut.at.value = value)))
+          .success,
+        `I = ${value}`,
+      ).toBe(true);
+    expect(
+      parse(mutated(noncanonicalOpen(), (v) => (v.interval.ordered_cut.at.value = 1101))).success,
+    ).toBe(false);
+  });
+
+  it("distinguishes I from S in the arithmetic: J follows S + D whatever I is, and a changed I never moves S or J", () => {
+    const early = mutated(noncanonicalOpen(), (v) => (v.interval.ordered_cut.at.value = 10));
+    expect(parse(early).success).toBe(true);
+    const parsed = parse(early).data!;
+    expect(parsed.interval.start).toEqual(S2_S);
+    expect(parsed.interval.end).toEqual(S2_J);
+    // J = I + D would be wrong: with I = 1000 the end is 1160 only because S = 1100, not because of I
+    expect(
+      parse(mutated(noncanonicalOpen(), (v) => (v.interval.end.value = 1000 + 60))).success,
+    ).toBe(false);
+  });
+
+  it("rejects a cut or reconciliation pin that names the occupancy itself, whatever role it is offered in", () => {
+    const own = (change: (v: any) => void) =>
+      populationWorkshopPickupOccupancySelfReferenceViolation(
+        v1Record(mutated(noncanonicalOpen(), change)),
+      );
+    expect(own((v) => (v.interval.ordered_cut.pin.key = S2_KEY))).toContain("cannot be its own");
+    expect(own((v) => (v.interval.reconciliation.key = S2_KEY))).toContain("cannot be its own");
+    expect(own((v) => (v.interval.ordered_cut.pin.group_id = S2_V1_GROUP))).toContain(
+      "own commit group",
+    );
+    expect(own((v) => (v.interval.reconciliation.group_id = S2_V1_GROUP))).toContain(
+      "own commit group",
+    );
+    expect(
+      own((v) => {
+        v.interval.reconciliation.owner = "population";
+        v.interval.reconciliation.facet = FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY;
+      }),
+    ).toContain("cannot be its own");
+  });
+});
+
 describe("S2 the interval: S >= I, J = S + D exactly, one canonical unit", () => {
   const source = () => parseSource(noncanonicalDurationSource()).data!;
-  const interval = () => ({ initiated_at: S2_I, start: S2_S, duration: S2_D, end: S2_J });
+  const interval = () => noncanonicalInterval();
 
   it("accepts the noncanonical interval", () => {
     expect(pickupHandlingIntervalViolation(interval(), source())).toBeNull();
@@ -285,10 +486,14 @@ describe("S2 the interval: S >= I, J = S + D exactly, one canonical unit", () =>
       ),
     ).toContain("not exactly representable");
   });
-  it.each(["initiated_at", "start", "duration", "end"] as const)(
+  it.each(["ordered_cut", "start", "duration", "end"] as const)(
     "rejects %s in another unit than the source's",
     (field) => {
-      const bad = { ...interval(), [field]: { ...interval()[field], unit: "other-unit" } };
+      const base = interval();
+      const bad =
+        field === "ordered_cut"
+          ? { ...base, ordered_cut: { ...base.ordered_cut, at: { ...S2_I, unit: "other-unit" } } }
+          : { ...base, [field]: { ...base[field], unit: "other-unit" } };
       expect(pickupHandlingIntervalViolation(bad, source())).toContain("one canonical unit");
     },
   );
@@ -402,14 +607,14 @@ describe("S2 version 1 OPEN: what it pins, and what has no representation", () =
       "an acceptance receipt of another group than the choice's",
       (v) => (v.election.accepted.group_id = "other-group"),
     ],
-    ["a read cut before the accepted election", (v) => (v.read.basis.at.value = 999)],
+    ["a read cut before the earned first-option ordered cut", (v) => (v.read.basis.at.value = 999)],
     ["a read cut in another unit", (v) => (v.read.basis.at.unit = "other-unit")],
     ["a profile digest that is not a digest", (v) => (v.profile.raw_sha256 = "short")],
   ];
   it.each(IDENTITY)("rejects %s", (_n, change) => {
     expect(parse(mutated(noncanonicalOpen(), change)).success).toBe(false);
   });
-  it("accepts a read cut equal to the accepted election (not before it)", () => {
+  it("accepts a read cut equal to the earned first-option ordered cut (not before it)", () => {
     expect(parse(mutated(noncanonicalOpen(), (v) => (v.read.basis.at.value = 1000))).success).toBe(
       true,
     );
@@ -589,14 +794,14 @@ describe("S2 version 2 CLOSED: three distinct typed arms, and no fourth", () => 
     ],
     ["no earned time", (t) => delete t.earned, "terminal"],
     [
-      "an earned time before the accepted election",
+      "an earned time before the earned first-option ordered cut",
       (t) => (t.earned.value = 999),
-      "not before the accepted election",
+      "not before the earned first-option ordered cut",
     ],
     [
       "an earned time in another unit",
       (t) => (t.earned.unit = "other-unit"),
-      "not before the accepted election",
+      "not before the earned first-option ordered cut",
     ],
     [
       "a failed premise with no original group",
@@ -648,43 +853,61 @@ describe("S2 version 2 CLOSED: three distinct typed arms, and no fourth", () => 
 });
 
 describe("S2 the address, the record and the lifecycle", () => {
-  it("fixes one PC slot: the PC alone is the address, and it is not the legacy CPAA-C1 slot", () => {
-    expect(S2_KEY).toBe(`population/p5-pickup-occupancy/${S2_PC}`);
+  it("fixes one PC slot: the PC alone is the address, in a namespace of its own, and it is not the legacy CPAA-C1 slot", () => {
+    expect(S2_KEY).toBe(`population-p5-pickup-occupancy/${S2_PC}`);
     expect(parsePopulationWorkshopPickupOccupancyKey(S2_KEY)).toEqual({ pcId: S2_PC });
     expect(popPcOccupancyKey(S2_PC)).not.toBe(S2_KEY);
     expect(isPopulationWorkshopPickupOccupancyAddress(popPcOccupancyKey(S2_PC))).toBe(false);
     expect(FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY).not.toBe(FACET_POPULATION_PC_OCCUPANCY);
   });
 
-  it("registers exactly one address pattern, excluding the two Population ledger leaves so a key resolves to one kind", () => {
-    const registered = ["pc-1", "p5-pc", "a.b:c_d".replace("_", "-")];
-    for (const id of registered)
-      expect(
-        POPULATION_WORKSHOP_PICKUP_OCCUPANCY_ADDRESS.test(populationWorkshopPickupOccupancyKey(id)),
-      ).toBe(true);
-    for (const leaf of ["ledger", "close"]) {
-      const key = populationWorkshopPickupOccupancyKey(leaf);
-      expect(POPULATION_WORKSHOP_PICKUP_OCCUPANCY_ADDRESS.test(key), leaf).toBe(false);
-      expect(parsePopulationWorkshopPickupOccupancyKey(key), leaf).toBeNull();
-      // but both remain RESERVED, so neither a fact nor a Population ledger of this name can be written
-      expect(isPopulationWorkshopPickupOccupancyAddress(key), leaf).toBe(true);
+  it("registers exactly one address pattern and excludes nothing: every PC id, `ledger` and `close` included, is an ordinary slot", () => {
+    for (const id of ["pc-1", "p5-pc", "a.b:c-d", "ledger", "close", "ledger-2", "cohort"]) {
+      const key = populationWorkshopPickupOccupancyKey(id);
+      expect(POPULATION_WORKSHOP_PICKUP_OCCUPANCY_ADDRESS.test(key), id).toBe(true);
+      expect(parsePopulationWorkshopPickupOccupancyKey(key), id).toEqual({ pcId: id });
+      expect(isPopulationWorkshopPickupOccupancyAddress(key), id).toBe(true);
     }
-    // an id merely beginning with a leaf name is an ordinary PC id
-    expect(
-      parsePopulationWorkshopPickupOccupancyKey(populationWorkshopPickupOccupancyKey("ledger-2")),
-    ).toEqual({
-      pcId: "ledger-2",
-    });
+  });
+
+  it("shares no key with any pre-existing Population key space: a ledger, close or Cohort named for the occupancy keeps its original address, unreserved", () => {
+    const LEDGER = "p5-pickup-occupancy";
+    for (const key of [
+      populationLedgerKey(LEDGER),
+      populationCloseKey(LEDGER),
+      populationCohortKey(LEDGER, "c1"),
+      populationCohortKey(LEDGER, "ledger"),
+      populationCohortKey("ledger", LEDGER),
+      populationLedgerKey("close"),
+      populationCloseKey("ledger"),
+    ]) {
+      expect(isPopulationWorkshopPickupOccupancyAddress(key), key).toBe(false);
+      expect(POPULATION_WORKSHOP_PICKUP_OCCUPANCY_ADDRESS.test(key), key).toBe(false);
+      expect(parsePopulationWorkshopPickupOccupancyKey(key), key).toBeNull();
+      expect(
+        isReservedPopulationWorkshopPickupOccupancyWrite({ key, facet: FACET_POPULATION_STATE }),
+        key,
+      ).toBe(false);
+    }
+    // and no occupancy key is a Population key: the PC ids that coincide with Population leaf names still resolve to the occupancy only
+    for (const pc of ["ledger", "close", LEDGER]) {
+      const key = populationWorkshopPickupOccupancyKey(pc);
+      expect(key).not.toBe(populationLedgerKey(pc));
+      expect(key).not.toBe(populationCloseKey(pc));
+      expect(key.startsWith("population/")).toBe(false);
+    }
   });
 
   const OUTSIDE: readonly string[] = [
-    "population/p5-pickup-occupancy/p5-pc/alias",
-    "population/p5-pickup-occupancy/",
-    "population/p5-pickup-occupancy",
-    "population/p5-pickup-occupancy/p5-pc/ledger",
-    "population/p5-pickup-occupancies/p5-pc",
+    "population-p5-pickup-occupancy/p5-pc/alias",
+    "population-p5-pickup-occupancy/",
+    "population-p5-pickup-occupancy",
+    "population-p5-pickup-occupancy/p5-pc/ledger",
+    "population-p5-pickup-occupancies/p5-pc",
+    "population/p5-pickup-occupancy/p5-pc",
+    "population/p5-pickup-occupancy/ledger",
     "population/other/p5-pc",
-    "xpopulation/p5-pickup-occupancy/p5-pc",
+    "xpopulation-p5-pickup-occupancy/p5-pc",
     "population-pc/p5-pc/occupancy",
   ];
   it.each(OUTSIDE)("treats %s as not the registered address", (key) => {
@@ -693,22 +916,27 @@ describe("S2 the address, the record and the lifecycle", () => {
       "not the one registered occupancy address",
     );
   });
-  it("reserves the whole subtree and exactly it: a sibling prefix and the legacy slot are not reserved", () => {
+  it("reserves the whole namespace and exactly it: the old spelling, a sibling prefix, every Population address and the legacy slot are not reserved", () => {
     for (const key of [
-      "population/p5-pickup-occupancy",
-      "population/p5-pickup-occupancy/",
-      "population/p5-pickup-occupancy/p5-pc",
-      "population/p5-pickup-occupancy/p5-pc/alias",
-      "population/p5-pickup-occupancy/ledger",
-      "population/p5-pickup-occupancy/close",
+      "population-p5-pickup-occupancy",
+      "population-p5-pickup-occupancy/",
+      "population-p5-pickup-occupancy/p5-pc",
+      "population-p5-pickup-occupancy/p5-pc/alias",
+      "population-p5-pickup-occupancy/ledger",
+      "population-p5-pickup-occupancy/close",
     ])
       expect(isPopulationWorkshopPickupOccupancyAddress(key), key).toBe(true);
     for (const key of [
-      "population/p5-pickup-occupancies/x",
-      "population/p5-pickup-occupancy-x/x",
+      "population-p5-pickup-occupancies/x",
+      "population-p5-pickup-occupancy-x/x",
+      "population/p5-pickup-occupancy",
+      "population/p5-pickup-occupancy/p5-pc",
+      "population/p5-pickup-occupancy/ledger",
+      "population/p5-pickup-occupancy/close",
+      "population/p5-pickup-occupancy/cohort/c1",
       "population/other-ledger/ledger",
       "population-pc/p5-pc/occupancy",
-      "x/population/p5-pickup-occupancy/p5-pc",
+      "x/population-p5-pickup-occupancy/p5-pc",
     ])
       expect(isPopulationWorkshopPickupOccupancyAddress(key), key).toBe(false);
   });
@@ -802,6 +1030,136 @@ describe("S2 the address, the record and the lifecycle", () => {
         own((v) => (v.election.choice.key = "role-registry/binding/role.player_character")),
       ).toContain("binding slot");
     });
+    describe("the PC binding slot (BLUE S2-02): barred as a fake cause, allowed as the original owner fact that invalidates or fails a premise", () => {
+      const BINDING = {
+        owner: "role_registry",
+        facet: "player_character_binding",
+        key: PLAYER_CHARACTER_BINDING_KEY,
+        version: 2,
+        group_id: "p5-fixture-binding-change-group",
+      };
+      const selfRef = (make: () => any, change: (v: any) => void) =>
+        populationWorkshopPickupOccupancySelfReferenceViolation(
+          make().status === "OPEN"
+            ? v1Record(mutated(make(), change))
+            : v2Record(mutated(make(), change)),
+        );
+
+      // BARRED: the binding slot is never the election, the cut, the reconciliation, a basis or the successful result's cause
+      const CAUSES: readonly (readonly [string, (v: any) => void])[] = [
+        ["the election's choice", (v) => (v.election.choice = { ...BINDING })],
+        ["the election's accepted action", (v) => (v.election.action = { ...BINDING })],
+        [
+          "the earned first-option ordered cut",
+          (v) => (v.interval.ordered_cut.pin = { ...BINDING }),
+        ],
+        ["the reconciled-discharge witness", (v) => (v.interval.reconciliation = { ...BINDING })],
+        ["the locus read at the cut", (v) => (v.read.locus.key = PLAYER_CHARACTER_BINDING_KEY)],
+        [
+          "Population's workforce determination",
+          (v) => (v.workforce.determination.key = PLAYER_CHARACTER_BINDING_KEY),
+        ],
+        ["the workforce scope", (v) => (v.workforce.scope.key = PLAYER_CHARACTER_BINDING_KEY)],
+      ];
+      it.each(CAUSES)("still bars the binding slot as %s", (_n, change) => {
+        expect(selfRef(noncanonicalOpen, change)).toContain("binding slot");
+      });
+      it("still bars the binding slot as the successful possession (the result cause)", () => {
+        expect(
+          selfRef(noncanonicalClosedPossessed, (v) => (v.terminal.possession = { ...BINDING })),
+        ).toContain("binding slot");
+      });
+      it("bars it as a cause even when the owner and facet are the Role Registry's own: the slot is the PC's standing record, not an election", () => {
+        const verdict = selfRef(noncanonicalOpen, (v) => (v.election.choice = { ...BINDING }));
+        expect(verdict).toBe(
+          "the PC binding slot is not an election, cut, reconciliation, basis or result-cause fact",
+        );
+      });
+
+      // ALLOWED: the exact original Role Registry binding fact, as an invalidating or failed-premise pin
+      it("allows the exact Role Registry binding fact as an invalidating pin of a refused result, alone and beside another owner's pin", () => {
+        const alone = mutated(
+          noncanonicalClosedRefused(),
+          (v) => (v.terminal.invalidating = [{ ...BINDING }]),
+        );
+        expect(parse(alone).success).toBe(true);
+        expect(populationWorkshopPickupOccupancySelfReferenceViolation(v2Record(alone))).toBeNull();
+        expect(populationWorkshopPickupOccupancyRecordViolation(v2Record(alone))).toBeNull();
+        const beside = mutated(noncanonicalClosedRefused(), (v) => {
+          v.terminal.invalidating = [{ ...BINDING }, v.terminal.invalidating[0]];
+        });
+        expect(parse(beside).success).toBe(true);
+        expect(populationWorkshopPickupOccupancyRecordViolation(v2Record(beside))).toBeNull();
+      });
+      it("allows the exact Role Registry binding fact as the failed premise of a proved-unstarted terminal", () => {
+        const failed = mutated(
+          noncanonicalClosedUnstarted(),
+          (v) => (v.terminal.failed_premise = { ...BINDING }),
+        );
+        expect(parse(failed).success).toBe(true);
+        expect(
+          populationWorkshopPickupOccupancySelfReferenceViolation(v2Record(failed)),
+        ).toBeNull();
+        expect(populationWorkshopPickupOccupancyRecordViolation(v2Record(failed))).toBeNull();
+      });
+      it("derives no failure from the key: the allowed pin proves nothing, and the verdict is still only null or a rule", () => {
+        // the binding fact at the SAME version the registration read (no change at all) is structurally the same as any other pin:
+        // whether it is a change, and whether the premise failed, is the later verifier's judgement against the original owner fact
+        const sameVersion = mutated(noncanonicalClosedUnstarted(), (v) => {
+          v.terminal.failed_premise = { ...v.pc.binding };
+        });
+        expect(parse(sameVersion).success).toBe(true);
+      });
+
+      // FALSIFIERS: the allowance is the EXACT binding fact only
+      const NOT_THE_BINDING_FACT: readonly (readonly [string, (b: any) => void])[] = [
+        ["another owner", (b) => (b.owner = "gip")],
+        ["another facet", (b) => (b.facet = "role_registry_assignment")],
+        [
+          "the occupancy's own owner and facet",
+          (b) => ((b.owner = "population"), (b.facet = FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY)),
+        ],
+      ];
+      it.each(NOT_THE_BINDING_FACT)(
+        "refuses the binding KEY under %s as an invalidating or failed-premise pin: the string alone is not the Role Registry's fact",
+        (_n, change) => {
+          const pin = () => {
+            const copy: any = { ...BINDING };
+            change(copy);
+            return copy;
+          };
+          const refused = selfRef(
+            noncanonicalClosedRefused,
+            (v) => (v.terminal.invalidating = [pin()]),
+          );
+          const unstarted = selfRef(
+            noncanonicalClosedUnstarted,
+            (v) => (v.terminal.failed_premise = pin()),
+          );
+          for (const verdict of [refused, unstarted]) expect(verdict).not.toBeNull();
+        },
+      );
+      it("still refuses the allowed binding pin when it is the occupancy's own commit group or the occupancy's own address", () => {
+        expect(
+          selfRef(
+            noncanonicalClosedRefused,
+            (v) => (v.terminal.invalidating = [{ ...BINDING, group_id: S2_V2_GROUP }]),
+          ),
+        ).toContain("own commit group");
+        expect(
+          selfRef(
+            noncanonicalClosedUnstarted,
+            (v) => (v.terminal.failed_premise = { ...BINDING, group_id: S2_V2_GROUP }),
+          ),
+        ).toContain("own commit group");
+      });
+      it("keeps the registration's own binding (pc.binding) out of the occupancy's commit group too", () => {
+        expect(selfRef(noncanonicalOpen, (v) => (v.pc.binding.group_id = S2_V1_GROUP))).toContain(
+          "own commit group",
+        );
+      });
+    });
+
     it("rejects a closure whose terminal pins itself, or whose possession is committed by the closing group or the election's group", () => {
       const closed = (make: () => any, change: (v: any) => void) =>
         populationWorkshopPickupOccupancySelfReferenceViolation(v2Record(mutated(make(), change)));
@@ -910,6 +1268,9 @@ describe("S2 the address, the record and the lifecycle", () => {
         },
       ],
       ["duration", (v) => (v.duration.source.source_id = "other-source")],
+      // the earned first-option ordered cut's own pin, and the reconciled-discharge witness, are part of the immutable interval
+      ["interval", (v) => (v.interval.ordered_cut.pin.version = 2)],
+      ["interval", (v) => (v.interval.reconciliation.version = 2)],
       [
         "interval",
         (v) => {
@@ -1068,6 +1429,37 @@ describe("S2 the structural S0 join: the POSSESSED closure and the possession it
     expect(join(undefined, v2Record(noncanonicalOpen()))).toContain(
       "the occupancy record is invalid",
     );
+  });
+  it("proves NO same election and NO same object: a possession whose cause, acceptance and release are unrelated to the election still joins structurally (BLUE review of the S0 join)", () => {
+    // the join compares campaign, profile, policy, PC, locality, the address the closure pins, and J. It compares no election identity
+    // and no object identity, because neither value carries the other's: so these changes are invisible to it, by design.
+    const unrelated = mutated(noncanonicalJoinedPossession(), (p) => {
+      p.result_cause = {
+        owner: "p5_fixture_unrelated_owner",
+        facet: "p5_fixture_unrelated_facet",
+        key: "p5-fixture/some/other/handling-result",
+        version: 7,
+        group_id: "p5-fixture-unrelated-group",
+      };
+      p.accepted.receipt = {
+        group_id: p.accepted.object.group_id,
+        intent_id: "p5-fixture-unrelated-intent",
+        revision: 3,
+        group_sha256: "9".repeat(64),
+      };
+      p.release.exercise = {
+        group_id: p.release.pin.group_id,
+        intent_id: "p5-fixture-unrelated-exercise",
+        revision: 4,
+        group_sha256: "8".repeat(64),
+      };
+    });
+    expect(join(unrelated)).toBeNull();
+    // and the occupancy's election pins appear nowhere in the possession: there is nothing in it to compare them with
+    const occupancy = noncanonicalClosedPossessed();
+    expect(JSON.stringify(unrelated)).not.toContain(occupancy.election.choice.key);
+    expect(JSON.stringify(unrelated)).not.toContain(occupancy.election.action.key);
+    expect(JSON.stringify(unrelated)).not.toContain(occupancy.interval.ordered_cut.pin.key);
   });
   it("joins the exact value the receipts name, and never proves the possession genuine: the verdict carries no receipt, only null or a rule", () => {
     const verdict = join();
