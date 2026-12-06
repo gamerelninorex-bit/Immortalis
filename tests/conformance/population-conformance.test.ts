@@ -246,6 +246,8 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "declaration.ts",
       "derive.ts",
       "integrity.ts",
+      // P5 S3: the dormant, unexported Population Q13 accounting kernel (a Population-owned derivation, called by nothing)
+      "p5-q13-accounting.ts",
       "provider.ts",
       "stage-authority.ts",
     ]);

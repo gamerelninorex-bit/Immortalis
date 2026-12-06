@@ -72,6 +72,7 @@ import {
 } from "../../packages/engine/src/temporal/health-guard.ts";
 import { P5_S1_CATALOGUE, P5_S1_PREVIOUS_CATALOGUE } from "../support/p5-s1-scoped-deltas.ts";
 import { P5_S2_CATALOGUE } from "../support/p5-s2-scoped-deltas.ts";
+import { P5_S3_CATALOGUE } from "../support/p5-s3-scoped-deltas.ts";
 import { P5_S0_PREVIOUS_CATALOGUE } from "../support/p5-s0-scoped-deltas.ts";
 import {
   S1_KEY,
@@ -747,10 +748,13 @@ describe("S1 checkpoint identity: the verifier segment is additive and the selec
 });
 
 describe("S1 catalogue rotation: histories recorded under every previous catalogue keep resolving", () => {
-  it("rotated the current catalogue once, to the one S1 names, and keeps every retained manifest (S2 later rotates onward from it)", () => {
+  it("rotated the current catalogue once, to the one S1 names, and keeps every retained manifest (S2 and S3 later rotate onward from it)", () => {
     expect(P5_S1_PREVIOUS_CATALOGUE).not.toBe(P5_S1_CATALOGUE);
-    // S1's catalogue is retained and byte-identical; the later S2 slice's rotation is the current one
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S2_CATALOGUE);
+    // S1's catalogue is retained and byte-identical; the latest slice's rotation (S3's) is the current one, and S2's is retained
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
+    expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
+      `${P5_S2_CATALOGUE}.json`,
+    );
     const retained = readdirSync("packages/engine/gm-wait-catalogue/manifests");
     expect(retained).toContain(`${P5_S0_PREVIOUS_CATALOGUE}.json`);
     expect(retained).toContain(`${P5_S1_PREVIOUS_CATALOGUE}.json`);

@@ -11,6 +11,7 @@ import {
   P5_S2_PACKAGE_PATHS,
   P5_S2_PREVIOUS_CATALOGUE,
 } from "../support/p5-s2-scoped-deltas.ts";
+import { P5_S3_CATALOGUE, P5_S3_PACKAGE_PATHS } from "../support/p5-s3-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -25,7 +26,10 @@ describe("P5 S2 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S2_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    expect([...actual].sort()).toEqual([...P5_S2_PACKAGE_PATHS].sort());
+    // S2's own scope, plus the later P5 S3 slice's declared paths (tests/support/p5-s3-scoped-deltas.ts): any other path still fails
+    expect([...actual].sort()).toEqual(
+      [...new Set([...P5_S2_PACKAGE_PATHS, ...P5_S3_PACKAGE_PATHS])].sort(),
+    );
   });
 
   it("preserves the spec lock (no new entry or hash), the generated spec identity and the unmodified census generator byte for byte", () => {
@@ -56,7 +60,7 @@ describe("P5 S2 scoped source custody", () => {
       expect(readFileSync(file), file).toEqual(git("show", `${P5_S2_BASE}:${file}`));
   });
 
-  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added", () => {
+  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added (then the later S3 rotation adds its own)", () => {
     const archived = paths(git("ls-tree", "-r", "--name-only", P5_S2_BASE, "--", directory));
     expect(
       paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S2_BASE, "--", directory)),
@@ -65,9 +69,12 @@ describe("P5 S2 scoped source custody", () => {
       readdirSync(directory)
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path)),
-    ).toEqual([`${directory}/${P5_S2_CATALOGUE}.json`]);
+    ).toEqual(
+      [`${directory}/${P5_S2_CATALOGUE}.json`, `${directory}/${P5_S3_CATALOGUE}.json`].sort(),
+    );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S2_CATALOGUE);
+    // S2's catalogue stays retained; the current one is the later S3 rotation's (tests/conformance/p5-s3-source.test.ts)
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
   });
 });
 

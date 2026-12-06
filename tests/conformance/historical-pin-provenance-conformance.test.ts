@@ -125,6 +125,7 @@ import {
 import { P5_S0_CATALOGUE, P5_S0_PACKAGE_PATHS } from "../support/p5-s0-scoped-deltas.ts";
 import { P5_S1_CATALOGUE, P5_S1_PACKAGE_PATHS } from "../support/p5-s1-scoped-deltas.ts";
 import { P5_S2_CATALOGUE, P5_S2_PACKAGE_PATHS } from "../support/p5-s2-scoped-deltas.ts";
+import { P5_S3_CATALOGUE, P5_S3_PACKAGE_PATHS } from "../support/p5-s3-scoped-deltas.ts";
 import {
   SOC_1A_BASE,
   SOC_1A_CATALOGUE,
@@ -673,6 +674,7 @@ describe("ACT-1A.1 source custody", () => {
         P5_S0_PACKAGE_PATHS,
         P5_S1_PACKAGE_PATHS,
         P5_S2_PACKAGE_PATHS,
+        P5_S3_PACKAGE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -690,6 +692,7 @@ describe("ACT-1A.1 source custody", () => {
         P5_S0_PACKAGE_PATHS,
         P5_S1_PACKAGE_PATHS,
         P5_S2_PACKAGE_PATHS,
+        P5_S3_PACKAGE_PATHS,
       ),
     );
   });
@@ -825,6 +828,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       P5_S0_PACKAGE_PATHS,
       P5_S1_PACKAGE_PATHS,
       P5_S2_PACKAGE_PATHS,
+      P5_S3_PACKAGE_PATHS,
     ),
   );
 
@@ -881,6 +885,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       P5_S0_PACKAGE_PATHS,
       P5_S1_PACKAGE_PATHS,
       P5_S2_PACKAGE_PATHS,
+      P5_S3_PACKAGE_PATHS,
     ),
   );
 
@@ -932,6 +937,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       P5_S0_PACKAGE_PATHS,
       P5_S1_PACKAGE_PATHS,
       P5_S2_PACKAGE_PATHS,
+      P5_S3_PACKAGE_PATHS,
     ),
   );
 
@@ -947,7 +953,14 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
     .map((name) => `${directory}/${name}`)
     .filter((path) => !retainedPaths.includes(path));
   expect(added.sort()).toEqual(
-    [WAIT_4B2F_CATALOGUE, HEALTH_G_CATALOGUE, P5_S0_CATALOGUE, P5_S1_CATALOGUE, P5_S2_CATALOGUE]
+    [
+      WAIT_4B2F_CATALOGUE,
+      HEALTH_G_CATALOGUE,
+      P5_S0_CATALOGUE,
+      P5_S1_CATALOGUE,
+      P5_S2_CATALOGUE,
+      P5_S3_CATALOGUE,
+    ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),
   );

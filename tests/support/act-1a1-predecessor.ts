@@ -25,6 +25,7 @@ import {
 } from "./p5-s0-scoped-deltas.ts";
 import { P5_S1_PACKAGE_PATHS, withoutP5S1Kind } from "./p5-s1-scoped-deltas.ts";
 import { P5_S2_PACKAGE_PATHS, withoutP5S2Kind } from "./p5-s2-scoped-deltas.ts";
+import { P5_S3_PACKAGE_PATHS } from "./p5-s3-scoped-deltas.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -120,6 +121,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...P5_S0_PACKAGE_PATHS,
     ...P5_S1_PACKAGE_PATHS,
     ...P5_S2_PACKAGE_PATHS,
+    ...P5_S3_PACKAGE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
