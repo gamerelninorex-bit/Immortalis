@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -8,7 +11,8 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { open } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { canonicalJson, TEMPORAL_ORIGIN_KEY, TEMPORAL_STATE_KEY } from "@immortalis/contracts";
 import {
@@ -16,6 +20,7 @@ import {
   fixtureMsCanonicalAdmission,
   inspectMsFenceView,
   msContextManifestHash,
+  nodeFs,
   setupIdOf,
   sha256Bytes,
 } from "@immortalis/engine";
@@ -48,8 +53,13 @@ import {
   type StrictSetupSelection,
 } from "../../packages/operator/src/strict-setup-selection.ts";
 import { admitInput } from "../support/clock-origin.ts";
-import { emptyRoute, writeRouteRecord } from "../../apps/phone/src/route-record.ts";
+import {
+  emptyRoute,
+  routeRecordPath,
+  writeRouteRecord,
+} from "../../apps/phone/src/route-record.ts";
 import { writeCharacterRecord } from "../../apps/phone/src/character-recovery.ts";
+import { readPending } from "../../apps/phone/src/recovery.ts";
 import { observe, PC_WORDS, SCENE } from "../support/observation.ts";
 import { FIXTURE_POLICY, harness } from "../support/initial-setup.ts";
 import { LOCALITY_CAMPAIGN } from "../support/locality.ts";
@@ -62,8 +72,18 @@ import {
   respondingConsole,
   startScriptedHost,
 } from "../support/original-pc.ts";
-import { slot, run } from "../support/chat-setting.ts";
-import { SHORT, FOUR_OPS, ready, offer, referee, readWords } from "../support/chat-character.ts";
+import { establishViaChat, slot, run } from "../support/chat-setting.ts";
+import { PLAYER } from "../support/chat-client.ts";
+import {
+  SHORT,
+  FOUR_OPS,
+  bind,
+  ready,
+  offer,
+  place,
+  referee,
+  readWords,
+} from "../support/chat-character.ts";
 import { DECLARATION, MOMENT, hosts, preparation } from "../support/chat-route.ts";
 import {
   journey,
@@ -86,8 +106,7 @@ const recordFile = (campaignDir: string) => {
 };
 
 describe("persistent strict selection (T1 mechanism)", () => {
-  async function selected() {
-    const campaignDir = join(tempDir(), "campaign");
+  function vacant(campaignDir = join(tempDir(), "campaign")) {
     const key = randomBytes(32);
     const record: StrictSetupSelection = {
       format_version: 1,
@@ -96,15 +115,24 @@ describe("persistent strict selection (T1 mechanism)", () => {
       route: "MS",
       host_tuple_hash: "b".repeat(64),
     };
-    const open = () => new StrictSetupSelectionStore(campaignDir, key);
-    expect(await open().create(record)).toBe(true);
-    return { campaignDir, key, record, open, path: recordFile(campaignDir) };
+    return {
+      campaignDir,
+      key,
+      record,
+      open: () => new StrictSetupSelectionStore(campaignDir, key),
+    };
+  }
+
+  async function selected() {
+    const f = vacant();
+    expect(await f.open().create(f.record)).toBe("CREATED");
+    return { ...f, path: recordFile(f.campaignDir) };
   }
 
   it("elects only one creator, preserves the first exact bytes and refuses recreation after package creation", async () => {
     const { campaignDir, record, open, path } = await selected();
     const bytes = readFileSync(path);
-    expect(await open().create({ ...record, setup_id: "c".repeat(64) })).toBe(false);
+    expect(await open().create({ ...record, setup_id: "c".repeat(64) })).toBe("REFUSED");
     expect(readFileSync(path)).toEqual(bytes);
     expect(await open().read(record)).toEqual({ state: "VALID", record });
     await (
@@ -116,15 +144,82 @@ describe("persistent strict selection (T1 mechanism)", () => {
       )
     ).close();
     unlinkSync(path);
-    expect(await open().create(record)).toBe(false);
+    expect(await open().create(record)).toBe("REFUSED");
     expect(await open().read(record)).toEqual({ state: "MISSING" });
 
-    const fresh = new StrictSetupSelectionStore(join(tempDir(), "race"), randomBytes(32));
-    const results = await Promise.all([
-      fresh.create(record),
-      fresh.create({ ...record, setup_id: "d".repeat(64) }),
-    ]);
-    expect(results.filter(Boolean)).toHaveLength(1);
+    const race = vacant();
+    const competing = { ...record, setup_id: "d".repeat(64) };
+    const results = await Promise.all([race.open().create(record), race.open().create(competing)]);
+    expect(results.toSorted()).toEqual(["CREATED", "REFUSED"]);
+    const winner = results[0] === "CREATED" ? record : competing;
+    expect(await race.open().read(winner)).toEqual({ state: "VALID", record: winner });
+  });
+
+  it.each(["before publication", "after publication", "at the final barrier"] as const)(
+    "reports unknown %s and preserves any exclusive publication on cold reopen",
+    async (cut) => {
+      const { campaignDir, key, record, open: reopen } = vacant();
+      const fault = new Error("synthetic durability cut");
+      const syncs: string[] = [];
+      const writer = new StrictSetupSelectionStore(
+        campaignDir,
+        key,
+        {
+          ...nodeFs,
+          async createExclusive(path, data) {
+            if (cut === "before publication") throw fault;
+            await nodeFs.createExclusive(path, data);
+            if (cut === "after publication") throw fault;
+          },
+        },
+        async (dir) => {
+          syncs.push(dir);
+          if (dir === dirname(campaignDir)) throw fault;
+          const handle = await open(dir, "r");
+          try {
+            await handle.sync();
+          } finally {
+            await handle.close();
+          }
+        },
+      );
+      expect(await writer.create(record)).toBe("UNKNOWN_OUTCOME");
+      expect(syncs).toEqual(
+        cut === "at the final barrier"
+          ? [selectionPath(campaignDir), dirname(selectionPath(campaignDir)), dirname(campaignDir)]
+          : [],
+      );
+      if (cut === "before publication") {
+        expect(await reopen().read(record)).toEqual({ state: "MISSING" });
+      } else {
+        const file = recordFile(campaignDir);
+        const bytes = readFileSync(file);
+        expect(await reopen().read(record)).toEqual({ state: "VALID", record });
+        expect(await reopen().create({ ...record, setup_id: "e".repeat(64) })).toBe("REFUSED");
+        expect(readFileSync(file)).toEqual(bytes);
+      }
+    },
+  );
+
+  it("syncs the published entry and newly created directory links before reporting success", async () => {
+    const root = tempDir();
+    const missingParent = join(root, "new-parent");
+    const { campaignDir, key, record, open: reopen } = vacant(join(missingParent, "campaign"));
+    const synced: string[] = [];
+    const writer = new StrictSetupSelectionStore(campaignDir, key, nodeFs, async (dir) => {
+      expect(await reopen().read(record)).toEqual({ state: "VALID", record });
+      const handle = await open(dir, "r");
+      try {
+        await handle.sync();
+        synced.push(dir);
+      } finally {
+        await handle.close();
+      }
+    });
+    expect(await writer.create(record)).toBe("CREATED");
+    const selection = selectionPath(campaignDir);
+    expect(synced).toEqual([selection, dirname(selection), missingParent, root]);
+    expect(await reopen().read(record)).toEqual({ state: "VALID", record });
   });
 
   it.each(["torn", "content", "serialization", "MAC spelling"] as const)(
@@ -146,7 +241,7 @@ describe("persistent strict selection (T1 mechanism)", () => {
       expect(altered).not.toBe(raw);
       writeFileSync(path, altered);
       expect(await open().read(record)).toEqual({ state: "CORRUPT" });
-      expect(await open().create(record)).toBe(false);
+      expect(await open().create(record)).toBe("REFUSED");
       expect(readFileSync(path, "utf8")).toBe(altered);
     },
   );
@@ -188,7 +283,11 @@ describe("persistent strict selection (T1 mechanism)", () => {
   });
 });
 
-async function setupFixture(terminalPhase?: "SCOPE" | "SCENE" | "ACTOR", root = tempDir()) {
+async function setupFixture(
+  terminalPhase?: "SCOPE" | "SCENE" | "ACTOR",
+  root = tempDir(),
+  seedPackage = true,
+) {
   const s = { root, campaignDir: join(root, "campaign"), operatorDir: join(root, "operator") };
   mkdirSync(s.operatorDir, { mode: 0o700, recursive: true });
   const keys = generateFixtureRunnerKeys();
@@ -258,7 +357,7 @@ async function setupFixture(terminalPhase?: "SCOPE" | "SCENE" | "ACTOR", root = 
     }),
     host_tuple_hash: strictSetupHostTupleHash(actorRunner.binding),
   };
-  expect(await selection.create(record)).toBe(true);
+  expect(await selection.create(record)).toBe("CREATED");
   const admission = fixtureMsCanonicalAdmission(actorRunner.binding);
   const originalOpen = CanonicalCampaign.open.bind(CanonicalCampaign);
   vi.spyOn(CanonicalCampaign, "open").mockImplementation((dir, options) =>
@@ -266,34 +365,6 @@ async function setupFixture(terminalPhase?: "SCOPE" | "SCENE" | "ACTOR", root = 
       dir,
       dir === s.campaignDir ? { ...options, testkitFixtureAdmission: admission } : options,
     ),
-  );
-  const campaign = await must(
-    CanonicalCampaign.create(s.campaignDir, {
-      campaignId,
-      buildId: "s1-test",
-      testkitFixtureAdmission: admission,
-    }),
-  );
-  await must(campaign.establishWorld({ ...publication(1), world: fixtureWorld() }));
-  await must(
-    campaign.establishLocus({
-      ...publication(2),
-      locus: fixtureLocus({
-        designation: "A stone alcove",
-        constraints: Object.entries(SCENE).map(([aspect, statement]) => ({ aspect, statement })),
-      }),
-    }),
-  );
-  await must(campaign.establishSourceCondition({ ...publication(3), source: sourceInput() }));
-  await campaign.close();
-  await must(
-    bindHost({
-      stateDir: s.operatorDir,
-      campaignId,
-      operatorUid: process.getuid!(),
-      hostId: HOST_ID,
-      operations: [...FOUR_OPS],
-    }),
   );
   const pc = {
     campaignDir: s.campaignDir,
@@ -305,27 +376,63 @@ async function setupFixture(terminalPhase?: "SCOPE" | "SCENE" | "ACTOR", root = 
     refereePolls: 50,
     refereePollMs: 10,
   };
-  const host = startScriptedHost(s);
-  try {
-    const kept = await authorCharacter({
-      ...pc,
-      chat: {
-        stage: "KEEP",
-        draft: {
-          identity: WORDS.identityFinal,
-          contact: { kind: "CONTACT_ANCHOR", surfaces: [WORDS.contact] },
-          embodiment: PC_WORDS.embodiment,
-          continuity: WORDS.continuity,
-          exceptions: [],
-          open: [],
-          possessions: [WORDS.possession],
+  if (seedPackage) {
+    const campaign = await must(
+      CanonicalCampaign.create(s.campaignDir, {
+        campaignId,
+        buildId: "s1-test",
+        testkitFixtureAdmission: admission,
+      }),
+    );
+    try {
+      await must(campaign.establishWorld({ ...publication(1), world: fixtureWorld() }));
+      await must(
+        campaign.establishLocus({
+          ...publication(2),
+          locus: fixtureLocus({
+            designation: "A stone alcove",
+            constraints: Object.entries(SCENE).map(([aspect, statement]) => ({
+              aspect,
+              statement,
+            })),
+          }),
+        }),
+      );
+      await must(campaign.establishSourceCondition({ ...publication(3), source: sourceInput() }));
+    } finally {
+      await campaign.close();
+    }
+    await must(
+      bindHost({
+        stateDir: s.operatorDir,
+        campaignId,
+        operatorUid: process.getuid!(),
+        hostId: HOST_ID,
+        operations: [...FOUR_OPS],
+      }),
+    );
+    const host = startScriptedHost(s);
+    try {
+      const kept = await authorCharacter({
+        ...pc,
+        chat: {
+          stage: "KEEP",
+          draft: {
+            identity: WORDS.identityFinal,
+            contact: { kind: "CONTACT_ANCHOR", surfaces: [WORDS.contact] },
+            embodiment: PC_WORDS.embodiment,
+            continuity: WORDS.continuity,
+            exceptions: [],
+            open: [],
+            possessions: [WORDS.possession],
+          },
         },
-      },
-      terminal: respondingConsole(),
-    });
-    expect(kept, JSON.stringify(kept)).toMatchObject({ status: "CHARACTER_RELEASED_UNBOUND" });
-  } finally {
-    await host.stop();
+        terminal: respondingConsole(),
+      });
+      expect(kept, JSON.stringify(kept)).toMatchObject({ status: "CHARACTER_RELEASED_UNBOUND" });
+    } finally {
+      await host.stop();
+    }
   }
   async function atCut(use: (c: CanonicalCampaign) => Promise<void>) {
     const opened = await must(CanonicalCampaign.open(s.campaignDir));
@@ -418,7 +525,7 @@ async function setupFixture(terminalPhase?: "SCOPE" | "SCENE" | "ACTOR", root = 
       expect(result.status).toBe(target === "b2" ? "COMPLETED" : "NON_PRODUCING");
     });
   };
-  return { s, macKey, pc, path, atCut, advance, attempts, attemptClock };
+  return { s, macKey, pc, path, record, atCut, advance, attempts, attemptClock };
 }
 
 describe("strict initial writers (T1 mechanism)", () => {
@@ -495,11 +602,41 @@ describe("strict initial writers (T1 mechanism)", () => {
       await f.attempts();
     },
   );
+
+  it("refuses qualified PLACE and LOCUS after B2 with a conflicting or ambiguous record", async () => {
+    const f = await setupFixture();
+    for (const cut of ["input", "completion", "b2"] as const) await f.advance(cut);
+    const terminal = scriptedTerminal();
+    const args = { ...f.pc, strictSetupMacKey: f.macKey, terminal };
+    const head = await must(CanonicalCampaign.open(f.s.campaignDir));
+    const before = head.store.head();
+    await head.close();
+    unlinkSync(f.path);
+    const rawStore = new ProtectedStore({
+      dir: selectionPath(f.s.campaignDir),
+      format: "immortalis-strict-setup-selection",
+      macKey: f.macKey,
+    });
+    await must(rawStore.create("selection", { ...f.record, setup_id: "e".repeat(64) }));
+    writeFileSync(f.path, canonicalJson(JSON.parse(readFileSync(f.path, "utf8"))));
+    const read = new StrictSetupSelectionStore(f.s.campaignDir, f.macKey);
+    for (const state of ["CONFLICTING", "AMBIGUOUS"] as const) {
+      if (state === "AMBIGUOUS") chmodSync(selectionPath(f.s.campaignDir), 0o755);
+      expect(await read.read(f.record)).toEqual({ state });
+      expect(
+        await authorCharacter({ ...args, chat: { stage: "PLACE", presence: WORDS.presence } }),
+      ).toMatchObject({ status: "SESSION_UNAVAILABLE" });
+      expect(await establishCharacterLocus(args)).toMatchObject({ status: "SESSION_UNAVAILABLE" });
+    }
+    expect(terminal.asked()).toBe(0);
+    await f.atCut(async (c) => expect(c.store.head()).toEqual(before));
+  });
 });
 
 describe("ordinary phone setup launches (T1 mechanism)", () => {
   async function expectPhoneRefusal(s: Awaited<ReturnType<typeof slot>>, cut: string) {
     expect(writeRouteRecord(s.config, { ...emptyRoute(s.config), chronology: MOMENT })).toBe(true);
+    const retained = readFileSync(routeRecordPath(s.config));
     const driver = vi.fn();
     const phone = await run(s, { ...SHORT, runCli: driver });
     try {
@@ -516,13 +653,41 @@ describe("ordinary phone setup launches (T1 mechanism)", () => {
         expect(response.isError, cut + " " + tool + ": " + response.text).toBe(true);
         expect(response.text, cut + " " + tool).toContain("This setup action is not available.");
       }
+      const login = await fetch(`${s.base}/api/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ role: "player", token: PLAYER }),
+      });
+      expect(login.status).toBe(200);
+      const { csrf } = (await login.json()) as { csrf: string };
+      for (const command of [
+        "author-character",
+        "establish-character-locus",
+        "initialize-time",
+        "prepare-collection",
+        "declare-closed-setting",
+      ]) {
+        const response = await fetch(`${s.base}/api/play/command`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            cookie: login.headers.get("set-cookie")!.split(";")[0]!,
+            "x-immortalis-csrf": csrf,
+          },
+          body: JSON.stringify({ command }),
+        });
+        expect(response.status, `${cut}/${command}`).toBe(409);
+        expect(await response.json()).toEqual({ error: "This setup action is not available." });
+      }
+      expect(readPending(s.config)).toEqual({ kind: "NONE" });
+      expect(readFileSync(routeRecordPath(s.config))).toEqual(retained);
       expect(driver).not.toHaveBeenCalled();
     } finally {
       await phone.app.close();
     }
   }
 
-  it("refuses explicit stages and retained chronology through B2, including canonical-only reopen", async () => {
+  it("refuses explicit phone and page writers and retained chronology through B2, including canonical-only reopen", async () => {
     const s = await slot();
     const f = await setupFixture(undefined, s.root);
     const record = readFileSync(f.path);
@@ -558,7 +723,7 @@ describe("ordinary phone setup launches (T1 mechanism)", () => {
         route: "MS",
         host_tuple_hash: "b".repeat(64),
       }),
-    ).toBe(true);
+    ).toBe("CREATED");
     const scripted = await hosts(s);
     const phone = await run(s, SHORT);
     const j = journey();
@@ -631,4 +796,185 @@ describe("ordinary phone setup launches (T1 mechanism)", () => {
       await phone.app.close();
     }
   });
+
+  it("refuses explicit PLACE under an external writer lock without retaining, approving or mutating and allows a clean retry", async () => {
+    const phone = await ready();
+    const { s } = phone;
+    const scripted = referee(s);
+    try {
+      expect((await offer(phone.chat)).finished.data.result.status).toBe(
+        "CHARACTER_RELEASED_UNBOUND",
+      );
+      const words = readWords(s);
+      const before = await must(CanonicalCampaign.open(s.campaignDir));
+      const head = before.store.head();
+      await before.close();
+      expect(readPending(s.config)).toEqual({ kind: "NONE" });
+      const holder = spawn(
+        process.execPath,
+        [
+          "--experimental-strip-types",
+          "--input-type=module",
+          "--eval",
+          `import { CanonicalCampaign } from "@immortalis/engine";
+        const result = await CanonicalCampaign.open(process.argv[1], { buildId: "s1-external-writer" });
+        if (!result.ok) throw new Error(JSON.stringify(result));
+        process.once("message", async () => { await result.value.close(); process.disconnect(); });
+        process.send("locked");`,
+          s.campaignDir,
+        ],
+        { stdio: ["ignore", "ignore", "inherit", "ipc"] },
+      );
+      const exited = once(holder, "exit");
+      try {
+        const [ready] = await Promise.race([once(holder, "message"), exited]);
+        expect(ready).toBe("locked");
+        const lock = join(s.campaignDir, "LOCK");
+        const locked = readFileSync(lock);
+        const requested = vi.fn(() => {
+          throw new Error("a refused action cannot ask for approval");
+        });
+        const refusal = await phone.chat.call(
+          "place_original_character",
+          { statement: WORDS.presence },
+          requested,
+        );
+        expect(refusal.isError).toBe(true);
+        expect(refusal.text).toContain("the character's owner records could not be verified now");
+        expect(refusal.result?._meta?.review).toBeUndefined();
+        expect(requested).not.toHaveBeenCalled();
+        expect(readWords(s)).toEqual(words);
+        expect(readPending(s.config)).toEqual({ kind: "NONE" });
+        expect(readFileSync(lock)).toEqual(locked);
+      } finally {
+        if (holder.connected) holder.send("release");
+        expect(await exited).toEqual([0, null]);
+      }
+      expect(existsSync(join(s.campaignDir, "LOCK"))).toBe(false);
+      const after = await must(CanonicalCampaign.open(s.campaignDir));
+      expect(after.store.head()).toEqual(head);
+      expect(after.binding()).toBeUndefined();
+      await after.close();
+      expect((await place(phone.chat)).finished.data.result.status).toBe("CHARACTER_BOUND");
+      expect(readPending(s.config)).toEqual({ kind: "NONE" });
+      expect(existsSync(join(s.campaignDir, "LOCK"))).toBe(false);
+    } finally {
+      await scripted.stop();
+      await phone.app.close();
+    }
+  });
+
+  it("refuses retained PLACE on a verified cold restart with present, lost or corrupt selection after Input and through B2", async () => {
+    const s = await slot();
+    const f = await setupFixture(undefined, s.root, false);
+    await bind(s);
+    const scripted = referee(s);
+    const authored = await run(s, SHORT);
+    try {
+      expect((await establishViaChat(authored.chat)).finished.data.result.status).toBe(
+        "LOCALITY_READY",
+      );
+      expect((await offer(authored.chat)).finished.data.result.status).toBe(
+        "CHARACTER_RELEASED_UNBOUND",
+      );
+      expect(
+        writeCharacterRecord(s.config, {
+          ...readWords(s),
+          placement: { statement: WORDS.presence },
+        }),
+      ).toBe(true);
+    } finally {
+      await authored.app.close();
+    }
+    try {
+      const bytes = readFileSync(f.path);
+      const held = readWords(s);
+      for (const cut of ["input", "completion", "b2"] as const) {
+        await f.advance(cut);
+        let before: unknown;
+        await f.atCut(async (c) => {
+          before = c.store.head();
+        });
+        for (const selection of ["present", "lost", "corrupt"] as const) {
+          if (selection === "lost") unlinkSync(f.path);
+          else writeFileSync(f.path, selection === "present" ? bytes : bytes.subarray(0, 19));
+          const reopened = await run(s, SHORT);
+          try {
+            const r = await reopened.chat.call("resume_original_character");
+            expect(r.isError, `${cut}/${selection}`).toBe(true);
+            expect(r.text).toContain("This setup action is not available.");
+            expect(r.elicited).toEqual([]);
+            expect(readWords(s)).toEqual(held);
+            expect(readPending(s.config)).toEqual({ kind: "NONE" });
+          } finally {
+            await reopened.app.close();
+          }
+          await f.atCut(async (c) => expect(c.store.head()).toEqual(before));
+        }
+        writeFileSync(f.path, bytes);
+      }
+    } finally {
+      await scripted.stop();
+    }
+  });
+
+  it.each(["input/lost", "completion/corrupt", "b2/lost", "terminal/lost"] as const)(
+    "refuses grouped opening with accepted chronology at %s before placement or stage retention",
+    async (scenario) => {
+      const s = await slot();
+      const f = await setupFixture(
+        scenario === "terminal/lost" ? "SCOPE" : undefined,
+        s.root,
+        false,
+      );
+      const scripted = await hosts(s);
+      let before: unknown;
+      const author = vi.fn<typeof authorCharacter>(async (args) => {
+        const result = await authorCharacter(args);
+        if (result.status === "CHARACTER_RELEASED_UNBOUND") {
+          const bytes = readFileSync(f.path);
+          if (scenario === "terminal/lost") await f.advance("terminal");
+          else {
+            await f.advance("input");
+            if (scenario !== "input/lost") await f.advance("completion");
+            if (scenario === "b2/lost") await f.advance("b2");
+          }
+          if (scenario === "completion/corrupt") writeFileSync(f.path, bytes.subarray(0, 17));
+          else unlinkSync(f.path);
+          await f.atCut(async (c) => {
+            before = c.store.head();
+          });
+        }
+        return result;
+      });
+      const phone = await run(s, { ...SHORT, character: { ...SHORT.character, author } });
+      const j = journey();
+      try {
+        expect(
+          (await reviewProposal(phone.chat, j, "propose_original_setting", openingSetting()))
+            .isError,
+        ).toBe(false);
+        expect(
+          (await reviewProposal(phone.chat, j, "propose_original_character", openingCharacter()))
+            .isError,
+        ).toBe(false);
+        expect(await openingSettled(phone.chat, j)).toMatchObject({
+          state: "BLOCKED",
+          detail: "This setup action is not available.",
+        });
+        expect(author).toHaveBeenCalledTimes(1);
+        expect(readWords(s).placement).toBeNull();
+        expect(readPending(s.config)).toEqual({ kind: "NONE" });
+        expect(j.reviews).toEqual([]);
+        expect(before).toBeDefined();
+        await f.atCut(async (c) => {
+          expect(c.binding()).toBeUndefined();
+          expect(c.store.head()).toEqual(before);
+        });
+      } finally {
+        for (const h of scripted) await h.stop();
+        await phone.app.close();
+      }
+    },
+  );
 });
