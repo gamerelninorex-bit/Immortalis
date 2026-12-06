@@ -24,8 +24,10 @@ import {
   P5_S3_BASE,
   P5_S3_CATALOGUE,
   P5_S3_KERNEL_PATH,
+  P5_S3_NEW_TEST_PATHS,
   P5_S3_PACKAGE_PATHS,
   P5_S3_PREVIOUS_CATALOGUE,
+  P5_S3_RETAINED_TEST_PATHS,
 } from "../support/p5-s3-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
@@ -202,6 +204,22 @@ describe("P5 S3 scoped source custody", () => {
     ]);
     expect([...actual].sort()).toEqual([...P5_S3_PACKAGE_PATHS].sort());
     expect(actual.has(P5_S3_KERNEL_PATH)).toBe(true);
+  });
+
+  it("edits no test but the declared retained ones: every other existing test (CPAA-C1, Option A, S0, S1, S2 behaviour, replay, admission) is byte-identical to the base", () => {
+    const actual = new Set([
+      ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S3_BASE, "--", "tests")),
+      ...paths(git("ls-files", "--others", "--exclude-standard", "--", "tests")),
+    ]);
+    // any other edited or untracked test path fails here
+    expect([...actual].sort()).toEqual(
+      [...new Set([...P5_S3_RETAINED_TEST_PATHS, ...P5_S3_NEW_TEST_PATHS])].sort(),
+    );
+    // every declared retained path exists at the base: S3 edits them, it does not introduce them
+    for (const path of P5_S3_RETAINED_TEST_PATHS)
+      expect(git("cat-file", "-e", `${P5_S3_BASE}:${path}`), path).toBeDefined();
+    for (const path of P5_S3_NEW_TEST_PATHS)
+      expect(() => git("cat-file", "-e", `${P5_S3_BASE}:${path}`), path).toThrow();
   });
 
   it("preserves the spec lock (no edit, no byte), the generated spec identity and the unmodified census generator byte for byte", () => {

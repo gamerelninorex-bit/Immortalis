@@ -35,3 +35,31 @@ export const P5_S3_PACKAGE_PATHS: readonly string[] = [
  * writes, registers or admits one (tests/security/p5-s3-static-boundary.test.ts holds that boundary).
  */
 export const P5_S3_SURFACE_READERS: readonly string[] = [P5_S3_KERNEL_PATH];
+
+/**
+ * The retained tests and test-support files S3 edits, and nothing else of the existing test tree: each only carries S3's declared
+ * production paths or its rotated catalogue pointer through a cumulative guard (the pattern of #188). No assertion is deleted,
+ * skipped, loosened or made conditional. The CPAA-C1 and Option A suites are not in this list and are byte-identical to the base:
+ * tests/conformance/p5-s3-source.test.ts fails on any other edited or untracked test path.
+ */
+export const P5_S3_RETAINED_TEST_PATHS: readonly string[] = [
+  "tests/conformance/health-g-source.test.ts",
+  "tests/conformance/historical-pin-provenance-conformance.test.ts",
+  "tests/conformance/p5-s0-source.test.ts",
+  "tests/conformance/p5-s1-source.test.ts",
+  "tests/conformance/p5-s2-source.test.ts",
+  "tests/conformance/population-conformance.test.ts",
+  "tests/integration/p5-s0-inert-possession.test.ts",
+  "tests/integration/p5-s1-inert-release.test.ts",
+  "tests/integration/p5-s2-inert-occupancy.test.ts",
+  "tests/security/p5-s2-static-boundary.test.ts",
+  "tests/support/act-1a1-predecessor.ts",
+];
+/** The test files S3 adds (absent at P5_S3_BASE). */
+export const P5_S3_NEW_TEST_PATHS: readonly string[] = [
+  "tests/conformance/p5-s3-source.test.ts",
+  "tests/integration/p5-s3-q13-accounting.test.ts",
+  "tests/security/p5-s3-static-boundary.test.ts",
+  "tests/support/p5-s3-q13-fixture.ts",
+  "tests/support/p5-s3-scoped-deltas.ts",
+];
