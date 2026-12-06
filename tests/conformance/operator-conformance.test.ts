@@ -239,6 +239,7 @@ describe("the package composes only the existing gateways and canonical reads", 
         "formObservedPacket",
         "genesisProjection",
         "gipSunsetTemporalObject",
+        "inspectMsFenceView",
         "instructionMapHash",
         "interpretCycleAnswer",
         "interpretDelegatedSelection",
@@ -278,6 +279,11 @@ describe("the package composes only the existing gateways and canonical reads", 
         "initializeCapturedChronology",
       ].sort(),
     );
+    expect(
+      walk(SRC).filter((file) =>
+        importedNames(file, "@immortalis/engine").includes("inspectMsFenceView"),
+      ),
+    ).toEqual([`${SRC}/strict-setup-selection.ts`]);
   });
 
   it("exposes exactly the local operator surface and nothing that names a host operation, a role or a confirmation flag", () => {
@@ -393,6 +399,7 @@ describe("the package composes only the existing gateways and canonical reads", 
         "nullResume",
         "observeSurroundings",
         "onlyOriginalWorlds",
+        "ordinarySetupRefused",
         "parseEdit",
         "pcTargetAdvance",
         "pcTargetResume",
