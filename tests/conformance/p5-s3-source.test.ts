@@ -1,0 +1,301 @@
+// P5 S3 (conformance half) — the dormant Population Q13 kernel classifies EXACTLY the Population kinds the registry holds, with the
+// roles the existing workforce-carrier conformance gives them, parses each with the registered schema, adds no new surface, and
+// creates no authority-shaped name. Behaviour is judged in tests/integration/p5-s3-q13-accounting.test.ts; the static perimeter in
+// tests/security/p5-s3-static-boundary.test.ts. Nothing here reads a clock, a campaign or the network.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  BUILD_SPEC_IDENTITY,
+  CohortFactSchema,
+  PopulationBasisSchema,
+  PopulationPcOccupancySchema,
+  PopulationPcRepresentationSchema,
+  PopulationWorkforceScopeSchema,
+  PopulationWorkshopPickupOccupancySchema,
+  ReconciliationCloseSchema,
+} from "@immortalis/contracts";
+import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { ALL_FACT_KINDS } from "../../packages/engine/src/owners/registry.ts";
+import * as kernel from "../../packages/engine/src/population/p5-q13-accounting.ts";
+import {
+  P5_S3_BASE,
+  P5_S3_CATALOGUE,
+  P5_S3_KERNEL_PATH,
+  P5_S3_PACKAGE_PATHS,
+  P5_S3_PREVIOUS_CATALOGUE,
+} from "../support/p5-s3-scoped-deltas.ts";
+
+const ROOT = join(import.meta.dirname, "..", "..");
+const POPULATION = ALL_FACT_KINDS.filter((k) => k.owner === "population");
+
+/** the schema each classified Population kind must be parsed with: the kernel's casts are sound only while this holds */
+const EXPECTED_SCHEMA = {
+  population_ledger: PopulationBasisSchema,
+  population_close: ReconciliationCloseSchema,
+  population_cohort: CohortFactSchema,
+  population_pc_occupancy: PopulationPcOccupancySchema,
+  population_pc_representation: PopulationPcRepresentationSchema,
+  population_workforce_scope: PopulationWorkforceScopeSchema,
+  population_workshop_pickup_occupancy: PopulationWorkshopPickupOccupancySchema,
+} as const;
+
+describe("the Q13 kernel's carrier classification is the registry's, exactly", () => {
+  it("classifies every registered Population kind and no other", () => {
+    expect(Object.keys(kernel.Q13_POPULATION_CARRIER_ROLES).sort()).toEqual(
+      POPULATION.map((k) => k.id).sort(),
+    );
+  });
+
+  it("gives each kind the role the existing workforce-carrier conformance gives it (that file is not edited)", () => {
+    const legacy = readFileSync(
+      join(ROOT, "tests/conformance/workforce-carriers-conformance.test.ts"),
+      "utf8",
+    );
+    const table = Object.fromEntries(
+      [
+        ...legacy.matchAll(
+          /^\s+(population_\w+): "(PRIMARY_CARRIER|DERIVED_FROM_LEDGERS|PC_OWN_FACT)"/gm,
+        ),
+      ].map((m) => [m[1], m[2]]),
+    );
+    expect(Object.keys(table).length).toBe(POPULATION.length);
+    expect({ ...kernel.Q13_POPULATION_CARRIER_ROLES }).toEqual(table);
+    expect(
+      Object.values(kernel.Q13_POPULATION_CARRIER_ROLES).filter((r) => r === "PRIMARY_CARRIER"),
+    ).toHaveLength(1);
+  });
+
+  it("parses each classified kind with the schema its contract defines (the kernel's value casts rest on this)", () => {
+    for (const kind of POPULATION) {
+      const expected = EXPECTED_SCHEMA[kind.id as keyof typeof EXPECTED_SCHEMA];
+      expect(expected, kind.id).toBeDefined();
+      expect(
+        kind.valueSchema === expected,
+        `${kind.id} is registered with its contract schema`,
+      ).toBe(true);
+    }
+  });
+
+  it("the role table is frozen: a caller cannot reclassify a kind", () => {
+    expect(Object.isFrozen(kernel.Q13_POPULATION_CARRIER_ROLES)).toBe(true);
+    expect(() => {
+      (kernel.Q13_POPULATION_CARRIER_ROLES as Record<string, string>).population_ledger =
+        "PC_OWN_FACT";
+    }).toThrow();
+    expect(kernel.Q13_POPULATION_CARRIER_ROLES.population_ledger).toBe("PRIMARY_CARRIER");
+  });
+});
+
+describe("the Q13 kernel adds no surface and names no authority", () => {
+  it("exports exactly the functions and the role table, nothing else at runtime", () => {
+    expect(Object.keys(kernel).sort()).toEqual(
+      [
+        "Q13_POPULATION_CARRIER_ROLES",
+        "censusPopulationCarriers",
+        "deriveQ13Representation",
+        "deriveQ13Scope",
+        "verifyQ13Currentness",
+      ].sort(),
+    );
+  });
+
+  it("no exported or declared name is authority-shaped (receipt, token, permit, qualification, grant, admission, publication)", () => {
+    const src = readFileSync(
+      join(ROOT, "packages/engine/src/population/p5-q13-accounting.ts"),
+      "utf8",
+    );
+    // every identifier the module declares or exports
+    const names = new Set(
+      [...src.matchAll(/\b(?:export\s+)?(?:const|function|interface|type)\s+([A-Za-z0-9_]+)/g)].map(
+        (m) => m[1]!,
+      ),
+    );
+    expect(names.size).toBeGreaterThan(10);
+    for (const n of names)
+      expect(n, n).not.toMatch(
+        /receipt|token|permit|qualif|grant|admit|admission|publish|authori[sz]|approv/i,
+      );
+    // the refusal codes, verdict words and carrier roles are plain statements about a view, never a permission
+    for (const word of ["DERIVED", "CURRENT", "WITHHELD", "COMPLETE"])
+      expect(src).toContain(`"${word}"`);
+    expect(src).not.toMatch(
+      /verdict: "(?:QUALIFIED|ADMITTED|PUBLISHED|AUTHORISED|AUTHORIZED|ELIGIBLE|PASS)"/,
+    );
+  });
+
+  it("states what it is not, in its own header (no receipt, qualification, adoption or default positive)", () => {
+    const src = readFileSync(
+      join(ROOT, "packages/engine/src/population/p5-q13-accounting.ts"),
+      "utf8",
+    );
+    for (const claim of [
+      "pure, deterministic, nonwriting",
+      "NOT exported from the engine index",
+      "not a receipt, permission, qualification, adoption or eligibility verdict",
+      "not a default positive",
+      "noncanonical",
+    ])
+      expect(src, claim).toContain(claim);
+  });
+
+  it("candidate values are formed with the unchanged contract schemas only", () => {
+    const src = readFileSync(
+      join(ROOT, "packages/engine/src/population/p5-q13-accounting.ts"),
+      "utf8",
+    );
+    expect(src).toContain("PopulationWorkforceScopeSchema.safeParse(");
+    expect(src).toContain("PopulationPcRepresentationSchema.safeParse(");
+    // no schema of its own: the module declares no zod schema and no contract type
+    expect(src).not.toMatch(/\bz\.(?:object|strictObject|enum|literal|string|number)\b/);
+    expect(src).not.toMatch(/from "zod"/);
+  });
+});
+
+describe("the contracts the kernel relies on are unchanged by S3", () => {
+  it("the workforce scope and representation schemas accept their legacy fixtures and reject an added field", () => {
+    const scope = {
+      locality: { world_id: "w", locus_id: "l" },
+      scope: { statement: "x" },
+      representations: [],
+      accounted: [],
+      determined_at: { unit: "t", value: 1 },
+      committer: { owner: "population", facet: "population_workforce_scope" },
+    };
+    const rep = {
+      pc_id: "pc",
+      status: "OUTSIDE_AGGREGATE",
+      locality: { world_id: "w", locus_id: "l" },
+      ledgers: [],
+      scope: { fact_key: "population-scope/w/l/workforce", version: 1 },
+      determined_at: { unit: "t", value: 1 },
+      committer: { owner: "population", facet: "population_pc_occupancy" },
+    };
+    // an added field is refused by the strict schemas: the kernel can add no authority-shaped field to a candidate
+    expect(PopulationWorkforceScopeSchema.safeParse({ ...scope, receipt: "r" }).success).toBe(
+      false,
+    );
+    expect(PopulationPcRepresentationSchema.safeParse({ ...rep, receipt: "r" }).success).toBe(
+      false,
+    );
+    expect(PopulationPcRepresentationSchema.safeParse(rep).success).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Scoped source custody: what S3 shipped, and what it did not touch (the pattern of tests/conformance/p5-s2-source.test.ts).
+// ---------------------------------------------------------------------------------------------
+const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
+const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
+const directory = "packages/engine/gm-wait-catalogue/manifests";
+const manifest = (digest: string) =>
+  JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
+
+describe("P5 S3 scoped source custody", () => {
+  it("accounts for the exact shipped scope: the kernel, the regenerated catalogue and nothing else (no spec, tool, workflow, generator, host, operator or protocol edit)", () => {
+    const roots = ["apps", "packages", "spec", "tools", ".github", ".dockerignore"];
+    const actual = new Set([
+      ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S3_BASE, "--", ...roots)),
+      ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
+    ]);
+    expect([...actual].sort()).toEqual([...P5_S3_PACKAGE_PATHS].sort());
+    expect(actual.has(P5_S3_KERNEL_PATH)).toBe(true);
+  });
+
+  it("preserves the spec lock (no edit, no byte), the generated spec identity and the unmodified census generator byte for byte", () => {
+    for (const file of [
+      "spec/f027/spec-lock.json",
+      "packages/contracts/src/spec-identity.ts",
+      "tools/gen-gm-wait-catalogue.ts",
+      "tools/check-spec.ts",
+    ])
+      expect(readFileSync(file), file).toEqual(git("show", `${P5_S3_BASE}:${file}`));
+    expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
+      git("rev-parse", `${P5_S3_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
+    );
+    expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(
+      createHash("sha256").update(readFileSync("spec/f027/spec-lock.json")).digest("hex"),
+    );
+  });
+
+  it("leaves every legacy derivation, validator, admission, schema and registry the kernel reuses byte-identical to the base, and the S0, S1 and S2 reserved surfaces with them", () => {
+    for (const file of [
+      "packages/engine/src/pc-collection/determinations.ts",
+      "packages/engine/src/pc-collection/derive.ts",
+      "packages/engine/src/owners/registry.ts",
+      "packages/engine/src/owners/admission.ts",
+      "packages/engine/src/population/admission.ts",
+      "packages/engine/src/index.ts",
+      "packages/engine/src/hash.ts",
+      "packages/contracts/src/population.ts",
+      "packages/contracts/src/pc-collection.ts",
+      "packages/contracts/src/index.ts",
+      // S0, S1 and S2's dormant surfaces and the refusals that guard them
+      "packages/contracts/src/workshop-pickup-possession.ts",
+      "packages/contracts/src/workshop-pickup-release.ts",
+      "packages/contracts/src/workshop-pickup-occupancy.ts",
+      "packages/engine/src/owners/pickup-possession.ts",
+      "packages/engine/src/owners/pickup-release.ts",
+      "packages/engine/src/owners/pickup-occupancy.ts",
+      "packages/engine/src/commit/campaign-core.ts",
+      "packages/engine/src/persistence/checkpoint-package.ts",
+      "packages/engine/src/world/integrity.ts",
+      // the existing legacy conformance whose classification the kernel mirrors is not edited to fit it
+      "tests/conformance/workforce-carriers-conformance.test.ts",
+    ])
+      expect(readFileSync(file), file).toEqual(git("show", `${P5_S3_BASE}:${file}`));
+  });
+
+  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added", () => {
+    const archived = paths(git("ls-tree", "-r", "--name-only", P5_S3_BASE, "--", directory));
+    expect(
+      paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S3_BASE, "--", directory)),
+    ).toEqual([]);
+    expect(
+      readdirSync(directory)
+        .map((name) => `${directory}/${name}`)
+        .filter((path) => !archived.includes(path)),
+    ).toEqual([`${directory}/${P5_S3_CATALOGUE}.json`]);
+    expect(archived).toContain(`${directory}/${P5_S3_PREVIOUS_CATALOGUE}.json`);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
+  });
+});
+
+describe("P5 S3 census: no kind, and nothing but one source fingerprint moved", () => {
+  const before = manifest(P5_S3_PREVIOUS_CATALOGUE);
+  const after = manifest(P5_S3_CATALOGUE);
+
+  it("registers no kind, provider, stage, site, route, trigger or rule: every census part but the policy is identical", () => {
+    for (const part of Object.keys(before).filter((k) => k !== "policy"))
+      expect(after[part], part).toEqual(before[part]);
+    expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
+  });
+
+  it("changes the policy only by the one source fingerprint the kernel adds: no existing fingerprint moved", () => {
+    type Fingerprint = { path: string; sha256: string };
+    const files = (m: typeof after) => m.policy.source_policy.files as Fingerprint[];
+    const [was, now] = [
+      new Map(files(before).map((f) => [f.path, f.sha256])),
+      new Map(files(after).map((f) => [f.path, f.sha256])),
+    ];
+    expect([...now.keys()].filter((p) => !was.has(p))).toEqual([P5_S3_KERNEL_PATH]);
+    expect([...was.keys()].filter((p) => !now.has(p))).toEqual([]);
+    expect([...was].filter(([p, h]) => now.get(p) !== h)).toEqual([]);
+    // and the rest of the policy is untouched
+    const { source_policy: _a, ...restBefore } = before.policy;
+    const { source_policy: _b, ...restAfter } = after.policy;
+    void _a;
+    void _b;
+    expect(restAfter).toEqual(restBefore);
+    const { files: _c, ...sourceBefore } = before.policy.source_policy;
+    const { files: _d, ...sourceAfter } = after.policy.source_policy;
+    void _c;
+    void _d;
+    expect(sourceAfter).toEqual(sourceBefore);
+    // the kernel's fingerprint is the unmodified generator's own canonical hash of the module's syntax (not its raw bytes):
+    // whether it is CURRENT is what `gen-gm-wait-catalogue.ts --check` proves, and the retained census tests run it
+    expect(now.get(P5_S3_KERNEL_PATH)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
