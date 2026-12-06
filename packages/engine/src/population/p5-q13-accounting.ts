@@ -2,6 +2,7 @@ import {
   EntityId,
   FACET_POPULATION_WORKFORCE_SCOPE,
   OWNER_POPULATION,
+  OwnerFactSchema,
   PC_REPRESENTATION_OUTSIDE,
   PcPhysicalLocusCustodySchema,
   PopulationPcRepresentationSchema,
@@ -59,6 +60,15 @@ import {
  *    `scope.statement`; every other value is derived from the ledgers;
  *  - not a default positive: every premise is required and anything missing, malformed, unrecognised, ambiguous, stale or
  *    unenumerable WITHHOLDS, naming why. No carrier is ever dropped to make an accounting match.
+ *
+ * The prestate premise. A generic enumerable view cannot prove that no hidden carrier exists: the kernel's premise is that the
+ * view's enumeration IS the complete prestate (a future actual ingress must supply that; nothing here does). Within that premise
+ * every enumerated Population carrier must be a complete RC-02 OwnerFact (positive integer version, full provenance, unit, basis,
+ * secrecy), must agree with its registered kind, owner/facet, key and value schema, and must be the very same fact, field for
+ * field, that a point read of its key returns; the three slots the kernel relies on must be absent from a point read when the
+ * enumeration does not hold them. The existing derivations then read Population state only from that validated snapshot. Facts of
+ * other owners (the canonical clock, the PC's custody record, the world facts the derivations resolve) are point-read and
+ * value-parsed only: the complete-prestate premise covers them, and this kernel does not judge their envelopes.
  *
  * Candidate values (the scope and the representation) are formed with the unchanged `PopulationWorkforceScopeSchema` and
  * `PopulationPcRepresentationSchema` only. They are plain noncanonical data: no field is added, no version is invented for a value
@@ -156,7 +166,9 @@ export const Q13_POPULATION_CARRIER_ROLES: Readonly<Record<string, Q13CarrierRol
 export type Q13RefusalCode =
   // the view and the premises
   | "VIEW_NOT_ENUMERABLE"
+  | "VIEW_READ_FAILED"
   | "PREMISE_INVALID"
+  | "KINDS_OPTION_INVALID"
   | "NO_CANONICAL_CLOCK"
   // the strict census
   | "CENSUS_NOT_A_FACT"
@@ -164,6 +176,7 @@ export type Q13RefusalCode =
   | "CENSUS_UNRECOGNISED_CARRIER"
   | "CENSUS_UNCLASSIFIED_KIND"
   | "CENSUS_OWNER_FACET_MISMATCH"
+  | "CENSUS_MALFORMED_ENVELOPE"
   | "CENSUS_MALFORMED_CARRIER"
   | "CENSUS_KEY_PAYLOAD_MISMATCH"
   | "CENSUS_ENUMERATION_DISAGREES_WITH_READ"
@@ -204,9 +217,27 @@ export interface Q13Work {
   readonly facts_enumerated: number;
   /** enumerated facts that were Population carriers (by owner, key space or registered Population kind): everything else is not examined further */
   readonly population_candidates: number;
+  /** parses against a registered kind's value schema: one per Population candidate that reaches it */
   readonly schema_parses: number;
+  /** parses against the RC-02 OwnerFact envelope: one per Population candidate that reaches it */
+  readonly envelope_parses: number;
+  /** reads of one fact by key from the view (the cross-check of every carrier, the slots, the PC's custody, the clock, and any read of a non-Population fact by the derivations) */
+  readonly point_reads: number;
+  /** presence checks of one key against the view (one per cross-checked carrier) */
+  readonly presence_checks: number;
   /** passes the existing derivations made over the census-validated ledgers (never over the full view) */
   readonly ledger_view_passes: number;
+  /**
+   * ledgers handed to those passes, summed over the passes. The unchanged `populationLedgers` re-parses and re-sorts every ledger
+   * it is offered on every pass, so this is also the number of legacy ledger parses; it is not part of `schema_parses`.
+   */
+  readonly ledger_items_offered: number;
+  /** units visited by the kernel's own single-pass loops over a ledger's units (never a nested or repeated scan) */
+  readonly unit_visits: number;
+  /** inserts into and lookups in the kernel's own indexes (maps and sets built per call, never persisted) */
+  readonly index_operations: number;
+  /** elements the kernel itself passed to a sort (the legacy derivations' own sorts are not counted) */
+  readonly sorted_elements: number;
 }
 
 export interface Q13Withheld {
@@ -268,8 +299,12 @@ export interface Q13Declaration {
 
 export interface Q13Options {
   /**
-   * The registered fact kinds this call resolves keys against. The default is the build's registry, resolved with its own
-   * `resolveKey`; a test may pass an extended registry to prove that an unclassified future Population kind fails the census.
+   * A TEST SEAM with no public entry: the registered fact kinds this call resolves keys against, which may only EXTEND the build's
+   * registry. The list must hold every registered kind, unchanged and by identity; anything else in it is an additive future kind
+   * (its own identifier, never a registered one), and a registered kind is always resolved before an additive one. A list that
+   * replaces, omits, shadows or re-declares a registered kind is refused (`KINDS_OPTION_INVALID`), so the seam can prove that an
+   * unclassified future Population kind fails the census and can never change what an existing kind means. An additive Population
+   * kind is never classified by this kernel, so a fact it addresses always withholds.
    */
   readonly kinds?: readonly FactKind[];
 }
@@ -296,7 +331,14 @@ interface MutableWork {
   facts_enumerated: number;
   population_candidates: number;
   schema_parses: number;
+  envelope_parses: number;
+  point_reads: number;
+  presence_checks: number;
   ledger_view_passes: number;
+  ledger_items_offered: number;
+  unit_visits: number;
+  index_operations: number;
+  sorted_elements: number;
 }
 const freezeWork = (w: MutableWork): Q13Work => Object.freeze({ ...w });
 const newWork = (): MutableWork => ({
@@ -304,7 +346,14 @@ const newWork = (): MutableWork => ({
   facts_enumerated: 0,
   population_candidates: 0,
   schema_parses: 0,
+  envelope_parses: 0,
+  point_reads: 0,
+  presence_checks: 0,
   ledger_view_passes: 0,
+  ledger_items_offered: 0,
+  unit_visits: 0,
+  index_operations: 0,
+  sorted_elements: 0,
 });
 
 interface Census {
@@ -315,6 +364,68 @@ interface Census {
 }
 
 const DEFAULT_POPULATION_KINDS = ALL_FACT_KINDS.filter((k) => k.owner === OWNER_POPULATION);
+const REGISTERED_KINDS: ReadonlySet<FactKind> = new Set(ALL_FACT_KINDS);
+const REGISTERED_KIND_IDS: ReadonlySet<string> = new Set(ALL_FACT_KINDS.map((k) => k.id));
+
+interface Resolved {
+  readonly kind: FactKind;
+  readonly ids: readonly string[];
+}
+/** The kinds one call resolves against: the build's registry first, then any additive test kind. */
+interface KindSet {
+  readonly populationKinds: readonly FactKind[];
+  readonly resolve: (key: string) => Resolved | null;
+}
+
+/** The kind set of a call, or why an injected list is not a pure extension of the build's registry (see `Q13Options.kinds`). */
+const kindSetOf = (options: Q13Options): KindSet | string => {
+  const injected = options.kinds;
+  if (injected === undefined)
+    return { populationKinds: DEFAULT_POPULATION_KINDS, resolve: resolveKey };
+  if (!Array.isArray(injected)) return "the injected kinds are not a list";
+  const present = new Set<unknown>(injected);
+  if (present.size !== injected.length)
+    return "the injected kinds hold the same kind more than once";
+  for (const k of ALL_FACT_KINDS)
+    if (!present.has(k))
+      return `the injected kinds omit or replace the registered kind ${k.id}: the seam may only extend the registry`;
+  const additive: FactKind[] = [];
+  const additiveIds = new Set<string>();
+  for (const k of injected) {
+    if (REGISTERED_KINDS.has(k)) continue;
+    const wellFormed =
+      k !== null &&
+      typeof k === "object" &&
+      typeof k.id === "string" &&
+      typeof k.owner === "string" &&
+      typeof k.facet === "string" &&
+      k.keyPattern instanceof RegExp &&
+      !k.keyPattern.global &&
+      !k.keyPattern.sticky &&
+      typeof k.valueSchema?.safeParse === "function";
+    if (!wellFormed) return "an injected kind is not a well-formed fact kind";
+    if (REGISTERED_KIND_IDS.has(k.id))
+      return `an injected kind re-declares the registered kind identifier ${k.id}: the seam may only add kinds`;
+    if (additiveIds.has(k.id)) return `two injected kinds share the identifier ${k.id}`;
+    additiveIds.add(k.id);
+    additive.push(k);
+  }
+  return {
+    populationKinds: [
+      ...DEFAULT_POPULATION_KINDS,
+      ...additive.filter((k) => k.owner === OWNER_POPULATION),
+    ],
+    resolve: (key) => {
+      const registered = resolveKey(key);
+      if (registered) return registered;
+      for (const kind of additive) {
+        const m = kind.keyPattern.exec(key);
+        if (m) return { kind, ids: m.slice(1) as string[] };
+      }
+      return null;
+    },
+  };
+};
 
 const refusalOrder = (a: Q13Refusal, b: Q13Refusal): number =>
   a.code !== b.code
@@ -330,27 +441,55 @@ const refusalOrder = (a: Q13Refusal, b: Q13Refusal): number =>
         : a.message > b.message
           ? 1
           : 0;
-const sortedRefusals = (r: readonly Q13Refusal[]): Q13Refusal[] => [...r].sort(refusalOrder);
+const sortedRefusals = (r: readonly Q13Refusal[], work: MutableWork): Q13Refusal[] => {
+  work.sorted_elements += r.length;
+  return [...r].sort(refusalOrder);
+};
+
+// ---------------------------------------------------------------------------------------------
+// Reads of the view. A point read that throws is a refusal, never an escape from a pure check.
+// ---------------------------------------------------------------------------------------------
+
+type Read = { readonly ok: true; readonly fact: OwnerFact | undefined } | { readonly ok: false };
+
+const readFact = (facts: ScanFacts, key: string, work: MutableWork): Read => {
+  work.point_reads += 1;
+  try {
+    return { ok: true, fact: facts.get(key) };
+  } catch {
+    return { ok: false };
+  }
+};
+
+/** whether the view says it holds `key`; undefined when it could not say */
+const readPresence = (facts: ScanFacts, key: string, work: MutableWork): boolean | undefined => {
+  work.presence_checks += 1;
+  try {
+    return facts.has(key);
+  } catch {
+    return undefined;
+  }
+};
+
+/** the same complete fact, field for field: key, owner, facet, value, unit, basis, secrecy, version and provenance */
+const sameFact = (enumerated: OwnerFact, read: unknown): boolean => {
+  if (read === undefined || read === null) return false;
+  try {
+    return canonicalEqual(enumerated, read);
+  } catch {
+    return false;
+  }
+};
+
+const DISAGREES =
+  "the enumeration and a point read of the same key do not return the same fact: the view is not one prestate";
 
 function runCensus(
   facts: ScanFacts,
-  options: Q13Options,
+  kindSet: KindSet,
   work: MutableWork,
 ): Census | readonly Q13Refusal[] {
-  const kinds = options.kinds ?? ALL_FACT_KINDS;
-  const populationKinds = options.kinds
-    ? options.kinds.filter((k) => k.owner === OWNER_POPULATION)
-    : DEFAULT_POPULATION_KINDS;
-  const resolve = options.kinds
-    ? (key: string) => {
-        for (const kind of kinds) {
-          const m = kind.keyPattern.exec(key);
-          if (m) return { kind, ids: m.slice(1) as string[] };
-        }
-        return null;
-      }
-    : resolveKey;
-
+  const { populationKinds, resolve } = kindSet;
   const refusals: Q13Refusal[] = [];
   const records = new Map<string, CensusRecord>();
   const ledgers: LedgerRecord[] = [];
@@ -397,6 +536,7 @@ function runCensus(
     if (!candidate) continue; // an unrelated owner's fact is not examined and never blocks
     work.population_candidates += 1;
 
+    work.index_operations += 1;
     if (seen.has(key)) {
       refusals.push({
         code: "CENSUS_DUPLICATE_ENUMERATION",
@@ -405,6 +545,7 @@ function runCensus(
       });
       continue;
     }
+    work.index_operations += 1;
     seen.add(key);
     const resolved = resolve(key);
     if (!resolved) {
@@ -444,6 +585,17 @@ function runCensus(
       });
       continue;
     }
+    // the mandatory RC-02 committed-fact envelope: a positive integer version, complete provenance, unit, basis and secrecy
+    work.envelope_parses += 1;
+    if (!OwnerFactSchema.safeParse(fact).success) {
+      refusals.push({
+        code: "CENSUS_MALFORMED_ENVELOPE",
+        message:
+          "the fact is not a complete RC-02 owner fact (a positive integer version, full provenance, unit, basis and secrecy are mandatory)",
+        key,
+      });
+      continue;
+    }
     work.schema_parses += 1;
     const parsed = resolved.kind.valueSchema.safeParse(fact.value);
     if (!parsed.success) {
@@ -461,11 +613,27 @@ function runCensus(
     }
     const record: CensusRecord = { key, kind_id: resolved.kind.id, role: carrier.role, fact };
     records.set(key, record);
+    work.index_operations += 1;
     if (carrier.role === "PRIMARY_CARRIER")
       ledgers.push({ ...record, value: parsed.data as PopulationBasis });
   }
-  if (refusals.length > 0) return sortedRefusals(refusals);
+
+  // every enumerated carrier must be the very same complete fact a point read of its key returns, and present there
+  for (const record of records.values()) {
+    const read = readFact(facts, record.key, work);
+    const present = readPresence(facts, record.key, work);
+    if (!read.ok || present !== true || !sameFact(record.fact, read.fact))
+      refusals.push({
+        code: "CENSUS_ENUMERATION_DISAGREES_WITH_READ",
+        message: DISAGREES,
+        key: record.key,
+      });
+  }
+
+  if (refusals.length > 0) return sortedRefusals(refusals, work);
+  work.sorted_elements += ledgers.length;
   ledgers.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  work.index_operations += ledgers.length;
   return { records, ledgers, ledgerByKey: new Map(ledgers.map((l) => [l.key, l])) };
 }
 
@@ -493,10 +661,18 @@ export function censusPopulationCarriers(
   options: Q13Options = {},
 ): Q13CensusResult {
   const work = newWork();
-  const c = runCensus(facts, options, work);
+  const kindSet = kindSetOf(options);
+  if (typeof kindSet === "string")
+    return {
+      verdict: "WITHHELD",
+      refusals: [{ code: "KINDS_OPTION_INVALID", message: kindSet }],
+      work: freezeWork(work),
+    };
+  const c = runCensus(facts, kindSet, work);
   if (Array.isArray(c))
     return { verdict: "WITHHELD", refusals: c as readonly Q13Refusal[], work: freezeWork(work) };
   const census = c as Census;
+  work.sorted_elements += census.records.size;
   return {
     verdict: "COMPLETE",
     carriers: [...census.records.values()]
@@ -515,7 +691,7 @@ const locusRefOf = (worldId: string, locusId: string): LocusRef => ({
   locus: { fact_key: worldLocusKey(worldId, locusId), entity_id: locusId },
 });
 
-const premiseViolations = (p: Q13Premises, options: Q13Options): string[] => {
+const premiseViolations = (p: Q13Premises, kindSet: KindSet): string[] => {
   const out: string[] = [];
   const id = (v: unknown) => EntityId.safeParse(v).success;
   if (!p || typeof p !== "object" || !p.locality) return ["the premises are not an object"];
@@ -524,10 +700,7 @@ const premiseViolations = (p: Q13Premises, options: Q13Options): string[] => {
   if (!id(p.pc_id)) out.push("the PC identity is not an entity identity");
   const resolved =
     typeof p.required_ledger_key === "string"
-      ? (options.kinds
-          ? options.kinds.find((k) => k.keyPattern.test(p.required_ledger_key))
-          : resolveKey(p.required_ledger_key)?.kind
-        )?.id
+      ? kindSet.resolve(p.required_ledger_key)?.kind.id
       : undefined;
   if (resolved !== "population_ledger")
     out.push("the required ledger key is not a Population ledger slot");
@@ -556,12 +729,9 @@ type Prepared = {
   readonly now: CanonicalTime;
   readonly accounting: Q13Accounting;
   readonly work: MutableWork;
+  /** keys whose point read threw while the derivations used the snapshot: such a prestate is not one prestate */
+  readonly failedReads: string[];
 };
-
-const sameRead = (enumerated: CensusRecord | undefined, read: OwnerFact | undefined): boolean =>
-  enumerated === undefined || read === undefined
-    ? enumerated === undefined && read === undefined
-    : enumerated.fact.version === read.version && canonicalEqual(enumerated.fact.value, read.value);
 
 function examinePrestate(
   facts: ScanFacts,
@@ -574,26 +744,43 @@ function examinePrestate(
     observed_status?: PopulationPcRepresentation["status"],
   ): Q13Withheld => ({
     verdict: "WITHHELD",
-    refusals: sortedRefusals(refusals),
+    refusals: sortedRefusals(refusals, work),
     ...(observed_status ? { observed_status } : {}),
     work: freezeWork(work),
   });
 
-  const bad = premiseViolations(premises, options);
+  const kindSet = kindSetOf(options);
+  if (typeof kindSet === "string")
+    return withheld([{ code: "KINDS_OPTION_INVALID", message: kindSet }]);
+  const bad = premiseViolations(premises, kindSet);
   if (bad.length > 0)
     return withheld(bad.map((message) => ({ code: "PREMISE_INVALID" as const, message })));
 
-  const c = runCensus(facts, options, work);
+  const c = runCensus(facts, kindSet, work);
   if (Array.isArray(c)) return withheld(c as readonly Q13Refusal[]);
   const census = c as Census;
 
-  // the existing derivations see ONLY the census-validated ledgers, so their "skip a malformed ledger" and "empty when the view
-  // cannot enumerate" leniency can never apply: the strict census already refused both
+  // The derivations read Population state ONLY from the census snapshot (the validated, cross-checked facts): a Population key the
+  // census does not hold is absent to them, whatever a point read says. Only facts of other owners reach the view itself. Their
+  // "skip a malformed ledger" and "empty when the view cannot enumerate" leniency can never apply: the census already refused both.
+  const failedReads: string[] = [];
+  const isPopulationKey = (key: string): boolean =>
+    POPULATION_KEY_SPACE.test(key) || kindSet.populationKinds.some((k) => k.keyPattern.test(key));
+  const get = (key: string): OwnerFact | undefined => {
+    const held = census.records.get(key);
+    if (held) return held.fact;
+    if (isPopulationKey(key)) return undefined;
+    const read = readFact(facts, key, work);
+    if (read.ok) return read.fact;
+    failedReads.push(key);
+    return undefined;
+  };
   const view: ScanFacts = {
-    get: (key) => facts.get(key),
-    has: (key) => facts.has(key),
+    get,
+    has: (key) => get(key) !== undefined,
     values: () => {
       work.ledger_view_passes += 1;
+      work.ledger_items_offered += census.ledgers.length;
       return census.ledgers.map((l) => l.fact);
     },
   };
@@ -610,7 +797,7 @@ function examinePrestate(
 
   // the PC's own physical place, from the view's custody record: the caller's locality is a premise, never the evidence of it
   const custodyKey = worldPcLocusCustodyKey(premises.pc_id);
-  const custodyFact = facts.get(custodyKey);
+  const custodyFact = view.get(custodyKey);
   const custody = custodyFact
     ? PcPhysicalLocusCustodySchema.safeParse(custodyFact.value)
     : undefined;
@@ -633,33 +820,39 @@ function examinePrestate(
   }
 
   // a PC any ledger counts is INCLUDED: it never qualifies, and the scope that would carry it is withheld, not published
-  for (const l of census.ledgers)
-    if (l.value.units.some((u) => u.unit_id === premises.pc_id))
+  for (const l of census.ledgers) {
+    let counted = false;
+    for (const u of l.value.units) {
+      work.unit_visits += 1;
+      if (u.unit_id === premises.pc_id) counted = true;
+    }
+    if (counted)
       refusals.push({
         code: "PC_COUNTED_IN_LEDGER",
         message:
           "a Population ledger counts the PC as a unit: the PC is INCLUDED, which never qualifies",
         key: l.key,
       });
+  }
 
-  // the exact slots, cross-checked: what the enumeration holds and what a point read returns must be the same fact
-  const slotKeys = [
+  // the three slots the kernel relies on: one the census holds was cross-checked with every carrier; one it does not hold must be
+  // absent from a point read too (a record the enumeration lacks is not one prestate)
+  for (const key of [
     premises.required_ledger_key,
     popWorkforceScopeKey(world_id, locus_id),
     popPcRepresentationKey(premises.pc_id),
-  ];
-  for (const key of slotKeys)
-    if (!sameRead(census.records.get(key), facts.get(key)))
-      refusals.push({
-        code: "CENSUS_ENUMERATION_DISAGREES_WITH_READ",
-        message:
-          "the enumeration and a point read of the same slot disagree: the view is not one prestate",
-        key,
-      });
+  ]) {
+    if (census.records.has(key)) continue;
+    const read = readFact(facts, key, work);
+    const present = readPresence(facts, key, work);
+    if (!read.ok || read.fact !== undefined || present !== false)
+      refusals.push({ code: "CENSUS_ENUMERATION_DISAGREES_WITH_READ", message: DISAGREES, key });
+  }
 
   // derive what Population's ledgers account for here (the existing semantics: attached to the locus, or a unit present or burdened there)
   const derived = deriveWorkforceAccounting(view, locus);
   const requiredLedger = census.ledgerByKey.get(premises.required_ledger_key);
+  work.index_operations += 1;
   if (!requiredLedger)
     refusals.push({
       code: "REQUIRED_LEDGER_MISSING",
@@ -667,40 +860,56 @@ function examinePrestate(
       key: premises.required_ledger_key,
     });
   else {
-    const applicable = derived.representations.map((r) => r.fact_key);
-    if (!applicable.includes(requiredLedger.key))
+    const applicableKeys = derived.representations.map((r) => r.fact_key);
+    const applicable = new Set(applicableKeys);
+    work.index_operations += applicableKeys.length + 1;
+    if (!applicable.has(requiredLedger.key))
       refusals.push({
         code: "REQUIRED_LEDGER_NOT_APPLICABLE",
         message:
           "the required ledger is not attached to the locus and none of its units is present or burdened there",
         key: requiredLedger.key,
       });
-    for (const key of applicable) {
+    for (const key of applicableKeys) {
       if (key === requiredLedger.key) continue;
-      const other = census.ledgers.find((l) => l.key === key);
-      const via = other
-        ? [
-            other.value.locality.world.entity_id === world_id &&
-            other.value.locality.locus.entity_id === locus_id
-              ? "attached"
-              : null,
-            other.value.units.some((u) => u.presence === locus_id) ? "present" : null,
-            other.value.units.some((u) => burdenLocus(u) === locus_id) ? "burdened" : null,
-          ]
-            .filter((v) => v !== null)
-            .join("+")
-        : "unknown";
+      work.index_operations += 1;
+      const other = census.ledgerByKey.get(key);
+      let via = "unknown";
+      if (other) {
+        const attached =
+          other.value.locality.world.entity_id === world_id &&
+          other.value.locality.locus.entity_id === locus_id;
+        let present = false;
+        let burdened = false;
+        for (const u of other.value.units) {
+          work.unit_visits += 1;
+          if (u.presence === locus_id) present = true;
+          if (burdenLocus(u) === locus_id) burdened = true;
+        }
+        via = [
+          attached ? "attached" : null,
+          present ? "present" : null,
+          burdened ? "burdened" : null,
+        ]
+          .filter((v) => v !== null)
+          .join("+");
+      }
       refusals.push({
         code: "EXTRA_APPLICABLE_LEDGER",
         message: `a further ledger bears on the locality (${via}): the required ledger is not the whole workforce`,
         key,
       });
     }
-    const accounted = derived.accounted.find((a) => a.ledger_id === requiredLedger.value.ledger_id);
+    const accountedById = new Map(derived.accounted.map((a) => [a.ledger_id, a]));
+    work.index_operations += derived.accounted.length + 1;
+    const accounted = accountedById.get(requiredLedger.value.ledger_id);
     if (accounted) {
       const bounded = premises.bounded_unit_ids;
-      const missing = bounded.filter((u) => !accounted.unit_ids.includes(u));
-      const extra = accounted.unit_ids.filter((u) => !bounded.includes(u));
+      const boundedSet = new Set(bounded);
+      const accountedSet = new Set(accounted.unit_ids);
+      work.index_operations += 2 * (bounded.length + accounted.unit_ids.length);
+      const missing = bounded.filter((u) => !accountedSet.has(u));
+      const extra = accounted.unit_ids.filter((u) => !boundedSet.has(u));
       if (missing.length > 0 || extra.length > 0)
         refusals.push({
           code: "LEDGER_UNIT_IDS_MISMATCH",
@@ -715,6 +924,12 @@ function examinePrestate(
         });
     }
   }
+  for (const key of failedReads)
+    refusals.push({
+      code: "VIEW_READ_FAILED",
+      message: "a point read of the view failed: the prestate is not complete",
+      key,
+    });
   if (refusals.length > 0) return withheld(refusals);
 
   const accounting: Q13Accounting = {
@@ -735,6 +950,7 @@ function examinePrestate(
     now: now as CanonicalTime,
     accounting,
     work,
+    failedReads,
   };
 }
 
@@ -747,10 +963,18 @@ const withheldFrom = (
   observed_status?: PopulationPcRepresentation["status"],
 ): Q13Withheld => ({
   verdict: "WITHHELD",
-  refusals: sortedRefusals(refusals),
+  refusals: sortedRefusals(refusals, p.work),
   ...(observed_status ? { observed_status } : {}),
   work: freezeWork(p.work),
 });
+
+/** a point read the derivations made after the preparation failed: the result would not rest on one prestate, so it is withheld */
+const failedReadRefusals = (p: Prepared): Q13Refusal[] =>
+  p.failedReads.map((key) => ({
+    code: "VIEW_READ_FAILED" as const,
+    message: "a point read of the view failed: the prestate is not complete",
+    key,
+  }));
 
 /** `determined_at` is historical: the stored value is compared to the re-derived one without it, so time alone refreshes nothing. */
 const withoutDeterminedAt = (r: PopulationPcRepresentation): Record<string, unknown> => {
@@ -781,14 +1005,14 @@ export function deriveQ13Scope(
   const scopeKey = popWorkforceScopeKey(world_id, locus_id);
   const repKey = popPcRepresentationKey(premises.pc_id);
   const refusals: Q13Refusal[] = [];
-  if (facts.get(scopeKey) !== undefined || p.census.records.has(scopeKey))
+  if (p.view.get(scopeKey) !== undefined)
     refusals.push({
       code: "SCOPE_SLOT_OCCUPIED",
       message:
         "a record already stands at the workforce scope slot: a first-write candidate cannot be formed",
       key: scopeKey,
     });
-  if (facts.get(repKey) !== undefined || p.census.records.has(repKey))
+  if (p.view.get(repKey) !== undefined)
     refusals.push({
       code: "REPRESENTATION_SLOT_OCCUPIED",
       message:
@@ -817,6 +1041,8 @@ export function deriveQ13Scope(
     return withheldFrom(p, [
       { code: "CANDIDATE_REFUSED_BY_EXISTING_VALIDATOR", message: violation, key: scopeKey },
     ]);
+  const failed = failedReadRefusals(p);
+  if (failed.length > 0) return withheldFrom(p, failed);
   return {
     verdict: "DERIVED",
     noncanonical: true,
@@ -867,7 +1093,7 @@ export function deriveQ13Representation(
   const repKey = popPcRepresentationKey(premises.pc_id);
   const stored = storedScopeRefusals(p);
   const refusals = [...stored.refusals];
-  if (facts.get(repKey) !== undefined || p.census.records.has(repKey))
+  if (p.view.get(repKey) !== undefined)
     refusals.push({
       code: "REPRESENTATION_SLOT_OCCUPIED",
       message:
@@ -907,6 +1133,8 @@ export function deriveQ13Representation(
         key: repKey,
       },
     ]);
+  const failed = failedReadRefusals(p);
+  if (failed.length > 0) return withheldFrom(p, failed);
   return {
     verdict: "DERIVED",
     noncanonical: true,
@@ -1000,6 +1228,8 @@ export function verifyQ13Currentness(
         key: repKey,
       },
     ]);
+  const failed = failedReadRefusals(p);
+  if (failed.length > 0) return withheldFrom(p, failed);
   return {
     verdict: "CURRENT",
     accounting: p.accounting,
