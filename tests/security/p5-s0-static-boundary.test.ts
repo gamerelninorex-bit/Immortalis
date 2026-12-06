@@ -32,6 +32,8 @@ const DECLARES_OR_REFUSES = new Set([
   "packages/contracts/src/workshop-pickup-possession.ts",
   // P5 S1 (dormant, inert): the release contract names S0's possession type once, for its pure structural join (S0's meaning unchanged)
   "packages/contracts/src/workshop-pickup-release.ts",
+  // P5 S2 (dormant, inert): the occupancy contract names S0's possession type for its pure structural join to a successful terminal (S0's meaning unchanged)
+  "packages/contracts/src/workshop-pickup-occupancy.ts",
   "packages/engine/src/commit/campaign-core.ts",
   "packages/engine/src/owners/admission.ts",
   "packages/engine/src/owners/pickup-possession.ts",

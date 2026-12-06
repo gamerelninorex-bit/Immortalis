@@ -19,6 +19,8 @@ const CLASSIFIED = {
   population_pc_occupancy: "PC_OWN_FACT",
   population_pc_representation: "PC_OWN_FACT",
   population_workforce_scope: "PC_OWN_FACT",
+  // P5 S2 (dormant, inert, no writer): the PC's own individual workshop-pickup handling registration; not workforce accounting
+  population_workshop_pickup_occupancy: "PC_OWN_FACT",
 } as const;
 
 describe("the workforce scope covers exactly Population's primary carrier", () => {

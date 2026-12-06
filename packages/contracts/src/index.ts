@@ -88,6 +88,7 @@ export * from "./temporal.ts";
 export * from "./temporal-origin.ts";
 export * from "./temporal-custody.ts";
 export * from "./world-corridor.ts";
+export * from "./workshop-pickup-occupancy.ts";
 export * from "./workshop-pickup-possession.ts";
 export * from "./workshop-pickup-release.ts";
 export * from "./world-foundation.ts";

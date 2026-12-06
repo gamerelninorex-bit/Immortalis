@@ -225,6 +225,9 @@ import {
   FACET_WORLD_WORKSHOP_PICKUP_POSSESSION,
   GipWorkshopPickupReleaseSchema,
   FACET_GIP_WORKSHOP_PICKUP_RELEASE,
+  PopulationWorkshopPickupOccupancySchema,
+  FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY,
+  POPULATION_WORKSHOP_PICKUP_OCCUPANCY_ADDRESS,
   type SourceRef,
   type ValueSchema,
 } from "@immortalis/contracts";
@@ -430,6 +433,10 @@ export const WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KIND_IDS = [
 ] as const;
 /** P5 S1: the DORMANT typed GIP workshop pickup release (inert shape only; no writer): see `GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS`. */
 export const GIP_WORKSHOP_PICKUP_RELEASE_FACT_KIND_IDS = ["gip_workshop_pickup_release"] as const;
+/** P5 S2: the DORMANT Population workshop pickup occupancy (inert shape only; no writer): see `POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KINDS`. */
+export const POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KIND_IDS = [
+  "population_workshop_pickup_occupancy",
+] as const;
 export const WORLD_SCENE_FACT_KIND_IDS = ["world_pc_current_viewing"] as const;
 export const WORLD_ACTOR_PRESENCE_FACT_KIND_IDS = [
   "actor_setup_placement",
@@ -574,6 +581,7 @@ export type FactKindId =
   | (typeof WORLD_PC_LOCUS_CUSTODY_FACT_KIND_IDS)[number]
   | (typeof WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KIND_IDS)[number]
   | (typeof GIP_WORKSHOP_PICKUP_RELEASE_FACT_KIND_IDS)[number]
+  | (typeof POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KIND_IDS)[number]
   | (typeof WORLD_SCENE_FACT_KIND_IDS)[number]
   | (typeof WORLD_ACTOR_PRESENCE_FACT_KIND_IDS)[number]
   | (typeof WORLD_AUDITORY_PREMISES_FACT_KIND_IDS)[number]
@@ -1298,6 +1306,72 @@ export const GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS: readonly FactKind[] = [
     keyPattern: new RegExp(`^gip/workshop-pickup-release/${ID}/${ID}$`),
     valueSchema: GipWorkshopPickupReleaseSchema,
     rule: GIP_WORKSHOP_PICKUP_RELEASE_RULE,
+  },
+];
+
+/**
+ * P5 S2 — the exact ratified sources of the DORMANT Population workshop pickup occupancy (Notion native pins). None is a spec-lock
+ * pin: `spec/f027/spec-lock.json` is frozen for this construction and is not edited, so the citation below carries an
+ * `effective_basis` that names the design-only ratification and never `pinned-by-spec-lock`.
+ */
+export const P5_OCCUPANCY_RATIFICATION_SOURCE = {
+  artifact: "https://app.notion.com/p/42c20af901e081739818c15b0e4ac435",
+  native_pin: "2026-12-04T06:54:40.838Z",
+} as const;
+const P5_OCCUPANCY_RATIFIED_LINEAGE = `Sovereign ratification of P5 C1/C2 Release Authority and Handling, 4 Dec 2026, DESIGN ONLY, native pin ${P5_OCCUPANCY_RATIFICATION_SOURCE.native_pin} (${P5_OCCUPANCY_RATIFICATION_SOURCE.artifact}), fetch identity 2026-12-04T06:54:40.877Z: "C2 — handling and occupancy: positive authored span, exact canonical units and diegetic floor; no solitary exemption or implicit duration. One post-discharge handling interval and Temporal result boundary, narrow separate Population occupancy registration/exclusion and terminal rules, independently verified current complete outside-workforce scope. Preserve separate owner groups, original outcome and time, no revival of old wait, no new mid-action cancellation, priority or general recovery permission. Exact RED E–H govern." and "This is design authority, not profile adoption or executable acceptance."`;
+const P5_OCCUPANCY_RED_LINEAGE =
+  "RED Independent Source Review — P5 C1/C2 Release Authority and Handling, review pin 2026-12-04T06:36:11.931Z (https://app.notion.com/p/42c20af901e081479e30d39815e800d6), §3 clauses E (Temporal §11 preserved: no solitary-handling exemption, a coarse context band and diegetic floor with basis, D not below the floor, one debit, conditions match only when the pinned premises are equal), F (S is the canonical time of reconciled discharge with S >= I, J = S + D, the interval (S, J] is ordinary Temporal advance, no mid-action interruption, cessation, partial credit, cancellation or priority), G (refusal, recovery, order and exclusion: closed unstarted requires a positively proven failed premise pinned from its original owner, UNKNOWN stays OPEN, no timeout or discretionary clearing, a refused CLOSED pins the original invalidating owner facts and J and creates no World-State refusal fact, on success possession commits first and occupancy closes second pinning that receipt) and H (the registration pins a current Population determination of OUTSIDE_AGGREGATE under the existing completeness rule with a current complete workforce scope; INCLUDED or UNKNOWN withholds), over BLUE P5 Assignment C §3, native edit 2026-12-04T05:57:29.312Z (https://app.notion.com/p/42c20af901e08174a37df85889dbb57f)";
+const P5_OCCUPANCY_TEMPORAL_LINEAGE =
+  'Temporal Resolution Kernel v2 §11 Actor Time and Consequential Interaction (S-T3 ratified), native pin 2026-10-23T09:37:46.817Z (https://app.notion.com/p/3e020af901e081fb88e9f691748db990): "A materially consequential interaction consumes a coarse context-banded diegetic duration floor plus actor presence ... Apply one coalesced scene/interaction debit." Cited as the floor and one-debit source RED E specifies; §11 fixes no band vocabulary and none is invented';
+const P5_OCCUPANCY_Q13_LINEAGE =
+  "Sovereign ratification of P5 Q13 Original Population Producer, native edit 2026-12-04T10:27:00.339Z (https://app.notion.com/p/42c20af901e08194b23acf73ffef6a23): a prospective source prerequisite of C2-H for the separately adopted profile only; it proves no record exists and adopts no profile, and S2 builds no Q13 producer";
+const P5_OCCUPANCY_S2_LINEAGE =
+  "BLUE P5-S2 construction qualification PASS (bounded T1) https://github.com/gamerelninorex-bit/Immortalis/issues/124#issuecomment-7449220139 and Sovereign construction order https://github.com/gamerelninorex-bit/Immortalis/issues/124#issuecomment-7449250199, cited as the construction objective and acceptance boundary only (NOT a game-design source, NOT a spec-lock pin). S2 admits no actual writer, profile adoption, Q13 producer, runtime activation, actual debit, roster enforcement, endpoint, stage, provider or horizon; its field and key spellings are BLUE TECHNICAL ENCODINGS of the ratified clauses and await independent BLUE exact-HEAD review";
+
+/**
+ * The governing rule of the dormant occupancy kind: P5 C2 as amended by RED E-H (a positive authored span with exact canonical
+ * units and a diegetic floor, one post-discharge handling interval, one narrow separate Population occupancy registration with
+ * terminal rules and an independently verified current complete outside-workforce scope). The rule is registered so the shape has
+ * one owner, one address and one citation; it authorizes NO write in S2.
+ */
+export const POPULATION_WORKSHOP_PICKUP_OCCUPANCY_RULE: SourceRef = {
+  artifact: P5_OCCUPANCY_RATIFICATION_SOURCE.artifact,
+  native_pin: P5_OCCUPANCY_RATIFICATION_SOURCE.native_pin,
+  clause:
+    "P5 C2 handling and occupancy (one post-discharge handling interval, S >= I and J = S + D with D the authored positive span not below its diegetic floor; one separate Population occupancy registration at an exclusive key, version 1 OPEN and at most one terminal version 2 CLOSED with a successful, a refused or a proved-unstarted arm; no reopen, second registration, timeout or discretionary clearing) as amended by RED E (Temporal §11 preserved), F (interval and Temporal inventory), G (refusal, recovery, order and exclusion) and H (outside-workforce proof); BLUE P5-S2 (inert shape, pure structural duration and lifecycle checks and refusal only)",
+  authority_lineage: [
+    P5_OCCUPANCY_RATIFIED_LINEAGE,
+    P5_OCCUPANCY_RED_LINEAGE,
+    P5_OCCUPANCY_TEMPORAL_LINEAGE,
+    P5_OCCUPANCY_Q13_LINEAGE,
+    P5_OCCUPANCY_S2_LINEAGE,
+    RUNTIME_TRANSLATION_LINEAGE,
+  ],
+  effective_basis: "sovereign-ratified-design-only-prospective-inert-shape-only",
+  supersedes: null,
+};
+
+/**
+ * ADVANCING and DORMANT: the sole address is `population-p5-pickup-occupancy/<pcId>` (one PC slot; an act, request, release,
+ * version or holder is never part of it), so a second registration for the same PC is the same slot, never a sibling. It has its
+ * own facet, distinct from the legacy CPAA-C1 `population_pc_occupancy` facet, whose kinds are neither widened nor narrowed. No
+ * admission, stage, endpoint, profile or capability writes this kind in S2: the commit core refuses the reserved
+ * `population-p5-pickup-occupancy` namespace and the occupancy facet before any admission policy is consulted (see
+ * `owners/pickup-occupancy.ts`). The namespace is disjoint from every other registered key space (the Population `population/<id>/...`
+ * addresses included), so the registered pattern excludes nothing, no identifier of any other kind is reserved, and a registered key
+ * resolves to exactly one kind whatever the registry order is.
+ */
+export const POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KINDS: readonly FactKind[] = [
+  {
+    id: "population_workshop_pickup_occupancy",
+    owner: OWNER_POPULATION,
+    facet: FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY,
+    im: "IM-04",
+    rc: ["RC-02", "RC-06"],
+    lifecycle: "ADVANCING",
+    keyPattern: POPULATION_WORKSHOP_PICKUP_OCCUPANCY_ADDRESS,
+    valueSchema: PopulationWorkshopPickupOccupancySchema,
+    rule: POPULATION_WORKSHOP_PICKUP_OCCUPANCY_RULE,
   },
 ];
 
@@ -4323,6 +4397,8 @@ export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS,
   // P5 S1: the one dormant GIP release kind, appended after S0's so every earlier registry order is untouched.
   ...GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS,
+  // P5 S2: the one dormant Population occupancy kind, appended after S1's so every earlier registry order is untouched.
+  ...POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KINDS,
 ];
 
 export const factKind = (id: FactKindId): FactKind => {

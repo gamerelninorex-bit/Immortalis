@@ -12,6 +12,7 @@ import {
   GIP_WORKSHOP_PICKUP_RELEASE_RULE,
 } from "../../packages/engine/src/owners/registry.ts";
 import { P5_S1_KIND_ID } from "../support/p5-s1-scoped-deltas.ts";
+import { withoutP5S2Kind } from "../support/p5-s2-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const PRODUCTION_ROOTS = [
@@ -140,7 +141,8 @@ describe("P5 S1 static boundary of the dormant release surface", () => {
       GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS.map((k) => [k.id, k.owner, k.facet, k.lifecycle]),
     ).toEqual([[P5_S1_KIND_ID, "gip", P5_S1_KIND_ID, "ADVANCING"]]);
     expect(ALL_FACT_KINDS.filter((k) => k.id === P5_S1_KIND_ID)).toHaveLength(1);
-    expect(ALL_FACT_KINDS.at(-1)?.id).toBe(P5_S1_KIND_ID);
+    // last as S1 registered it: the later S2 slice appends its own one dormant kind after it (tests/security/p5-s2-static-boundary.test.ts)
+    expect(withoutP5S2Kind(ALL_FACT_KINDS).at(-1)?.id).toBe(P5_S1_KIND_ID);
     expect(GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS[0]!.rule).toBe(GIP_WORKSHOP_PICKUP_RELEASE_RULE);
     // none of the other GIP kinds moved into, or out of, the new facet
     expect(

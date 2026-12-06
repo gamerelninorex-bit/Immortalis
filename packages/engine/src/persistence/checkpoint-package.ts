@@ -16,6 +16,7 @@ import {
   canonicalJson,
   fail,
   isReservedGipWorkshopPickupReleaseWrite,
+  isReservedPopulationWorkshopPickupOccupancyWrite,
   isReservedWorldWorkshopPickupPossessionWrite,
   ok,
   type CommitGroup,
@@ -528,6 +529,12 @@ export async function loadCheckpoint(
     options = { ...options, audit: true };
   // P5 S1: likewise for the dormant typed GIP release surface: a checkpoint state holding any fact on it is replayed strictly from genesis.
   if (!options.audit && [...state.facts.values()].some(isReservedGipWorkshopPickupReleaseWrite))
+    options = { ...options, audit: true };
+  // P5 S2: likewise for the dormant Population pickup occupancy surface: a checkpoint state holding any fact on it is replayed strictly from genesis.
+  if (
+    !options.audit &&
+    [...state.facts.values()].some(isReservedPopulationWorkshopPickupOccupancyWrite)
+  )
     options = { ...options, audit: true };
   // F-014B B2 W2: a checkpoint that holds an ACTIVE GM wait (or custody facts that do not cohere) carries no ordered original-interval
   // proof, so it is never trusted warm: ONE strict replay from genesis rebuilds the interval at its actual prestates before any

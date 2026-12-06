@@ -1,6 +1,7 @@
 import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../pc-collection/rules.ts";
 import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "./pickup-possession.ts";
+import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "./pickup-occupancy.ts";
 import { PICKUP_RELEASE_CHECKPOINT_SEGMENT } from "./pickup-release.ts";
 import {
   B3_ECONOMY_FORWARD_HISTORY_SEGMENT,
@@ -765,7 +766,8 @@ function buildCanonicalAdmission(
       "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1" +
       HEALTH_GUARD_CHECKPOINT_SEGMENT +
       PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
-      PICKUP_RELEASE_CHECKPOINT_SEGMENT,
+      PICKUP_RELEASE_CHECKPOINT_SEGMENT +
+      PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT,
     historicalFenceAdmission(group, state) {
       return judgedFor(group, state).view;
     },
@@ -777,6 +779,9 @@ function buildCanonicalAdmission(
       // P5 S1: the same for the dormant typed GIP release surface, at the same point.
       const dormantRelease = dormantReleaseViolation(group);
       if (dormantRelease) return dormantRelease;
+      // P5 S2: and for the dormant Population pickup occupancy surface, at the same point.
+      const dormantOccupancy = dormantOccupancyViolation(group);
+      if (dormantOccupancy) return dormantOccupancy;
       // F-014B replay prerequisite: a workshop lineage is judged under the ORIGINAL generation its committed charter recomputes to.
       const lineage = workshop ? bindWorkshopLineage(candidates, group, state) : undefined;
       if (lineage?.status === "UNKNOWN" && touchesWorkshop(group))
@@ -831,6 +836,8 @@ function buildCanonicalAdmission(
       if (dormantPossession) return dormantPossession;
       const dormantRelease = dormantReleaseViolation(group);
       if (dormantRelease) return dormantRelease;
+      const dormantOccupancy = dormantOccupancyViolation(group);
+      if (dormantOccupancy) return dormantOccupancy;
       const fence = msFenceCheck(group, state);
       if (fence) return fence;
       // F-014B B2 W2: the common fence runs before every key, value and owner rule, for every owner including the extension owners.
@@ -1220,6 +1227,14 @@ function dormantReleaseViolation(group: CommitGroup): Rejection | null {
     : reject("KEY_NOT_ADMITTED", "dormant workshop pickup release surface", { key });
 }
 
+/** P5 S2: the one refusal of the dormant Population workshop pickup occupancy surface (the commit core applies the same predicate before any admission). */
+function dormantOccupancyViolation(group: CommitGroup): Rejection | null {
+  const key = reservedPopulationWorkshopPickupOccupancyKey(group);
+  return key === undefined
+    ? null
+    : reject("KEY_NOT_ADMITTED", "dormant workshop pickup occupancy surface", { key });
+}
+
 export function legacyContractAdmission(base: WriteAdmission): WriteAdmission {
   return {
     ...(base.initializeView ? { initializeView: base.initializeView } : {}),
@@ -1423,6 +1438,11 @@ export function identityMismatch(
         gipWorkshopPickupReleaseKey(ids[0]!, ids[1]!),
         value as GipWorkshopPickupRelease,
       );
+    case "population_workshop_pickup_occupancy":
+      return populationWorkshopPickupOccupancyIdentityViolation(
+        populationWorkshopPickupOccupancyKey(ids[0]!),
+        value as PopulationWorkshopPickupOccupancy,
+      );
     case "world_pc_locus_custody":
       return v["pc_id"] === ids[0] ? null : "PC identity does not match the key";
     case "world_pc_current_viewing":
@@ -1622,10 +1642,14 @@ import {
   gipWorkshopPickupReleaseIdentityViolation,
   gipWorkshopPickupReleaseKey,
   namedActorExistenceBasisKey,
+  populationWorkshopPickupOccupancyIdentityViolation,
+  populationWorkshopPickupOccupancyKey,
   reservedGipWorkshopPickupReleaseKey,
+  reservedPopulationWorkshopPickupOccupancyKey,
   reservedWorldWorkshopPickupPossessionKey,
   worldWorkshopPickupPossessionIdentityViolation,
   type GipWorkshopPickupRelease,
+  type PopulationWorkshopPickupOccupancy,
   type WorldWorkshopPickupPossession,
 } from "@immortalis/contracts";
 import { msActorGroupCheck } from "../ms-setup/admission.ts";
