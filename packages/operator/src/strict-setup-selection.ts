@@ -1,4 +1,5 @@
-import { lstatSync, readdirSync, realpathSync } from "node:fs";
+import { constants, lstatSync, readdirSync, realpathSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import {
@@ -35,6 +36,7 @@ export type StrictSetupSelection = z.infer<typeof selectionSchema>;
 export type StrictSetupSelectionRead =
   | { readonly state: "VALID"; readonly record: StrictSetupSelection }
   | { readonly state: "MISSING" | "CORRUPT" | "CONFLICTING" | "AMBIGUOUS" };
+type SelectionCreate = "CREATED" | "REFUSED" | "UNKNOWN_OUTCOME";
 
 type HostTuple = Pick<RunnerPin, "key_id" | "public_key" | "driver_id" | "driver_config_hash">;
 export const strictSetupHostTupleHash = (tuple: HostTuple): string =>
@@ -78,18 +80,35 @@ function directoryPresent(dir: string): boolean {
   }
 }
 
+async function syncSelectionDirectory(dir: string): Promise<void> {
+  // Open an existing directory. A lost directory must never be recreated by the barrier.
+  const handle = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
 /** The record is outside the package, in its fixed operator sidecar even when an ordinary command overrides its intent directory. */
 export class StrictSetupSelectionStore {
   readonly #campaignDir: string;
   readonly #dir: string;
   readonly #macKey: Buffer;
   readonly #fs: FsOps;
+  readonly #syncDirectory: (dir: string) => Promise<void>;
 
-  constructor(campaignDir: string, macKey: Buffer, fs: FsOps = nodeFs) {
+  constructor(
+    campaignDir: string,
+    macKey: Buffer,
+    fs: FsOps = nodeFs,
+    syncDirectory = syncSelectionDirectory,
+  ) {
     this.#campaignDir = resolveCampaign(resolve(campaignDir));
     this.#dir = selectionDirectory(this.#campaignDir);
     this.#macKey = macKey;
     this.#fs = fs;
+    this.#syncDirectory = syncDirectory;
   }
 
   #protectedStore(fs: FsOps): ProtectedStore {
@@ -101,31 +120,54 @@ export class StrictSetupSelectionStore {
     });
   }
 
-  /** Trusted startup only. There is no overwrite, repair or delete path. */
-  async create(record: StrictSetupSelection): Promise<boolean> {
+  /** Trusted startup only. UNKNOWN_OUTCOME requires inspection. There is no overwrite, repair or delete path. */
+  async create(record: StrictSetupSelection): Promise<SelectionCreate> {
     const parsed = selectionSchema.safeParse(record);
-    if (!parsed.success) return false;
+    if (!parsed.success) return "REFUSED";
+    let publicationAttempted = false;
     try {
       // Only a new identity can be selected. An open, partial, or completed package cannot be re-selected.
       try {
-        if (readdirSync(this.#campaignDir).length > 0) return false;
+        if (readdirSync(this.#campaignDir).length > 0) return "REFUSED";
       } catch (error) {
-        if (!missing(error)) return false;
+        if (!missing(error)) return "REFUSED";
       }
       const parent = dirname(this.#dir);
+      // Recursive mkdir can also create a previously absent campaign ancestor. Sync bottom-up
+      // through its first existing ancestor, as well as the fixed selection and operator directories.
+      const dirs = [this.#dir, parent];
+      for (let dir = dirname(parent); ; dir = dirname(dir)) {
+        dirs.push(dir);
+        try {
+          lstatSync(dir);
+          break;
+        } catch (error) {
+          if (!missing(error)) throw error;
+        }
+      }
       if (!directoryPresent(parent)) ensureOperatorStateDirectory(parent);
-      if (!directoryPresent(parent)) return false;
+      if (!directoryPresent(parent)) return "REFUSED";
       if (!directoryPresent(this.#dir)) ensureOperatorStateDirectory(this.#dir);
-      if (readSlot(this.#dir) !== "MISSING") return false;
+      if (readSlot(this.#dir) !== "MISSING") return "REFUSED";
       // The existing store seals canonical JSON. Choose a single on-disk representation for this lane.
       const store = this.#protectedStore({
         ...this.#fs,
-        createExclusive: (path, data) =>
-          this.#fs.createExclusive(path, canonicalJson(JSON.parse(data))),
+        createExclusive: (path, data) => {
+          const bytes = canonicalJson(JSON.parse(data));
+          publicationAttempted = true;
+          return this.#fs.createExclusive(path, bytes);
+        },
       });
-      return (await store.create(NAME, parsed.data)).ok;
+      const created = await store.create(NAME, parsed.data);
+      if (!created.ok) {
+        return created.error.code === "STORE_EXISTS" || !publicationAttempted
+          ? "REFUSED"
+          : "UNKNOWN_OUTCOME";
+      }
+      for (const dir of dirs) await this.#syncDirectory(dir);
+      return (await this.read(parsed.data)).state === "VALID" ? "CREATED" : "UNKNOWN_OUTCOME";
     } catch {
-      return false;
+      return publicationAttempted ? "UNKNOWN_OUTCOME" : "REFUSED";
     }
   }
 
@@ -227,8 +269,15 @@ export async function strictSetupRefuses(
 export async function ordinarySetupRefused(
   campaignDir: string,
   campaignId: string,
+  verified?: CanonicalCampaign,
 ): Promise<boolean> {
   try {
+    if (verified) {
+      return (
+        verified.store.head().campaign_id !== campaignId ||
+        (await strictSetupRefuses(verified, campaignDir))
+      );
+    }
     if (readSlot(selectionDirectory(campaignDir)) !== "MISSING") return true;
     try {
       lstatSync(campaignDir);
@@ -239,10 +288,7 @@ export async function ordinarySetupRefused(
     const opened = await CanonicalCampaign.open(campaignDir);
     if (!opened.ok) return true;
     try {
-      return (
-        opened.value.store.head().campaign_id !== campaignId ||
-        (await strictSetupRefuses(opened.value, campaignDir))
-      );
+      return await ordinarySetupRefused(campaignDir, campaignId, opened.value);
     } finally {
       await opened.value.close();
     }

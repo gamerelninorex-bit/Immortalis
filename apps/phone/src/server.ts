@@ -31,6 +31,7 @@ import {
   contractSha,
   readCharacter,
   readbackOf,
+  STRICT_SETUP_BLOCKER,
   type CharacterIdentity,
   type CharacterOutcome,
   type CharacterState,
@@ -104,6 +105,7 @@ import {
   readRoute,
   stageOutcome,
   type RouteFacts,
+  type RouteRead,
   type StageOutcome,
 } from "./route-evidence.ts";
 import {
@@ -545,8 +547,13 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   const UNKNOWN_STATUS = /STATUS \S*(OUTCOME_UNKNOWN|RECONCILIATION_REQUIRED)\b/;
 
   const refuse = (status: number, reason: string): Launch => ({ ok: false, status, reason });
-  const openingUnavailable = () => refuse(409, "This setup action is not available.");
+  const openingUnavailable = () => refuse(409, STRICT_SETUP_BLOCKER.detail);
   const openingBlocked = () => ordinarySetupRefused(config.campaignDir, config.campaignId);
+  // A setup package can have canon before an ordinary setting pin exists. The normal
+  // reader cannot open that case. It already refuses dispatch, but distinguish strict setup.
+  const strictReadRefused = async (read: RouteRead | CharacterState) =>
+    (read.kind === "BLOCKED" && read.code === STRICT_SETUP_BLOCKER.code) ||
+    (read.kind === "NO_SETTING" && (await openingBlocked()));
   const openingCommands = new Set([
     CHARACTER_COMMAND,
     "establish-character-locus",
@@ -1668,7 +1675,6 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       );
     launching = true;
     try {
-      if (req.kind === "PLACE" && (await openingBlocked())) return openingUnavailable();
       // the trusted operator may have inspected, replaced or removed the durable record: it is read afresh, never taken from memory
       const again = readPending(config);
       pending = again.kind === "PENDING" ? again.pending : null;
@@ -1702,8 +1708,16 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       }
       const read = readCharacterRecord(config);
       if (read.kind === "UNREADABLE") return refuse(409, CHARACTER_WORDS_BLOCKER);
-      const st: CharacterState = await rec.readCharacter(config);
+      const setupEntry =
+        req.kind === "PLACE" ? "PLACE" : req.kind === "RESUME" ? "RETAINED_PLACE" : undefined;
+      const st: CharacterState = await rec.readCharacter(config, setupEntry);
       if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+      if (
+        setupEntry &&
+        (setupEntry === "PLACE" || st.kind === "BLOCKED") &&
+        (await strictReadRefused(st))
+      )
+        return openingUnavailable();
       if (st.kind === "NO_SETTING")
         return refuse(
           409,
@@ -1894,7 +1908,6 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           };
           // the release is finished from exactly what was kept: it needs the referee's classification evidence the player already saw
         } else if (st.kind === "RELEASED_UNBOUND") {
-          if (await openingBlocked()) return openingUnavailable();
           const statement = held?.placement?.statement;
           if (statement === undefined)
             return refuse(
@@ -2266,11 +2279,15 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             );
           request = retained;
         } else request = req;
-        if (openingStages.has(request.kind) && (await openingBlocked()))
-          return openingUnavailable();
+        const setupEntry = openingStages.has(request.kind);
         const coverage = await refereeCoverage(config);
-        const read = await readRoute(config, (facts) => probeFor(config, facts, request));
+        const read = await readRoute(
+          config,
+          (facts) => probeFor(config, facts, request),
+          setupEntry,
+        );
         if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+        if (setupEntry && (await strictReadRefused(read))) return openingUnavailable();
         if (read.kind !== "OPEN") return refuse(409, unreadable(read));
         if (read.route.character.kind === "BOUND") {
           const c = read.route.character;
@@ -2724,22 +2741,32 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       return !closing;
     };
     const chain = async () => {
-      if (await openingBlocked()) {
-        reviews.opening = { state: "BLOCKED", detail: "This setup action is not available." };
-        return;
-      }
       reviews.opening = {
         state: "REALIZING",
         detail: "Realizing the accepted opening through its existing owners.",
       };
       if (unresolvedOutcome && pending?.stage) {
+        // A grouped restart can resume stages that are also available outside opening.
+        if (await openingBlocked()) {
+          reviews.opening = { state: "BLOCKED", detail: STRICT_SETUP_BLOCKER.detail };
+          return;
+        }
         if (!(await waitRun(await launchStageWork({ kind: "RESUME" }, internal)))) return;
       }
-      const st = await rec.readCharacter(config);
+      let current = await rec.readCharacter(config, "GROUPED");
+      if (await strictReadRefused(current)) {
+        reviews.opening = { state: "BLOCKED", detail: STRICT_SETUP_BLOCKER.detail };
+        return;
+      }
+      const st = current;
       if (st.kind === "KEPT_UNRELEASED" || st.kind === "NONE") {
         if (!(await waitRun(await launchCharacterWork({ kind: "RESUME" }, internal)))) return;
+        current = await rec.readCharacter(config, "GROUPED");
+        if (await strictReadRefused(current)) {
+          reviews.opening = { state: "BLOCKED", detail: STRICT_SETUP_BLOCKER.detail };
+          return;
+        }
       }
-      const current = await rec.readCharacter(config);
       if (current.kind === "RELEASED_UNBOUND") {
         if (
           !(await waitRun(
@@ -2753,7 +2780,10 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       } else if (current.kind !== "BOUND") {
         reviews.opening = {
           state: "BLOCKED",
-          detail: "No accepted released character is available to place.",
+          detail:
+            current.kind === "UNAVAILABLE"
+              ? current.detail
+              : "No accepted released character is available to place.",
         };
         return;
       }
