@@ -7,9 +7,12 @@ import { P5_S2_CATALOGUE } from "../support/p5-s2-scoped-deltas.ts";
 import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUE,
+  SET_1_STRICT_S1_CATALOGUES,
   SET_1_STRICT_S1_CHANGED_SOURCE_PATHS,
   SET_1_STRICT_S1_PACKAGE_PATHS,
   SET_1_STRICT_S1_NEW_SOURCE_PATHS,
+  SET_1_STRICT_S1_REVIEWED_CATALOGUE,
+  SET_1_STRICT_S1_REVIEWED_HEAD,
 } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
 
@@ -47,12 +50,12 @@ describe("SET-1 strict setup S1 source custody", () => {
     const expected = [
       ...SET_1_STRICT_S1_CHANGED_SOURCE_PATHS.map((path) => `M\t${path}`),
       ...SET_1_STRICT_S1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
-      `A\t${manifestPath(SET_1_STRICT_S1_CATALOGUE)}`,
+      ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `A\t${manifestPath(digest)}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(expected.sort());
   });
 
-  it("keeps every predecessor catalogue identical and moves the current pointer once", () => {
+  it("keeps the dispatch archive and the reviewed S1 manifest identical and pins the repaired pointer", () => {
     const archived = lines(
       git("ls-tree", "-r", "--name-only", SET_1_STRICT_S1_BASE, "--", directory),
     );
@@ -64,7 +67,13 @@ describe("SET-1 strict setup S1 source custody", () => {
     const currentArchive = readdirSync(directory)
       .map((name) => `${directory}/${name}`)
       .sort();
-    expect(currentArchive).toEqual([...archived, manifestPath(SET_1_STRICT_S1_CATALOGUE)].sort());
+    expect(currentArchive).toEqual(
+      [...archived, ...SET_1_STRICT_S1_CATALOGUES.map(manifestPath)].sort(),
+    );
+    const reviewed = manifestPath(SET_1_STRICT_S1_REVIEWED_CATALOGUE);
+    expect(readFileSync(reviewed)).toEqual(
+      execFileSync("git", ["show", `${SET_1_STRICT_S1_REVIEWED_HEAD}:${reviewed}`]),
+    );
     expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S1_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));

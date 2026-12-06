@@ -1,6 +1,7 @@
 import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUE,
+  SET_1_STRICT_S1_CATALOGUES,
   SET_1_STRICT_S1_PACKAGE_PATHS,
 } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
@@ -63,7 +64,7 @@ describe("R4-G3a scoped source custody", () => {
         git("diff", "--name-only", "--diff-filter=DMRT", SET_1_STRICT_S1_BASE, "--", directory),
       ),
     ]).toEqual([]);
-    // G's manifest and the one manifest from each declared P5 and SET-1 successor rotation.
+    // G's manifest and the declared P5 and SET-1 successor manifests.
     expect(
       readdirSync(directory)
         .filter((name) => !archived.has(`${directory}/${name}`))
@@ -74,7 +75,7 @@ describe("R4-G3a scoped source custody", () => {
         `${P5_S0_CATALOGUE}.json`,
         `${P5_S1_CATALOGUE}.json`,
         `${P5_S2_CATALOGUE}.json`,
-        `${SET_1_STRICT_S1_CATALOGUE}.json`,
+        ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `${digest}.json`),
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);

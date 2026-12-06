@@ -4,10 +4,19 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 
 export const SET_1_STRICT_S1_BASE = "e7e618391621eb42286a2582ac4f554b0c8ac5f2";
-export const SET_1_STRICT_S1_CATALOGUE =
+export const SET_1_STRICT_S1_REVIEWED_HEAD = "f627ad5326ff902e7c66789b76c9984144affb82";
+export const SET_1_STRICT_S1_REVIEWED_CATALOGUE =
   "0820a85c8cf5af0a49029efb869a881c5543af52d69723705416f655bd934c81";
+export const SET_1_STRICT_S1_CATALOGUE =
+  "73d9976988abc715db281738aa76a97f73d428063a1ee2878d56430e2a6f3c98";
+export const SET_1_STRICT_S1_CATALOGUES = [
+  SET_1_STRICT_S1_REVIEWED_CATALOGUE,
+  SET_1_STRICT_S1_CATALOGUE,
+] as const;
 
 export const SET_1_STRICT_S1_CHANGED_SOURCE_PATHS: readonly string[] = [
+  "apps/phone/src/character-evidence.ts",
+  "apps/phone/src/route-evidence.ts",
   "apps/phone/src/server.ts",
   "packages/engine/src/gm-wait-catalogue-current.ts",
   "packages/operator/src/index.ts",
@@ -24,7 +33,9 @@ export const SET_1_STRICT_S1_NEW_SOURCE_PATHS: readonly string[] = [
 export const SET_1_STRICT_S1_PACKAGE_PATHS: readonly string[] = [
   ...SET_1_STRICT_S1_CHANGED_SOURCE_PATHS,
   ...SET_1_STRICT_S1_NEW_SOURCE_PATHS,
-  `packages/engine/gm-wait-catalogue/manifests/${SET_1_STRICT_S1_CATALOGUE}.json`,
+  ...SET_1_STRICT_S1_CATALOGUES.map(
+    (digest) => `packages/engine/gm-wait-catalogue/manifests/${digest}.json`,
+  ),
 ];
 
 export const SET_1_STRICT_S1_NEW_OPERATOR_MODULES = SET_1_STRICT_S1_NEW_SOURCE_PATHS.filter(

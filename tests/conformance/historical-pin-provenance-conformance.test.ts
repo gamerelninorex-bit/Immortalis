@@ -10,7 +10,7 @@
 //   4. present-day identities are stated only in tests/support/present-day-identities.ts, and the table matches the working tree;
 //   5. a contemporary hash substituted into a historical assertion is caught, and the genuine historical values are not flagged.
 import {
-  SET_1_STRICT_S1_CATALOGUE,
+  SET_1_STRICT_S1_CATALOGUES,
   SET_1_STRICT_S1_PACKAGE_PATHS,
 } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../../packages/engine/src/pc-collection/rules.ts";
@@ -962,7 +962,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       P5_S0_CATALOGUE,
       P5_S1_CATALOGUE,
       P5_S2_CATALOGUE,
-      SET_1_STRICT_S1_CATALOGUE,
+      ...SET_1_STRICT_S1_CATALOGUES,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

@@ -1,6 +1,7 @@
 import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUE,
+  SET_1_STRICT_S1_CATALOGUES,
   SET_1_STRICT_S1_PACKAGE_PATHS,
 } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
@@ -79,7 +80,7 @@ describe("P5 S2 scoped source custody", () => {
     ).toEqual(
       [
         `${directory}/${P5_S2_CATALOGUE}.json`,
-        `${directory}/${SET_1_STRICT_S1_CATALOGUE}.json`,
+        ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `${directory}/${digest}.json`),
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);
