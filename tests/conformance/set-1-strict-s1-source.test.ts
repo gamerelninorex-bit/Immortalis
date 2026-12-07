@@ -71,9 +71,11 @@ describe("SET-1 strict setup S1 source custody", () => {
       [...archived, ...SET_1_STRICT_S1_CATALOGUES.map(manifestPath)].sort(),
     );
     const reviewed = manifestPath(SET_1_STRICT_S1_REVIEWED_CATALOGUE);
-    expect(readFileSync(reviewed)).toEqual(
-      execFileSync("git", ["show", `${SET_1_STRICT_S1_REVIEWED_HEAD}:${reviewed}`]),
-    );
+    const reviewedBytes = execFileSync("git", [
+      "show",
+      `${SET_1_STRICT_S1_REVIEWED_HEAD}:${reviewed}`,
+    ]);
+    expect(readFileSync(reviewed).equals(reviewedBytes), reviewed).toBe(true);
     expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S1_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
