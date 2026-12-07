@@ -1,3 +1,8 @@
+import {
+  SET_1_STRICT_S1_BASE,
+  SET_1_STRICT_S1_CATALOGUES,
+  SET_1_STRICT_S1_PACKAGE_PATHS,
+} from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -26,7 +31,7 @@ describe("R4-G3a scoped source custody", () => {
       ),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    // G's own scope, plus the later P5 S0, S1, S2 and S3 slices' declared paths (tests/support/p5-s{0,1,2,3}-scoped-deltas.ts): any other path still fails
+    // G's own scope, plus the later P5 S0, S1, S2 and S3 slices' declared paths (tests/support/p5-s{0,1,2,3}-scoped-deltas.ts) and the SET-1 strict setup S1 successor: any other path still fails
     expect([...actual].sort()).toEqual(
       [
         ...new Set([
@@ -35,6 +40,7 @@ describe("R4-G3a scoped source custody", () => {
           ...P5_S1_PACKAGE_PATHS,
           ...P5_S2_PACKAGE_PATHS,
           ...P5_S3_PACKAGE_PATHS,
+          ...SET_1_STRICT_S1_PACKAGE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),
@@ -53,10 +59,13 @@ describe("R4-G3a scoped source custody", () => {
     const archived = new Set(
       paths(git("ls-tree", "-r", "--name-only", HEALTH_G_BASE, "--", directory)),
     );
-    expect(
-      paths(git("diff", "--name-only", "--diff-filter=DMRT", HEALTH_G_BASE, "--", directory)),
-    ).toEqual([]);
-    // G's manifest, then the one manifest each of the later P5 S0, S1, S2 and S3 rotations (G's stays retained and byte-identical: the diff above is empty)
+    expect([
+      ...paths(git("diff", "--name-only", "--diff-filter=DMRT", HEALTH_G_BASE, "--", directory)),
+      ...paths(
+        git("diff", "--name-only", "--diff-filter=DMRT", SET_1_STRICT_S1_BASE, "--", directory),
+      ),
+    ]).toEqual([]);
+    // G's manifest, then the declared P5 (S0, S1, S2, S3) and SET-1 successor manifests (G's stays retained and byte-identical: the diffs above are empty)
     expect(
       readdirSync(directory)
         .filter((name) => !archived.has(`${directory}/${name}`))
@@ -67,6 +76,7 @@ describe("R4-G3a scoped source custody", () => {
         `${P5_S0_CATALOGUE}.json`,
         `${P5_S1_CATALOGUE}.json`,
         `${P5_S2_CATALOGUE}.json`,
+        ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `${digest}.json`),
         `${P5_S3_CATALOGUE}.json`,
       ].sort(),
     );

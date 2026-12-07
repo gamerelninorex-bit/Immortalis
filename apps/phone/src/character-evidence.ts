@@ -12,6 +12,7 @@ import {
   defaultOperatorDir,
   judgeStatement,
   mirrorItems,
+  ordinarySetupRefused,
   releaseProblems,
   verifyLocalOperator,
   type CharacterDraft,
@@ -278,18 +279,35 @@ export async function openCharacterCampaign(
   return { ok: true, campaign: opened.value, pin: pin.value, keep: kept.value, uid, stateDir };
 }
 
+export const STRICT_SETUP_BLOCKER = {
+  kind: "BLOCKED",
+  code: "STRICT_SETUP",
+  detail: "This setup action is not available.",
+} as const;
+
 /**
  * Reads the campaign afresh (an owner-verified open) and reports what it holds of the character, against the VERIFIED original setting
  * (the world and locus are the retained confirmation identity's, never guessed). A lock held by another process, an unreadable record
  * or a package that cannot be verified is UNAVAILABLE ("neither done nor not done"); anything present but not reconcilable is BLOCKED and
- * is never adopted, repaired or deleted.
+ * is never adopted, repaired or deleted. Setup entry also checks the strict route on this same verified open.
  */
-export async function readCharacter(config: PhoneConfig): Promise<CharacterState> {
+export async function readCharacter(
+  config: PhoneConfig,
+  setupEntry?: "PLACE" | "RETAINED_PLACE" | "GROUPED",
+): Promise<CharacterState> {
   const open = await openCharacterCampaign(config);
   if (!open.ok) return open.state;
   const { campaign } = open;
   try {
-    return characterStateOf(campaign, config, open.pin, open.keep);
+    const state = characterStateOf(campaign, config, open.pin, open.keep);
+    if (
+      setupEntry &&
+      (setupEntry !== "RETAINED_PLACE" || state.kind === "RELEASED_UNBOUND") &&
+      (await ordinarySetupRefused(config.campaignDir, config.campaignId, campaign))
+    ) {
+      return STRICT_SETUP_BLOCKER;
+    }
+    return state;
   } catch {
     return unavailable("READ_FAILED", "the campaign could not be read now");
   } finally {

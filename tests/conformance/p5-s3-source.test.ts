@@ -17,18 +17,24 @@ import {
   PopulationWorkshopPickupOccupancySchema,
   ReconciliationCloseSchema,
 } from "@immortalis/contracts";
-import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import {
+  GM_WAIT_CATALOGUE_CURRENT_SHA256,
+  GM_WAIT_CATALOGUE_RETAINED_SHA256,
+} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { ALL_FACT_KINDS } from "../../packages/engine/src/owners/registry.ts";
 import * as kernel from "../../packages/engine/src/population/p5-q13-accounting.ts";
 import {
   P5_S3_BASE,
   P5_S3_CATALOGUE,
+  P5_S3_DISPATCH_BASE,
   P5_S3_KERNEL_PATH,
   P5_S3_NEW_TEST_PATHS,
   P5_S3_PACKAGE_PATHS,
   P5_S3_PREVIOUS_CATALOGUE,
   P5_S3_RETAINED_TEST_PATHS,
+  P5_S3_SUPERSEDED_PR_ONLY_CATALOGUES,
 } from "../support/p5-s3-scoped-deltas.ts";
+import { SET_1_STRICT_S1_CATALOGUE } from "../support/set-1-strict-s1-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const POPULATION = ALL_FACT_KINDS.filter((k) => k.owner === "population");
@@ -229,10 +235,13 @@ describe("P5 S3 scoped source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "tools/check-spec.ts",
     ])
-      expect(readFileSync(file), file).toEqual(git("show", `${P5_S3_BASE}:${file}`));
-    expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
-      git("rev-parse", `${P5_S3_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
-    );
+      // byte-identical to the re-pinned main AND to the dispatch base: the integration changed neither
+      for (const base of [P5_S3_BASE, P5_S3_DISPATCH_BASE])
+        expect(readFileSync(file), `${file} @ ${base}`).toEqual(git("show", `${base}:${file}`));
+    for (const base of [P5_S3_BASE, P5_S3_DISPATCH_BASE])
+      expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim(), base).toBe(
+        git("rev-parse", `${base}:spec/f027/spec-lock.json`).toString("utf8").trim(),
+      );
     expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(
       createHash("sha256").update(readFileSync("spec/f027/spec-lock.json")).digest("hex"),
     );
@@ -278,6 +287,48 @@ describe("P5 S3 scoped source custody", () => {
     ).toEqual([`${directory}/${P5_S3_CATALOGUE}.json`]);
     expect(archived).toContain(`${directory}/${P5_S3_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
+  });
+});
+
+describe("P5 S3 re-pin to main after SET-1 strict setup S1, and the superseded PR-only catalogue identities", () => {
+  it("keeps the dispatch base as historical evidence: it is an ancestor of the re-pinned main, and everything it archived is still byte-identical there", () => {
+    expect(P5_S3_DISPATCH_BASE).toBe("e7e618391621eb42286a2582ac4f554b0c8ac5f2");
+    expect(P5_S3_BASE).not.toBe(P5_S3_DISPATCH_BASE);
+    // throws (non-zero exit) if the dispatch base is not an ancestor of the re-pinned base
+    git("merge-base", "--is-ancestor", P5_S3_DISPATCH_BASE, P5_S3_BASE);
+    expect(
+      paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S3_DISPATCH_BASE, "--", directory)),
+    ).toEqual([]);
+  });
+
+  it("chains the catalogue after SET-1's: S3's previous identity is SET-1's current one, and both of SET-1's manifests stay retained", () => {
+    expect(P5_S3_PREVIOUS_CATALOGUE).toBe(SET_1_STRICT_S1_CATALOGUE);
+    expect(
+      git("show", `${P5_S3_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).toString(
+        "utf8",
+      ),
+    ).toContain(`"${P5_S3_PREVIOUS_CATALOGUE}"`);
+    expect(P5_S3_CATALOGUE).not.toBe(P5_S3_PREVIOUS_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S3_PREVIOUS_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S3_CATALOGUE);
+  });
+
+  it("treats the earlier PR-only catalogue identities as superseded, not as accepted main history: absent from main, from the archive, from the retained list, and not the current identity", () => {
+    expect(P5_S3_SUPERSEDED_PR_ONLY_CATALOGUES).toHaveLength(2);
+    const onDisk = readdirSync(directory);
+    for (const digest of P5_S3_SUPERSEDED_PR_ONLY_CATALOGUES) {
+      // never merged: not at the re-pinned main, and not at the dispatch base
+      for (const base of [P5_S3_BASE, P5_S3_DISPATCH_BASE])
+        expect(
+          () => git("cat-file", "-e", `${base}:${directory}/${digest}.json`),
+          `${digest} @ ${base}`,
+        ).toThrow();
+      // not carried forward: no manifest file, no retained entry, not the pointer
+      expect(onDisk, digest).not.toContain(`${digest}.json`);
+      expect(GM_WAIT_CATALOGUE_RETAINED_SHA256, digest).not.toContain(digest);
+      expect(GM_WAIT_CATALOGUE_CURRENT_SHA256, digest).not.toBe(digest);
+      expect(P5_S3_CATALOGUE, digest).not.toBe(digest);
+    }
   });
 });
 

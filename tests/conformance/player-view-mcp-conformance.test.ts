@@ -14,9 +14,14 @@ import { PROTOCOL_OP_READ_CURRENT_OBSERVATION_GLANCE } from "@immortalis/contrac
 import { code, gates, lock, register } from "../support/f027.ts";
 import { PROTOCOL_ONLY_EVENT_SIGNAL_READ, protocolIndexExports } from "../support/protocol.ts";
 
+import {
+  beforeStrictSetupS1,
+  SET_1_STRICT_S1_NEW_OPERATOR_MODULES,
+} from "../support/set-1-strict-s1-scoped-deltas.ts";
+
 const sha = (file: string) =>
   createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
+    .update(beforeStrictSetupS1(file).toString("utf8").replace(/\r\n/g, "\n"), "utf8")
     .digest("hex");
 const walk = (d: string): string[] =>
   readdirSync(d, { withFileTypes: true }).flatMap((e) =>
@@ -165,6 +170,7 @@ describe("existing owners, the gateway, the referee surface and the specificatio
         "protected-store.ts",
         "request-host-binding.ts",
         ...NEW_MODULES,
+        ...SET_1_STRICT_S1_NEW_OPERATOR_MODULES,
       ].sort(),
     );
     expect(readdirSync("packages/protocol/src").sort()).toEqual([

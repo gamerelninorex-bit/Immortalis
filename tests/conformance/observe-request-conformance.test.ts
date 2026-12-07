@@ -13,9 +13,14 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { lock } from "../support/f027.ts";
 
+import {
+  beforeStrictSetupS1,
+  SET_1_STRICT_S1_NEW_OPERATOR_MODULES,
+} from "../support/set-1-strict-s1-scoped-deltas.ts";
+
 const sha = (file: string) =>
   createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
+    .update(beforeStrictSetupS1(file).toString("utf8").replace(/\r\n/g, "\n"), "utf8")
     .digest("hex");
 
 /** Byte-identical to the base d5d6ce5: the slice consumes or stands beside every one of these, and edits none. */
@@ -176,6 +181,7 @@ describe("existing owners, the gateway, the read transport, the referee surface 
         "protected-store.ts",
         "request-host-binding.ts",
         ...NEW_MODULES,
+        ...SET_1_STRICT_S1_NEW_OPERATOR_MODULES,
         ...ADVANCE_MODULES,
       ].sort(),
     );

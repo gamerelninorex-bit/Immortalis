@@ -2,6 +2,7 @@
 // P5 S1 WITNESSES. Everything here is a refusal or an identity witness of the DORMANT typed GIP workshop pickup release surface. Nothing
 // writes the kind, nothing here is a positive release, and the values used (tests/support/p5-s1-release-fixture.ts) are NONCANONICAL shape
 // fixtures: no profile was adopted, no message was signed and no original exercise exists behind any pin.
+import { SET_1_STRICT_S1_CATALOGUE } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -748,14 +749,13 @@ describe("S1 checkpoint identity: the verifier segment is additive and the selec
 });
 
 describe("S1 catalogue rotation: histories recorded under every previous catalogue keep resolving", () => {
-  it("rotated the current catalogue once, to the one S1 names, and keeps every retained manifest (S2 and S3 later rotate onward from it)", () => {
+  it("rotated the current catalogue once, to the one S1 names, and keeps every retained manifest (later P5 and SET-1 rotations follow)", () => {
     expect(P5_S1_PREVIOUS_CATALOGUE).not.toBe(P5_S1_CATALOGUE);
-    // S1's catalogue is retained and byte-identical; the latest slice's rotation (S3's) is the current one, and S2's is retained
+    // S1's catalogue is retained and byte-identical; the latest rotation (S3's, onward from SET-1 strict setup S1) is the current one, and S2's and SET-1's are retained
     expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
-    expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
-      `${P5_S2_CATALOGUE}.json`,
-    );
     const retained = readdirSync("packages/engine/gm-wait-catalogue/manifests");
+    expect(retained).toContain(`${P5_S2_CATALOGUE}.json`);
+    expect(retained).toContain(`${SET_1_STRICT_S1_CATALOGUE}.json`);
     expect(retained).toContain(`${P5_S0_PREVIOUS_CATALOGUE}.json`);
     expect(retained).toContain(`${P5_S1_PREVIOUS_CATALOGUE}.json`);
     expect(retained).toContain(`${P5_S1_CATALOGUE}.json`);

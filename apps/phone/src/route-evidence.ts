@@ -18,6 +18,7 @@ import {
   pcClarificationIdOf,
   pcDelegationMirror,
 } from "@immortalis/engine";
+import { ordinarySetupRefused } from "@immortalis/operator";
 import { custodyProblems } from "../../../packages/operator/src/original-pc-locus.ts";
 import { ClosedSettingSchema } from "../../../packages/operator/src/closed-setting.ts";
 import type { KeepRecord } from "../../../packages/operator/src/original-pc-keep.ts";
@@ -25,6 +26,7 @@ import { readLocality, type LocalityReadback } from "./locality-evidence.ts";
 import {
   characterStateOf,
   openCharacterCampaign,
+  STRICT_SETUP_BLOCKER,
   type CharacterState,
 } from "./character-evidence.ts";
 import type { PhoneConfig } from "./config.ts";
@@ -151,6 +153,7 @@ export type RouteFactsRead = Omit<RouteFacts, "landed">;
 export async function readRoute(
   config: PhoneConfig,
   probe: RouteProbe | ((facts: RouteFactsRead) => RouteProbe) = {},
+  setupEntry = false,
 ): Promise<RouteRead> {
   const open = await openCharacterCampaign(config, BUILD_ID);
   if (!open.ok) {
@@ -162,6 +165,8 @@ export async function readRoute(
   }
   const { campaign, keep } = open;
   try {
+    if (setupEntry && (await ordinarySetupRefused(config.campaignDir, config.campaignId, campaign)))
+      return STRICT_SETUP_BLOCKER;
     const character = characterStateOf(campaign, config, open.pin, keep);
     if (character.kind === "NO_SETTING") return { kind: "NO_SETTING", detail: character.detail };
     if (character.kind === "BLOCKED" || character.kind === "UNAVAILABLE")

@@ -3,6 +3,7 @@
 // Nothing writes the kind, nothing here is a positive registration, and the values used (tests/support/p5-s2-occupancy-fixture.ts) are
 // NONCANONICAL shape fixtures: no profile was adopted, no duration was authored, no election was accepted and no original possession
 // receipt exists behind any pin. A structurally valid fixture proves no receipt and publishes nothing: every attempt to publish one refuses.
+import { SET_1_STRICT_S1_CATALOGUE } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -833,9 +834,9 @@ describe("S2 checkpoint identity: the verifier segment is additive and the selec
 });
 
 describe("S2 catalogue rotation: histories recorded under every previous catalogue keep resolving", () => {
-  it("rotates the current catalogue once, to the one S2 names, and keeps every retained manifest (S3 later rotates onward from it)", () => {
+  it("keeps S2's catalogue and every predecessor while later rotations advance the current pointer (SET-1's, then S3's)", () => {
     expect(P5_S2_PREVIOUS_CATALOGUE).not.toBe(P5_S2_CATALOGUE);
-    // S2's catalogue is retained and byte-identical; the latest slice's rotation (S3's) is the current one
+    // S2's and SET-1 strict setup S1's catalogues are retained and byte-identical; the latest slice's rotation (S3's) is the current one
     expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
     const retained = readdirSync("packages/engine/gm-wait-catalogue/manifests");
     for (const sha of [
@@ -843,6 +844,7 @@ describe("S2 catalogue rotation: histories recorded under every previous catalog
       P5_S1_PREVIOUS_CATALOGUE,
       P5_S2_PREVIOUS_CATALOGUE,
       P5_S2_CATALOGUE,
+      SET_1_STRICT_S1_CATALOGUE,
     ])
       expect(retained).toContain(`${sha}.json`);
   });

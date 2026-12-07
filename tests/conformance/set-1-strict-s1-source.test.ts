@@ -1,0 +1,118 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { P5_S2_CATALOGUE } from "../support/p5-s2-scoped-deltas.ts";
+import { P5_S3_CATALOGUE, P5_S3_NEW_SOURCE_PATHS } from "../support/p5-s3-scoped-deltas.ts";
+import {
+  SET_1_STRICT_S1_BASE,
+  SET_1_STRICT_S1_CATALOGUE,
+  SET_1_STRICT_S1_CATALOGUES,
+  SET_1_STRICT_S1_CHANGED_SOURCE_PATHS,
+  SET_1_STRICT_S1_PACKAGE_PATHS,
+  SET_1_STRICT_S1_NEW_SOURCE_PATHS,
+  SET_1_STRICT_S1_REVIEWED_CATALOGUE,
+  SET_1_STRICT_S1_REVIEWED_HEAD,
+} from "../support/set-1-strict-s1-scoped-deltas.ts";
+import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
+
+const directory = "packages/engine/gm-wait-catalogue/manifests";
+const manifestPath = (digest: string) => `${directory}/${digest}.json`;
+const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" });
+const lines = (text: string) => text.split("\n").filter(Boolean);
+const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+describe("SET-1 strict setup S1 source custody", () => {
+  it("allows exactly the declared additions and modifications in the live production tree", () => {
+    const roots = [
+      "apps",
+      "packages",
+      "spec",
+      "tools",
+      ".github",
+      ".dockerignore",
+      "package.json",
+      "pnpm-lock.yaml",
+    ];
+    const changed = lines(
+      git(
+        "-c",
+        "core.fileMode=false",
+        "diff",
+        "--name-status",
+        "--no-renames",
+        SET_1_STRICT_S1_BASE,
+        "--",
+        ...roots,
+      ),
+    );
+    const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
+    const expected = [
+      ...SET_1_STRICT_S1_CHANGED_SOURCE_PATHS.map((path) => `M\t${path}`),
+      ...SET_1_STRICT_S1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `A\t${manifestPath(digest)}`),
+      // P5 S3's later successor (tests/support/p5-s3-scoped-deltas.ts) adds its kernel and its own manifest; the catalogue pointer is
+      // already declared above as modified. Any other live change still fails here.
+      ...P5_S3_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+    ];
+    expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(expected.sort());
+  });
+
+  it("keeps the dispatch archive and the reviewed S1 manifest identical and pins the repaired pointer", () => {
+    const archived = lines(
+      git("ls-tree", "-r", "--name-only", SET_1_STRICT_S1_BASE, "--", directory),
+    );
+    expect(
+      lines(
+        git("diff", "--name-only", "--diff-filter=DMRT", SET_1_STRICT_S1_BASE, "--", directory),
+      ),
+    ).toEqual([]);
+    const currentArchive = readdirSync(directory)
+      .map((name) => `${directory}/${name}`)
+      .sort();
+    expect(currentArchive).toEqual(
+      [
+        ...archived,
+        ...SET_1_STRICT_S1_CATALOGUES.map(manifestPath),
+        // P5 S3's one later rotation; SET-1's two manifests stay retained and byte-identical alongside it
+        manifestPath(P5_S3_CATALOGUE),
+      ].sort(),
+    );
+    expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
+    const reviewed = manifestPath(SET_1_STRICT_S1_REVIEWED_CATALOGUE);
+    const reviewedBytes = execFileSync("git", [
+      "show",
+      `${SET_1_STRICT_S1_REVIEWED_HEAD}:${reviewed}`,
+    ]);
+    expect(readFileSync(reviewed).equals(reviewedBytes), reviewed).toBe(true);
+    // the current pointer is the latest rotation's (P5 S3's, onward from SET-1's: tests/conformance/p5-s3-source.test.ts)
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
+    for (const path of currentArchive)
+      expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
+  });
+
+  it("changes only source fingerprints for the declared runtime files", () => {
+    const read = (digest: string) =>
+      GmWaitCatalogueManifestV2Schema.parse(JSON.parse(readFileSync(manifestPath(digest), "utf8")));
+    const before = read(P5_S2_CATALOGUE);
+    const after = read(SET_1_STRICT_S1_CATALOGUE);
+    const { source_policy: previousSource, ...previousPolicy } = before.policy;
+    const { source_policy: currentSource, ...currentPolicy } = after.policy;
+    expect({ ...after, policy: currentPolicy }).toEqual({ ...before, policy: previousPolicy });
+    expect({ ...currentSource, files: [] }).toEqual({ ...previousSource, files: [] });
+    const previous = new Map(previousSource.files.map(({ path, sha256 }) => [path, sha256]));
+    const current = new Map(currentSource.files.map(({ path, sha256 }) => [path, sha256]));
+    expect([...previous.keys()].filter((path) => !current.has(path))).toEqual([]);
+    expect(
+      [...current]
+        .filter(([path, hash]) => previous.get(path) !== hash)
+        .map(([path]) => path)
+        .sort(),
+    ).toEqual(
+      SET_1_STRICT_S1_PACKAGE_PATHS.filter(
+        (path) => path.endsWith(".ts") && !path.endsWith("gm-wait-catalogue-current.ts"),
+      ).sort(),
+    );
+  });
+});
