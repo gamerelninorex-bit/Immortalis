@@ -24,6 +24,7 @@ import {
 } from "./p5-s0-scoped-deltas.ts";
 import { P5_S1_PACKAGE_PATHS, withoutP5S1Kind } from "./p5-s1-scoped-deltas.ts";
 import { P5_S2_PACKAGE_PATHS, withoutP5S2Kind } from "./p5-s2-scoped-deltas.ts";
+import { P5_S3_PACKAGE_PATHS } from "./p5-s3-scoped-deltas.ts";
 import {
   beforeStrictSetupS1,
   SET_1_STRICT_S1_PACKAGE_PATHS,
@@ -123,6 +124,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...P5_S0_PACKAGE_PATHS,
     ...P5_S1_PACKAGE_PATHS,
     ...P5_S2_PACKAGE_PATHS,
+    ...P5_S3_PACKAGE_PATHS,
     ...SET_1_STRICT_S1_PACKAGE_PATHS,
   ]),
 ];

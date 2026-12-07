@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { P5_S2_CATALOGUE } from "../support/p5-s2-scoped-deltas.ts";
+import { P5_S3_CATALOGUE, P5_S3_NEW_SOURCE_PATHS } from "../support/p5-s3-scoped-deltas.ts";
 import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUE,
@@ -17,6 +18,15 @@ import {
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
 
 const directory = "packages/engine/gm-wait-catalogue/manifests";
+/**
+ * The revision the reviewed S1 manifest is read from: accepted main after #190, permanent history (an ancestor of every later main).
+ * #190 was squash-merged, so SET_1_STRICT_S1_REVIEWED_HEAD (the Lane 2 PR head) is NOT an ancestor of main and is reachable only while
+ * that feature branch exists; no assertion depends on it. The git blob of the reviewed manifest, 0820a85c…, is
+ * 10ad5b7217b81c3ba0a35f16d2e12a7e26dda12b at all three of: the reviewed head, this accepted main revision and the P5 S3 candidate
+ * (5a2f3845), so comparing against this revision compares the very bytes that were reviewed. The reviewed head stays below as
+ * historical provenance only: it is named in a failure message and is never read from git.
+ */
+const SET_1_ACCEPTED_MAIN = "577fc74c229c1fc90c91290cabc95a83f3d7d9f6";
 const manifestPath = (digest: string) => `${directory}/${digest}.json`;
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" });
 const lines = (text: string) => text.split("\n").filter(Boolean);
@@ -51,6 +61,9 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...SET_1_STRICT_S1_CHANGED_SOURCE_PATHS.map((path) => `M\t${path}`),
       ...SET_1_STRICT_S1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `A\t${manifestPath(digest)}`),
+      // P5 S3's later successor (tests/support/p5-s3-scoped-deltas.ts) adds its kernel and its own manifest; the catalogue pointer is
+      // already declared above as modified. Any other live change still fails here.
+      ...P5_S3_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(expected.sort());
   });
@@ -68,15 +81,22 @@ describe("SET-1 strict setup S1 source custody", () => {
       .map((name) => `${directory}/${name}`)
       .sort();
     expect(currentArchive).toEqual(
-      [...archived, ...SET_1_STRICT_S1_CATALOGUES.map(manifestPath)].sort(),
+      [
+        ...archived,
+        ...SET_1_STRICT_S1_CATALOGUES.map(manifestPath),
+        // P5 S3's one later rotation; SET-1's two manifests stay retained and byte-identical alongside it
+        manifestPath(P5_S3_CATALOGUE),
+      ].sort(),
     );
+    expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
     const reviewed = manifestPath(SET_1_STRICT_S1_REVIEWED_CATALOGUE);
-    const reviewedBytes = execFileSync("git", [
-      "show",
-      `${SET_1_STRICT_S1_REVIEWED_HEAD}:${reviewed}`,
-    ]);
-    expect(readFileSync(reviewed).equals(reviewedBytes), reviewed).toBe(true);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S1_CATALOGUE);
+    const reviewedBytes = execFileSync("git", ["show", `${SET_1_ACCEPTED_MAIN}:${reviewed}`]);
+    expect(
+      readFileSync(reviewed).equals(reviewedBytes),
+      `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
+    ).toBe(true);
+    // the current pointer is the latest rotation's (P5 S3's, onward from SET-1's: tests/conformance/p5-s3-source.test.ts)
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });

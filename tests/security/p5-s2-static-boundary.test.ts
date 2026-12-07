@@ -12,6 +12,7 @@ import {
   POPULATION_WORKSHOP_PICKUP_OCCUPANCY_RULE,
 } from "../../packages/engine/src/owners/registry.ts";
 import { P5_S2_KIND_ID } from "../support/p5-s2-scoped-deltas.ts";
+import { P5_S3_SURFACE_READERS } from "../support/p5-s3-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const PRODUCTION_ROOTS = [
@@ -43,6 +44,9 @@ const DECLARES_OR_REFUSES = new Set([
   "packages/engine/src/owners/registry.ts",
   "packages/engine/src/persistence/checkpoint-package.ts",
   "packages/engine/src/world/integrity.ts",
+  // P5 S3: the dormant Q13 kernel classifies every registered Population kind, this one included. A reader only: it never constructs,
+  // writes, registers or admits one (tests/security/p5-s3-static-boundary.test.ts holds that boundary)
+  ...P5_S3_SURFACE_READERS,
 ]);
 
 /** the last segment of any call (or `new`) a pure, nonwriting, deterministic check must never make */
@@ -97,7 +101,7 @@ describe("P5 S2 static boundary of the dormant occupancy surface", () => {
         f.startsWith("packages/engine/src/population/") ||
         f.startsWith("packages/engine/src/pc-collection/"),
     ))
-      expect(text(f), f).not.toMatch(SURFACE);
+      if (!P5_S3_SURFACE_READERS.includes(f)) expect(text(f), f).not.toMatch(SURFACE);
   });
 
   it("no production file reaches the test fixture or any test support", () => {

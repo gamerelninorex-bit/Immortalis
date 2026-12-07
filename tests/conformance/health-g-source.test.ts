@@ -1,6 +1,5 @@
 import {
   SET_1_STRICT_S1_BASE,
-  SET_1_STRICT_S1_CATALOGUE,
   SET_1_STRICT_S1_CATALOGUES,
   SET_1_STRICT_S1_PACKAGE_PATHS,
 } from "../support/set-1-strict-s1-scoped-deltas.ts";
@@ -18,6 +17,7 @@ import {
 import { P5_S0_CATALOGUE, P5_S0_PACKAGE_PATHS } from "../support/p5-s0-scoped-deltas.ts";
 import { P5_S1_CATALOGUE, P5_S1_PACKAGE_PATHS } from "../support/p5-s1-scoped-deltas.ts";
 import { P5_S2_CATALOGUE, P5_S2_PACKAGE_PATHS } from "../support/p5-s2-scoped-deltas.ts";
+import { P5_S3_CATALOGUE, P5_S3_PACKAGE_PATHS } from "../support/p5-s3-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -31,7 +31,7 @@ describe("R4-G3a scoped source custody", () => {
       ),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    // G's own scope, plus the later P5 S0, S1 and S2 slices' declared paths and the SET-1 strict setup S1 successor: any other path still fails
+    // G's own scope, plus the later P5 S0, S1, S2 and S3 slices' declared paths (tests/support/p5-s{0,1,2,3}-scoped-deltas.ts) and the SET-1 strict setup S1 successor: any other path still fails
     expect([...actual].sort()).toEqual(
       [
         ...new Set([
@@ -39,6 +39,7 @@ describe("R4-G3a scoped source custody", () => {
           ...P5_S0_PACKAGE_PATHS,
           ...P5_S1_PACKAGE_PATHS,
           ...P5_S2_PACKAGE_PATHS,
+          ...P5_S3_PACKAGE_PATHS,
           ...SET_1_STRICT_S1_PACKAGE_PATHS,
           ".dockerignore",
         ]),
@@ -64,7 +65,7 @@ describe("R4-G3a scoped source custody", () => {
         git("diff", "--name-only", "--diff-filter=DMRT", SET_1_STRICT_S1_BASE, "--", directory),
       ),
     ]).toEqual([]);
-    // G's manifest and the declared P5 and SET-1 successor manifests.
+    // G's manifest, then the declared P5 (S0, S1, S2, S3) and SET-1 successor manifests (G's stays retained and byte-identical: the diffs above are empty)
     expect(
       readdirSync(directory)
         .filter((name) => !archived.has(`${directory}/${name}`))
@@ -76,10 +77,11 @@ describe("R4-G3a scoped source custody", () => {
         `${P5_S1_CATALOGUE}.json`,
         `${P5_S2_CATALOGUE}.json`,
         ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `${digest}.json`),
+        `${P5_S3_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");
