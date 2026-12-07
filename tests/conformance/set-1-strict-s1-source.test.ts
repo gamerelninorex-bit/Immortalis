@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { P5_S2_CATALOGUE } from "../support/p5-s2-scoped-deltas.ts";
 import { P5_S3_CATALOGUE, P5_S3_NEW_SOURCE_PATHS } from "../support/p5-s3-scoped-deltas.ts";
+import { P5_S4_CATALOGUE, P5_S4_NEW_SOURCE_PATHS } from "../support/p5-s4-scoped-deltas.ts";
 import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUE,
@@ -64,6 +65,8 @@ describe("SET-1 strict setup S1 source custody", () => {
       // P5 S3's later successor (tests/support/p5-s3-scoped-deltas.ts) adds its kernel and its own manifest; the catalogue pointer is
       // already declared above as modified. Any other live change still fails here.
       ...P5_S3_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      // and P5 S4's (tests/support/p5-s4-scoped-deltas.ts): its mechanism and its own manifest, the same pointer
+      ...P5_S4_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(expected.sort());
   });
@@ -86,6 +89,8 @@ describe("SET-1 strict setup S1 source custody", () => {
         ...SET_1_STRICT_S1_CATALOGUES.map(manifestPath),
         // P5 S3's one later rotation; SET-1's two manifests stay retained and byte-identical alongside it
         manifestPath(P5_S3_CATALOGUE),
+        // and P5 S4's, the latest
+        manifestPath(P5_S4_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -95,8 +100,8 @@ describe("SET-1 strict setup S1 source custody", () => {
       readFileSync(reviewed).equals(reviewedBytes),
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
-    // the current pointer is the latest rotation's (P5 S3's, onward from SET-1's: tests/conformance/p5-s3-source.test.ts)
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
+    // the current pointer is the latest rotation's (P5 S4's, onward from S3's: tests/conformance/p5-s4-source.test.ts)
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S4_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });
