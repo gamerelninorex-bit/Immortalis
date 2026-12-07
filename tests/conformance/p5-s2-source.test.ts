@@ -17,6 +17,7 @@ import {
   P5_S2_PREVIOUS_CATALOGUE,
 } from "../support/p5-s2-scoped-deltas.ts";
 import { P5_S3_CATALOGUE, P5_S3_PACKAGE_PATHS } from "../support/p5-s3-scoped-deltas.ts";
+import { P5_S4_CATALOGUE, P5_S4_PACKAGE_PATHS } from "../support/p5-s4-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -31,12 +32,13 @@ describe("P5 S2 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S2_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    // S2's own scope, plus the later P5 S3 slice and the SET-1 strict setup S1 successor declare their own paths. Any other live change still fails.
+    // S2's own scope, plus the later P5 S3 and S4 slices and the SET-1 strict setup S1 successor declare their own paths. Any other live change still fails.
     expect([...actual].sort()).toEqual(
       [
         ...new Set([
           ...P5_S2_PACKAGE_PATHS,
           ...P5_S3_PACKAGE_PATHS,
+          ...P5_S4_PACKAGE_PATHS,
           ...SET_1_STRICT_S1_PACKAGE_PATHS,
         ]),
       ].sort(),
@@ -88,11 +90,12 @@ describe("P5 S2 scoped source custody", () => {
         `${directory}/${P5_S2_CATALOGUE}.json`,
         ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `${directory}/${digest}.json`),
         `${directory}/${P5_S3_CATALOGUE}.json`,
+        `${directory}/${P5_S4_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);
-    // S2's catalogue stays retained, with SET-1 strict setup S1's; the current one is the latest rotation's (S3's, onward from SET-1: tests/conformance/p5-s3-source.test.ts)
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S3_CATALOGUE);
+    // S2's catalogue stays retained, with SET-1 strict setup S1's; the current one is the latest rotation's (S4's, onward from S3: tests/conformance/p5-s4-source.test.ts)
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S4_CATALOGUE);
   });
 });
 

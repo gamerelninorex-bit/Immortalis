@@ -286,6 +286,8 @@ describe("IA-03 owner exclusivity: no new owner, facet, key space, fact kind, ad
       "admission.ts",
       "extension.ts",
       "governing-rule.ts",
+      // P5 S4 (dormant, unexported): the pure, nonwriting closed whole-group roster comparison
+      "p5-roster-comparison.ts",
       "pc-standing-ledger-admission.ts",
       "pc-standing-ledger.ts",
       // P5 S2 (dormant, inert): the pure, nonwriting shape check of the one Population occupancy kind
