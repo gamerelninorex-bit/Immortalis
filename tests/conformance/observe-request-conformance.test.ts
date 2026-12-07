@@ -1,3 +1,4 @@
+import { SET_1_STRICT_S2_NEW_OPERATOR_MODULES } from "../support/set-1-strict-s2-scoped-deltas.ts";
 // Referee restart repair composition: trusted wait cancellation only; exchange wire formats, authentication and all owner/spec pins remain unchanged.
 // Zero-confirmation request-evidence composition: interface digests only; owner/spec pins remain unchanged.
 // PR91 BLUE HOLD composition: readable review adaptation and exact private binding recovery; frozen owners/source locks unchanged.
@@ -182,6 +183,7 @@ describe("existing owners, the gateway, the read transport, the referee surface 
         "request-host-binding.ts",
         ...NEW_MODULES,
         ...SET_1_STRICT_S1_NEW_OPERATOR_MODULES,
+        ...SET_1_STRICT_S2_NEW_OPERATOR_MODULES,
         ...ADVANCE_MODULES,
       ].sort(),
     );

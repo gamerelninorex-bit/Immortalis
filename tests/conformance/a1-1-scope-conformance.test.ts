@@ -31,6 +31,10 @@ import { B1_S1_PACKAGE_PATHS } from "../support/b1-s1-scoped-deltas.ts";
 import { B1_S2S3_PACKAGE_PATHS } from "../support/b1-s2s3-scoped-deltas.ts";
 import { A1_2A_PACKAGE_PATHS } from "../support/a1-2a-scoped-deltas.ts";
 import {
+  beforeStrictSetupS2,
+  SET_1_STRICT_S2_BASE,
+} from "../support/set-1-strict-s2-scoped-deltas.ts";
+import {
   B2_B0_SECTION_5_1_EDITS,
   B2_PACKAGE_PATHS,
   unionPaths,
@@ -67,10 +71,18 @@ describe("A1-1 scope: the declared transition is the two production files and th
     () => {
       for (const [path, t] of Object.entries(A1_1_TRANSITION)) {
         expect(atBase(path)!.length, `${path} original length`).toBe(t.baseBytes);
-        expect(readFileSync(path).length, `${path} A1-1 length`).toBe(t.a1Bytes);
-        const stat = lines(git("diff", "--numstat", A1_1_BASE_COMMIT, "--", path)).map((l) =>
-          l.split("\t"),
-        );
+        const predecessor = beforeStrictSetupS2(path);
+        expect((predecessor ?? readFileSync(path)).length, `${path} A1-1 length`).toBe(t.a1Bytes);
+        const stat = lines(
+          git(
+            "diff",
+            "--numstat",
+            A1_1_BASE_COMMIT,
+            ...(predecessor ? [SET_1_STRICT_S2_BASE] : []),
+            "--",
+            path,
+          ),
+        ).map((l) => l.split("\t"));
         expect(stat, `${path} numstat`).toEqual([[String(t.added), String(t.deleted), path]]);
       }
       // content only: a package manager may mark bin scripts executable in a working tree, which is a mode change, not a change of this slice
@@ -202,7 +214,7 @@ describe("A1-T07 [mechanism only] reachability: no shipped host reaches the oper
   const production = () =>
     ["apps", "packages", "tools"].flatMap(walk).filter((f) => !f.startsWith("packages/testkit/"));
 
-  it("A1-T07 [mechanism only] the files that name a captured-route entry point are exactly the declared seven, and the new request type is named in one file only", () => {
+  it("A1-T07 [mechanism only] the files that name a captured-route entry point or the request type are exactly the declared modules", () => {
     const named = production()
       .filter((f) => ENTRY.test(readFileSync(f, "utf8")))
       .sort();
@@ -214,13 +226,17 @@ describe("A1-T07 [mechanism only] reachability: no shipped host reaches the oper
       "packages/operator/src/initial-setup.ts",
       "packages/operator/src/ms-actor-runner.ts",
       "packages/operator/src/ms-initial-actor.ts",
+      "packages/operator/src/strict-setup-conductor.ts",
       "tools/a0-ob030-benchmark.ts",
     ]);
     expect(
       production()
         .filter((f) => NEW_SURFACE.test(readFileSync(f, "utf8")))
         .sort(),
-    ).toEqual(["packages/operator/src/chronology-capture.ts"]);
+    ).toEqual([
+      "packages/operator/src/chronology-capture.ts",
+      "packages/operator/src/strict-setup-conductor.ts",
+    ]);
     // the scanners are not vacuous: they flag a synthetic host wiring and a synthetic use of the new request type
     expect(ENTRY.test("const s = new InitialSetupService(deps);")).toBe(true);
     expect(NEW_SURFACE.test("const r: CaptureRequestV2 = req;")).toBe(true);
@@ -232,7 +248,10 @@ describe("A1-T07 [mechanism only] reachability: no shipped host reaches the oper
     const callers = production()
       .filter((f) => /\bcaptureStartingChronology\s*\(/.test(readFileSync(f, "utf8")))
       .sort();
-    expect(callers).toEqual(["packages/operator/src/chronology-capture.ts"]);
+    expect(callers).toEqual([
+      "packages/operator/src/chronology-capture.ts",
+      "packages/operator/src/strict-setup-conductor.ts",
+    ]);
   });
 });
 

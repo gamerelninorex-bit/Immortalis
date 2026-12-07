@@ -36,6 +36,12 @@ import {
   P5_S6_RETAINED_TEST_PATHS,
 } from "../support/p5-s6-scoped-deltas.ts";
 import {
+  SET_1_STRICT_S2_CATALOGUE,
+  SET_1_STRICT_S2_MANIFEST,
+  SET_1_STRICT_S2_PACKAGE_PATHS,
+  SET_1_STRICT_S2_TEST_PATHS,
+} from "../support/set-1-strict-s2-scoped-deltas.ts";
+import {
   Q13_SCOPE_IDS,
   SCOPE_FACT_KEY,
   oneWriteGroup,
@@ -161,9 +167,15 @@ describe("P5 S4 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S4_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    // S4's own scope, plus the later P5 S5 and S6 slices' declared paths (tests/support/p5-s{5,6}-scoped-deltas.ts): any other path still fails
     expect([...actual].sort()).toEqual(
-      [...new Set([...P5_S4_PACKAGE_PATHS, ...P5_S5_PACKAGE_PATHS, ...P5_S6_PACKAGE_PATHS])].sort(),
+      [
+        ...new Set([
+          ...P5_S4_PACKAGE_PATHS,
+          ...P5_S5_PACKAGE_PATHS,
+          ...P5_S6_PACKAGE_PATHS,
+          ...SET_1_STRICT_S2_PACKAGE_PATHS,
+        ]),
+      ].sort(),
     );
     expect(actual.has(P5_S4_MODULE_PATH)).toBe(true);
   });
@@ -183,6 +195,7 @@ describe("P5 S4 scoped source custody", () => {
           ...P5_S5_NEW_TEST_PATHS,
           ...P5_S6_RETAINED_TEST_PATHS,
           ...P5_S6_NEW_TEST_PATHS,
+          ...SET_1_STRICT_S2_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -256,12 +269,12 @@ describe("P5 S4 scoped source custody", () => {
         `${directory}/${P5_S4_CATALOGUE}.json`,
         `${directory}/${P5_S5_CATALOGUE}.json`,
         `${directory}/${P5_S6_CATALOGUE}.json`,
+        SET_1_STRICT_S2_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S4_PREVIOUS_CATALOGUE}.json`);
-    // S4's catalogue stays retained; the current one is the latest rotation's (P5 S6's: tests/conformance/p5-s6-source.test.ts)
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S4_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S6_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
 });
 

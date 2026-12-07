@@ -1,4 +1,8 @@
 import {
+  SET_1_STRICT_S2_CATALOGUE,
+  SET_1_STRICT_S2_PACKAGE_PATHS,
+} from "../support/set-1-strict-s2-scoped-deltas.ts";
+import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUES,
   SET_1_STRICT_S1_PACKAGE_PATHS,
@@ -62,6 +66,7 @@ describe("P5 S0 scoped source custody", () => {
           ...P5_S5_PACKAGE_PATHS,
           ...P5_S6_PACKAGE_PATHS,
           ...SET_1_STRICT_S1_PACKAGE_PATHS,
+          ...SET_1_STRICT_S2_PACKAGE_PATHS,
         ]),
       ].sort(),
     );
@@ -102,11 +107,12 @@ describe("P5 S0 scoped source custody", () => {
         `${directory}/${P5_S4_CATALOGUE}.json`,
         `${directory}/${P5_S5_CATALOGUE}.json`,
         `${directory}/${P5_S6_CATALOGUE}.json`,
+        `${directory}/${SET_1_STRICT_S2_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S0_PREVIOUS_CATALOGUE}.json`);
-    // S0's catalogue stays retained, with SET-1 strict setup S1's; the current one is the latest rotation's (S6's, onward from S5: tests/conformance/p5-s6-source.test.ts)
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S6_CATALOGUE);
+    // S0's catalogue stays retained, with SET-1 strict setup S1's; the current one is SET-1 strict setup S2's.
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
 });
 
