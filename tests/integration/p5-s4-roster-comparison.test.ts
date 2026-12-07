@@ -633,14 +633,149 @@ describe("the roster, the premises, the presented group and the derivations all 
     ]);
   });
 
-  it("one derivation failing does not make another entry's exact match unsafe, and two exact matches are ambiguous, never first-wins", () => {
-    const failing = { ...q13ScopeEntry(), operation: "FAILING", derive: () => undefined };
-    const r = matched(present(roster({ entries: [failing, q13ScopeEntry()] }), view, group));
-    expect(r.operation).toBe(Q13_SCOPE_OPERATION);
-    expect(r.entry_index).toBe(1);
-    const twin = { ...q13ScopeEntry(), operation: "SECOND_ENTRY_SAME_GROUP" };
-    const ambiguous = withheld(present(roster({ entries: [q13ScopeEntry(), twin] }), view, group));
-    expect(ambiguous.refusals.map((x) => x.code)).toEqual(["AMBIGUOUS_MATCH"]);
+  // B-S4-1: a same-slot competitor that could not be FULLY evaluated is not proven absent, so it withholds even beside one exact
+  // match. Only a competitor that was fully derived and is unequal is ruled out. Entries of another slot are never asked to derive.
+  describe("an exact match beside a competitor in the same slot", () => {
+    const competitor = (derive: (v: RosterTestView) => CommitGroup | undefined) => ({
+      ...q13ScopeEntry(),
+      operation: "COMPETITOR",
+      derive,
+    });
+    const wildcardKey = () => ({
+      ...copyOf(group),
+      writes: [{ ...copyOf(group.writes[0]!), key: "population-scope/{world}/{locus}/workforce" }],
+    });
+    const unregisteredKey = () => ({
+      ...copyOf(group),
+      writes: [{ ...copyOf(group.writes[0]!), key: "fixture-unregistered/key" }],
+    });
+    const otherSlot = () => ({
+      ...copyOf(group),
+      facet: factKind("population_pc_representation").facet,
+      writes: [
+        {
+          ...copyOf(group.writes[0]!),
+          facet: factKind("population_pc_representation").facet,
+          key: REPRESENTATION_FACT_KEY,
+        },
+      ],
+    });
+    const unresolvedCompetitors: readonly [
+      string,
+      string,
+      (v: RosterTestView) => CommitGroup | undefined,
+    ][] = [
+      ["derives nothing", "DERIVATION_UNRESOLVED", () => undefined],
+      [
+        "throws",
+        "DERIVATION_FAILED",
+        () => {
+          throw new Error("boom");
+        },
+      ],
+      ["derives a malformed group", "EXPECTED_NOT_COMPLETE", () => ({}) as never],
+      ["derives a wildcard key", "EXPECTED_NOT_COMPLETE", () => wildcardKey() as CommitGroup],
+      [
+        "derives an unregistered key",
+        "EXPECTED_NOT_COMPLETE",
+        () => unregisteredKey() as CommitGroup,
+      ],
+      [
+        "derives a group in another slot",
+        "EXPECTED_SLOT_MISMATCH",
+        () => otherSlot() as CommitGroup,
+      ],
+      [
+        "derives a group for another campaign",
+        "EXPECTED_SLOT_MISMATCH",
+        () => ({ ...copyOf(group), campaign_id: "another-campaign" }),
+      ],
+    ];
+
+    it("[control] the exact entry alone matches, so every withholding below is the competitor's doing", () => {
+      matched(present(roster({ entries: [q13ScopeEntry()] }), view, group));
+    });
+
+    for (const [what, code, derive] of unresolvedCompetitors)
+      it(`WITHHOLDS when the competitor ${what}, whichever side of the exact entry it stands on: ${code}`, () => {
+        for (const entries of [
+          [q13ScopeEntry(), competitor(derive)],
+          [competitor(derive), q13ScopeEntry()],
+        ]) {
+          const r = withheld(present(roster({ entries }), view, group));
+          expect(r.refusals.map((x) => x.code)).toEqual([code]);
+          expect(r.refusals[0]!.operation).toBe("COMPETITOR");
+          // both same-slot entries were derived: the unresolved one is counted, not skipped
+          expect(r.work.derivations).toBe(2);
+        }
+      });
+
+    it("an exact match beside a FULLY EVALUATED unequal competitor still matches: that competitor is ruled out, whichever side it stands on", () => {
+      const unequal = (change: (g: CommitGroup) => CommitGroup) =>
+        competitor((v) => {
+          const g = q13ScopeGroup(v);
+          return g ? change(g) : undefined;
+        });
+      const changes: readonly [string, (g: CommitGroup) => CommitGroup][] = [
+        ["another cause", (g) => ({ ...g, cause: "another-cause" })],
+        ["another group identity", (g) => ({ ...g, group_id: "another-group" })],
+        [
+          "another value",
+          (g) => ({
+            ...g,
+            writes: [{ ...g.writes[0]!, value: { ...(g.writes[0]!.value as object), extra: 1 } }],
+          }),
+        ],
+        [
+          "another expected version",
+          (g) => ({ ...g, writes: [{ ...g.writes[0]!, expected_version: 7 }] }),
+        ],
+      ];
+      for (const [what, change] of changes)
+        for (const entries of [
+          [q13ScopeEntry(), unequal(change)],
+          [unequal(change), q13ScopeEntry()],
+        ]) {
+          const r = matched(present(roster({ entries }), view, group));
+          expect(r.operation, what).toBe(Q13_SCOPE_OPERATION);
+          expect(r.work.derivations, what).toBe(2);
+        }
+    });
+
+    it("two exact matches are ambiguous, never first-wins, and an unresolved third entry is reported with them", () => {
+      const twin = { ...q13ScopeEntry(), operation: "SECOND_ENTRY_SAME_GROUP" };
+      const ambiguous = withheld(
+        present(roster({ entries: [q13ScopeEntry(), twin] }), view, group),
+      );
+      expect(ambiguous.refusals.map((x) => x.code)).toEqual(["AMBIGUOUS_MATCH"]);
+      const withThird = withheld(
+        present(
+          roster({ entries: [q13ScopeEntry(), twin, competitor(() => undefined)] }),
+          view,
+          group,
+        ),
+      );
+      expect(withThird.refusals.map((x) => x.code)).toEqual([
+        "AMBIGUOUS_MATCH",
+        "DERIVATION_UNRESOLVED",
+      ]);
+    });
+
+    it("an entry of ANOTHER slot is never asked to derive, so it cannot block or change an exact match", () => {
+      let asked = 0;
+      const elsewhere = {
+        ...q13RepresentationEntry(),
+        operation: "OTHER_SLOT_THROWS_IF_ASKED",
+        derive: () => {
+          asked += 1;
+          throw new Error("must not be asked");
+        },
+      };
+      const r = matched(present(roster({ entries: [elsewhere, q13ScopeEntry()] }), view, group));
+      expect(asked).toBe(0);
+      expect(r.operation).toBe(Q13_SCOPE_OPERATION);
+      expect(r.work.derivations).toBe(1);
+    });
   });
 
   it("presented and derived groups are only read: a deeply frozen group and roster compare without a single write", () => {

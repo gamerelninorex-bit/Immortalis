@@ -23,9 +23,12 @@ import { resolveKey } from "./registry.ts";
  *    group equals THIS entry's derivation at THIS cut under THESE caller-supplied premises (profile digest, cut, qualified producer
  *    names, derivations). The premises are not proof of adopted profile bytes, an author, a sealed roster, an original receipt, a
  *    first-write lineage, a clock, a historical policy or lawful admission;
- *  - not a default positive: an empty or malformed roster, a premise that does not agree, an entry that cannot derive its complete
- *    group, an unregistered or wildcard key, a group no entry's slot covers, a derivation that differs in any field, and more than
- *    one equal derivation ALL withhold, naming why. There is no wildcard, subset, prefix, catalogue expansion or partial match;
+ *  - not a default positive: an empty or malformed roster, a premise that does not agree, an unregistered or wildcard key, a group
+ *    no entry's slot covers, a group no entry derives exactly, and more than one exact derivation ALL withhold, naming why. So does
+ *    ANY same-slot entry whose derivation cannot be fully evaluated (it throws, derives nothing, or derives an incomplete, malformed,
+ *    wildcard, wrong-slot or wrong-campaign group), even beside one exact match: an unresolved derivation is not evidence that its
+ *    group is absent, and no rule of absence is made here. Only a same-slot entry that was fully derived and is unequal is ruled
+ *    out. There is no wildcard, subset, prefix, catalogue expansion or partial match;
  *  - not a writer: it holds no store, makes no commit, mints no identity and persists nothing.
  *
  * Work. Matching is bounded by the roster: one pass over its entries, one derivation per entry whose declared slot equals the
@@ -486,13 +489,21 @@ export function compareGroupToRoster<V extends RosterCut>(
       });
   }
 
+  // A competitor whose derivation could not be fully evaluated (thrown, unresolved, incomplete, malformed, wildcard, in another slot
+  // or campaign) is NOT proven absent: nothing here may read "no group" as "this group is not expected". It withholds, even beside
+  // one exact match. Only a competitor that was fully derived and is unequal is ruled out (NO_MATCH).
+  const unresolved = refusals.filter((r) => r.code !== "NO_MATCH");
   if (matched.length > 1)
-    return withheld({
-      code: "AMBIGUOUS_MATCH",
-      message: "more than one entry derives exactly this group",
-      key: group.writes[0]!.key,
-    });
+    return withheld(
+      {
+        code: "AMBIGUOUS_MATCH",
+        message: "more than one entry derives exactly this group",
+        key: group.writes[0]!.key,
+      },
+      ...unresolved,
+    );
   if (matched.length === 0) return withheld(...refusals);
+  if (unresolved.length > 0) return withheld(...unresolved);
   const only = matched[0]!;
   return {
     verdict: "MATCHED",

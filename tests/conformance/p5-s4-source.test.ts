@@ -21,6 +21,7 @@ import {
   P5_S4_PACKAGE_PATHS,
   P5_S4_PREVIOUS_CATALOGUE,
   P5_S4_RETAINED_TEST_PATHS,
+  P5_S4_SUPERSEDED_PR_ONLY_CATALOGUES,
 } from "../support/p5-s4-scoped-deltas.ts";
 import {
   Q13_SCOPE_IDS,
@@ -70,6 +71,7 @@ describe("the roster mechanism adds no surface and names no authority", () => {
       "not a roster ENFORCEMENT",
       "not a receipt, permission, qualification, adoption or eligibility verdict",
       "not a default positive",
+      "an unresolved derivation is not evidence",
       "not a writer",
       "no wildcard, subset, prefix, catalogue expansion or partial match",
       "Operation identity",
@@ -241,6 +243,25 @@ describe("P5 S4 catalogue chain", () => {
     expect(P5_S4_CATALOGUE).not.toBe(P5_S4_PREVIOUS_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S4_PREVIOUS_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S4_CATALOGUE);
+  });
+});
+
+describe("P5 S4 superseded PR-only catalogue identity", () => {
+  it("treats the first candidate's catalogue as superseded, not as accepted main history: absent from main, from the archive, from the retained list, and not the current identity", () => {
+    expect(P5_S4_SUPERSEDED_PR_ONLY_CATALOGUES).toHaveLength(1);
+    const onDisk = readdirSync(directory);
+    for (const digest of P5_S4_SUPERSEDED_PR_ONLY_CATALOGUES) {
+      // never merged: not at the base main
+      expect(
+        () => git("cat-file", "-e", `${P5_S4_BASE}:${directory}/${digest}.json`),
+        `${digest} @ ${P5_S4_BASE}`,
+      ).toThrow();
+      // not carried forward: no manifest file, no retained entry, not the pointer
+      expect(onDisk, digest).not.toContain(`${digest}.json`);
+      expect(GM_WAIT_CATALOGUE_RETAINED_SHA256, digest).not.toContain(digest);
+      expect(GM_WAIT_CATALOGUE_CURRENT_SHA256, digest).not.toBe(digest);
+      expect(P5_S4_CATALOGUE, digest).not.toBe(digest);
+    }
   });
 });
 
