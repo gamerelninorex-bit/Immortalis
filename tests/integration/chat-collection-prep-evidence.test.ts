@@ -224,6 +224,7 @@ it("A2: a grouped opening partial declaration reopens under the same grant/recei
     try {
       await completeOpening(r).catch(() => undefined);
       spy.mockRestore();
+      await app.close();
       const before = await openOrdinary(r.s.campaignDir);
       let closureIntent: string;
       try {
@@ -251,7 +252,6 @@ it("A2: a grouped opening partial declaration reopens under the same grant/recei
       }
       const accepted = r.j.reviews.length;
       expect(accepted).toBe(0);
-      await app.close();
       app = createPhoneServer(r.s.config, { pollMs: 20 });
       await app.listen();
       await r.chat.init(UI_CAPS);
