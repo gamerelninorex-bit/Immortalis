@@ -26,6 +26,7 @@ import {
   type FsOps,
 } from "@immortalis/engine";
 import { ProtectedStore } from "./protected-store.ts";
+import type { SetupSendGate } from "./strict-setup-continuity.ts";
 
 export interface IsolatedActorDriver {
   readonly driver_id: string;
@@ -124,6 +125,7 @@ export class MsActorRunner {
     cap: object,
     instructions: string,
     producerInput: Uint8Array,
+    beforeSend?: SetupSendGate,
   ): Promise<ActorDispatchOutcome> {
     const permission = capabilities.get(cap);
     capabilities.delete(cap);
@@ -137,9 +139,13 @@ export class MsActorRunner {
       attempt = permission.store.head().campaign_id + "/" + q.completion_digest;
     const prior = this.#inflight.get(attempt);
     if (prior) return prior;
-    const run = this.#once(permission.store, permission.issue, instructions, producerInput).catch(
-      (): ActorDispatchOutcome => ({ status: "UNKNOWN", reason: "MS_DISPATCH_UNKNOWN" }),
-    );
+    const run = this.#once(
+      permission.store,
+      permission.issue,
+      instructions,
+      producerInput,
+      beforeSend,
+    ).catch((): ActorDispatchOutcome => ({ status: "UNKNOWN", reason: "MS_DISPATCH_UNKNOWN" }));
     this.#inflight.set(attempt, run);
     void run.finally(() => this.#inflight.delete(attempt));
     return run;
@@ -149,6 +155,7 @@ export class MsActorRunner {
     issue: Pin,
     instructions: string,
     bytes: Uint8Array,
+    beforeSend?: SetupSendGate,
   ): Promise<ActorDispatchOutcome> {
     const f = store.getFact(issue.fact_key)!,
       q = InitialActorSetupIssueSchema.parse(f.value),
@@ -222,6 +229,8 @@ export class MsActorRunner {
     if (!opened.ok) return { status: "UNKNOWN", reason: "MS_STARTED_UNAVAILABLE" };
     let run: { raw: Uint8Array; context_manifest_hash: string };
     try {
+      if (beforeSend && !(await beforeSend("ACTOR", q.task_id)))
+        return { status: "UNKNOWN", reason: "outbox continuity is unproven" };
       run = await this.#driver.run({ phase: "ACTOR", instructions, producerInput: bytes });
     } catch {
       return { status: "UNKNOWN", reason: "MS_DRIVER_UNKNOWN" };

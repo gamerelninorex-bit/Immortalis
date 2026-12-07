@@ -30,6 +30,7 @@ import {
 } from "@immortalis/engine";
 import type { FsOps } from "@immortalis/engine";
 import { ProtectedStore } from "./protected-store.ts";
+import type { SetupSendGate } from "./strict-setup-continuity.ts";
 
 /**
  * The trusted PRIVATE RUNNER (Initial Locality Bootstrap v0.9, companion "Private Runner and Replay Assurance").
@@ -201,7 +202,11 @@ export class PrivateRunner {
    * Invokes the isolated driver at most once per task, ever. Concurrent and repeated deliveries share the first outcome; a later
    * process finds the durable `started` marker and reports UNKNOWN (or the stored result) without touching the driver.
    */
-  invokeOnce(capability: object, req: DispatchRequest): Promise<DispatchOutcome> {
+  invokeOnce(
+    capability: object,
+    req: DispatchRequest,
+    beforeSend?: SetupSendGate,
+  ): Promise<DispatchOutcome> {
     const bound = capabilities.get(capability);
     if (!bound || bound.task_id !== req.task_id)
       return Promise.resolve({
@@ -212,7 +217,7 @@ export class PrivateRunner {
     capabilities.delete(capability);
     const existing = this.#inflight.get(req.task_id);
     if (existing) return existing;
-    const run = this.#dispatchOnce(req, bound.input).then((outcome) => {
+    const run = this.#dispatchOnce(req, bound.input, beforeSend).then((outcome) => {
       // a refusal happened BEFORE the send window opened: nothing was sent, so it must not be remembered against the task
       if (outcome.status === "REFUSED") this.#inflight.delete(req.task_id);
       return outcome;
@@ -232,7 +237,11 @@ export class PrivateRunner {
     return { status: "RESPONDED", raw: Buffer.from(rec.raw_base64, "base64"), envelope: env.data };
   }
 
-  async #dispatchOnce(req: DispatchRequest, inputPin: Pin): Promise<DispatchOutcome> {
+  async #dispatchOnce(
+    req: DispatchRequest,
+    inputPin: Pin,
+    beforeSend?: SetupSendGate,
+  ): Promise<DispatchOutcome> {
     const prior = await this.recover(req.task_id);
     if (prior) return prior;
     // C-1: the bytes to be delivered must be BYTE-EQUAL to D (P/H/T/D rebuilt from the bytes' own content); a parsed-and-recanonicalized
@@ -263,6 +272,8 @@ export class PrivateRunner {
       };
     let run: DriverRun;
     try {
+      if (beforeSend && !(await beforeSend(req.phase, req.task_id)))
+        return { status: "UNKNOWN", reason: "outbox continuity is unproven" };
       run = await this.#driver.run({
         phase: req.phase,
         instructions: this.#profile.instructions[req.phase],

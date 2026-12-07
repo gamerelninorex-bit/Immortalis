@@ -37,6 +37,7 @@ import { ensureOperatorStateDirectory, verifyLocalOperator } from "./local-opera
 import { readPin, writePin } from "./locality-pin.ts";
 import { OOC_BANNER } from "./ooc.ts";
 import { LocalOperatorSession, defaultOperatorDir } from "./session.ts";
+import { strictSetupSelectionBlocksCreate } from "./strict-setup-selection.ts";
 import type { OperatorTerminal } from "./terminal.ts";
 
 /**
@@ -634,6 +635,7 @@ export async function establishLocality(params: EstablishLocalityParams): Promis
   } catch {
     return result("PACKAGE_UNUSABLE", ["the directory cannot be listed"]);
   }
+  if (isNew && strictSetupSelectionBlocksCreate(campaignDir)) return result("SESSION_UNAVAILABLE");
   // an existing directory the package would be created in must already be the operator's own and closed to others
   if (isNew && existsSync(campaignDir)) {
     const operator = verifyLocalOperator(campaignDir, "campaign");
@@ -809,6 +811,10 @@ async function commitAndVerify(a: CommitArgs): Promise<LocalityResult> {
     if (again.kind !== "PENDING" || again.pending.length !== stages.length) {
       await closeQuietly(live);
       return result("SETUP_CONFLICT", ["the new package was not empty when it was opened"]);
+    }
+    if (strictSetupSelectionBlocksCreate(campaignDir)) {
+      await closeQuietly(live);
+      return result("SESSION_UNAVAILABLE");
     }
   }
 

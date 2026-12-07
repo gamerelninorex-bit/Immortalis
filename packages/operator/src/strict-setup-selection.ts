@@ -233,6 +233,15 @@ function readSlot(dir: string): "PRESENT" | "MISSING" | "CORRUPT" | "CONFLICTING
   }
 }
 
+/** A new ordinary package requires a cleanly absent selection slot. This check never opens a campaign. */
+export function strictSetupSelectionBlocksCreate(campaignDir: string): boolean {
+  try {
+    return readSlot(selectionDirectory(campaignDir)) !== "MISSING";
+  } catch {
+    return true;
+  }
+}
+
 /** Any retained selection is enough to deny ordinary setup. The only release uses both the verified fence and exact protected record. */
 export async function strictSetupRefuses(
   campaign: CanonicalCampaign,

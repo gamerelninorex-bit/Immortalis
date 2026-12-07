@@ -39,6 +39,7 @@ import {
 import type { EvidenceVerifier } from "./chronology-capture.ts";
 import { verifyCaptureForIntake } from "./chronology-capture.ts";
 import type { PrivateRunner } from "./initial-runner.ts";
+import type { SetupSendGate } from "./strict-setup-continuity.ts";
 
 /**
  * The trusted workflow service that carries ONE setup session from an authentic message to a canonical Completion or a canonical
@@ -107,6 +108,7 @@ export interface InitialSetupDeps {
   readonly runner: PrivateRunner;
   readonly verifier: EvidenceVerifier;
   readonly policy?: InitialSetupPolicy;
+  readonly beforeSend?: SetupSendGate;
 }
 
 const factsOf = (store: CampaignStore): ReadonlyMap<string, OwnerFact> =>
@@ -574,7 +576,7 @@ export class InitialSetupService {
     } as const;
     const cap = runner.authorize(store, req);
     if (!cap.ok) return { status: "HOLD", setup_id: s.setup_id, message: cap.error.message };
-    const out = await runner.invokeOnce(cap.value, req);
+    const out = await runner.invokeOnce(cap.value, req, this.#d.beforeSend);
     if (out.status === "REFUSED")
       return { status: "HOLD", setup_id: s.setup_id, message: out.reason };
     if (out.status === "UNKNOWN")
