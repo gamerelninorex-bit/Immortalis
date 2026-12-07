@@ -1,3 +1,9 @@
+import {
+  SET_1_STRICT_S1_BASE,
+  SET_1_STRICT_S1_CATALOGUE,
+  SET_1_STRICT_S1_CATALOGUES,
+  SET_1_STRICT_S1_PACKAGE_PATHS,
+} from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -26,9 +32,15 @@ describe("P5 S1 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S1_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    // S1's own scope, plus the later P5 S2 slice's declared paths (tests/support/p5-s2-scoped-deltas.ts): any other path still fails
+    // S1's own scope, plus the later P5 S2 slice's declared paths and the SET-1 strict setup S1 successor: any other path still fails
     expect([...actual].sort()).toEqual(
-      [...new Set([...P5_S1_PACKAGE_PATHS, ...P5_S2_PACKAGE_PATHS])].sort(),
+      [
+        ...new Set([
+          ...P5_S1_PACKAGE_PATHS,
+          ...P5_S2_PACKAGE_PATHS,
+          ...SET_1_STRICT_S1_PACKAGE_PATHS,
+        ]),
+      ].sort(),
     );
   });
 
@@ -49,21 +61,28 @@ describe("P5 S1 scoped source custody", () => {
     );
   });
 
-  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added (then the later S2 rotation adds its own)", () => {
+  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added per declared rotation", () => {
     const archived = paths(git("ls-tree", "-r", "--name-only", P5_S1_BASE, "--", directory));
-    expect(
-      paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S1_BASE, "--", directory)),
-    ).toEqual([]);
+    expect([
+      ...paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S1_BASE, "--", directory)),
+      ...paths(
+        git("diff", "--name-only", "--diff-filter=DMRT", SET_1_STRICT_S1_BASE, "--", directory),
+      ),
+    ]).toEqual([]);
     expect(
       readdirSync(directory)
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path)),
     ).toEqual(
-      [`${directory}/${P5_S1_CATALOGUE}.json`, `${directory}/${P5_S2_CATALOGUE}.json`].sort(),
+      [
+        `${directory}/${P5_S1_CATALOGUE}.json`,
+        `${directory}/${P5_S2_CATALOGUE}.json`,
+        ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `${directory}/${digest}.json`),
+      ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S1_PREVIOUS_CATALOGUE}.json`);
-    // S1's catalogue stays retained; the current one is the later S2 rotation's (tests/conformance/p5-s2-source.test.ts)
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S2_CATALOGUE);
+    // The P5 catalogues stay retained while SET-1 strict setup S1 supplies the current catalogue.
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S1_CATALOGUE);
   });
 });
 

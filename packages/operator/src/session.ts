@@ -56,6 +56,7 @@ export const defaultOperatorDir = (campaignDir: string): string =>
 export class LocalOperatorSession {
   readonly sessionId: string;
   readonly campaignId: string;
+  readonly campaignDir: string;
   readonly operator: LocalOperator;
   readonly ledger: IntentLedger;
   readonly #campaign: CanonicalCampaign;
@@ -67,9 +68,11 @@ export class LocalOperatorSession {
     operator: LocalOperator,
     ledger: IntentLedger,
     campaignId: string,
+    campaignDir: string,
   ) {
     this.sessionId = randomUUID();
     this.campaignId = campaignId;
+    this.campaignDir = campaignDir;
     this.operator = operator;
     this.ledger = ledger;
     this.#campaign = campaign;
@@ -131,7 +134,15 @@ export class LocalOperatorSession {
         });
       }
     }
-    return ok(new LocalOperatorSession(campaign, operator.value, ledger.value, campaignId));
+    return ok(
+      new LocalOperatorSession(
+        campaign,
+        operator.value,
+        ledger.value,
+        campaignId,
+        params.campaignDir,
+      ),
+    );
   }
 
   get isOpen(): boolean {

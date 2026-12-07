@@ -14,6 +14,7 @@
 //   B0-72  every B0 test file labels every test title with one of the three permitted prefixes, carries its header comment, and uses none of the
 //          forbidden words in a title or in code.
 // Each scanner is first run on a specimen that it must flag and a specimen that it must not, so a scanner that matched nothing could not pass.
+import { SET_1_STRICT_S1_NEW_SOURCE_PATHS } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import {
   ACT_1A1_BASE,
   ACT_1A1_PACKAGE_PATHS,
@@ -288,6 +289,7 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         const tracked = lines(git("ls-files", "--", tree)).sort();
         const atBase = lines(git("ls-tree", "-r", "--name-only", BASE, "--", tree)).sort();
         // DECLARED A1-2a ADDITIONS (F-014B A1-2a: four new operator modules, tests/support/a1-2a-scoped-deltas.ts) ride in the same declared set.
+        // The cumulative ACT-1A.1 declaration also includes the SET-1 strict setup S1 successor.
         // DECLARED A1-1 TRANSITION (F-014B A1-1, built on a base whose operator tree is this contract's): the two existing operator files in
         // tests/support/a1-1-scoped-deltas.ts, checked by length and diff scope in the next test. No other file of either tree changes.
         const declared = [...A1_1_PACKAGE_PATHS, ...A1_2A_PACKAGE_PATHS, ...ACT_1A1_PACKAGE_PATHS]
@@ -297,7 +299,9 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         expect(changed, `${tree} changed`).toEqual(declared);
         expect(untracked, `${tree} untracked`).toEqual([]);
         // the file list is the base's, plus exactly the new files F-014B A1-2a declares inside this tree
-        const added = A1_2A_NEW_PRODUCTION_PATHS.filter((p) => p.startsWith(`${tree}/`));
+        const added = [...A1_2A_NEW_PRODUCTION_PATHS, ...SET_1_STRICT_S1_NEW_SOURCE_PATHS].filter(
+          (p) => p.startsWith(`${tree}/`),
+        );
         expect(tracked, `${tree} file list`).toEqual([...atBase, ...added].sort());
       }
       // the declared set lies wholly inside the operator tree: the protocol tree has no declared change

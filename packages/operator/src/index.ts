@@ -149,6 +149,7 @@ export * from "./terminal.ts";
 export * from "./time-initialization.ts";
 
 export * from "./protected-store.ts";
+export { ordinarySetupRefused } from "./strict-setup-selection.ts";
 export * from "./chronology-capture.ts";
 export * from "./initial-runner.ts";
 export * from "./initial-setup.ts";

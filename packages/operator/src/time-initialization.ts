@@ -5,6 +5,7 @@ import { StageProviderRegistry, TemporalCoordinator } from "@immortalis/engine";
 import { onlyOriginalWorlds, readOwnedSetupFile } from "./collection-preparation.ts";
 import { consumeConfirmation, requestOperatorConfirmation, subjectOf } from "./confirmation.ts";
 import type { CommandContext, CommandResult } from "./commands.ts";
+import { strictSetupRefuses } from "./strict-setup-selection.ts";
 
 /**
  * NEWLY AUTHORIZED (CPAA-C1 v0.3 bounded semantic delegation: the Sovereign's words relayed by BLUE on PR #72 comment 6215171891;
@@ -33,6 +34,8 @@ const unavailable = (message: string): CommandResult => ({ status: "UNAVAILABLE"
 export async function initializeTime(ctx: CommandContext, path: string): Promise<CommandResult> {
   const { session, terminal } = ctx;
   if (!session.isOpen || session.isAmbiguous) return unavailable("no such action is available");
+  if (await strictSetupRefuses(session.campaign, session.campaignDir))
+    return unavailable("no such action is available");
   const parsed = StartingChronologySchema.safeParse(readOwnedSetupFile(path));
   if (!parsed.success)
     return {
