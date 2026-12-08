@@ -34,7 +34,21 @@ export const P5_S5_PACKAGE_PATHS: readonly string[] = [
  * production paths or its rotated catalogue pointer through a cumulative guard (the pattern of S4). No assertion is deleted,
  * skipped, loosened or made conditional. tests/conformance/p5-s5-source.test.ts fails on any other edited or untracked test path.
  */
-export const P5_S5_RETAINED_TEST_PATHS: readonly string[] = [];
+export const P5_S5_RETAINED_TEST_PATHS: readonly string[] = [
+  "tests/conformance/existing-actor-compilation-conformance.test.ts",
+  "tests/conformance/health-g-source.test.ts",
+  "tests/conformance/historical-pin-provenance-conformance.test.ts",
+  "tests/conformance/p5-s0-source.test.ts",
+  "tests/conformance/p5-s1-source.test.ts",
+  "tests/conformance/p5-s2-source.test.ts",
+  "tests/conformance/p5-s3-source.test.ts",
+  "tests/conformance/p5-s4-source.test.ts",
+  "tests/conformance/set-1-strict-s1-source.test.ts",
+  "tests/integration/p5-s0-inert-possession.test.ts",
+  "tests/integration/p5-s1-inert-release.test.ts",
+  "tests/integration/p5-s2-inert-occupancy.test.ts",
+  "tests/support/act-1a1-predecessor.ts",
+];
 /** The test files S5 adds (absent at P5_S5_BASE). */
 export const P5_S5_NEW_TEST_PATHS: readonly string[] = [
   "tests/conformance/p5-s5-source.test.ts",
