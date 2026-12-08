@@ -62,7 +62,7 @@ import { writeCharacterRecord } from "../../apps/phone/src/character-recovery.ts
 import { readPending } from "../../apps/phone/src/recovery.ts";
 import { observe, PC_WORDS, SCENE } from "../support/observation.ts";
 import { FIXTURE_POLICY, harness } from "../support/initial-setup.ts";
-import { LOCALITY_CAMPAIGN } from "../support/locality.ts";
+import { LOCALITY_CAMPAIGN, seedEmptyLocalityPackage } from "../support/locality.ts";
 import { scriptedTerminal } from "../support/operator.ts";
 import { locusConsole } from "../support/original-pc-locus.ts";
 import {
@@ -433,6 +433,8 @@ async function setupFixture(
     } finally {
       await host.stop();
     }
+  } else {
+    await seedEmptyLocalityPackage(s.campaignDir, campaignId);
   }
   async function atCut(use: (c: CanonicalCampaign) => Promise<void>) {
     const opened = await must(CanonicalCampaign.open(s.campaignDir));
@@ -724,6 +726,7 @@ describe("ordinary phone setup launches (T1 mechanism)", () => {
         host_tuple_hash: "b".repeat(64),
       }),
     ).toBe("CREATED");
+    await seedEmptyLocalityPackage(s.campaignDir, LOCALITY_CAMPAIGN);
     const scripted = await hosts(s);
     const phone = await run(s, SHORT);
     const j = journey();

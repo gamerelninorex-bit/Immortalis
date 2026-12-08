@@ -35,6 +35,7 @@ import { MOMENT } from "../support/chat-route.ts";
 import { establishViaChat, run, slot, type Running, type Slot } from "../support/chat-setting.ts";
 import { admitInput } from "../support/clock-origin.ts";
 import { harness } from "../support/initial-setup.ts";
+import { seedEmptyLocalityPackage } from "../support/locality.ts";
 import { must } from "../support/temporal.ts";
 
 afterEach(() => vi.restoreAllMocks());
@@ -83,6 +84,7 @@ async function withVerifiedPhone(
   const selection = new StrictSetupSelectionStore(s.campaignDir, randomBytes(32));
   expect(existsSync(s.campaignDir)).toBe(false);
   expect(await selection.create(record)).toBe("CREATED");
+  await seedEmptyLocalityPackage(s.campaignDir, campaignId);
 
   // Apply the testkit policy only to real opens of this disposable slot, including the phone reads.
   const admission = fixtureMsCanonicalAdmission(binding);

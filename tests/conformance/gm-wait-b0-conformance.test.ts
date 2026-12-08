@@ -297,7 +297,9 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         // The cumulative ACT-1A.1 declaration also includes the SET-1 strict setup S1 successor.
         // DECLARED A1-1 TRANSITION (F-014B A1-1, built on a base whose operator tree is this contract's): the two existing operator files in
         // tests/support/a1-1-scoped-deltas.ts, checked by length and diff scope in the next test. No other file of either tree changes.
-        const declared = [...A1_1_PACKAGE_PATHS, ...A1_2A_PACKAGE_PATHS, ...ACT_1A1_PACKAGE_PATHS]
+        const declared = [
+          ...new Set([...A1_1_PACKAGE_PATHS, ...A1_2A_PACKAGE_PATHS, ...ACT_1A1_PACKAGE_PATHS]),
+        ]
           .filter((p) => p.startsWith(`${tree}/`))
           .sort();
         expect(atBase.length, `${tree} is not empty at the base`).toBeGreaterThan(0);

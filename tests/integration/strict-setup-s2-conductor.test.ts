@@ -1,5 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { open } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -417,6 +425,41 @@ describe("strict setup S2 conductor (T1 mechanism)", () => {
     expect(f.driver.calls).toEqual([]);
     expect(f.actorRun).not.toHaveBeenCalled();
   });
+
+  it.each(["MISSING", "CORRUPT", "CONFLICTING", "AMBIGUOUS"] as const)(
+    "refuses a verified package with a %s selection without recreating it",
+    async (state) => {
+      const f = fixture();
+      expect(await f.selection.create(f.record)).toBe("CREATED");
+      mkdirSync(f.request.campaignDir, { mode: 0o700 });
+      const campaign = await must(
+        CanonicalCampaign.create(f.request.campaignDir, {
+          campaignId: f.request.campaignId,
+          msActorBinding: f.binding,
+        }),
+      );
+      await campaign.close();
+      const file = join(f.slot, readdirSync(f.slot)[0]!);
+      if (state === "MISSING") rmSync(file);
+      if (state === "CORRUPT") writeFileSync(file, "malformed");
+      if (state === "CONFLICTING") writeFileSync(join(f.slot, "second.json"), "{}");
+      if (state === "AMBIGUOUS") {
+        renameSync(f.slot, `${f.slot}-original`);
+        writeFileSync(f.slot, "not a directory", { mode: 0o600 });
+      }
+      const manifest = join(f.request.campaignDir, "manifest.json");
+      const bytes = readFileSync(manifest);
+      const creation = vi.spyOn(CanonicalCampaign, "create");
+      expect((await f.selection.read(f.record)).state).toBe(state);
+      expect((await f.enrol().resume(f.request)).status).toBe("REFUSED");
+      expect(readFileSync(manifest)).toEqual(bytes);
+      expect((await f.selection.read(f.record)).state).toBe(state);
+      expect(creation).not.toHaveBeenCalled();
+      expect(f.review).not.toHaveBeenCalled();
+      expect(f.driver.calls).toEqual([]);
+      expect(f.actorRun).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["before", "after", "final barrier"] as const)(
     "parks UNKNOWN_OUTCOME %s publication across restart",
