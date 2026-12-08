@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 
-export const SET_1_STRICT_S2_BASE = "d95806a9af93c95b411bc873a401dd3ddaa375d4";
+export const SET_1_STRICT_S2_BASE = "f080f19e9d3b462843fd93cb3d515e4c89eca826";
 export const SET_1_STRICT_S2_CATALOGUE =
-  "a3f9cd2915f7611b769373dd929e60a3ae55ebbad79a47cade957a4d039e8dac";
+  "da603282fdc7135bfe4575c376e6e8c334201a07b01e17e5320565a305db252f";
 export const SET_1_STRICT_S2_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${SET_1_STRICT_S2_CATALOGUE}.json`;
 
 export const SET_1_STRICT_S2_CHANGED_SOURCE_PATHS: readonly string[] = [
@@ -47,6 +47,8 @@ export const SET_1_STRICT_S2_TEST_PATHS: readonly string[] = [
   "tests/conformance/p5-s2-source.test.ts",
   "tests/conformance/p5-s3-source.test.ts",
   "tests/conformance/p5-s4-source.test.ts",
+  "tests/conformance/p5-s5-source.test.ts",
+  "tests/conformance/p5-s6-source.test.ts",
   "tests/conformance/player-view-mcp-conformance.test.ts",
   "tests/conformance/set-1-strict-s1-source.test.ts",
   "tests/conformance/set-1-strict-s2-source.test.ts",

@@ -281,7 +281,11 @@ describe("P5 S5 scoped source custody", () => {
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path)),
     ).toEqual(
-      [`${directory}/${P5_S5_CATALOGUE}.json`, `${directory}/${P5_S6_CATALOGUE}.json`, SET_1_STRICT_S2_MANIFEST].sort(),
+      [
+        `${directory}/${P5_S5_CATALOGUE}.json`,
+        `${directory}/${P5_S6_CATALOGUE}.json`,
+        SET_1_STRICT_S2_MANIFEST,
+      ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S5_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S5_CATALOGUE);

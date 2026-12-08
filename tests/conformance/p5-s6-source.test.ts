@@ -261,7 +261,9 @@ describe("P5 S6 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S6_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    expect([...actual].sort()).toEqual([...new Set([...P5_S6_PACKAGE_PATHS, ...SET_1_STRICT_S2_PACKAGE_PATHS])].sort());
+    expect([...actual].sort()).toEqual(
+      [...new Set([...P5_S6_PACKAGE_PATHS, ...SET_1_STRICT_S2_PACKAGE_PATHS])].sort(),
+    );
     expect(actual.has(P5_S6_MODULE_PATH)).toBe(true);
   });
 
@@ -272,7 +274,13 @@ describe("P5 S6 scoped source custody", () => {
     ]);
     // any other edited or untracked test path fails here
     expect([...actual].sort()).toEqual(
-      [...new Set([...P5_S6_RETAINED_TEST_PATHS, ...P5_S6_NEW_TEST_PATHS, ...SET_1_STRICT_S2_TEST_PATHS])].sort(),
+      [
+        ...new Set([
+          ...P5_S6_RETAINED_TEST_PATHS,
+          ...P5_S6_NEW_TEST_PATHS,
+          ...SET_1_STRICT_S2_TEST_PATHS,
+        ]),
+      ].sort(),
     );
     // every declared retained path exists at the base: S6 edits them, it does not introduce them
     for (const path of P5_S6_RETAINED_TEST_PATHS)
