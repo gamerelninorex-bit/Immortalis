@@ -577,15 +577,27 @@ describe("strict setup S2 conductor (T1 mechanism)", () => {
         );
         expect(f.actorRun).not.toHaveBeenCalled();
         expect(await f.startedRecords(phase)).toEqual([]);
-        expect(denied.status).toBe("REFUSED");
+        expect(denied.status).toBe("PARKED_UNKNOWN");
         expect(checkedTaskIds).toHaveLength(1);
         const [taskId] = checkedTaskIds;
+
+        const reserved = await f.open();
+        const reservedHead = reserved.store.head();
+        await reserved.close();
+        expect((await conductor.resume(f.request)).status).toBe("PARKED_UNKNOWN");
+        const parked = await f.open();
+        try {
+          expect(parked.store.head()).toEqual(reservedHead);
+        } finally {
+          await parked.close();
+        }
+        expect(await f.startedRecords(phase)).toEqual([]);
 
         proved = true;
         const resumed = denial === "timeout" ? f.enrol(enrollment) : conductor;
         expect((await resumed.resume(f.request)).status).toBe("B2");
         expect((await f.enrol(enrollment).resume(f.request)).status).toBe("B2");
-        expect(checkedTaskIds).toEqual([taskId, taskId]);
+        expect(checkedTaskIds).toEqual([taskId, taskId, taskId]);
         expect(await f.startedRecords(phase)).toMatchObject([{ record: { task_id: taskId } }]);
         expect(f.driver.calls.map(({ phase }) => phase)).toEqual(["SCOPE", "SCENE"]);
         expect(f.actorRun).toHaveBeenCalledTimes(1);
@@ -595,7 +607,82 @@ describe("strict setup S2 conductor (T1 mechanism)", () => {
     },
   );
 
+  it("preserves a real delivery refusal in the call after an unproven continuity gate", async () => {
+    const f = fixture();
+    useFixtureAdmission();
+    const host = await f.bind();
+    const checkedPhases: SetupContinuityContext["operation"]["phase"][] = [];
+    let proved = false;
+    const conductor = f.enrol({
+      continuity: {
+        async prove({ operation }) {
+          checkedPhases.push(operation.phase);
+          return operation.phase !== "SCOPE" || proved ? "proved" : "unproven";
+        },
+      },
+    });
+    const invokeOnce = PrivateRunner.prototype.invokeOnce;
+    vi.spyOn(PrivateRunner.prototype, "invokeOnce").mockImplementation(function (
+      this: PrivateRunner,
+      capability,
+      request,
+      beforeSend,
+    ) {
+      const delivered =
+        request.phase === "SCENE"
+          ? { ...request, producerInput: Buffer.concat([request.producerInput, Buffer.from(" ")]) }
+          : request;
+      return invokeOnce.call(this, capability, delivered, beforeSend);
+    });
+    try {
+      expect((await conductor.start(f.request)).status).toBe("PARKED_UNKNOWN");
+      expect(f.driver.calls).toEqual([]);
+
+      proved = true;
+      expect((await conductor.resume(f.request)).status).toBe("REFUSED");
+      expect(checkedPhases).toEqual(["START", "SCOPE", "SCOPE"]);
+      expect(f.driver.calls.map(({ phase }) => phase)).toEqual(["SCOPE"]);
+      expect(await f.startedRecords("SCENE")).toEqual([]);
+      expect(f.actorRun).not.toHaveBeenCalled();
+    } finally {
+      await host.stop();
+    }
+  });
+
   for (const phase of phasesExceptStart) {
+    it(`can resume the exact ${phase} reservation after a refusal before send`, async () => {
+      const f = fixture();
+      useFixtureAdmission();
+      const host = await f.bind();
+      const invokeOnce = PrivateRunner.prototype.invokeOnce;
+      const scopeOrScene = vi
+        .spyOn(PrivateRunner.prototype, "invokeOnce")
+        .mockImplementation(function (this: PrivateRunner, capability, request, beforeSend) {
+          return request.phase === phase
+            ? Promise.resolve({ status: "REFUSED", reason: "fixture refused before send" })
+            : invokeOnce.call(this, capability, request, beforeSend);
+        });
+      const actor =
+        phase === "ACTOR"
+          ? vi
+              .spyOn(MsActorRunner.prototype, "dispatch")
+              .mockResolvedValueOnce({ status: "REFUSED", reason: "fixture refused before send" })
+          : undefined;
+      try {
+        expect((await f.enrol().start(f.request)).status).toBe("REFUSED");
+        expect(f.driver.calls.length + f.actorRun.mock.calls.length).toBe(
+          phasesExceptStart.indexOf(phase),
+        );
+        scopeOrScene.mockRestore();
+        actor?.mockRestore();
+        expect((await f.enrol().resume(f.request)).status).toBe("B2");
+        expect(f.driver.calls.map(({ phase }) => phase)).toEqual(["SCOPE", "SCENE"]);
+        expect(f.actorRun).toHaveBeenCalledTimes(1);
+      } finally {
+        await host.stop();
+      }
+    });
+
     it.each(["before", "after"] as const)(
       `reconciles ${phase} loss at its %s response commit without another send`,
       async (cut) => {
