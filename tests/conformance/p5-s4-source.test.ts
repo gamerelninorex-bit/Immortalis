@@ -24,6 +24,12 @@ import {
   P5_S4_SUPERSEDED_PR_ONLY_CATALOGUES,
 } from "../support/p5-s4-scoped-deltas.ts";
 import {
+  P5_S5_CATALOGUE,
+  P5_S5_NEW_TEST_PATHS,
+  P5_S5_PACKAGE_PATHS,
+  P5_S5_RETAINED_TEST_PATHS,
+} from "../support/p5-s5-scoped-deltas.ts";
+import {
   Q13_SCOPE_IDS,
   SCOPE_FACT_KEY,
   oneWriteGroup,
@@ -149,7 +155,10 @@ describe("P5 S4 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S4_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    expect([...actual].sort()).toEqual([...P5_S4_PACKAGE_PATHS].sort());
+    // S4's own scope, plus the later P5 S5 slice's declared paths (tests/support/p5-s5-scoped-deltas.ts): any other path still fails
+    expect([...actual].sort()).toEqual(
+      [...new Set([...P5_S4_PACKAGE_PATHS, ...P5_S5_PACKAGE_PATHS])].sort(),
+    );
     expect(actual.has(P5_S4_MODULE_PATH)).toBe(true);
   });
 
@@ -158,9 +167,16 @@ describe("P5 S4 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S4_BASE, "--", "tests")),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", "tests")),
     ]);
-    // any other edited or untracked test path fails here
+    // any other edited or untracked test path fails here (S4's, plus the later P5 S5 slice's own declared retained and new tests)
     expect([...actual].sort()).toEqual(
-      [...new Set([...P5_S4_RETAINED_TEST_PATHS, ...P5_S4_NEW_TEST_PATHS])].sort(),
+      [
+        ...new Set([
+          ...P5_S4_RETAINED_TEST_PATHS,
+          ...P5_S4_NEW_TEST_PATHS,
+          ...P5_S5_RETAINED_TEST_PATHS,
+          ...P5_S5_NEW_TEST_PATHS,
+        ]),
+      ].sort(),
     );
     // every declared retained path exists at the base: S4 edits them, it does not introduce them
     for (const path of P5_S4_RETAINED_TEST_PATHS)
@@ -218,7 +234,7 @@ describe("P5 S4 scoped source custody", () => {
       expect(readFileSync(file), file).toEqual(git("show", `${P5_S4_BASE}:${file}`));
   });
 
-  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added", () => {
+  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added (then P5 S5's later one)", () => {
     const archived = paths(git("ls-tree", "-r", "--name-only", P5_S4_BASE, "--", directory));
     expect(
       paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S4_BASE, "--", directory)),
@@ -227,9 +243,13 @@ describe("P5 S4 scoped source custody", () => {
       readdirSync(directory)
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path)),
-    ).toEqual([`${directory}/${P5_S4_CATALOGUE}.json`]);
+    ).toEqual(
+      [`${directory}/${P5_S4_CATALOGUE}.json`, `${directory}/${P5_S5_CATALOGUE}.json`].sort(),
+    );
     expect(archived).toContain(`${directory}/${P5_S4_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S4_CATALOGUE);
+    // S4's catalogue stays retained; the current one is the latest rotation's (P5 S5's: tests/conformance/p5-s5-source.test.ts)
+    expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S4_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S5_CATALOGUE);
   });
 });
 

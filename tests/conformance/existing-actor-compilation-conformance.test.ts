@@ -286,6 +286,8 @@ describe("IA-03 owner exclusivity: no new owner, facet, key space, fact kind, ad
       "admission.ts",
       "extension.ts",
       "governing-rule.ts",
+      // P5 S5 (dormant, unexported): the pure, nonwriting conditional Q13 receipt-lineage predicate
+      "p5-receipt-lineage.ts",
       // P5 S4 (dormant, unexported): the pure, nonwriting closed whole-group roster comparison
       "p5-roster-comparison.ts",
       "pc-standing-ledger-admission.ts",
