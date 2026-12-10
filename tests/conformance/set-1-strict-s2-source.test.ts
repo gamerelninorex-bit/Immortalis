@@ -72,8 +72,10 @@ describe("SET-1 strict setup S2 source custody", () => {
         .map((file) => `${directory}/${file}`)
         .sort(),
     ).toEqual([...prior, SET_1_STRICT_S2_MANIFEST].sort());
-    for (const path of prior)
-      expect(readFileSync(path), path).toEqual(git("show", `${SET_1_STRICT_S2_BASE}:${path}`));
+    for (const path of prior) {
+      const predecessor = git("show", `${SET_1_STRICT_S2_BASE}:${path}`);
+      expect(readFileSync(path).equals(predecessor), path).toBe(true);
+    }
     expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
     expect(sha256(readFileSync(SET_1_STRICT_S2_MANIFEST))).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
