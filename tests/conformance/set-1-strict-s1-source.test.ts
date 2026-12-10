@@ -7,6 +7,7 @@ import { P5_S2_CATALOGUE } from "../support/p5-s2-scoped-deltas.ts";
 import { P5_S3_CATALOGUE, P5_S3_NEW_SOURCE_PATHS } from "../support/p5-s3-scoped-deltas.ts";
 import { P5_S4_CATALOGUE, P5_S4_NEW_SOURCE_PATHS } from "../support/p5-s4-scoped-deltas.ts";
 import { P5_S5_CATALOGUE, P5_S5_NEW_SOURCE_PATHS } from "../support/p5-s5-scoped-deltas.ts";
+import { P5_S6_CATALOGUE, P5_S6_NEW_SOURCE_PATHS } from "../support/p5-s6-scoped-deltas.ts";
 import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUE,
@@ -70,6 +71,8 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...P5_S4_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       // and P5 S5's (tests/support/p5-s5-scoped-deltas.ts): its predicate and its own manifest, the same pointer
       ...P5_S5_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      // and P5 S6's (tests/support/p5-s6-scoped-deltas.ts): its check and its own manifest, the same pointer
+      ...P5_S6_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(expected.sort());
   });
@@ -92,9 +95,10 @@ describe("SET-1 strict setup S1 source custody", () => {
         ...SET_1_STRICT_S1_CATALOGUES.map(manifestPath),
         // P5 S3's one later rotation; SET-1's two manifests stay retained and byte-identical alongside it
         manifestPath(P5_S3_CATALOGUE),
-        // and P5 S4's, then P5 S5's, the latest
+        // and P5 S4's, then P5 S5's and P5 S6's, the latest
         manifestPath(P5_S4_CATALOGUE),
         manifestPath(P5_S5_CATALOGUE),
+        manifestPath(P5_S6_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -104,8 +108,8 @@ describe("SET-1 strict setup S1 source custody", () => {
       readFileSync(reviewed).equals(reviewedBytes),
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
-    // the current pointer is the latest rotation's (P5 S5's, onward from S4's: tests/conformance/p5-s5-source.test.ts)
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S5_CATALOGUE);
+    // the current pointer is the latest rotation's (P5 S6's, onward from S5's: tests/conformance/p5-s6-source.test.ts)
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S6_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });
