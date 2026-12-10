@@ -50,6 +50,7 @@ import {
   ScriptedIsolatedDriver,
 } from "@immortalis/testkit";
 import { issueReviewEvidence } from "../../packages/operator/src/review-evidence.ts";
+import { ProtectedStore } from "../../packages/operator/src/protected-store.ts";
 import {
   StrictSetupSelectionStore,
   strictSetupHostTupleHash,
@@ -226,6 +227,20 @@ function fixture(fault?: { phase: ProviderPhase; kind: "no-result" | "non-qualif
         testkitFixtureAdmission: fixtureMsCanonicalAdmission(binding),
       }),
     );
+  const startedRecords = async (phase: ProviderPhase) => {
+    const actor = phase === "ACTOR";
+    const records = await must(
+      new ProtectedStore({
+        dir: join(outboxDir, actor ? "ms-actor-outbox" : "runner-outbox"),
+        format: actor ? "immortalis-ms-actor-outbox-v1" : "immortalis-initial-runner-outbox",
+        macKey,
+      }).all(),
+    );
+    return records.filter(
+      ({ name, record }) =>
+        name.startsWith("started:") && (actor || (record as { phase: string }).phase === phase),
+    );
+  };
   return {
     request,
     binding,
@@ -240,6 +255,7 @@ function fixture(fault?: { phase: ProviderPhase; kind: "no-result" | "non-qualif
     open,
     review,
     outboxDir,
+    startedRecords,
     enrollment: { selectionMacKey, chronologyMacKey },
   };
 }
@@ -532,26 +548,47 @@ describe("strict setup S2 conductor (T1 mechanism)", () => {
     expect(f.actorRun).not.toHaveBeenCalled();
   });
 
-  it.each(["SCOPE", "SCENE", "ACTOR"] as const)(
-    "parks when %s continuity is unproven at its send boundary",
-    async (phase) => {
+  it.each(
+    phasesExceptStart.flatMap((phase) =>
+      (["unproven", "timeout"] as const).map((denial) => ({ phase, denial })),
+    ),
+  )(
+    "retries the exact $phase task once continuity proves after $denial",
+    async ({ phase, denial }) => {
       const f = fixture();
       useFixtureAdmission();
       const host = await f.bind();
-      const prove: SetupContinuityPort["prove"] = async ({ operation }) =>
-        operation.phase === phase ? "unproven" : "proved";
+      const checkedTaskIds: string[] = [];
+      let proved = false;
+      const continuity: SetupContinuityPort = {
+        async prove({ operation }) {
+          if (operation.phase !== phase) return "proved";
+          checkedTaskIds.push(operation.taskId);
+          if (proved) return "proved";
+          return denial === "timeout" ? new Promise(() => {}) : "unproven";
+        },
+      };
+      const enrollment = { continuity, continuityTimeoutMs: 20 };
+      const conductor = f.enrol(enrollment);
       try {
-        expect((await f.enrol({ continuity: { prove } }).start(f.request)).status).toBe(
-          "PARKED_UNKNOWN",
-        );
-        expect(f.driver.calls.map((call) => call.phase)).toEqual(
-          phase === "SCOPE" ? [] : phase === "SCENE" ? ["SCOPE"] : ["SCOPE", "SCENE"],
+        const denied = await conductor.start(f.request);
+        expect(f.driver.calls.map(({ phase }) => phase)).toEqual(
+          phasesExceptStart.slice(0, phasesExceptStart.indexOf(phase)),
         );
         expect(f.actorRun).not.toHaveBeenCalled();
-        expect((await f.enrol({ continuity: { prove } }).resume(f.request)).status).toBe(
-          "PARKED_UNKNOWN",
-        );
-        expect(f.actorRun).not.toHaveBeenCalled();
+        expect(await f.startedRecords(phase)).toEqual([]);
+        expect(denied.status).toBe("REFUSED");
+        expect(checkedTaskIds).toHaveLength(1);
+        const [taskId] = checkedTaskIds;
+
+        proved = true;
+        const resumed = denial === "timeout" ? f.enrol(enrollment) : conductor;
+        expect((await resumed.resume(f.request)).status).toBe("B2");
+        expect((await f.enrol(enrollment).resume(f.request)).status).toBe("B2");
+        expect(checkedTaskIds).toEqual([taskId, taskId]);
+        expect(await f.startedRecords(phase)).toMatchObject([{ record: { task_id: taskId } }]);
+        expect(f.driver.calls.map(({ phase }) => phase)).toEqual(["SCOPE", "SCENE"]);
+        expect(f.actorRun).toHaveBeenCalledTimes(1);
       } finally {
         await host.stop();
       }
@@ -559,39 +596,6 @@ describe("strict setup S2 conductor (T1 mechanism)", () => {
   );
 
   for (const phase of phasesExceptStart) {
-    it(`can resume the exact ${phase} reservation after a refusal before send`, async () => {
-      const f = fixture();
-      useFixtureAdmission();
-      const host = await f.bind();
-      const invokeOnce = PrivateRunner.prototype.invokeOnce;
-      const scopeOrScene = vi
-        .spyOn(PrivateRunner.prototype, "invokeOnce")
-        .mockImplementation(function (this: PrivateRunner, capability, request, beforeSend) {
-          return request.phase === phase
-            ? Promise.resolve({ status: "REFUSED", reason: "fixture refused before send" })
-            : invokeOnce.call(this, capability, request, beforeSend);
-        });
-      const actor =
-        phase === "ACTOR"
-          ? vi
-              .spyOn(MsActorRunner.prototype, "dispatch")
-              .mockResolvedValueOnce({ status: "REFUSED", reason: "fixture refused before send" })
-          : undefined;
-      try {
-        expect((await f.enrol().start(f.request)).status).toBe("REFUSED");
-        expect(f.driver.calls.length + f.actorRun.mock.calls.length).toBe(
-          phasesExceptStart.indexOf(phase),
-        );
-        scopeOrScene.mockRestore();
-        actor?.mockRestore();
-        expect((await f.enrol().resume(f.request)).status).toBe("B2");
-        expect(f.driver.calls.map(({ phase }) => phase)).toEqual(["SCOPE", "SCENE"]);
-        expect(f.actorRun).toHaveBeenCalledTimes(1);
-      } finally {
-        await host.stop();
-      }
-    });
-
     it.each(["before", "after"] as const)(
       `reconciles ${phase} loss at its %s response commit without another send`,
       async (cut) => {
@@ -649,7 +653,10 @@ describe("strict setup S2 conductor (T1 mechanism)", () => {
           expect((await f.enrol().start(f.request)).status).toBe(status);
           const sends = f.driver.calls.length + f.actorRun.mock.calls.length;
           expect(sends).toBe(phasesExceptStart.indexOf(phase) + 1);
+          const markers = await f.startedRecords(phase);
+          expect(markers).toHaveLength(1);
           expect((await f.enrol().resume(f.request)).status).toBe(status);
+          expect(await f.startedRecords(phase)).toEqual(markers);
           expect(f.driver.calls.length + f.actorRun.mock.calls.length).toBe(sends);
         } finally {
           await host.stop();
