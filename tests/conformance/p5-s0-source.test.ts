@@ -35,6 +35,7 @@ import {
 import { P5_S3_CATALOGUE, P5_S3_PACKAGE_PATHS } from "../support/p5-s3-scoped-deltas.ts";
 import { P5_S4_CATALOGUE, P5_S4_PACKAGE_PATHS } from "../support/p5-s4-scoped-deltas.ts";
 import { P5_S5_CATALOGUE, P5_S5_PACKAGE_PATHS } from "../support/p5-s5-scoped-deltas.ts";
+import { P5_S6_CATALOGUE, P5_S6_PACKAGE_PATHS } from "../support/p5-s6-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -49,7 +50,7 @@ describe("P5 S0 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S0_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    // S0's own scope, plus the later P5 S1, S2, S3, S4 and S5 slices' declared paths and the SET-1 strict setup S1 successor: any other path still fails
+    // S0's own scope, plus the later P5 S1, S2, S3, S4, S5 and S6 slices' declared paths and the SET-1 strict setup S1 successor: any other path still fails
     expect([...actual].sort()).toEqual(
       [
         ...new Set([
@@ -59,6 +60,7 @@ describe("P5 S0 scoped source custody", () => {
           ...P5_S3_PACKAGE_PATHS,
           ...P5_S4_PACKAGE_PATHS,
           ...P5_S5_PACKAGE_PATHS,
+          ...P5_S6_PACKAGE_PATHS,
           ...SET_1_STRICT_S1_PACKAGE_PATHS,
         ]),
       ].sort(),
@@ -99,11 +101,12 @@ describe("P5 S0 scoped source custody", () => {
         `${directory}/${P5_S3_CATALOGUE}.json`,
         `${directory}/${P5_S4_CATALOGUE}.json`,
         `${directory}/${P5_S5_CATALOGUE}.json`,
+        `${directory}/${P5_S6_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S0_PREVIOUS_CATALOGUE}.json`);
-    // S0's catalogue stays retained, with SET-1 strict setup S1's; the current one is the latest rotation's (S5's, onward from S4: tests/conformance/p5-s5-source.test.ts)
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S5_CATALOGUE);
+    // S0's catalogue stays retained, with SET-1 strict setup S1's; the current one is the latest rotation's (S6's, onward from S5: tests/conformance/p5-s6-source.test.ts)
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S6_CATALOGUE);
   });
 });
 

@@ -290,6 +290,8 @@ describe("IA-03 owner exclusivity: no new owner, facet, key space, fact kind, ad
       "p5-receipt-lineage.ts",
       // P5 S4 (dormant, unexported): the pure, nonwriting closed whole-group roster comparison
       "p5-roster-comparison.ts",
+      // P5 S6 (dormant, unexported): the pure, nonwriting conditional Q13 same-instant premise comparison
+      "p5-same-instant.ts",
       "pc-standing-ledger-admission.ts",
       "pc-standing-ledger.ts",
       // P5 S2 (dormant, inert): the pure, nonwriting shape check of the one Population occupancy kind

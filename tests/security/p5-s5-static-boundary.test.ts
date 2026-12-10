@@ -7,6 +7,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
+import { P5_S6_COMPOSERS } from "../support/p5-s6-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const PRODUCTION_ROOTS = [
@@ -85,7 +86,12 @@ describe("P5 S5 static boundary of the dormant receipt-lineage predicate", () =>
   });
 
   it("no production file other than the predicate names it: no caller, writer, host, endpoint, stage, provider, allowlist, profile or capability", () => {
-    expect(files.filter((f) => f !== MODULE && REACHES_MODULE.test(text(f)))).toEqual([]);
+    // the one declared composer (P5 S6: tests/support/p5-s6-scoped-deltas.ts) is the only other file that may name it
+    expect(
+      files.filter(
+        (f) => f !== MODULE && !P5_S6_COMPOSERS.includes(f) && REACHES_MODULE.test(text(f)),
+      ),
+    ).toEqual([]);
   });
 
   it("the shipped hosts, the operator, the protocol, admission, extension, commit, persistence, replay and history do not mention it", () => {
@@ -102,7 +108,8 @@ describe("P5 S5 static boundary of the dormant receipt-lineage predicate", () =>
         f.startsWith("packages/engine/src/persistence/") ||
         f.startsWith("packages/engine/src/world/"),
     ))
-      if (f !== MODULE) expect(text(f), f).not.toMatch(REACHES_MODULE);
+      if (f !== MODULE && !P5_S6_COMPOSERS.includes(f))
+        expect(text(f), f).not.toMatch(REACHES_MODULE);
   });
 
   it("is not exported from the engine package, the extension bindings or any barrel", () => {
