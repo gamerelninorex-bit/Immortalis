@@ -92,7 +92,6 @@ interface StrictContext {
   readonly policy: InitialSetupPolicy;
   readonly record: StrictSetupSelection;
   readonly selections: StrictSetupSelectionStore;
-  readonly beforeSend: SetupSendGate;
 }
 
 const outcome = (status: StrictSetupStatus): StrictSetupResult =>
@@ -211,7 +210,6 @@ export class StrictSetupConductor {
         syntheticEvidence: verifier.tier === "T1_DOUBLE" ? "REQUIRE" : "REJECT",
         msActorBinding: runners.actor.binding,
       },
-      beforeSend: (phase, taskId) => this.#prove(record, { phase, taskId }),
     };
   }
 
@@ -299,10 +297,17 @@ export class StrictSetupConductor {
   }
 
   async #advance(ctx: StrictContext, campaign: CanonicalCampaign): Promise<StrictSetupResult> {
-    const { request, record, verifier, runners, policy, beforeSend } = ctx;
+    const { request, record, verifier, runners, policy } = ctx;
     const { store } = campaign;
     const view = inspectMsFenceView(store.canonicalState());
     if (!view || view.campaign !== request.campaignId) return outcome("REFUSED");
+    let continuityDenied = false;
+    const beforeSend: SetupSendGate = async (phase, taskId) => {
+      const proved = await this.#prove(record, { phase, taskId });
+      if (!proved) continuityDenied = true;
+      return proved;
+    };
+    const refused = () => outcome(continuityDenied ? "PARKED_UNKNOWN" : "REFUSED");
     const setup = new InitialSetupService({
       route: "MS",
       campaignId: request.campaignId,
@@ -366,7 +371,7 @@ export class StrictSetupConductor {
     }
     if (initial.status === "TERMINAL")
       return outcome(initial.reason === "PARKED_UNKNOWN" ? "PARKED_UNKNOWN" : "TERMINAL");
-    if (initial.status !== "COMPLETED") return outcome("REFUSED");
+    if (initial.status !== "COMPLETED") return refused();
     const actor = await new MsInitialActorService(
       store,
       runners.actor,
@@ -376,7 +381,7 @@ export class StrictSetupConductor {
     if (actor.status === "NON_PRODUCING") return outcome("TERMINAL");
     if (actor.status === "COMPLETED" && inspectMsFenceView(store.canonicalState())?.released)
       return outcome("B2");
-    return outcome(actor.status === "REFUSED" ? "REFUSED" : "PARKED_UNKNOWN");
+    return actor.status === "REFUSED" ? refused() : outcome("PARKED_UNKNOWN");
   }
 
   #sameCapture(
