@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -32,7 +33,6 @@ import {
 } from "@immortalis/engine";
 import { bindHost, MsActorRunner, PrivateRunner } from "@immortalis/operator";
 import {
-  STRICT_SETUP_NOT_READY,
   StrictSetupConductor,
   type StrictSetupEnrollment,
   type StrictSetupRequest,
@@ -76,6 +76,8 @@ type ProviderPhase = (typeof phasesExceptStart)[number];
 function fixture(fault?: { phase: ProviderPhase; kind: "no-result" | "non-qualifying" }) {
   const { campaignDir } = freshDirs();
   const operatorDir = `${campaignDir}.operator`;
+  mkdirSync(operatorDir, { mode: 0o700, recursive: true });
+  chmodSync(operatorDir, 0o700);
   const outboxDir = tempDir();
   const keys = generateFixtureRunnerKeys();
   const macKey = randomBytes(32);
@@ -318,7 +320,8 @@ describe("strict setup S2 conductor (T1 mechanism)", () => {
     const conductor = new StrictSetupConductor(f.enrollment);
     expect(await conductor.start(f.request)).toEqual({
       status: "UNAVAILABLE",
-      message: STRICT_SETUP_NOT_READY,
+      message:
+        "I cannot establish this campaign's starting circumstances reliably yet. No play has begun.",
     });
     expect(creation).not.toHaveBeenCalled();
     expect(existsSync(f.request.campaignDir)).toBe(false);

@@ -3,7 +3,7 @@ import { basename } from "node:path";
 
 export const SET_1_STRICT_S2_BASE = "f080f19e9d3b462843fd93cb3d515e4c89eca826";
 export const SET_1_STRICT_S2_CATALOGUE =
-  "903217aed2cf9bbfa84cf38036ba7ee9f328211fcf3d963c6bdb9081862c3108";
+  "31d9f579a510e630e0dd1e3c47e3cc896741c74ad57592d17ca60b04a63b0a42";
 export const SET_1_STRICT_S2_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${SET_1_STRICT_S2_CATALOGUE}.json`;
 
 export const SET_1_STRICT_S2_CHANGED_SOURCE_PATHS: readonly string[] = [
