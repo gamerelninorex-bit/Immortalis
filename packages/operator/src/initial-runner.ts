@@ -255,6 +255,13 @@ export class PrivateRunner {
       input_hash: req.input_hash,
     });
     if (violation) return { status: "REFUSED", reason: violation };
+    let proved = true;
+    try {
+      if (beforeSend) proved = await beforeSend(req.phase, req.task_id);
+    } catch {
+      proved = false;
+    }
+    if (!proved) return { status: "REFUSED", reason: "outbox continuity is unproven" };
     // the send window opens HERE: record it durably before the driver can be reached, so a crash can never be mistaken for
     // "nothing was sent"
     const started = await this.#outbox.create(`started:${req.task_id}`, {
@@ -272,8 +279,6 @@ export class PrivateRunner {
       };
     let run: DriverRun;
     try {
-      if (beforeSend && !(await beforeSend(req.phase, req.task_id)))
-        return { status: "UNKNOWN", reason: "outbox continuity is unproven" };
       run = await this.#driver.run({
         phase: req.phase,
         instructions: this.#profile.instructions[req.phase],

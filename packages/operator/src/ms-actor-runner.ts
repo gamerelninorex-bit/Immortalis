@@ -221,6 +221,13 @@ export class MsActorRunner {
       Buffer.compare(Buffer.from(bytes), plan.value.bytes) !== 0
     )
       return { status: "REFUSED", reason: "MS_DELIVERY_BYTES" };
+    let proved = true;
+    try {
+      if (beforeSend) proved = await beforeSend("ACTOR", q.task_id);
+    } catch {
+      proved = false;
+    }
+    if (!proved) return { status: "REFUSED", reason: "outbox continuity is unproven" };
     const opened = await this.#outbox.create("started:" + attempt, {
       issue,
       task_id: q.task_id,
@@ -229,8 +236,6 @@ export class MsActorRunner {
     if (!opened.ok) return { status: "UNKNOWN", reason: "MS_STARTED_UNAVAILABLE" };
     let run: { raw: Uint8Array; context_manifest_hash: string };
     try {
-      if (beforeSend && !(await beforeSend("ACTOR", q.task_id)))
-        return { status: "UNKNOWN", reason: "outbox continuity is unproven" };
       run = await this.#driver.run({ phase: "ACTOR", instructions, producerInput: bytes });
     } catch {
       return { status: "UNKNOWN", reason: "MS_DRIVER_UNKNOWN" };
