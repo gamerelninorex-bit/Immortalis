@@ -47,7 +47,7 @@ import {
 import type { OperatorTerminal } from "./terminal.ts";
 
 export const STRICT_SETUP_NOT_READY =
-  "I cannot establish this campaign's starting circumstances reliably yet. Your setting and character choices remain recorded; no play has begun.";
+  "I cannot establish this campaign's starting circumstances reliably yet. No play has begun.";
 const TERMINAL_OPENING = "This campaign cannot complete its opening. We cannot start play in it.";
 
 type StrictSetupStatus = "UNAVAILABLE" | "PARKED_UNKNOWN" | "REFUSED" | "TERMINAL" | "B2";
