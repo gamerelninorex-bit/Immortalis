@@ -18,7 +18,7 @@ import { resolveKey } from "./registry.ts";
  * original committed group and receipt with the core's own two addressed accessors (`admissionFactRevision`, `admissionCommittedGroup`),
  * compares that original group, field for field and member for member, with the hypothetical one using the existing `canonicalEqual`, and
  * checks the second group's explicit read of the scope's exact version, its dependency on the original group, its distinct identity, its
- * own first-write slot and its source-rule lineage. No producer logic is repeated: the expected group is the caller's, never derived here.
+ * own single first-write slot (exactly one write) and its source-rule lineage. No producer logic is repeated: the expected group is the caller's, never derived here.
  *
  * What it is not (Q13 ratification 2026-12-04 and the C1/C2 clause D, design only, construction HOLD for everything below):
  *  - not a receipt, permission, qualification, adoption or eligibility verdict. LINKED states only that the ADDRESSED committed group and
@@ -89,6 +89,7 @@ export type LineageRefusalCode =
   | "SECOND_DEPENDENCY_MISSING"
   | "SECOND_RULE_LINEAGE"
   | "SECOND_AUTHORITY_MISMATCH"
+  | "SECOND_NOT_ONE_WRITE"
   | "SECOND_KEY_INVALID"
   | "SECOND_DUPLICATE_MEMBER"
   | "SECOND_NOT_FIRST_WRITE";
@@ -425,6 +426,14 @@ export function checkQ13ReceiptLineage(input: LineageInput): LineageResult {
     defects.push({
       code: "SECOND_AUTHORITY_MISMATCH",
       message: "the second group does not carry the first group's authority",
+    });
+  // Exactly ONE write: the second Q13 publication is one original fact (the PC representation), as the first is one (the scope), so a
+  // group that carries more members is not that publication even if every member is, taken alone, a valid vacant first write. Each
+  // member is still judged below, so such a group is also told what else is wrong with it.
+  if (second.writes.length !== 1)
+    defects.push({
+      code: "SECOND_NOT_ONE_WRITE",
+      message: `the second group is not exactly one write (it has ${second.writes.length})`,
     });
   const seen = new Set<string>();
   for (const write of second.writes) {

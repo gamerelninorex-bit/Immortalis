@@ -12,7 +12,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BUILD_SPEC_IDENTITY, type CommitGroup, type OwnerFact } from "@immortalis/contracts";
+import {
+  BUILD_SPEC_IDENTITY,
+  popPcRepresentationKey,
+  type CommitGroup,
+  type OwnerFact,
+} from "@immortalis/contracts";
 import {
   CANONICAL_OWNER_REGISTRY,
   CampaignCore,
@@ -948,13 +953,42 @@ describe("REFUSES a second group that does not read, depend on and descend from 
     expect(codes(run(sc, { second: withWrites([{ ...w, owner: "world" }]) }))).toEqual([
       "SECOND_KEY_INVALID",
     ]);
+    // one key written twice is two writes (not exactly one) and a duplicate: it is told both
     expect(codes(run(sc, { second: withWrites([w, copyOf(w)]) }))).toEqual([
+      "SECOND_NOT_ONE_WRITE",
       "SECOND_DUPLICATE_MEMBER",
     ]);
     for (const version of [1, 3])
       expect(codes(run(sc, { second: withWrites([{ ...w, expected_version: version }]) }))).toEqual(
         ["SECOND_NOT_FIRST_WRITE"],
       );
+  });
+
+  it("is not exactly ONE write: extra DISTINCT, valid, vacant members of the same kind do not link (BLUE review finding 1)", () => {
+    const sc = scenario(vacantBase);
+    const w = sc.second.writes[0]!;
+    const withWrites = (writes: unknown[]) => ({ ...sc.second, writes });
+    const other = (id: string) => ({ ...copyOf(w), key: popPcRepresentationKey(id) });
+    const [b, c] = [other("p5-s5-another-pc"), other("p5-s5-a-third-pc")];
+    // CONTROLS: each of those keys is, taken alone, a registered representation key and a slot that is vacant at this cut, so the
+    // predicate links a group holding only it; nothing but the member COUNT can be what refuses the groups below
+    expect(vacantBase.facts.has(b.key)).toBe(false);
+    expect(vacantBase.facts.has(c.key)).toBe(false);
+    expect(new Set([w.key, b.key, c.key]).size).toBe(3);
+    linked(run(sc));
+    linked(run(sc, { second: withWrites([b]) }));
+    // two distinct valid vacant keys, in either order, and three: every one is refused for the count alone
+    for (const writes of [
+      [w, b],
+      [b, w],
+      [w, b, c],
+    ])
+      expect(
+        codes(run(sc, { second: withWrites(writes) })),
+        writes.map((x: any) => x.key).join(" + "),
+      ).toEqual(["SECOND_NOT_ONE_WRITE"]);
+    // the verdict carries no link at all
+    expect(run(sc, { second: withWrites([w, b]) }).verdict).toBe("WITHHELD");
   });
 
   it("names every defect a group has, not only the first", () => {
