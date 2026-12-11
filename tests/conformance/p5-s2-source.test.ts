@@ -4,6 +4,7 @@ import {
 } from "../support/set-1-strict-s2-scoped-deltas.ts";
 import {
   SET_1_STRICT_S3_CATALOGUE,
+  SET_1_STRICT_S3_MANIFEST,
   SET_1_STRICT_S3_PACKAGE_PATHS,
 } from "../support/set-1-strict-s3-scoped-deltas.ts";
 import {
@@ -108,7 +109,7 @@ describe("P5 S2 scoped source custody", () => {
         `${directory}/${P5_S5_CATALOGUE}.json`,
         `${directory}/${P5_S6_CATALOGUE}.json`,
         `${directory}/${SET_1_STRICT_S2_CATALOGUE}.json`,
-        `${SET_1_STRICT_S3_CATALOGUE}.json`,
+        SET_1_STRICT_S3_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);
