@@ -91,6 +91,7 @@ export * from "./world-corridor.ts";
 export * from "./workshop-pickup-occupancy.ts";
 export * from "./workshop-pickup-possession.ts";
 export * from "./workshop-pickup-release.ts";
+export * from "./workshop-p5-profile.ts";
 export * from "./world-foundation.ts";
 export { BUILD_SPEC_IDENTITY } from "./spec-identity.ts";
 
