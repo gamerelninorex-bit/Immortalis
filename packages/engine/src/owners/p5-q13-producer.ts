@@ -15,10 +15,12 @@ import {
   type CommitReceipt,
   type OwnerFact,
 } from "@immortalis/contracts";
+// The registry is imported FIRST on purpose: the registry <-> GM-wait custody <-> commit core cycle is order-sensitive (a module that reaches the
+// core before the registry is a failing entry order under Node ESM), and the commit core now reaches this module through the P5 perimeter.
+import { resolveKey } from "./registry.ts";
 import { groupSha256 } from "../commit/campaign-core.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { P5_Q13_ORIGINAL_POPULATION_RULE, isP5Q13OriginalPopulationRule } from "./p5-q13-rule.ts";
-import { resolveKey } from "./registry.ts";
 import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../persistence/store.ts";
 import {
   deriveQ13Representation,

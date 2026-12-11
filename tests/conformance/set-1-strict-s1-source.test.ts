@@ -77,8 +77,11 @@ describe("SET-1 strict setup S1 source custody", () => {
           ...SET_1_STRICT_S1_CHANGED_SOURCE_PATHS,
           ...SET_1_STRICT_S2_CHANGED_SOURCE_PATHS,
           // P5 Package A's edited shared files (tests/support/p5-a-scoped-deltas.ts); the catalogue pointer is the same one
-          // (a path P5 added after S1's base, like S5's predicate, is an addition there, not a modification: it is listed below)
-          ...P5_A_CHANGED_SOURCE_PATHS.filter((path) => !P5_S5_NEW_SOURCE_PATHS.includes(path)),
+          // (a path P5 added after S1's base, like S3's kernel and S5's predicate, is an addition there, not a modification: it is listed below)
+          ...P5_A_CHANGED_SOURCE_PATHS.filter(
+            (path) =>
+              !P5_S5_NEW_SOURCE_PATHS.includes(path) && !P5_S3_NEW_SOURCE_PATHS.includes(path),
+          ),
         ]
           .filter((path) => !alreadyAdded.has(path))
           .map((path) => `M\t${path}`),

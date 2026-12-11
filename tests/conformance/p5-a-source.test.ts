@@ -2,11 +2,11 @@
 // no activation, no key and no host surface, state what they are not, and their source custody is exactly their declared scope.
 // Behaviour is judged in tests/integration/p5-q13-producer.test.ts and tests/unit/p5-profile-loader.test.ts; the static perimeter in
 // tests/security/p5-a-static-boundary.test.ts. MECHANISM ONLY: nothing here claims T2/T3, phase clearance, adoption or authority.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import * as engine from "@immortalis/engine";
 import {
   BUILD_SPEC_IDENTITY,
@@ -45,7 +45,11 @@ import {
   P5_A_PRODUCER_PATH,
   P5_A_RETAINED_TEST_PATHS,
   P5_A_RULE_PATH,
+  P5_A_S3_KERNEL_BASE_BLOB,
+  P5_A_S3_KERNEL_PATH,
   P5_A_SCHEMA_PATH,
+  beforeP5A,
+  p5AS3KernelSuccessor,
 } from "../support/p5-a-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
@@ -296,39 +300,86 @@ describe("Package A adds no adoption, activation, key or host surface", () => {
     }).toThrow();
   });
 
-  it("A1 residual: the judge is installed ONCE; any second installation poisons the perimeter for good (nothing issued, nothing admitted), in a genuine-first graph and in a foreign-first graph", async () => {
-    const fixture = p5FixtureBinding();
-    const PERIMETER = "../../packages/engine/src/commit/p5-perimeter.ts";
-    const JUDGE = "../../packages/engine/src/owners/p5-q13-admission.ts";
-    try {
-      // (1) a FRESH graph before the judge's module has loaded: nothing can be issued at all, not even for a valid fixture binding
-      vi.resetModules();
-      const absent = await import(PERIMETER);
-      expect(() => absent.issueP5Q13Verifier(fixture)).toThrow(/\(ABSENT\)/);
-      // (2) GENUINE first: the real judge installs itself on load and then issues; a later installation of anything is refused and POISONS
-      vi.resetModules();
-      const genuine = await import(PERIMETER);
-      await import(JUDGE);
-      expect(genuine.issueP5Q13Verifier(fixture).origin).toBe("FIXTURE_NONCANONICAL");
-      expect(() => genuine.installP5Q13OriginalJudge(() => null)).toThrow(/poisoned/);
-      expect(() => genuine.issueP5Q13Verifier(fixture)).toThrow(/\(POISONED\)/);
-      expect(() => genuine.installP5Q13OriginalJudge(() => null)).toThrow(/poisoned/);
-      expect(() => (genuine.installP5Q13OriginalJudge as (j: unknown) => void)("x")).toThrow(
-        /is a function/,
+  it("A1 final, under the REAL Node ESM loader (a binding read before initialisation is a ReferenceError there): every entry order of the perimeter's module graph loads and exports no installer, except the commit core as the first import, which fails exactly as it does at the pre-Package-A base", async () => {
+    const E = join(ROOT, "packages/engine/src");
+    const files = {
+      registry: join(E, "owners/registry.ts"),
+      core: join(E, "commit/campaign-core.ts"),
+      admission: join(E, "owners/admission.ts"),
+      perimeter: join(E, "commit/p5-perimeter.ts"),
+      judge: join(E, "owners/p5-q13-admission.ts"),
+      producer: join(E, "owners/p5-q13-producer.ts"),
+      kernel: join(E, "population/p5-q13-accounting.ts"),
+      index: join(E, "index.ts"),
+    } as const;
+    const program = (order: readonly string[]) =>
+      [
+        `const files = ${JSON.stringify(files)};`,
+        `const { pathToFileURL } = await import("node:url");`,
+        `const loaded = {};`,
+        `for (const name of ${JSON.stringify(order)}) loaded[name] = await import(pathToFileURL(files[name]).href);`,
+        `const perimeter = await import(pathToFileURL(files.perimeter).href);`,
+        `const judge = await import(pathToFileURL(files.judge).href);`,
+        `process.stdout.write(JSON.stringify({ perimeter: Object.keys(perimeter).sort(), judge: Object.keys(judge).sort() }));`,
+      ].join("\n");
+    const run = (order: readonly string[]) =>
+      new Promise<{ code: number | null; out: string; err: string }>((resolve) =>
+        execFile(
+          process.execPath,
+          [
+            "--disable-warning=ExperimentalWarning",
+            "--experimental-strip-types",
+            "--input-type=module",
+            "-e",
+            program(order),
+          ],
+          { cwd: ROOT, timeout: 120_000 },
+          (error, out, err) =>
+            resolve({ code: error ? ((error as { code?: number }).code ?? 1) : 0, out, err }),
+        ),
       );
-      // (3) FOREIGN first (an always-allow function): the real judge's module then refuses to load, and the perimeter is poisoned for good
-      // (what a foreign function can do in the window before the real module loads is the exact residual HOLD, judged in
-      // tests/integration/p5-q13-producer.test.ts through the perimeter itself; here: nothing survives the real module's load)
-      vi.resetModules();
-      const foreign = await import(PERIMETER);
-      foreign.installP5Q13OriginalJudge(() => null);
-      await expect(import(JUDGE)).rejects.toThrow(/installed once/);
-      expect(() => foreign.issueP5Q13Verifier(fixture)).toThrow(/\(POISONED\)/);
-      await expect(import(JUDGE)).rejects.toThrow();
-    } finally {
-      vi.resetModules();
+    const orders = [
+      ["registry"],
+      ["admission"],
+      ["perimeter"],
+      ["judge"],
+      ["producer"],
+      ["kernel"],
+      ["index"],
+      ["registry", "perimeter"],
+      ["perimeter", "registry", "admission"],
+      ["admission", "judge", "core"],
+    ];
+    const results = await Promise.all([...orders, ["core"]].map((o) => run(o)));
+    for (const [i, order] of orders.entries()) {
+      const r = results[i]!;
+      expect(r.code, `${order.join(" -> ")}-first: ${r.err.slice(0, 400)}`).toBe(0);
+      const exported = JSON.parse(r.out) as { perimeter: string[]; judge: string[] };
+      expect(
+        exported.perimeter.filter((k) => /install|judge|replace/i.test(k)),
+        order.join(),
+      ).toEqual([]);
+      // the judge's module exports its verdict and its identity segments, and nothing that installs, registers or replaces anything
+      expect(exported.judge, order.join()).toEqual(
+        [
+          "P5_Q13_CHECKPOINT_SEGMENT",
+          "P5_Q13_HISTORY_SEGMENT",
+          "judgeP5Q13Publication",
+          "p5Q13CheckpointSegment",
+          "p5Q13HistorySegment",
+          "q13InputOfBinding",
+        ].sort(),
+      );
     }
-  });
+    // the commit core as the FIRST import is not an entry order of this build, and was not before Package A: the registry <-> GM-wait
+    // custody cycle reads GM_WAIT_CUSTODY_RULE before it is initialised (the same ReferenceError at registry.ts, with the base's own files);
+    // Package A neither causes nor changes it, and never appears in its trace
+    const coreFirst = results.at(-1)!;
+    if (coreFirst.code !== 0) {
+      expect(coreFirst.err).toMatch(/Cannot access 'GM_WAIT_CUSTODY_RULE' before initialization/);
+      expect(coreFirst.err).not.toMatch(/p5-|Q13|perimeter/i);
+    }
+  }, 180_000);
 
   it("states what each new module is not, in its own header (no adoption, no authority, no key, no clock, no scan, no phase claim)", () => {
     const claims: Record<string, string[]> = {
@@ -444,10 +495,33 @@ describe("P5 Package A scoped source custody", () => {
     );
   });
 
-  it("leaves the S3 kernel, the S4 comparison, the S5 predicate shape, the S6 check, the dormant S0 to S2 surfaces, the Workshop owner, persistence, history and the core's accessors byte-identical to the base", () => {
+  it("S3 kernel successor: the kernel is EXACTLY its base with the one declared initialisation change (three registry-derived constants computed at call time, nonmemoised, no module state), and every earlier slice's pin on the base is untouched", () => {
+    // the base blob is the one BLUE ruled on; the successor is the base with the declared edits applied in order, byte for byte, and nothing else
+    expect(git("rev-parse", `${P5_A_BASE}:${P5_A_S3_KERNEL_PATH}`).toString().trim()).toBe(
+      P5_A_S3_KERNEL_BASE_BLOB,
+    );
+    const base = git("show", `${P5_A_BASE}:${P5_A_S3_KERNEL_PATH}`).toString("utf8");
+    const successor = readFileSync(P5_A_S3_KERNEL_PATH, "utf8");
+    expect(successor).not.toBe(base);
+    expect(successor).toBe(p5AS3KernelSuccessor(base));
+    // the discriminator: any further byte of difference, or a missing declared edit, is not the successor
+    expect(successor + " ").not.toBe(p5AS3KernelSuccessor(base));
+    expect(
+      base.replace("  const additive: FactKind[] = [];", "  const additive: FactKind[] = []; "),
+    ).not.toBe(p5AS3KernelSuccessor(base));
+    // the semantic content of the change is exactly: no module-level read of the registry table remains, and nothing is memoised
+    expect(successor).not.toMatch(
+      /\b(?:DEFAULT_POPULATION_KINDS|REGISTERED_KINDS|REGISTERED_KIND_IDS)\b/,
+    );
+    expect(successor).not.toMatch(/^(?:let|var)\s/m);
+    // the historical pins are untouched: the retained S3 to S6 guards compare the BASE (beforeP5A) to their own bases, never this successor
+    expect(beforeP5A(P5_A_S3_KERNEL_PATH).toString("utf8")).toBe(base);
+  });
+
+  it("leaves the S4 comparison, the S5 predicate shape, the S6 check, the dormant S0 to S2 surfaces, the Workshop owner, persistence, history and the core's accessors byte-identical to the base (the S3 kernel by its own successor test above)", () => {
     for (const file of [
-      // the mechanisms Package A composes: reused, never edited (S5's predicate is edited by exactly one declared seam, judged below)
-      "packages/engine/src/population/p5-q13-accounting.ts",
+      // the mechanisms Package A composes: reused, never edited (S5's predicate is edited by exactly one declared seam, judged below; the S3
+      // kernel by exactly one declared initialisation successor, judged in its own test below)
       "packages/engine/src/owners/p5-roster-comparison.ts",
       "packages/engine/src/owners/p5-same-instant.ts",
       "packages/engine/src/population/admission.ts",
@@ -597,7 +671,7 @@ describe("P5 Package A census: no kind, provider, stage, route or site; one rule
     ]);
   });
 
-  it("changes the source fingerprints only of the declared files: six new, six moved, none removed", () => {
+  it("changes the source fingerprints only of the declared files: six new, seven moved, none removed", () => {
     type Fingerprint = { path: string; sha256: string };
     const files = (m: typeof after) => m.policy.source_policy.files as Fingerprint[];
     const [was, now] = [
@@ -630,6 +704,7 @@ describe("P5 Package A census: no kind, provider, stage, route or site; one rule
         "packages/engine/src/owners/extension.ts",
         "packages/engine/src/owners/p5-receipt-lineage.ts",
         "packages/engine/src/owners/registry.ts",
+        P5_A_S3_KERNEL_PATH,
       ].sort(),
     );
     // whether each is CURRENT is what `gen-gm-wait-catalogue.ts --check` proves, and the retained census tests run it

@@ -4,17 +4,7 @@ import {
   popWorkforceScopeKey,
 } from "@immortalis/contracts";
 import type { CommitGroup } from "@immortalis/contracts";
-import {
-  admissionCommittedGroup,
-  type AdmissionHistory,
-  type CampaignState,
-} from "../commit/campaign-core.ts";
-import {
-  P5_ADOPTED_CAMPAIGN_PREFIX,
-  installP5Q13OriginalJudge,
-  type P5Q13Binding,
-} from "../commit/p5-perimeter.ts";
-import { canonicalEqual, sha256Canonical } from "../hash.ts";
+// The producer (which imports the owner registry first) is imported FIRST on purpose: see the note at the head of its imports.
 import {
   buildQ13RepresentationGroup,
   buildQ13ScopeGroup,
@@ -22,6 +12,13 @@ import {
   q13Publication,
   type Q13OriginalInput,
 } from "./p5-q13-producer.ts";
+import {
+  admissionCommittedGroup,
+  type AdmissionHistory,
+  type CampaignState,
+} from "../commit/campaign-core.ts";
+import { P5_ADOPTED_CAMPAIGN_PREFIX, type P5Q13Binding } from "../commit/p5-perimeter.ts";
+import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { checkQ13SameInstant } from "./p5-same-instant.ts";
 import { isP5Q13OriginalPopulationRule } from "./p5-q13-rule.ts";
 import { reject, type Rejection } from "./rejection.ts";
@@ -239,6 +236,3 @@ export function judgeP5Q13Publication(
   if (key === representationKey) return judgeRepresentation(g, state, history, binding, input);
   return refuse("the group writes no protected slot", { key });
 }
-
-// The ONE installation of the ONE real judge (write-once: see `installP5Q13OriginalJudge`). Nothing else installs a judge.
-installP5Q13OriginalJudge(judgeP5Q13Publication);

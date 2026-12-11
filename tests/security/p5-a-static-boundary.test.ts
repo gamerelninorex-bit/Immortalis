@@ -159,15 +159,27 @@ describe("P5 Package A static boundary", () => {
     );
     // issuance takes no judge, slot, origin or id, and the verifier type has no judge field
     expect(code(P5_A_PERIMETER_PATH)).not.toMatch(/readonly judge\b|parts:|\.\.\.parts/);
-    // the ONE judge is installed once, by its own module and by nothing else; it is never a parameter of issuance
-    expect(naming(/installP5Q13OriginalJudge/)).toEqual(
+    // the ONE judge is a FIXED internal import of the perimeter: no installer, judge cell, state machine or replacement path exists anywhere
+    expect(
+      naming(
+        /installP5Q13OriginalJudge|P5Q13OriginalJudge\b|installedJudge|\bjudgeState\b|P5_ORIGINAL_JUDGE_UNAVAILABLE/,
+      ),
+    ).toEqual([]);
+    expect(naming(/judgeP5Q13Publication/)).toEqual(
       [P5_A_PERIMETER_PATH, P5_A_ADMISSION_PATH].sort(),
     );
-    expect(code(P5_A_ADMISSION_PATH).match(/installP5Q13OriginalJudge\(/g)).toHaveLength(1);
-    expect(code(P5_A_ADMISSION_PATH)).toMatch(
-      /^installP5Q13OriginalJudge\(judgeP5Q13Publication\);$/m,
+    const perimeterCode = code(P5_A_PERIMETER_PATH);
+    expect(perimeterCode.match(/judgeP5Q13Publication/g)).toHaveLength(2); // the one import and the one call
+    expect(perimeterCode).toMatch(
+      /import \{ judgeP5Q13Publication \} from "\.\.\/owners\/p5-q13-admission\.ts";/,
     );
-    expect(naming(/judgeP5Q13Publication/)).toEqual([P5_A_ADMISSION_PATH]);
+    expect(perimeterCode).toMatch(
+      /return judgeP5Q13Publication\(verifier\.binding, group, state, history\(\)\);/,
+    );
+    // the judge's own module exports it and calls nothing at load: no top-level call, and no mutable module state in the perimeter, the judge or the producer
+    for (const path of [P5_A_PERIMETER_PATH, P5_A_ADMISSION_PATH, P5_A_PRODUCER_PATH])
+      expect(topLevelMutable(path), path).toEqual([]);
+    expect(topLevelCalls(P5_A_ADMISSION_PATH)).toEqual([]);
     // admission.ts hands the perimeter the binding and nothing else
     expect(code(ADMISSION)).toMatch(/issueP5Q13Verifier\(p5\)/);
     // neither the P5 admission segment nor admission.ts names the table, so neither can add, alias or promote a row
@@ -175,51 +187,49 @@ describe("P5 Package A static boundary", () => {
       expect(code(f), f).not.toMatch(/P5_ADOPTION_TABLE|p5AdoptionForCampaign|p5AdoptedCampaignId/);
   });
 
-  it("A1 residual: the judge is installed, not imported, because the perimeter cannot import it without a load cycle that only an edit to the byte-pinned S3 kernel removes (the exact dependency facts, pinned so a change to any of them is seen)", () => {
+  it("A1 final: the perimeter imports the ONE judge directly, and the cycle that import closes is safe because no module on it reads an imported binding while it is being evaluated (the exact dependency facts, pinned)", () => {
     const E = "packages/engine/src/";
     const CORE_PATH = `${E}commit/campaign-core.ts`;
     const JUDGE = P5_A_ADMISSION_PATH;
     const KERNEL = `${E}population/p5-q13-accounting.ts`;
-    // 1. the commit core value-imports the perimeter, and the registry reaches the core by VALUE (gm-wait-custody -> if6b-stage -> core)
+    // 1. the cycle really exists: core -> perimeter -> judge -> producer -> kernel/registry -> ... -> core, by VALUE imports
     expect(valueChain(CORE_PATH, P5_A_PERIMETER_PATH)).toEqual([CORE_PATH, P5_A_PERIMETER_PATH]);
+    expect(valueChain(P5_A_PERIMETER_PATH, JUDGE)).toEqual([P5_A_PERIMETER_PATH, JUDGE]);
+    expect(valueChain(JUDGE, KERNEL)).toEqual([JUDGE, P5_A_PRODUCER_PATH, KERNEL]);
     expect(valueChain(REGISTRY, CORE_PATH)).toEqual([
       REGISTRY,
       `${E}gm-wait-custody.ts`,
       `${E}temporal/if6b-stage.ts`,
       CORE_PATH,
     ]);
-    // 2. the judge reaches the registry (and the S3 kernel) by value, and the kernel reaches the registry back
-    expect(valueChain(JUDGE, REGISTRY)).toEqual([JUDGE, P5_A_PRODUCER_PATH, REGISTRY]);
-    expect(valueChain(JUDGE, KERNEL)).toEqual([JUDGE, P5_A_PRODUCER_PATH, KERNEL]);
     expect(valueChain(KERNEL, REGISTRY)).toEqual([KERNEL, REGISTRY]);
-    // 3. so a perimeter -> judge value import would close core -> perimeter -> judge -> producer -> kernel -> registry -> ... -> core,
-    //    and the kernel READS the registry's table at its own top level (so a registry-first load sees it undefined)
-    expect(code(KERNEL)).toMatch(/^const DEFAULT_POPULATION_KINDS = ALL_FACT_KINDS\.filter\(/m);
-    expect(code(KERNEL)).toMatch(/^const REGISTERED_KINDS\b[^\n]*= new Set\(ALL_FACT_KINDS\);$/m);
-    expect(code(KERNEL)).toMatch(
-      /^const REGISTERED_KIND_IDS\b[^\n]*= new Set\(ALL_FACT_KINDS\.map\(/m,
+    // 2. ... and the S3 kernel, which the cycle reaches, reads the registry's kind table only INSIDE a function, never at module level: no
+    //    top-level statement of the kernel names ALL_FACT_KINDS, resolveKey or any registry binding (the old three constants are gone)
+    expect(topLevelReads(KERNEL, ["ALL_FACT_KINDS", "resolveKey"])).toEqual([]);
+    expect(code(KERNEL)).not.toMatch(
+      /\b(?:DEFAULT_POPULATION_KINDS|REGISTERED_KINDS|REGISTERED_KIND_IDS)\b/,
     );
-    // 4. and the perimeter today has no value path to the judge, the producer, the kernel or the registry (the chain above is the reason)
-    for (const target of [JUDGE, P5_A_PRODUCER_PATH, KERNEL, REGISTRY])
-      expect(valueChain(P5_A_PERIMETER_PATH, target), target).toBeUndefined();
-    // 5. the S3 kernel is held byte-identical to its base by the retained Package A custody (the lazy edit that would remove the cycle
-    //    is therefore a separate, authorized change to S3 and to every pin that holds it)
-    expect(text("tests/conformance/p5-a-source.test.ts")).toMatch(/leaves the S3 kernel/);
-    // 6. the install seam is not reachable from outside the engine package: its exports map is the index only, and the index names none of it
+    expect(code(KERNEL)).toMatch(/const defaultPopulationKinds = \(\): readonly FactKind\[\] =>/);
+    // the kernel holds no mutable module state (no top-level let/var, no memoisation) and its registry-derived sets are built per call
+    expect(topLevelMutable(KERNEL)).toEqual([]);
+    // 3. the new modules read no imported binding at module level either (every use is inside a function), so evaluation order cannot matter
+    for (const path of [P5_A_PERIMETER_PATH, P5_A_ADMISSION_PATH, P5_A_PRODUCER_PATH])
+      expect(topLevelImportedReads(path), path).toEqual([]);
+    // 4. the registry is the FIRST value import of the producer and the producer the first local value import of the judge, because the
+    //    registry <-> GM-wait custody <-> core cycle is order-sensitive under Node ESM (the real-loader test pins the behaviour)
+    const firstLocalValueImport = (path: string) =>
+      valueImportsInOrder(path).find((s) => s.startsWith("."));
+    expect(firstLocalValueImport(P5_A_PRODUCER_PATH)).toBe("./registry.ts");
+    expect(firstLocalValueImport(JUDGE)).toBe("./p5-q13-producer.ts");
+    // 5. the S3 kernel is byte-identical to its base EXCEPT for exactly this one declared initialisation change (asserted by the Package A
+    //    custody test, which names the kernel's base blob and this successor's exact change)
+    expect(text("tests/conformance/p5-a-source.test.ts")).toMatch(/S3 kernel successor/);
+    // 6. the engine package exports only its index, and the index names none of the perimeter, the judge or the producer
     expect(JSON.parse(text("packages/engine/package.json")).exports).toEqual({
       ".": "./src/index.ts",
     });
     expect(code("packages/engine/src/index.ts")).not.toMatch(
-      /installP5Q13OriginalJudge|judgeP5Q13Publication|p5-perimeter|p5-q13-admission/,
-    );
-    // 7. the install is the write-once, poisoning, fail-closed cell the behaviour tests exercise: no replacement path, no reset, no getter
-    const perimeter = code(P5_A_PERIMETER_PATH);
-    expect(perimeter).toMatch(/judgeState = "POISONED"/);
-    expect(perimeter).toMatch(/P5_ORIGINAL_JUDGE_UNAVAILABLE/);
-    expect(perimeter.match(/judgeState = "INSTALLED"/g)).toHaveLength(1);
-    expect(perimeter).not.toMatch(/judgeState = "ABSENT"/);
-    expect(perimeter).not.toMatch(
-      /export (?:function|const|let) (?:reset|get|replace|clear)\w*Judge/i,
+      /judgeP5Q13Publication|p5-perimeter|p5-q13-admission|p5-q13-producer/,
     );
   });
 
@@ -375,6 +385,76 @@ function valueChain(start: string, goal: string): string[] | undefined {
   return undefined;
 }
 
+/** the specifiers of a module's VALUE imports, in source order (type-only imports are erased at run time) */
+function valueImportsInOrder(path: string): string[] {
+  const source = ts.createSourceFile(path, text(path), ts.ScriptTarget.Latest, true);
+  const out: string[] = [];
+  for (const node of source.statements) {
+    if (!ts.isImportDeclaration(node) || !ts.isStringLiteralLike(node.moduleSpecifier)) continue;
+    const clause = node.importClause;
+    if (clause?.isTypeOnly) continue;
+    const bindings = clause?.namedBindings;
+    const named = bindings && ts.isNamedImports(bindings) ? bindings.elements : [];
+    if (clause && !clause.name && named.length > 0 && named.every((e) => e.isTypeOnly)) continue;
+    out.push(node.moduleSpecifier.text);
+  }
+  return out;
+}
+
+/** the top-level statements of a module that are mutable state: a `let`, a `var`, or an assignment to a module-level name */
+function topLevelMutable(path: string): string[] {
+  const source = ts.createSourceFile(path, text(path), ts.ScriptTarget.Latest, true);
+  const out: string[] = [];
+  for (const node of source.statements)
+    if (ts.isVariableStatement(node) && !(node.declarationList.flags & ts.NodeFlags.Const))
+      out.push(node.getText(source).slice(0, 80));
+  return out;
+}
+
+/** the call expressions that run at module level (outside any function body): none may run at load */
+function topLevelCalls(path: string): string[] {
+  const source = ts.createSourceFile(path, text(path), ts.ScriptTarget.Latest, true);
+  const out: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isCallExpression(node)) out.push(node.getText(source).slice(0, 80));
+    ts.forEachChild(node, visit);
+  };
+  for (const node of source.statements)
+    if (!ts.isImportDeclaration(node) && !ts.isFunctionDeclaration(node)) visit(node);
+  return out;
+}
+
+/** every identifier read at module level (outside any function body) that is one of `names` */
+function topLevelReads(path: string, names: readonly string[]): string[] {
+  const source = ts.createSourceFile(path, text(path), ts.ScriptTarget.Latest, true);
+  const out: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isIdentifier(node) && names.includes(node.text)) out.push(node.text);
+    ts.forEachChild(node, visit);
+  };
+  for (const node of source.statements) if (!ts.isImportDeclaration(node)) visit(node);
+  return out;
+}
+
+/** every identifier read at module level (outside any function body) that is bound by one of the module's VALUE imports */
+function topLevelImportedReads(path: string): string[] {
+  const source = ts.createSourceFile(path, text(path), ts.ScriptTarget.Latest, true);
+  const imported = new Set<string>();
+  for (const node of source.statements) {
+    if (!ts.isImportDeclaration(node) || node.importClause?.isTypeOnly) continue;
+    const clause = node.importClause;
+    if (!clause) continue;
+    if (clause.name) imported.add(clause.name.text);
+    const bindings = clause.namedBindings;
+    if (bindings && ts.isNamedImports(bindings))
+      for (const e of bindings.elements) if (!e.isTypeOnly) imported.add(e.name.text);
+    if (bindings && ts.isNamespaceImport(bindings)) imported.add(bindings.name.text);
+  }
+  return topLevelReads(path, [...imported]);
+}
+
 /** every import specifier and call name of a module, from its syntax */
 function surfaceOf(path: string) {
   const source = ts.createSourceFile(path, text(path), ts.ScriptTarget.Latest, true);
@@ -496,27 +576,26 @@ describe("P5 Package A modules are pure, keyless, clockless and journal-free", (
     expect(code(P5_A_PRODUCER_PATH).match(/\.commit\(/g)).toHaveLength(1);
   });
 
-  it("the perimeter imports only the contracts' types, the hash, the rule predicate, the rejection vocabulary and the core's types, and never constructs or copies the core's evidence", () => {
+  it("the perimeter imports only the contracts' types, the hash, the one judge, the rule predicate, the rejection vocabulary and the core's types, and never constructs or copies the core's evidence", () => {
     const { specifiers, typeOnly } = surfaceOf(P5_A_PERIMETER_PATH);
     expect(specifiers).toEqual(
       [
         "../hash.ts",
+        "../owners/p5-q13-admission.ts",
         "../owners/p5-q13-rule.ts",
         "../owners/rejection.ts",
         "./campaign-core.ts",
         "@immortalis/contracts",
       ].sort(),
     );
-    // type-only from the core: no cycle through the core, no value the core could be told about. The contracts supply only the two PURE slot-key
-    // builders (the slots are derived, never supplied) and types; the perimeter imports no owner module that reaches the core (the judge installs
-    // itself, write-once, from its own module — a direct import would be a runtime import cycle through the owner registry)
+    // type-only from the core: no value the core could be told about. The contracts supply only the two PURE slot-key builders (the slots are
+    // derived, never supplied) and types; the ONE owner-side value import is the ONE judge itself (a fixed dependency, never a parameter): the
+    // perimeter imports no producer, kernel or registry, and the cycle through the judge is pinned in the dependency-facts test above
     expect(typeOnly.has("./campaign-core.ts")).toBe(true);
     expect(code(P5_A_PERIMETER_PATH)).toMatch(
       /import \{\s*popPcRepresentationKey,\s*popWorkforceScopeKey,\s*type CommitGroup,?\s*\} from "@immortalis\/contracts";/,
     );
-    expect(code(P5_A_PERIMETER_PATH)).not.toMatch(
-      /p5-q13-admission|p5-q13-producer|population\/|registry/,
-    );
+    expect(code(P5_A_PERIMETER_PATH)).not.toMatch(/p5-q13-producer|population\/|registry/);
     expect(code(P5_A_PERIMETER_PATH)).not.toMatch(
       /new\s+AdmissionHistory|new\s+CampaignCore|structuredClone|Object\.getPrototypeOf|Reflect\./,
     );

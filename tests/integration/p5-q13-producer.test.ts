@@ -475,7 +475,7 @@ describe("F5 / F6 — the perimeter: foreign writes, unqualified campaigns, abse
     expect(judge(injected, retargeted)?.[0]).toBe("P5_RULE_OUTSIDE_PROTECTED_SLOTS");
   });
 
-  it("A1 residual, the exact sequence: a foreign always-allow judge installed BEFORE the real judge loads is poisoned when the real judge loads — nothing is issued and every P5 original publication is refused afterwards, even for a verifier issued in the window", async () => {
+  it("A1 final: the judge is a FIXED internal import — in a fresh module graph, whichever module loads first (registry, core, admission, perimeter, judge, producer, kernel), the perimeter judges the exact, a tampered, a retargeted and a foreign-rule group exactly as the live graph does, and no installer exists on any of them", async () => {
     const binding = p5FixtureBinding();
     const core = p5CoreAt(vacant, binding);
     const base = rebased(vacant, binding.campaign_id);
@@ -487,59 +487,67 @@ describe("F5 / F6 — the perimeter: foreign writes, unqualified campaigns, abse
     if (exact.verdict !== "GROUP") return;
     const tampered = structuredClone(exact.group) as any;
     tampered.writes[0].value = { ...tampered.writes[0].value, tampered: true };
-    const foreignRule = { ...structuredClone(exact.group), rule: cpaaScope.rule } as CommitGroup;
-    const PERIMETER = "../../packages/engine/src/commit/p5-perimeter.ts";
-    const JUDGE = "../../packages/engine/src/owners/p5-q13-admission.ts";
-    try {
-      vi.resetModules();
-      const fresh: typeof import("../../packages/engine/src/commit/p5-perimeter.ts") = await import(
-        PERIMETER
+    const retargeted = structuredClone(exact.group) as any;
+    retargeted.writes[0].key = "population/injected/scope";
+    const foreign = { ...structuredClone(exact.group), rule: cpaaScope.rule } as CommitGroup;
+    const groups = [
+      ["exact", exact.group],
+      ["tampered", tampered],
+      ["retargeted", retargeted],
+      ["foreign rule", foreign],
+    ] as const;
+    const verdict = (
+      perimeter: typeof import("../../packages/engine/src/commit/p5-perimeter.ts"),
+      group: CommitGroup,
+    ) => {
+      const r = perimeter.p5PerimeterViolation(
+        group,
+        core.state,
+        perimeter.withP5Q13Verifier({}, perimeter.issueP5Q13Verifier(binding)),
+        () => base.history as any,
       );
-      let foreignCalls = 0;
-      fresh.installP5Q13OriginalJudge(() => {
-        foreignCalls += 1;
-        return null;
-      });
-      const judged = (verifier: any, group: CommitGroup) =>
-        fresh.p5PerimeterViolation(
-          group,
-          core.state,
-          fresh.withP5Q13Verifier({}, verifier),
-          () => base.history as any,
+      return r === null ? null : [(r.details as any).reason, r.code];
+    };
+    const live = groups.map(([, g]) =>
+      verdict({ p5PerimeterViolation, withP5Q13Verifier, issueP5Q13Verifier } as any, g),
+    );
+    expect(live[0]).toBeNull(); // the exact original is admitted by the real judge
+    expect(live[1]).not.toBeNull(); // and the discriminators discriminate
+    expect(live[2]).not.toBeNull();
+    expect(live[3]?.[0]).toBe("P5_PROTECTED_SLOT_FOREIGN_WRITE");
+    const E = "../../packages/engine/src/";
+    const paths = {
+      registry: E + "owners/registry.ts",
+      core: E + "commit/campaign-core.ts",
+      admission: E + "owners/admission.ts",
+      perimeter: E + "commit/p5-perimeter.ts",
+      judge: E + "owners/p5-q13-admission.ts",
+      producer: E + "owners/p5-q13-producer.ts",
+      kernel: E + "population/p5-q13-accounting.ts",
+    } as const;
+    try {
+      for (const first of Object.keys(paths) as (keyof typeof paths)[]) {
+        vi.resetModules();
+        const loaded: Record<string, Record<string, unknown>> = {};
+        for (const name of [first, ...(Object.keys(paths) as (keyof typeof paths)[])])
+          loaded[name] = await import(/* @vite-ignore */ paths[name]);
+        const fresh =
+          loaded.perimeter as unknown as typeof import("../../packages/engine/src/commit/p5-perimeter.ts");
+        groups.forEach(([label, group], i) =>
+          expect(verdict(fresh, group), `${first}-first: ${label}`).toEqual(live[i]),
         );
-      // [HOLD WITNESS] the exact residual: in the window before the real judge loads, in-package code that installed first can issue a
-      // verifier and have a protected group judged by its own function. Recorded here so that the day a fix removes it, this test says so.
-      let inWindow: any;
-      try {
-        inWindow = fresh.issueP5Q13Verifier(binding);
-      } catch {
-        inWindow = undefined; // a closed window is the stronger result
+        for (const [name, mod] of Object.entries(loaded))
+          expect(
+            Object.keys(mod).filter((k) =>
+              /install|replace|register(?:Judge)?|setJudge|judgeState/i.test(k),
+            ),
+            `${first}-first: ${name} exports no installer`,
+          ).toEqual([]);
+        expect(
+          Object.keys(loaded.perimeter!).filter((k) => /judge/i.test(k)),
+          first,
+        ).toEqual([]);
       }
-      if (inWindow) expect(judged(inWindow, tampered)).toBeNull();
-      const callsInWindow = foreignCalls;
-      // the real judge's module now loads: it refuses (a foreign judge is already installed) and the perimeter is poisoned for good
-      await expect(import(JUDGE)).rejects.toThrow(/installed once/);
-      // after it: nothing is issued, for any binding
-      expect(() => fresh.issueP5Q13Verifier(binding)).toThrow(/POISONED/);
-      expect(() =>
-        fresh.issueP5Q13Verifier(
-          p5FixtureBinding({}, `${P5_FIXTURE_CAMPAIGN_PREFIX}another-opening`),
-        ),
-      ).toThrow(/POISONED/);
-      // and a verifier issued in the window admits nothing any more: the exact, a tampered and a foreign-rule group are all refused, with the
-      // dedicated reason, and the foreign function is never consulted again
-      if (inWindow)
-        for (const [label, group] of [
-          ["exact", exact.group],
-          ["tampered", tampered],
-          ["foreign rule", foreignRule],
-        ] as const) {
-          const refused = judged(inWindow, group);
-          expect(refused, label).not.toBeNull();
-          if (label !== "foreign rule")
-            expect((refused!.details as any).reason, label).toBe("P5_ORIGINAL_JUDGE_UNAVAILABLE");
-        }
-      expect(foreignCalls).toBe(callsInWindow);
     } finally {
       vi.resetModules();
     }
