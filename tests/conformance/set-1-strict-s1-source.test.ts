@@ -13,6 +13,7 @@ import {
   SET_1_STRICT_S2_CHANGED_SOURCE_PATHS,
   SET_1_STRICT_S2_NEW_SOURCE_PATHS,
 } from "../support/set-1-strict-s2-scoped-deltas.ts";
+import { SET_1_STRICT_S3_CATALOGUE } from "../support/set-1-strict-s3-scoped-deltas.ts";
 import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUE,
@@ -76,6 +77,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...SET_1_STRICT_S2_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `A\t${manifestPath(digest)}`),
       `A\t${manifestPath(SET_1_STRICT_S2_CATALOGUE)}`,
+      `A\t${manifestPath(SET_1_STRICT_S3_CATALOGUE)}`,
       // P5 S3's later successor (tests/support/p5-s3-scoped-deltas.ts) adds its kernel and its own manifest; the catalogue pointer is
       // already declared above as modified. Any other live change still fails here.
       ...P5_S3_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
@@ -112,6 +114,7 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(P5_S5_CATALOGUE),
         manifestPath(P5_S6_CATALOGUE),
         manifestPath(SET_1_STRICT_S2_CATALOGUE),
+        manifestPath(SET_1_STRICT_S3_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -121,8 +124,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       readFileSync(reviewed).equals(reviewedBytes),
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
-    // SET-1 strict setup S2 carries the current pointer after P5 S6.
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S3_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });

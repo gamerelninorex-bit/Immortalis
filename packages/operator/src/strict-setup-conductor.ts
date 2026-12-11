@@ -3,6 +3,7 @@ import {
   INITIAL_LOCALITY_PARSER_V2,
   InitialSetupInputSchema,
   pcExistenceContractKey,
+  type InitialSetupInput,
 } from "@immortalis/contracts";
 import {
   CanonicalCampaign,
@@ -31,7 +32,8 @@ import { establishLocality } from "./locality.ts";
 import { verifyLocalOperator } from "./local-operator.ts";
 import type { MsActorRunner } from "./ms-actor-runner.ts";
 import { MsInitialActorService } from "./ms-initial-actor.ts";
-import { authorCharacter, type CharacterDraft } from "./original-pc.ts";
+import { establishCharacterLocus } from "./original-pc-locus.ts";
+import { authorCharacter, judgeStatement, type CharacterDraft } from "./original-pc.ts";
 import { defaultOperatorDir } from "./session.ts";
 import {
   continuityProved,
@@ -85,6 +87,32 @@ export interface StrictSetupEnrollment {
   readonly reclaimStaleLock?: boolean;
 }
 
+type OpeningStage = "PLACE" | "LOCUS";
+
+/** Accepted entry evidence and current authority supplied by the trusted internal review adapter. */
+export interface StrictOpeningReview {
+  readonly client: string;
+  readonly oauthGrant: string;
+  readonly source: {
+    readonly author: InitialSetupInput["author"];
+    readonly campaignId: string;
+    readonly pcId: string;
+    readonly worldId: string;
+    readonly locusId: string;
+    readonly presence: string;
+  };
+  readonly review: TrustedReview;
+}
+
+/** Resolve the original acceptance under the current client and grant. This adapter cannot ask for review. */
+export type ResolveStrictOpeningReview = (
+  stage: OpeningStage,
+) => Promise<StrictOpeningReview | null>;
+
+export type StrictOpeningResult =
+  | { readonly status: "UNAVAILABLE" | "PARKED_UNKNOWN" | "REFUSED"; readonly message?: string }
+  | { readonly status: "REVIEW_BLOCKED" | "LOCUS_ESTABLISHED" };
+
 interface StrictContext {
   readonly request: StrictSetupRequest;
   readonly verifier: EvidenceVerifier;
@@ -94,7 +122,7 @@ interface StrictContext {
   readonly selections: StrictSetupSelectionStore;
 }
 
-const outcome = (status: StrictSetupStatus): StrictSetupResult =>
+const outcome = <T extends StrictSetupStatus>(status: T): { status: T; message?: string } =>
   status === "B2"
     ? { status }
     : { status, message: status === "TERMINAL" ? TERMINAL_OPENING : STRICT_SETUP_NOT_READY };
@@ -125,7 +153,7 @@ function originalSourceMatches(req: StrictSetupRequest["original"]): boolean {
   );
 }
 
-/** Dormant coordinator for steps 1–9. The package and existing owner receipts are its only durable progress. */
+/** Dormant coordinator. The package and existing owner receipts are its only durable progress. */
 export class StrictSetupConductor {
   readonly #enrollment: StrictSetupEnrollment;
 
@@ -169,6 +197,149 @@ export class StrictSetupConductor {
     } catch {
       return outcome("PARKED_UNKNOWN");
     }
+  }
+
+  /** Resume a verified B2 campaign at its first outstanding owner step. Never start or advance S2 here. */
+  async completeOpening(
+    request: StrictSetupRequest,
+    resolveReview?: ResolveStrictOpeningReview,
+  ): Promise<StrictOpeningResult> {
+    try {
+      const ctx = this.#context(request);
+      if (!ctx) return outcome("UNAVAILABLE");
+      if (!resolveReview) return { status: "REVIEW_BLOCKED" };
+      if (
+        (await ctx.selections.read(ctx.record)).state !== "VALID" ||
+        !originalSourceMatches(request.original) ||
+        !verifyLocalOperator(request.campaignDir, "campaign").ok
+      )
+        return outcome("REFUSED");
+
+      const opened = await this.#open(ctx);
+      if (!opened.ok) return outcome("PARKED_UNKNOWN");
+      const { character } = request;
+      let boundPresence: string | undefined;
+      try {
+        const { store } = opened.value;
+        const view = inspectMsFenceView(store.canonicalState());
+        if (
+          view?.campaign !== request.campaignId ||
+          !view.released ||
+          !view.input ||
+          !this.#matchesInput(ctx, store.getFact(view.input.fact_key)?.value)
+        )
+          return outcome("REFUSED");
+        const binding = opened.value.binding()?.value;
+        if (binding) {
+          if (
+            binding.active_pc.entity_id !== character.pcId ||
+            binding.coupling.world.entity_id !== character.worldId ||
+            binding.coupling.locus.entity_id !== character.locusId ||
+            binding.transition.type !== "ACTIVATION"
+          )
+            return outcome("REFUSED");
+          boundPresence = binding.transition.basis.statement;
+        }
+      } finally {
+        await opened.value.close();
+      }
+
+      const { selectionMacKey, campaignFs, reclaimStaleLock } = this.#enrollment;
+      const ownerParams = {
+        campaignDir: request.campaignDir,
+        campaignId: request.campaignId,
+        pcId: character.pcId,
+        strictSetupMacKey: selectionMacKey,
+        ...(campaignFs ? { campaignFs } : {}),
+        ...(reclaimStaleLock ? { reclaimStaleLock } : {}),
+      };
+      if (boundPresence === undefined) {
+        const entry = await this.#openingReview(request, resolveReview, "PLACE");
+        if (!entry) return { status: "REVIEW_BLOCKED" };
+        const placed = await authorCharacter({
+          ...ownerParams,
+          worldId: character.worldId,
+          locusId: character.locusId,
+          terminal: entry.terminal,
+          chat: { stage: "PLACE", presence: entry.presence },
+        });
+        if (entry.blocked()) return { status: "REVIEW_BLOCKED" };
+        if (placed.status !== "CHARACTER_BOUND")
+          return outcome(
+            placed.status === "CHARACTER_OUTCOME_UNKNOWN" ||
+              placed.status === "CHARACTER_VERIFICATION_FAILED"
+              ? "PARKED_UNKNOWN"
+              : "REFUSED",
+          );
+        boundPresence = entry.presence;
+      }
+
+      const entry = await this.#openingReview(request, resolveReview, "LOCUS", boundPresence);
+      if (!entry) return { status: "REVIEW_BLOCKED" };
+      const locus = await establishCharacterLocus({ ...ownerParams, terminal: entry.terminal });
+      if (entry.blocked()) return { status: "REVIEW_BLOCKED" };
+      if (locus.status === "LOCUS_ESTABLISHED") return { status: locus.status };
+      return outcome(
+        locus.status === "CHARACTER_OUTCOME_UNKNOWN" || locus.status === "LOCUS_VERIFICATION_FAILED"
+          ? "PARKED_UNKNOWN"
+          : "REFUSED",
+      );
+    } catch {
+      return outcome("PARKED_UNKNOWN");
+    }
+  }
+
+  async #openingReview(
+    { original, campaignId, character }: StrictSetupRequest,
+    resolveReview: ResolveStrictOpeningReview,
+    stage: OpeningStage,
+    boundPresence?: string,
+  ) {
+    const resolve = async () => {
+      const accepted = await resolveReview(stage).catch(() => null);
+      if (!accepted) return null;
+      const { client, oauthGrant, source } = accepted;
+      if (
+        client !== original.client ||
+        oauthGrant !== original.oauth_grant ||
+        !canonicalEqual(source.author, original.author) ||
+        source.campaignId !== campaignId ||
+        source.pcId !== character.pcId ||
+        source.worldId !== character.worldId ||
+        source.locusId !== character.locusId ||
+        (boundPresence !== undefined && boundPresence !== source.presence)
+      )
+        return null;
+      return accepted;
+    };
+    const accepted = await resolve();
+    if (!accepted) return null;
+    const presence = accepted.source.presence;
+    const judged = judgeStatement(presence);
+    if (!judged.ok || judged.text !== presence) return null;
+
+    let blocked = false;
+    const verb = stage === "PLACE" ? "place-character" : "establish-character-locus";
+    const terminal = reviewTerminal(async (reviewRequest) => {
+      const current = await resolve();
+      // The owner produces this canonical subject. Pass it and its evidence through unchanged.
+      const subject = JSON.parse(reviewRequest.subject) as Record<string, unknown>;
+      const evidence =
+        current?.source.presence === presence &&
+        reviewRequest.verb === verb &&
+        subject.campaign_id === campaignId &&
+        subject.pc_id === character.pcId &&
+        subject.world_id === character.worldId &&
+        subject.locus_id === character.locusId &&
+        subject.statement === presence
+          ? await current.review(reviewRequest).catch(() => null)
+          : null;
+      if (evidence?.verb === reviewRequest.verb && evidence.subject === reviewRequest.subject)
+        return evidence;
+      blocked = true;
+      return null;
+    });
+    return { terminal, presence, blocked: () => blocked };
   }
 
   #context(request: StrictSetupRequest): StrictContext | undefined {
@@ -319,18 +490,7 @@ export class StrictSetupConductor {
     });
     const { original, character } = request;
     if (view.input) {
-      const parsed = InitialSetupInputSchema.safeParse(store.getFact(view.input.fact_key)?.value);
-      if (
-        !parsed.success ||
-        parsed.data.setup_id !== record.setup_id ||
-        parsed.data.setup_message !== original.message ||
-        !canonicalEqual(parsed.data.author, original.author) ||
-        parsed.data.world_id !== character.worldId ||
-        parsed.data.locus_id !== character.locusId ||
-        parsed.data.pc?.fact_key !== pcExistenceContractKey(character.pcId) ||
-        parsed.data.chronology.format_version !== 2 ||
-        !this.#sameCapture(parsed.data.chronology, original.chronology)
-      )
+      if (!this.#matchesInput(ctx, store.getFact(view.input.fact_key)?.value))
         return outcome("REFUSED");
       if (view.released) return outcome("B2");
     } else {
@@ -382,6 +542,21 @@ export class StrictSetupConductor {
     if (actor.status === "COMPLETED" && inspectMsFenceView(store.canonicalState())?.released)
       return outcome("B2");
     return actor.status === "REFUSED" ? refused() : outcome("PARKED_UNKNOWN");
+  }
+
+  #matchesInput({ request: { original, character }, record }: StrictContext, value: unknown) {
+    const parsed = InitialSetupInputSchema.safeParse(value);
+    return (
+      parsed.success &&
+      parsed.data.setup_id === record.setup_id &&
+      parsed.data.setup_message === original.message &&
+      canonicalEqual(parsed.data.author, original.author) &&
+      parsed.data.world_id === character.worldId &&
+      parsed.data.locus_id === character.locusId &&
+      parsed.data.pc?.fact_key === pcExistenceContractKey(character.pcId) &&
+      parsed.data.chronology.format_version === 2 &&
+      this.#sameCapture(parsed.data.chronology, original.chronology)
+    );
   }
 
   #sameCapture(
