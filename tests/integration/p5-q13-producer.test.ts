@@ -196,6 +196,29 @@ describe("F7 — retries, withheld determinations and what never qualifies", () 
     expect(rev2).toBe(revision + 1);
   });
 
+  it("a store that exposes no exact canonical state is refused: the producer never scans the journal or lists facts to build a cut, and writes nothing", async () => {
+    const core = p5CoreAt(vacant);
+    const { store } = coreStore(core);
+    const committed: unknown[] = [];
+    const blind = {
+      ...(store as unknown as Record<string, unknown>),
+      canonicalState: undefined,
+      commit: async (group: unknown) => {
+        committed.push(group);
+        throw new Error("nothing may be written without an exact state");
+      },
+      listFacts: () => {
+        throw new Error("the producer must not list facts");
+      },
+    } as unknown as typeof store;
+    const producer = new P5Q13Producer(blind, premises(), DECLARATION);
+    const scope = await producer.establishScope();
+    expect(scope).toMatchObject({ verdict: "REFUSED", code: "STATE_UNAVAILABLE" });
+    const rep = await producer.determineRepresentation();
+    expect(rep).toMatchObject({ verdict: "REFUSED", code: "STATE_UNAVAILABLE" });
+    expect(committed).toEqual([]);
+  });
+
   it("the representation cannot be written first, and an occupied scope slot yields no new first write", async () => {
     const core = p5CoreAt(vacant);
     const { producer } = pairOn(core);
