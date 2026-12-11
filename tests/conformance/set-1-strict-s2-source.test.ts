@@ -1,3 +1,10 @@
+import {
+  P5_A_CATALOGUE,
+  P5_A_MANIFEST,
+  P5_A_NEW_TEST_PATHS,
+  P5_A_PACKAGE_PATHS,
+  P5_A_RETAINED_TEST_PATHS,
+} from "../support/p5-a-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -51,8 +58,19 @@ function changed(scope: string[]) {
 
 describe("SET-1 strict setup S2 source custody", () => {
   it("allows exactly the declared production and test paths in the live tree", () => {
-    expect(changed(roots)).toEqual([...SET_1_STRICT_S2_PACKAGE_PATHS].sort());
-    expect(changed(["tests"])).toEqual([...SET_1_STRICT_S2_TEST_PATHS].sort());
+    // the later P5 Package A slice's declared paths (tests/support/p5-a-scoped-deltas.ts): any other path still fails
+    expect(changed(roots)).toEqual(
+      [...new Set([...SET_1_STRICT_S2_PACKAGE_PATHS, ...P5_A_PACKAGE_PATHS])].sort(),
+    );
+    expect(changed(["tests"])).toEqual(
+      [
+        ...new Set([
+          ...SET_1_STRICT_S2_TEST_PATHS,
+          ...P5_A_RETAINED_TEST_PATHS,
+          ...P5_A_NEW_TEST_PATHS,
+        ]),
+      ].sort(),
+    );
     for (const unchanged of [
       "packages/engine/src/persistence/fs-ops.ts",
       "packages/operator/src/chronology-capture.ts",
@@ -71,12 +89,12 @@ describe("SET-1 strict setup S2 source custody", () => {
       readdirSync(directory)
         .map((file) => `${directory}/${file}`)
         .sort(),
-    ).toEqual([...prior, SET_1_STRICT_S2_MANIFEST].sort());
+    ).toEqual([...prior, SET_1_STRICT_S2_MANIFEST, P5_A_MANIFEST].sort());
     for (const path of prior) {
       const predecessor = git("show", `${SET_1_STRICT_S2_BASE}:${path}`);
       expect(readFileSync(path).equals(predecessor), path).toBe(true);
     }
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
     expect(sha256(readFileSync(SET_1_STRICT_S2_MANIFEST))).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
 

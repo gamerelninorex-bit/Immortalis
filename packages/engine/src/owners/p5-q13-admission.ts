@@ -15,7 +15,7 @@ import {
   P5_Q13_SCOPE_PUBLICATION,
   buildQ13RepresentationGroup,
   buildQ13ScopeGroup,
-} from "../population/p5-q13-producer.ts";
+} from "./p5-q13-producer.ts";
 import type { Q13Declaration, Q13Premises } from "../population/p5-q13-accounting.ts";
 import { checkQ13SameInstant } from "./p5-same-instant.ts";
 import { isP5Q13OriginalPopulationRule } from "./p5-q13-rule.ts";

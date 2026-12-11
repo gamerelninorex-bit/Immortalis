@@ -15,7 +15,7 @@ import { EntityId, Text, WorldLocusSchema, WorldProfileSchema } from "./world-fo
  *
  * What it is not: no profile is installed, adopted or active; the adoption table is empty; nothing here signs, authenticates, creates a
  * key, opens a campaign or releases anything. A value that parses is well-shaped source, never an adopted or qualified one: the
- * engine's loader (`owners/workshop/p5-profile.ts`) adds the cross-checks the shape cannot express.
+ * engine's loader (`owners/p5-profile.ts`) adds the cross-checks the shape cannot express.
  */
 
 /** the one installed identity of the successor format */
@@ -198,7 +198,7 @@ export const P5Q13SlotExclusivitySchema = z.strictObject({
 });
 export type P5Q13SlotExclusivity = z.infer<typeof P5Q13SlotExclusivitySchema>;
 
-const ClosedRosterSchema = z.strictObject({
+const P5RosterSectionSchema = z.strictObject({
   mode: z.literal("DEFAULT_DENY_C1_RED_D"),
   exact_recipe_rule: Text,
   enforcement: z.array(Text).min(1),
@@ -291,7 +291,7 @@ export const P5WorkshopOpeningProfileSchema = z.strictObject({
   signer: P5SignerSchema,
   producer_original_inputs: ProducerOriginalInputsSchema,
   producer_original_recipes: z.array(P5RecipeSchema).min(1),
-  closed_roster: ClosedRosterSchema,
+  closed_roster: P5RosterSectionSchema,
   q13_adoption_input: P5Q13AdoptionInputSchema,
   expected_scenario: z.unknown(),
   build_prerequisites: z.unknown(),

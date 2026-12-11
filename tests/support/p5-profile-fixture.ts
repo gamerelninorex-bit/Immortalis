@@ -11,8 +11,8 @@ import { resolveKey } from "../../packages/engine/src/owners/registry.ts";
 import {
   P5_Q13_REPRESENTATION_OPERATION,
   P5_Q13_SCOPE_OPERATION,
-} from "../../packages/engine/src/population/p5-q13-producer.ts";
-import { p5SignerKeyId } from "../../packages/engine/src/owners/workshop/p5-profile.ts";
+} from "../../packages/engine/src/owners/p5-q13-producer.ts";
+import { p5SignerKeyId } from "../../packages/engine/src/owners/p5-profile.ts";
 
 /**
  * P5 Package A SYNTHETIC TEST SUPPORT. A complete, wholly SYNTHETIC successor-format document: every prose value is a labelled fixture,

@@ -7,6 +7,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
 import { P5_S6_COMPOSERS } from "../support/p5-s6-scoped-deltas.ts";
+import { P5_A_S3_READERS } from "../support/p5-a-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const PRODUCTION_ROOTS = [
@@ -72,10 +73,15 @@ describe("P5 S3 static boundary of the dormant Q13 kernel", () => {
   });
 
   it("no production file other than the kernel names it: no caller, writer, host, endpoint, stage, provider, allowlist, profile or capability", () => {
-    // the one declared composer (P5 S6: tests/support/p5-s6-scoped-deltas.ts) is the only other file that may name it
+    // the one declared composer (P5 S6: tests/support/p5-s6-scoped-deltas.ts) and Package A's three declared readers (the producer, the P5
+    // admission segment and the loader: tests/support/p5-a-scoped-deltas.ts) are the only other files that may name it
     expect(
       files.filter(
-        (f) => f !== KERNEL && !P5_S6_COMPOSERS.includes(f) && REACHES_KERNEL.test(text(f)),
+        (f) =>
+          f !== KERNEL &&
+          !P5_S6_COMPOSERS.includes(f) &&
+          !P5_A_S3_READERS.includes(f) &&
+          REACHES_KERNEL.test(text(f)),
       ),
     ).toEqual([]);
   });

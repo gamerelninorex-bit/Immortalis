@@ -1,0 +1,399 @@
+// P5 Package A (conformance half) — the strict successor profile source and the original Q13 Population producer pair add no adoption,
+// no activation, no key and no host surface, state what they are not, and their source custody is exactly their declared scope.
+// Behaviour is judged in tests/integration/p5-q13-producer.test.ts and tests/unit/p5-profile-loader.test.ts; the static perimeter in
+// tests/security/p5-a-static-boundary.test.ts. MECHANISM ONLY: nothing here claims T2/T3, phase clearance, adoption or authority.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import * as engine from "@immortalis/engine";
+import { BUILD_SPEC_IDENTITY } from "@immortalis/contracts";
+import {
+  GM_WAIT_CATALOGUE_CURRENT_SHA256,
+  GM_WAIT_CATALOGUE_RETAINED_SHA256,
+} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import {
+  P5_ADOPTION_TABLE,
+  p5AdoptedAdmissionFor,
+  p5AdoptionForCampaign,
+} from "../../packages/engine/src/owners/p5-profile.ts";
+import {
+  P5_A_ADMISSION_PATH,
+  P5_A_BASE,
+  P5_A_CATALOGUE,
+  P5_A_CHANGED_SOURCE_PATHS,
+  P5_A_LOADER_PATH,
+  P5_A_MANIFEST,
+  P5_A_NEW_SOURCE_PATHS,
+  P5_A_NEW_TEST_PATHS,
+  P5_A_PACKAGE_PATHS,
+  P5_A_PERIMETER_PATH,
+  P5_A_PREVIOUS_CATALOGUE,
+  P5_A_PRODUCER_PATH,
+  P5_A_RETAINED_TEST_PATHS,
+  P5_A_RULE_PATH,
+  P5_A_SCHEMA_PATH,
+} from "../support/p5-a-scoped-deltas.ts";
+
+const ROOT = join(import.meta.dirname, "..", "..");
+const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+/** a module's header comment with its comment wrapping removed, so a claim cannot hide in a line break */
+const header = (path: string) => {
+  const src = read(path);
+  return src
+    .slice(src.indexOf("/**"), src.indexOf("*/"))
+    .replace(/\s*\n\s*\*\s*/g, " ")
+    .replace(/\s+/g, " ");
+};
+
+describe("Package A adds no adoption, activation, key or host surface", () => {
+  it("the adoption table is EMPTY and frozen: no profile is adopted, so no campaign identity resolves to a row or to an admission", () => {
+    expect(P5_ADOPTION_TABLE).toEqual([]);
+    expect(Object.isFrozen(P5_ADOPTION_TABLE)).toBe(true);
+    for (const id of [
+      "p5-opening:workshop-opening-p5-glassbell-v1:" + "0".repeat(64),
+      "p5-opening:",
+      "fixture:p5-q13:disposable-opening-1",
+      "anything",
+    ]) {
+      expect(p5AdoptionForCampaign(id), id).toBeUndefined();
+      expect(p5AdoptedAdmissionFor(id), id).toBeUndefined();
+    }
+    // and the only way to a row is a row someone adds to the source: the source holds exactly the empty frozen literal
+    expect(read(P5_A_LOADER_PATH)).toMatch(
+      /export const P5_ADOPTION_TABLE: readonly P5AdoptionRow\[\] = Object\.freeze\(\[\]\);/,
+    );
+  });
+
+  it("the public engine surface gains exactly the two admission builders of admission.ts (the existing fixture-admission precedent) and no other Package A name", () => {
+    const names = Object.keys(engine);
+    expect(names).toContain("fixtureP5Q13Admission");
+    expect(names).toContain("p5Q13AdoptedAdmission");
+    // none of the modules Package A adds is reachable from the engine package
+    expect(
+      names.filter((n) =>
+        /P5_Q13|P5Q13|p5Q13|P5Perimeter|p5Perimeter|loadP5|P5_ADOPT|p5Adopt/.test(n),
+      ),
+    ).toEqual(["fixtureP5Q13Admission", "p5Q13AdoptedAdmission"].sort());
+  });
+
+  it("the production admission refuses the fixture builder's identity form and the fixture builder refuses an adopted identity, so neither stands in for the other", () => {
+    const binding = {
+      campaign_id: "fixture:p5-q13:disposable-opening-1",
+      profile_sha256: "0".repeat(64),
+      premises: {
+        locality: { world_id: "w", locus_id: "l" },
+        pc_id: "pc",
+        required_ledger_key: "k",
+        bounded_unit_ids: ["u"],
+      },
+      declaration: { statement: "s" },
+    };
+    expect(() => engine.p5Q13AdoptedAdmission(binding)).toThrow(/adopted opening identity/);
+    expect(() =>
+      engine.fixtureP5Q13Admission({ ...binding, campaign_id: "p5-opening:x:" + "0".repeat(64) }),
+    ).toThrow(/fixture: campaign identity/);
+  });
+
+  it("states what each new module is not, in its own header (no adoption, no authority, no key, no clock, no scan, no phase claim)", () => {
+    const claims: Record<string, string[]> = {
+      [P5_A_RULE_PATH]: [
+        "a source citation and nothing else",
+        "It writes, admits and authorizes nothing",
+        "with the adoption table empty (the production state) no campaign qualifies and every citation is refused",
+        "DISTINCT from the CPAA publishers' citations",
+      ],
+      [P5_A_PERIMETER_PATH]: [
+        "mandatory campaign-binding perimeter",
+        "Nothing a group supplies activates it",
+        "Fail closed, never a generic fallback",
+        "Every other group of every other campaign returns null here at once: non-P5 histories and semantics are unchanged",
+      ],
+      [P5_A_ADMISSION_PATH]: [
+        "exact original-publication judge",
+        "nothing a group carries is trusted",
+        "there is no UNAVAILABLE-as-permission",
+        "Full original-opening phase clearance is not established here",
+        "is NOT claimed",
+      ],
+      [P5_A_LOADER_PATH]: [
+        "EMPTY adoption table",
+        "It reads no clock, no store and no network, creates no key and writes nothing",
+        "it never accepts the original E or either exchange draft",
+        "it never adopts anything",
+        "it never makes up a premise",
+      ],
+      [P5_A_SCHEMA_PATH]: [
+        "a dedicated installed identity",
+        "no profile is installed, adopted or active",
+        "nothing here signs, authenticates, creates a key, opens a campaign or releases anything",
+      ],
+    };
+    for (const [path, list] of Object.entries(claims))
+      for (const claim of list) expect(header(path), `${path}: ${claim}`).toContain(claim);
+    // the producer states its own limits too
+    expect(read(P5_A_PRODUCER_PATH)).toContain("nothing here is adopted, activated or reachable");
+    expect(read(P5_A_PRODUCER_PATH)).toContain("UNKNOWN writes nothing");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Scoped source custody: what Package A shipped, and what it did not touch (the pattern of tests/conformance/p5-s6-source.test.ts).
+// ---------------------------------------------------------------------------------------------
+const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
+const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
+const directory = "packages/engine/gm-wait-catalogue/manifests";
+const manifest = (digest: string) =>
+  JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
+
+describe("P5 Package A scoped source custody", () => {
+  it("accounts for the exact shipped scope: production paths only, no spec, tool, workflow, generator, host, operator or protocol edit", () => {
+    const roots = ["apps", "packages", "spec", "tools", ".github", ".dockerignore"];
+    const actual = new Set([
+      ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_A_BASE, "--", ...roots)),
+      ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
+    ]);
+    expect([...actual].sort()).toEqual([...P5_A_PACKAGE_PATHS].sort());
+    for (const path of [
+      P5_A_PERIMETER_PATH,
+      P5_A_ADMISSION_PATH,
+      P5_A_PRODUCER_PATH,
+      P5_A_RULE_PATH,
+      P5_A_LOADER_PATH,
+      P5_A_SCHEMA_PATH,
+    ])
+      expect(actual.has(path), path).toBe(true);
+    // every declared changed path exists at the base (Package A edits it); every declared new path is absent there
+    for (const path of P5_A_CHANGED_SOURCE_PATHS)
+      expect(() => git("cat-file", "-e", `${P5_A_BASE}:${path}`), path).not.toThrow();
+    for (const path of P5_A_NEW_SOURCE_PATHS)
+      expect(() => git("cat-file", "-e", `${P5_A_BASE}:${path}`), path).toThrow();
+    // nothing under apps/, the operator or the protocol moved
+    expect(
+      [...actual].filter((p) => /^(?:apps\/|packages\/(?:operator|protocol|testkit)\/)/.test(p)),
+    ).toEqual([]);
+  });
+
+  it("edits no test but the declared retained ones: every other existing test is byte-identical to the base", () => {
+    const actual = new Set([
+      ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_A_BASE, "--", "tests")),
+      ...paths(git("ls-files", "--others", "--exclude-standard", "--", "tests")),
+    ]);
+    expect([...actual].sort()).toEqual(
+      [...new Set([...P5_A_RETAINED_TEST_PATHS, ...P5_A_NEW_TEST_PATHS])].sort(),
+    );
+    for (const path of P5_A_RETAINED_TEST_PATHS)
+      expect(git("cat-file", "-e", `${P5_A_BASE}:${path}`), path).toBeDefined();
+    for (const path of P5_A_NEW_TEST_PATHS)
+      expect(() => git("cat-file", "-e", `${P5_A_BASE}:${path}`), path).toThrow();
+  });
+
+  it("preserves the spec lock (no edit, no byte), the generated spec identity and the unmodified census generator byte for byte", () => {
+    for (const file of [
+      "spec/f027/spec-lock.json",
+      "packages/contracts/src/spec-identity.ts",
+      "tools/gen-gm-wait-catalogue.ts",
+      "tools/check-spec.ts",
+    ])
+      expect(readFileSync(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
+    expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
+      git("rev-parse", `${P5_A_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
+    );
+    expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(
+      createHash("sha256").update(readFileSync("spec/f027/spec-lock.json")).digest("hex"),
+    );
+  });
+
+  it("leaves the S3 kernel, the S4 comparison, the S5 predicate shape, the S6 check, the dormant S0 to S2 surfaces, the Workshop owner, persistence, history and the core's accessors byte-identical to the base", () => {
+    for (const file of [
+      // the mechanisms Package A composes: reused, never edited (S5's predicate is edited by exactly one declared seam, judged below)
+      "packages/engine/src/population/p5-q13-accounting.ts",
+      "packages/engine/src/owners/p5-roster-comparison.ts",
+      "packages/engine/src/owners/p5-same-instant.ts",
+      "packages/engine/src/population/admission.ts",
+      "packages/engine/src/pc-collection/adapter.ts",
+      "packages/engine/src/pc-collection/determinations.ts",
+      // the dormant S0, S1 and S2 surfaces and their contracts
+      "packages/engine/src/owners/pickup-possession.ts",
+      "packages/engine/src/owners/pickup-release.ts",
+      "packages/engine/src/owners/pickup-occupancy.ts",
+      "packages/contracts/src/workshop-pickup-possession.ts",
+      "packages/contracts/src/workshop-pickup-release.ts",
+      "packages/contracts/src/workshop-pickup-occupancy.ts",
+      // the Workshop owner, its source and production authority: no key, signer or adoption is touched
+      "packages/engine/src/owners/workshop/admission.ts",
+      "packages/engine/src/owners/workshop/source.ts",
+      "packages/engine/src/owners/workshop/production-auth.ts",
+      "packages/engine/src/owners/workshop/notice-publication.ts",
+      "packages/engine/src/owners/workshop/lane-x.ts",
+      // persistence, integrity, history and the hash and rejection vocabulary
+      "packages/engine/src/persistence/checkpoint-package.ts",
+      "packages/engine/src/persistence/store.ts",
+      "packages/engine/src/world/integrity.ts",
+      "packages/engine/src/index.ts",
+      "packages/engine/src/hash.ts",
+      "packages/engine/src/owners/rejection.ts",
+      "packages/engine/src/owners/governing-rule.ts",
+      // the contracts Package A reads and never widens
+      "packages/contracts/src/commit.ts",
+      "packages/contracts/src/owner-fact.ts",
+      "packages/contracts/src/ids.ts",
+      "packages/contracts/src/pc-collection.ts",
+      "packages/contracts/src/temporal.ts",
+    ])
+      expect(readFileSync(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
+  });
+
+  it("edits the shared files only at their declared seams: each is an additive, named insertion and no existing line is removed or reworded", () => {
+    const removedLines = (file: string) =>
+      git("diff", "--unified=0", P5_A_BASE, "--", file)
+        .toString("utf8")
+        .split("\n")
+        .filter((l) => l.startsWith("-") && !l.startsWith("---"));
+    // the only removed lines are the ones a declared insertion necessarily rewrites: the extension wrapper's one return (it now carries the
+    // verifier), and admission.ts's history template end, last checkpoint segment and final return (each gains an appended P5 term)
+    const removed: Record<string, number> = {
+      "packages/contracts/src/index.ts": 0,
+      "packages/engine/src/commit/campaign-core.ts": 0,
+      "packages/engine/src/owners/extension.ts": 1,
+      "packages/engine/src/owners/p5-receipt-lineage.ts": 0,
+      "packages/engine/src/owners/registry.ts": 0,
+      "packages/engine/src/owners/admission.ts": 3,
+    };
+    for (const [file, count] of Object.entries(removed))
+      expect(removedLines(file).length, file).toBe(count);
+    // the extension wrapper carries the verifier through its rebuilt admission, and nothing else about it moved
+    expect(read("packages/engine/src/owners/extension.ts")).toContain(
+      "const wrapped = carryP5Q13Verifier(base, admission);",
+    );
+    // the one S5 seam: the original Q13 rule is skipped in the native-origin loop, with the reason stated beside it
+    expect(read("packages/engine/src/owners/p5-receipt-lineage.ts")).toContain(
+      "if (isP5Q13OriginalPopulationRule(rule)) continue;",
+    );
+    // the commit core calls the perimeter exactly once, after the dormant S0 to S2 refusals and before the health hold
+    const core = read("packages/engine/src/commit/campaign-core.ts");
+    expect(core.match(/p5PerimeterViolation\(/g)).toHaveLength(1);
+    expect(core.indexOf("p5PerimeterViolation(")).toBeGreaterThan(
+      core.indexOf("dormantOccupancyViolation("),
+    );
+    expect(core.indexOf("p5PerimeterViolation(")).toBeLessThan(core.indexOf("healthCommitHeld("));
+  });
+
+  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added", () => {
+    const archived = paths(git("ls-tree", "-r", "--name-only", P5_A_BASE, "--", directory));
+    expect(
+      paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_A_BASE, "--", directory)),
+    ).toEqual([]);
+    expect(
+      readdirSync(directory)
+        .map((name) => `${directory}/${name}`)
+        .filter((path) => !archived.includes(path)),
+    ).toEqual([P5_A_MANIFEST]);
+    expect(archived).toContain(`${directory}/${P5_A_PREVIOUS_CATALOGUE}.json`);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
+  });
+});
+
+describe("P5 Package A catalogue chain", () => {
+  it("chains the catalogue after SET-1 strict setup S2's: the previous identity is the pointer at the base, and both stay retained", () => {
+    expect(
+      git("show", `${P5_A_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).toString("utf8"),
+    ).toMatch(new RegExp(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\\s*"${P5_A_PREVIOUS_CATALOGUE}"`));
+    expect(P5_A_CATALOGUE).not.toBe(P5_A_PREVIOUS_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_A_PREVIOUS_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_A_CATALOGUE);
+  });
+});
+
+describe("P5 Package A census: no kind, provider, stage, route or site; one rule, two alternate refs, and the source fingerprints", () => {
+  const before = manifest(P5_A_PREVIOUS_CATALOGUE);
+  const after = manifest(P5_A_CATALOGUE);
+
+  it("registers no kind, provider, stage, site, route or trigger: only the kinds' alternate refs, the rule and source tables and the source policy moved", () => {
+    expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
+    for (const part of Object.keys(before).filter(
+      (k) => !["kinds", "rules", "sources", "policy"].includes(k),
+    ))
+      expect(after[part], part).toEqual(before[part]);
+    const { source_policy: _a, ...restBefore } = before.policy;
+    const { source_policy: _b, ...restAfter } = after.policy;
+    void _a;
+    void _b;
+    expect(restAfter).toEqual(restBefore);
+  });
+
+  it("adds exactly the one original Q13 rule, as one additive alternate on exactly the two existing Population kinds, and nothing else about any kind", () => {
+    type Kind = { id: string; alternate_refs: string[] } & Record<string, unknown>;
+    const was = new Map((before.kinds as Kind[]).map((k) => [k.id, k] as const));
+    const now = new Map((after.kinds as Kind[]).map((k) => [k.id, k] as const));
+    expect([...now.keys()].sort()).toEqual([...was.keys()].sort());
+    const newRules = (after.rules as { rule_id: string }[])
+      .map((r) => r.rule_id)
+      .filter((id) => !(before.rules as { rule_id: string }[]).some((r) => r.rule_id === id));
+    expect(newRules).toHaveLength(1);
+    const [ruleId] = newRules;
+    const moved = [...now.values()].filter(
+      (k) => JSON.stringify(k) !== JSON.stringify(was.get(k.id)),
+    );
+    expect(moved.map((k) => k.id).sort()).toEqual([
+      "population_pc_representation",
+      "population_workforce_scope",
+    ]);
+    for (const k of moved) {
+      const prior = was.get(k.id)!;
+      expect(k.alternate_refs, k.id).toEqual([...prior.alternate_refs, ruleId!].sort());
+      const { alternate_refs: _x, ...restNow } = k;
+      const { alternate_refs: _y, ...restWas } = prior;
+      void _x;
+      void _y;
+      expect(restNow, k.id).toEqual(restWas);
+    }
+    // and exactly one source: the ratified Q13 page, a code rule
+    const newSources = (after.sources as { page_uuid: string; origin: string }[]).filter(
+      (s) => !(before.sources as { page_uuid: string }[]).some((b) => b.page_uuid === s.page_uuid),
+    );
+    expect(newSources.map((s) => [s.page_uuid, s.origin])).toEqual([
+      ["42c20af9-01e0-8194-b23a-cf73ffef6a23", "CODE_RULE"],
+    ]);
+  });
+
+  it("changes the source fingerprints only of the declared files: six new, six moved, none removed", () => {
+    type Fingerprint = { path: string; sha256: string };
+    const files = (m: typeof after) => m.policy.source_policy.files as Fingerprint[];
+    const [was, now] = [
+      new Map(files(before).map((f) => [f.path, f.sha256])),
+      new Map(files(after).map((f) => [f.path, f.sha256])),
+    ];
+    const added = [...now.keys()].filter((p) => !was.has(p)).sort();
+    const moved = [...was]
+      .filter(([p, h]) => now.has(p) && now.get(p) !== h)
+      .map(([p]) => p)
+      .sort();
+    expect([...was.keys()].filter((p) => !now.has(p))).toEqual([]);
+    const declared = new Set(P5_A_PACKAGE_PATHS);
+    expect([...added, ...moved].every((p) => declared.has(p))).toBe(true);
+    expect(added).toEqual(
+      [
+        P5_A_SCHEMA_PATH,
+        P5_A_PERIMETER_PATH,
+        P5_A_ADMISSION_PATH,
+        P5_A_RULE_PATH,
+        P5_A_LOADER_PATH,
+        P5_A_PRODUCER_PATH,
+      ].sort(),
+    );
+    expect(moved).toEqual(
+      [
+        "packages/contracts/src/index.ts",
+        "packages/engine/src/commit/campaign-core.ts",
+        "packages/engine/src/owners/admission.ts",
+        "packages/engine/src/owners/extension.ts",
+        "packages/engine/src/owners/p5-receipt-lineage.ts",
+        "packages/engine/src/owners/registry.ts",
+      ].sort(),
+    );
+    // whether each is CURRENT is what `gen-gm-wait-catalogue.ts --check` proves, and the retained census tests run it
+    for (const p of [...added, ...moved]) expect(now.get(p), p).toMatch(/^[0-9a-f]{64}$/);
+  });
+});

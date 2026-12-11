@@ -125,8 +125,10 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
   it("[S2] [mechanism only] the registered alternate and legacy rule carriers BLUE names are all present with the expected counts", () => {
     const withAlt = manifest.kinds.filter((k) => k.alternate_refs.length > 0);
     // F-014B B2: the durable opening authority gains ONE alternate (the strict prospective GM variant): 22 carriers, 34 alternates
-    expect(withAlt.length).toBe(23);
-    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(36);
+    // P5 Package A: the ORIGINAL Q13 Population rule is registered as ONE additive alternate on each of exactly two kinds (the workforce
+    // scope, already a carrier, and the PC representation, which becomes one): 24 carriers, 38 alternates, and no other count moves
+    expect(withAlt.length).toBe(24);
+    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(38);
     expect(manifest.kinds.filter((k) => k.legacy_refs.length > 0).length).toBe(8);
     expect(manifest.kinds.filter((k) => k.later_legacy_refs.length > 0).map((k) => k.id)).toEqual([
       "gip_governance_instrument",

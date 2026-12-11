@@ -7,8 +7,8 @@ import {
   type CommitGroup,
   type OwnerFact,
 } from "@immortalis/contracts";
-import { P5_Q13_ORIGINAL_POPULATION_RULE } from "../owners/p5-q13-rule.ts";
-import { resolveKey } from "../owners/registry.ts";
+import { P5_Q13_ORIGINAL_POPULATION_RULE } from "./p5-q13-rule.ts";
+import { resolveKey } from "./registry.ts";
 import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../persistence/store.ts";
 import {
   deriveQ13Representation,
@@ -17,7 +17,7 @@ import {
   type Q13Premises,
   type Q13Refusal,
   type Q13Work,
-} from "./p5-q13-accounting.ts";
+} from "../population/p5-q13-accounting.ts";
 
 /**
  * P5 Package A — the ORIGINAL Population Q13 producer pair (the actual owner path; nothing here is adopted, activated or reachable
@@ -198,7 +198,8 @@ export function buildQ13RepresentationGroup(cut: Q13Cut, premises: Q13Premises):
   };
 }
 
-export type Q13ProducerErrorCode = StoreCommitErrorCode | "NO_WRITE" | "LINEAGE_NOT_ORIGINAL";
+export type Q13ProducerErrorCode =
+  StoreCommitErrorCode | "NO_WRITE" | "LINEAGE_NOT_ORIGINAL" | "STATE_UNAVAILABLE";
 
 export type Q13Published =
   | {
@@ -229,12 +230,10 @@ export class P5Q13Producer {
     this.#declaration = declaration;
   }
 
-  #cut(): Q13Cut {
+  /** The cut is the store's own exact canonical state. There is no fallback that scans the journal or lists facts. */
+  #cut(): Q13Cut | undefined {
     const state = this.#store.canonicalState?.();
-    return {
-      campaign_id: this.#store.head().campaign_id,
-      facts: state?.facts ?? new Map(this.#store.listFacts().map((f) => [f.key, f] as const)),
-    };
+    return state ? { campaign_id: this.#store.head().campaign_id, facts: state.facts } : undefined;
   }
 
   async #publish(
@@ -252,7 +251,14 @@ export class P5Q13Producer {
         };
       return { verdict: "RECONCILED", outcome: { receipt: prior, replayed: true } };
     }
-    const built = build(this.#cut());
+    const cut = this.#cut();
+    if (!cut)
+      return {
+        verdict: "REFUSED",
+        code: "STATE_UNAVAILABLE",
+        message: "the store exposes no exact canonical state, and the producer never scans for one",
+      };
+    const built = build(cut);
     if (built.verdict === "NO_WRITE") return { verdict: "NO_WRITE", result: built };
     const committed = await this.#store.commit(built.group);
     if (!committed.ok)

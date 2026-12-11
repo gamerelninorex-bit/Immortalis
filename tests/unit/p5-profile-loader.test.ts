@@ -15,7 +15,7 @@ import {
   p5AdoptionForCampaign,
   p5SignerKeyId,
   type P5LoadCode,
-} from "../../packages/engine/src/owners/workshop/p5-profile.ts";
+} from "../../packages/engine/src/owners/p5-profile.ts";
 import {
   LEDGER_ID,
   PCID,

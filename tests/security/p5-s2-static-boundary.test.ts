@@ -13,6 +13,7 @@ import {
 } from "../../packages/engine/src/owners/registry.ts";
 import { P5_S2_KIND_ID } from "../support/p5-s2-scoped-deltas.ts";
 import { P5_S3_SURFACE_READERS } from "../support/p5-s3-scoped-deltas.ts";
+import { P5_A_PROFILE_READERS } from "../support/p5-a-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const PRODUCTION_ROOTS = [
@@ -47,6 +48,9 @@ const DECLARES_OR_REFUSES = new Set([
   // P5 S3: the dormant Q13 kernel classifies every registered Population kind, this one included. A reader only: it never constructs,
   // writes, registers or admits one (tests/security/p5-s3-static-boundary.test.ts holds that boundary)
   ...P5_S3_SURFACE_READERS,
+  // P5 Package A: the strict successor schema and its loader read the pickup handling duration source the profile derives. Readers only: they
+  // never construct, write, register or admit an occupancy (tests/security/p5-a-static-boundary.test.ts holds that boundary)
+  ...P5_A_PROFILE_READERS,
 ]);
 
 /** the last segment of any call (or `new`) a pure, nonwriting, deterministic check must never make */

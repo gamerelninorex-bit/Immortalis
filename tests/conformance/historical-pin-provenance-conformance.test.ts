@@ -1,3 +1,4 @@
+import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS } from "../support/p5-a-scoped-deltas.ts";
 import {
   SET_1_STRICT_S2_CATALOGUE,
   SET_1_STRICT_S2_PACKAGE_PATHS,
@@ -691,6 +692,7 @@ describe("ACT-1A.1 source custody", () => {
         P5_S6_PACKAGE_PATHS,
         SET_1_STRICT_S1_PACKAGE_PATHS,
         SET_1_STRICT_S2_PACKAGE_PATHS,
+        P5_A_PACKAGE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -714,6 +716,7 @@ describe("ACT-1A.1 source custody", () => {
         P5_S6_PACKAGE_PATHS,
         SET_1_STRICT_S1_PACKAGE_PATHS,
         SET_1_STRICT_S2_PACKAGE_PATHS,
+        P5_A_PACKAGE_PATHS,
       ),
     );
   });
@@ -855,6 +858,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       P5_S6_PACKAGE_PATHS,
       SET_1_STRICT_S1_PACKAGE_PATHS,
       SET_1_STRICT_S2_PACKAGE_PATHS,
+      P5_A_PACKAGE_PATHS,
     ),
   );
 
@@ -917,6 +921,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       P5_S6_PACKAGE_PATHS,
       SET_1_STRICT_S1_PACKAGE_PATHS,
       SET_1_STRICT_S2_PACKAGE_PATHS,
+      P5_A_PACKAGE_PATHS,
     ),
   );
 
@@ -974,6 +979,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       P5_S6_PACKAGE_PATHS,
       SET_1_STRICT_S1_PACKAGE_PATHS,
       SET_1_STRICT_S2_PACKAGE_PATHS,
+      P5_A_PACKAGE_PATHS,
     ),
   );
 
@@ -1001,6 +1007,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       P5_S5_CATALOGUE,
       P5_S6_CATALOGUE,
       SET_1_STRICT_S2_CATALOGUE,
+      P5_A_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

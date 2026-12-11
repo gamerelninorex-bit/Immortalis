@@ -29,6 +29,7 @@ import {
 } from "@immortalis/contracts";
 import type { CampaignState } from "@immortalis/engine";
 import { canonicalEqual } from "../../packages/engine/src/hash.ts";
+import { isP5Q13OriginalPopulationRule } from "../../packages/engine/src/owners/p5-q13-rule.ts";
 import { checkQ13SameInstant } from "../../packages/engine/src/owners/p5-same-instant.ts";
 import type {
   SameInstantHeld,
@@ -407,7 +408,11 @@ describe("NATIVE EVIDENCE never qualifies: the real native group and the Option 
       ...(kind.alternateRules ?? []).map((a) => a.rule),
     ].filter((r) => r !== undefined);
     expect(citations.length).toBeGreaterThanOrEqual(2);
-    for (const rule of citations) {
+    // P5 Package A: the registry now also gives the scope kind the ORIGINAL Q13 Population rule, the one rule an original first group is
+    // judged under (tests/integration/p5-q13-producer.test.ts): exactly ONE citation is that rule, and every other one is still refused
+    const nativeCitations = citations.filter((r) => !isP5Q13OriginalPopulationRule(r!));
+    expect(citations.length - nativeCitations.length).toBe(1);
+    for (const rule of nativeCitations) {
       const g = q13ScopeGroup(stateOf(vacantBase), { ids: FIRST_ENVELOPE.ids, rule: rule! })!;
       const { result } = nativeCheck(g);
       expect(codes(result), JSON.stringify(rule)).toEqual(["LINEAGE_NOT_LINKED"]);

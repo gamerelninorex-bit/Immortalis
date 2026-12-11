@@ -1,4 +1,4 @@
-import { SET_1_STRICT_S2_CATALOGUE } from "../support/set-1-strict-s2-scoped-deltas.ts";
+import { P5_A_CATALOGUE } from "../support/p5-a-scoped-deltas.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- the witnesses poke at raw groups, manifests, snapshots and journal bytes */
 // P5 S1 WITNESSES. Everything here is a refusal or an identity witness of the DORMANT typed GIP workshop pickup release surface. Nothing
 // writes the kind, nothing here is a positive release, and the values used (tests/support/p5-s1-release-fixture.ts) are NONCANONICAL shape
@@ -752,7 +752,7 @@ describe("S1 catalogue rotation: histories recorded under every previous catalog
   it("rotated the current catalogue once, to the one S1 names, and keeps every retained manifest (later P5 and SET-1 rotations follow)", () => {
     expect(P5_S1_PREVIOUS_CATALOGUE).not.toBe(P5_S1_CATALOGUE);
     // S1's catalogue is retained and byte-identical; the latest rotation (SET-1 strict setup S2's) is the current one, and S2's and SET-1's are retained
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
     const retained = readdirSync("packages/engine/gm-wait-catalogue/manifests");
     expect(retained).toContain(`${P5_S2_CATALOGUE}.json`);
     expect(retained).toContain(`${SET_1_STRICT_S1_CATALOGUE}.json`);

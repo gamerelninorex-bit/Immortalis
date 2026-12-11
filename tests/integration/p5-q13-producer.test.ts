@@ -38,7 +38,7 @@ import {
   P5_Q13_SCOPE_PUBLICATION,
   buildQ13RepresentationGroup,
   buildQ13ScopeGroup,
-} from "../../packages/engine/src/population/p5-q13-producer.ts";
+} from "../../packages/engine/src/owners/p5-q13-producer.ts";
 import {
   DECLARATION,
   PC,
@@ -46,7 +46,7 @@ import {
   REQUIRED_LEDGER_KEY,
   unit,
 } from "../support/p5-s3-q13-fixture.ts";
-import { STAFF_ID, FIXTURE_LOCUS_ID, FIXTURE_WORLD_ID } from "../support/p5-s3-q13-fixture.ts";
+import { FIXTURE_LOCUS_ID, FIXTURE_WORLD_ID } from "../support/p5-s3-q13-fixture.ts";
 import {
   commitInto,
   q13FixtureAt,

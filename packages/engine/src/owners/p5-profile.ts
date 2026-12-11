@@ -10,19 +10,16 @@ import {
   type P5WorkshopOpeningProfile,
   type PickupHandlingDurationSource,
 } from "@immortalis/contracts";
-import { sha256Canonical } from "../../hash.ts";
-import { strictEd25519Key } from "../../ms-setup/protocol.ts";
-import {
-  P5_Q13_REPRESENTATION_OPERATION,
-  P5_Q13_SCOPE_OPERATION,
-} from "../../population/p5-q13-producer.ts";
-import type { Q13Declaration, Q13Premises } from "../../population/p5-q13-accounting.ts";
-import { p5Q13AdoptedAdmission } from "../admission.ts";
-import { P5_ADOPTED_CAMPAIGN_PREFIX } from "../../commit/p5-perimeter.ts";
-import type { P5Q13Binding } from "../p5-q13-admission.ts";
-import { P5_Q13_ORIGINAL_POPULATION_RULE, P5_Q13_RULE_NAME } from "../p5-q13-rule.ts";
-import { resolveKey } from "../registry.ts";
-import type { WriteAdmission } from "../../commit/campaign-core.ts";
+import { sha256Canonical } from "../hash.ts";
+import { strictEd25519Key } from "../ms-setup/protocol.ts";
+import { P5_Q13_REPRESENTATION_OPERATION, P5_Q13_SCOPE_OPERATION } from "./p5-q13-producer.ts";
+import type { Q13Declaration, Q13Premises } from "../population/p5-q13-accounting.ts";
+import { p5Q13AdoptedAdmission } from "./admission.ts";
+import { P5_ADOPTED_CAMPAIGN_PREFIX } from "../commit/p5-perimeter.ts";
+import type { P5Q13Binding } from "./p5-q13-admission.ts";
+import { P5_Q13_ORIGINAL_POPULATION_RULE, P5_Q13_RULE_NAME } from "./p5-q13-rule.ts";
+import { resolveKey } from "./registry.ts";
+import type { WriteAdmission } from "../commit/campaign-core.ts";
 
 /**
  * P5 Package A — the strict, pure loader/validator of the SUCCESSOR source of the P5 qualification opening profile (E/Q13), and the

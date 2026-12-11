@@ -148,7 +148,13 @@ describe("P5 S5 static boundary of the dormant receipt-lineage predicate", () =>
     };
     visit(source);
     expect(specifiers.sort()).toEqual(
-      ["../commit/campaign-core.ts", "../hash.ts", "./registry.ts", "@immortalis/contracts"].sort(),
+      [
+        "../commit/campaign-core.ts",
+        "../hash.ts",
+        "./p5-q13-rule.ts",
+        "./registry.ts",
+        "@immortalis/contracts",
+      ].sort(),
     );
     // from the commit core: exactly the two addressed accessors and the two shapes they speak in; never the core, a store, a state builder
     expect(named.get("../commit/campaign-core.ts")!.sort()).toEqual(
@@ -161,6 +167,8 @@ describe("P5 S5 static boundary of the dormant receipt-lineage predicate", () =>
     );
     expect(named.get("../hash.ts")).toEqual(["canonicalEqual"]);
     expect(named.get("./registry.ts")).toEqual(["resolveKey"]);
+    // P5 Package A: the one narrow seam, a pure predicate (never a rule, a key or a writer) that lets the registered original Q13 rule through
+    expect(named.get("./p5-q13-rule.ts")).toEqual(["isP5Q13OriginalPopulationRule"]);
     for (const c of calls) expect(WRITING_OR_NONDETERMINISTIC.has(c), c).toBe(false);
     // no host, process, file, timer, global or randomness at all, in any spelling
     expect(text(MODULE)).not.toMatch(

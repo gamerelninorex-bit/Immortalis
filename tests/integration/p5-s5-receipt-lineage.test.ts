@@ -26,6 +26,7 @@ import {
   type CampaignState,
 } from "@immortalis/engine";
 import { canonicalEqual } from "../../packages/engine/src/hash.ts";
+import { isP5Q13OriginalPopulationRule } from "../../packages/engine/src/owners/p5-q13-rule.ts";
 import {
   checkQ13ReceiptLineage,
   type LineageLinked,
@@ -409,7 +410,12 @@ describe("NATIVE EVIDENCE is not Q13 lineage: the real native scope and receipt 
     ].filter((r) => r !== undefined);
     // the native publisher's rule and at least one more: the Option A completion's citation
     expect(citations.length).toBeGreaterThanOrEqual(2);
-    for (const rule of citations) {
+    // P5 Package A: the registry now also gives the scope kind the ORIGINAL Q13 Population rule. It is the one rule an original first group
+    // is judged under, so it is by design not a native origin (tests/integration/p5-q13-producer.test.ts judges it); exactly ONE citation
+    // is that rule, and every other citation is still refused as an origin
+    const nativeCitations = citations.filter((r) => !isP5Q13OriginalPopulationRule(r!));
+    expect(citations.length - nativeCitations.length).toBe(1);
+    for (const rule of nativeCitations) {
       const g = q13ScopeGroup(stateOf(vacantBase), { ids: FIRST_ENVELOPE.ids, rule: rule! })!;
       expect(codes(nativeCheck(g).result), JSON.stringify(rule)).toEqual([
         "EXPECTED_RULE_NATIVE_ORIGIN",

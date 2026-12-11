@@ -1,3 +1,4 @@
+import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS, beforeP5A } from "../support/p5-a-scoped-deltas.ts";
 import {
   SET_1_STRICT_S2_CATALOGUE,
   SET_1_STRICT_S2_PACKAGE_PATHS,
@@ -49,6 +50,7 @@ describe("P5 S2 scoped source custody", () => {
           ...P5_S6_PACKAGE_PATHS,
           ...SET_1_STRICT_S1_PACKAGE_PATHS,
           ...SET_1_STRICT_S2_PACKAGE_PATHS,
+          ...P5_A_PACKAGE_PATHS,
         ]),
       ].sort(),
     );
@@ -61,7 +63,7 @@ describe("P5 S2 scoped source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "tools/check-spec.ts",
     ])
-      expect(readFileSync(file), file).toEqual(git("show", `${P5_S2_BASE}:${file}`));
+      expect(beforeP5A(file), file).toEqual(git("show", `${P5_S2_BASE}:${file}`));
     // the lock gains no entry, no hash and no byte: its git blob is the base's own (no value is restated here, so no second copy of today's identity exists)
     expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
       git("rev-parse", `${P5_S2_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
@@ -79,7 +81,7 @@ describe("P5 S2 scoped source custody", () => {
       "packages/engine/src/owners/pickup-possession.ts",
       "packages/engine/src/owners/pickup-release.ts",
     ])
-      expect(readFileSync(file), file).toEqual(git("show", `${P5_S2_BASE}:${file}`));
+      expect(beforeP5A(file), file).toEqual(git("show", `${P5_S2_BASE}:${file}`));
   });
 
   it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added per declared rotation", () => {
@@ -103,11 +105,12 @@ describe("P5 S2 scoped source custody", () => {
         `${directory}/${P5_S5_CATALOGUE}.json`,
         `${directory}/${P5_S6_CATALOGUE}.json`,
         `${directory}/${SET_1_STRICT_S2_CATALOGUE}.json`,
+        `${directory}/${P5_A_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);
     // S2's catalogue stays retained, with SET-1 strict setup S1's; the current one is SET-1 strict setup S2's.
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
   });
 });
 

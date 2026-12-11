@@ -60,6 +60,7 @@ const unchanged: Record<string, string> = {
     "8c0813fef2fa6f47d0da64fd698d107e58edbf7bee8708feeff22b94f4001841",
 };
 import { WAIT_4B2D_NEW_PATHS } from "../support/wait-4b2d-scoped-deltas.ts";
+import { P5_A_NEW_SOURCE_PATHS } from "../support/p5-a-scoped-deltas.ts";
 describe("restored M-S composition and unchanged sibling regression pins", () => {
   it("covers every temporal/commit file and both R1 integration files without a coverage hole", () => {
     const actual = ["packages/engine/src/temporal", "packages/engine/src/commit"]
@@ -175,6 +176,9 @@ describe("restored M-S composition and unchanged sibling regression pins", () =>
         // WAIT-4B.2d added one NEW file to commit/ (the internal verified-seed brand): a recorded path of that slice (tests/support/wait-4b2d-scoped-deltas.ts), policed by its own
         // import-graph guard (tests/integration/wait-4b2d-fresh-interval-proof.test.ts), so the coverage has no hole
         ...WAIT_4B2D_NEW_PATHS.filter((p) => p.startsWith("packages/engine/src/commit/")),
+        // P5 Package A added one NEW file to commit/ (the mandatory campaign-binding perimeter): a recorded path of that slice
+        // (tests/support/p5-a-scoped-deltas.ts), policed by its own custody and static-boundary guards, so the coverage has no hole
+        ...P5_A_NEW_SOURCE_PATHS.filter((p) => p.startsWith("packages/engine/src/commit/")),
       ].sort(),
     ).toEqual(actual);
   });
