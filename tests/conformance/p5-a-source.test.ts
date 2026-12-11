@@ -33,6 +33,7 @@ import { p5FixtureBinding } from "../support/p5-q13-producer-fixture.ts";
 import {
   P5_A_ADMISSION_PATH,
   P5_A_BASE,
+  P5_A_FIRST_BASE,
   P5_A_CATALOGUE,
   P5_A_CHANGED_SOURCE_PATHS,
   P5_A_LOADER_PATH,
@@ -493,6 +494,30 @@ describe("P5 Package A scoped source custody", () => {
     expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(
       createHash("sha256").update(readFileSync("spec/f027/spec-lock.json")).digest("hex"),
     );
+  });
+
+  it("the re-pin onto the accepted main is diff-only and keeps history: the first base and the accepted main are both ancestors of this head, and the accepted Lane 2 S3 evidence is byte-identical to main", () => {
+    const ancestor = (older: string) => {
+      try {
+        git("merge-base", "--is-ancestor", older, "HEAD");
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(ancestor(P5_A_FIRST_BASE)).toBe(true);
+    expect(ancestor(P5_A_BASE)).toBe(true);
+    expect(() => git("merge-base", "--is-ancestor", P5_A_FIRST_BASE, P5_A_BASE)).not.toThrow();
+    // #196's conductor, its test and its scoped-delta declaration, and its catalogue manifest, are exactly main's (Package A edits none of them)
+    for (const file of [
+      "packages/operator/src/strict-setup-conductor.ts",
+      "tests/integration/strict-setup-s3-opening.test.ts",
+      "tests/support/set-1-strict-s3-scoped-deltas.ts",
+      `packages/engine/gm-wait-catalogue/manifests/${P5_A_PREVIOUS_CATALOGUE}.json`,
+      "tools/gen-gm-wait-catalogue.ts",
+      "spec/f027/spec-lock.json",
+    ])
+      expect(readFileSync(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
   });
 
   it("S3 kernel successor: the kernel is EXACTLY its base with the one declared initialisation change (three registry-derived constants computed at call time, nonmemoised, no module state), and every earlier slice's pin on the base is untouched", () => {

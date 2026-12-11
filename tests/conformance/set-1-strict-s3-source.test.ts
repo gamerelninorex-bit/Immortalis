@@ -1,0 +1,118 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
+import {
+  P5_A_CATALOGUE,
+  P5_A_MANIFEST,
+  P5_A_NEW_TEST_PATHS,
+  P5_A_PACKAGE_PATHS,
+  P5_A_RETAINED_TEST_PATHS,
+} from "../support/p5-a-scoped-deltas.ts";
+import { SET_1_STRICT_S2_MANIFEST } from "../support/set-1-strict-s2-scoped-deltas.ts";
+import {
+  SET_1_STRICT_S3_BASE,
+  SET_1_STRICT_S3_CATALOGUE,
+  SET_1_STRICT_S3_CONDUCTOR,
+  SET_1_STRICT_S3_MANIFEST,
+  SET_1_STRICT_S3_PACKAGE_PATHS,
+  SET_1_STRICT_S3_TEST_PATHS,
+} from "../support/set-1-strict-s3-scoped-deltas.ts";
+
+const git = (...args: string[]) => execFileSync("git", args);
+const lines = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
+const directory = "packages/engine/gm-wait-catalogue/manifests";
+const changed = (roots: readonly string[]) =>
+  [
+    ...new Set([
+      ...lines(
+        git(
+          "-c",
+          "core.fileMode=false",
+          "diff",
+          "--name-only",
+          SET_1_STRICT_S3_BASE,
+          "--",
+          ...roots,
+        ),
+      ),
+      ...lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
+    ]),
+  ].sort();
+
+describe("SET-1 strict setup S3 source custody", () => {
+  it("permits exactly the declared S3 files and preserves frozen sources", () => {
+    expect(
+      changed([
+        "apps",
+        "packages",
+        "spec",
+        "tools",
+        ".github",
+        ".dockerignore",
+        "package.json",
+        "pnpm-lock.yaml",
+      ]),
+    ).toEqual([...new Set([...SET_1_STRICT_S3_PACKAGE_PATHS, ...P5_A_PACKAGE_PATHS])].sort());
+    // the later P5 Package A slice's declared paths (tests/support/p5-a-scoped-deltas.ts): any other path still fails
+    expect(changed(["tests"])).toEqual(
+      [
+        ...new Set([
+          ...SET_1_STRICT_S3_TEST_PATHS,
+          ...P5_A_RETAINED_TEST_PATHS,
+          ...P5_A_NEW_TEST_PATHS,
+        ]),
+      ].sort(),
+    );
+    for (const path of [
+      "packages/engine/src/persistence/fs-ops.ts",
+      "packages/operator/src/chronology-capture.ts",
+      "packages/operator/src/protected-store.ts",
+      "packages/operator/src/strict-setup-selection.ts",
+      "spec/f027/spec-lock.json",
+      "tools/gen-gm-wait-catalogue.ts",
+      "tests/integration/strict-setup-s2-conductor.test.ts",
+    ])
+      expect(readFileSync(path), path).toEqual(git("show", `${SET_1_STRICT_S3_BASE}:${path}`));
+  });
+
+  it("retains every prior manifest byte and checks the exact current digest", () => {
+    const prior = lines(git("ls-tree", "-r", "--name-only", SET_1_STRICT_S3_BASE, "--", directory));
+    expect(
+      readdirSync(directory)
+        .map((path) => `${directory}/${path}`)
+        .sort(),
+    ).toEqual([...prior, SET_1_STRICT_S3_MANIFEST, P5_A_MANIFEST].sort());
+    for (const path of prior)
+      expect(readFileSync(path).equals(git("show", `${SET_1_STRICT_S3_BASE}:${path}`)), path).toBe(
+        true,
+      );
+    // SET-1 strict setup S3's catalogue stays retained and byte-exact below; the current pointer is P5 Package A's, the later slice
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
+    expect(createHash("sha256").update(readFileSync(SET_1_STRICT_S3_MANIFEST)).digest("hex")).toBe(
+      SET_1_STRICT_S3_CATALOGUE,
+    );
+  });
+
+  it("changes only the conductor source fingerprint", () => {
+    const read = (path: string) =>
+      GmWaitCatalogueManifestV2Schema.parse(JSON.parse(readFileSync(path, "utf8")));
+    const before = read(SET_1_STRICT_S2_MANIFEST);
+    const after = read(SET_1_STRICT_S3_MANIFEST);
+    const { files: beforeFiles, ...beforePolicy } = before.policy.source_policy;
+    const { files: afterFiles, ...afterPolicy } = after.policy.source_policy;
+    expect({ ...after, policy: { ...after.policy, source_policy: afterPolicy } }).toEqual({
+      ...before,
+      policy: { ...before.policy, source_policy: beforePolicy },
+    });
+    const fingerprints = new Map(beforeFiles.map((entry) => [entry.path, entry.sha256]));
+    expect(afterFiles.map((entry) => entry.path)).toEqual(beforeFiles.map((entry) => entry.path));
+    expect(
+      afterFiles
+        .filter((entry) => fingerprints.get(entry.path) !== entry.sha256)
+        .map((entry) => entry.path),
+    ).toEqual([SET_1_STRICT_S3_CONDUCTOR]);
+  });
+});

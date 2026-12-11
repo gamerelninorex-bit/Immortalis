@@ -33,6 +33,7 @@ import {
   beforeStrictSetupS2,
   SET_1_STRICT_S2_PACKAGE_PATHS,
 } from "./set-1-strict-s2-scoped-deltas.ts";
+import { SET_1_STRICT_S3_PACKAGE_PATHS } from "./set-1-strict-s3-scoped-deltas.ts";
 import {
   beforeStrictSetupS1,
   SET_1_STRICT_S1_PACKAGE_PATHS,
@@ -138,6 +139,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...P5_S6_PACKAGE_PATHS,
     ...SET_1_STRICT_S1_PACKAGE_PATHS,
     ...SET_1_STRICT_S2_PACKAGE_PATHS,
+    ...SET_1_STRICT_S3_PACKAGE_PATHS,
     ...P5_A_PACKAGE_PATHS,
   ]),
 ];

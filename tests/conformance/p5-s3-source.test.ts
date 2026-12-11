@@ -66,6 +66,11 @@ import {
   SET_1_STRICT_S2_PACKAGE_PATHS,
   SET_1_STRICT_S2_TEST_PATHS,
 } from "../support/set-1-strict-s2-scoped-deltas.ts";
+import {
+  SET_1_STRICT_S3_PACKAGE_PATHS,
+  SET_1_STRICT_S3_MANIFEST,
+  SET_1_STRICT_S3_TEST_PATHS,
+} from "../support/set-1-strict-s3-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const POPULATION = ALL_FACT_KINDS.filter((k) => k.owner === "population");
@@ -247,6 +252,7 @@ describe("P5 S3 scoped source custody", () => {
           ...P5_S5_PACKAGE_PATHS,
           ...P5_S6_PACKAGE_PATHS,
           ...SET_1_STRICT_S2_PACKAGE_PATHS,
+          ...SET_1_STRICT_S3_PACKAGE_PATHS,
           ...P5_A_PACKAGE_PATHS,
         ]),
       ].sort(),
@@ -273,6 +279,7 @@ describe("P5 S3 scoped source custody", () => {
           ...P5_S6_RETAINED_TEST_PATHS,
           ...P5_S6_NEW_TEST_PATHS,
           ...SET_1_STRICT_S2_TEST_PATHS,
+          ...SET_1_STRICT_S3_TEST_PATHS,
           ...P5_A_RETAINED_TEST_PATHS,
           ...P5_A_NEW_TEST_PATHS,
         ]),
@@ -348,6 +355,7 @@ describe("P5 S3 scoped source custody", () => {
         `${directory}/${P5_S5_CATALOGUE}.json`,
         `${directory}/${P5_S6_CATALOGUE}.json`,
         SET_1_STRICT_S2_MANIFEST,
+        SET_1_STRICT_S3_MANIFEST,
         P5_A_MANIFEST,
       ].sort(),
     );

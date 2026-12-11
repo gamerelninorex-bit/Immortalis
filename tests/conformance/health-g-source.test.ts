@@ -4,6 +4,10 @@ import {
   SET_1_STRICT_S2_PACKAGE_PATHS,
 } from "../support/set-1-strict-s2-scoped-deltas.ts";
 import {
+  SET_1_STRICT_S3_CATALOGUE,
+  SET_1_STRICT_S3_PACKAGE_PATHS,
+} from "../support/set-1-strict-s3-scoped-deltas.ts";
+import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUES,
   SET_1_STRICT_S1_PACKAGE_PATHS,
@@ -53,6 +57,7 @@ describe("R4-G3a scoped source custody", () => {
           ...P5_S6_PACKAGE_PATHS,
           ...SET_1_STRICT_S1_PACKAGE_PATHS,
           ...SET_1_STRICT_S2_PACKAGE_PATHS,
+          ...SET_1_STRICT_S3_PACKAGE_PATHS,
           ...P5_A_PACKAGE_PATHS,
           ".dockerignore",
         ]),
@@ -95,6 +100,7 @@ describe("R4-G3a scoped source custody", () => {
         `${P5_S5_CATALOGUE}.json`,
         `${P5_S6_CATALOGUE}.json`,
         `${SET_1_STRICT_S2_CATALOGUE}.json`,
+        `${SET_1_STRICT_S3_CATALOGUE}.json`,
         `${P5_A_CATALOGUE}.json`,
       ].sort(),
     );

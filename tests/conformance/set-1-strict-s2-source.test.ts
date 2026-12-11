@@ -21,6 +21,11 @@ import {
   SET_1_STRICT_S2_PACKAGE_PATHS,
   SET_1_STRICT_S2_TEST_PATHS,
 } from "../support/set-1-strict-s2-scoped-deltas.ts";
+import {
+  SET_1_STRICT_S3_MANIFEST,
+  SET_1_STRICT_S3_PACKAGE_PATHS,
+  SET_1_STRICT_S3_TEST_PATHS,
+} from "../support/set-1-strict-s3-scoped-deltas.ts";
 
 const roots = [
   "apps",
@@ -58,14 +63,21 @@ function changed(scope: string[]) {
 
 describe("SET-1 strict setup S2 source custody", () => {
   it("allows exactly the declared production and test paths in the live tree", () => {
-    // the later P5 Package A slice's declared paths (tests/support/p5-a-scoped-deltas.ts): any other path still fails
+    // the later P5 slices' declared paths (SET-1 strict setup S3, then P5 Package A: tests/support/*-scoped-deltas.ts): any other path still fails
     expect(changed(roots)).toEqual(
-      [...new Set([...SET_1_STRICT_S2_PACKAGE_PATHS, ...P5_A_PACKAGE_PATHS])].sort(),
+      [
+        ...new Set([
+          ...SET_1_STRICT_S2_PACKAGE_PATHS,
+          ...SET_1_STRICT_S3_PACKAGE_PATHS,
+          ...P5_A_PACKAGE_PATHS,
+        ]),
+      ].sort(),
     );
     expect(changed(["tests"])).toEqual(
       [
         ...new Set([
           ...SET_1_STRICT_S2_TEST_PATHS,
+          ...SET_1_STRICT_S3_TEST_PATHS,
           ...P5_A_RETAINED_TEST_PATHS,
           ...P5_A_NEW_TEST_PATHS,
         ]),
@@ -89,7 +101,7 @@ describe("SET-1 strict setup S2 source custody", () => {
       readdirSync(directory)
         .map((file) => `${directory}/${file}`)
         .sort(),
-    ).toEqual([...prior, SET_1_STRICT_S2_MANIFEST, P5_A_MANIFEST].sort());
+    ).toEqual([...prior, SET_1_STRICT_S2_MANIFEST, SET_1_STRICT_S3_MANIFEST, P5_A_MANIFEST].sort());
     for (const path of prior) {
       const predecessor = git("show", `${SET_1_STRICT_S2_BASE}:${path}`);
       expect(readFileSync(path).equals(predecessor), path).toBe(true);
