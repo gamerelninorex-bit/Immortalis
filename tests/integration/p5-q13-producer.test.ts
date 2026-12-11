@@ -10,7 +10,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   PC_REPRESENTATION_INCLUDED,
   PC_REPRESENTATION_OUTSIDE,
@@ -473,6 +473,76 @@ describe("F5 / F6 — the perimeter: foreign writes, unqualified campaigns, abse
     expect(judge(real, foreign)?.[0]).toBe("P5_PROTECTED_SLOT_FOREIGN_WRITE");
     // the injected slot is no protected slot of this verifier: a P5-rule write there is outside the two protected slots
     expect(judge(injected, retargeted)?.[0]).toBe("P5_RULE_OUTSIDE_PROTECTED_SLOTS");
+  });
+
+  it("A1 residual, the exact sequence: a foreign always-allow judge installed BEFORE the real judge loads is poisoned when the real judge loads — nothing is issued and every P5 original publication is refused afterwards, even for a verifier issued in the window", async () => {
+    const binding = p5FixtureBinding();
+    const core = p5CoreAt(vacant, binding);
+    const base = rebased(vacant, binding.campaign_id);
+    const exact = buildQ13ScopeGroup(
+      { campaign_id: core.state.campaign_id, facts: core.state.facts },
+      p5FixtureInput(binding),
+    );
+    expect(exact.verdict).toBe("GROUP");
+    if (exact.verdict !== "GROUP") return;
+    const tampered = structuredClone(exact.group) as any;
+    tampered.writes[0].value = { ...tampered.writes[0].value, tampered: true };
+    const foreignRule = { ...structuredClone(exact.group), rule: cpaaScope.rule } as CommitGroup;
+    const PERIMETER = "../../packages/engine/src/commit/p5-perimeter.ts";
+    const JUDGE = "../../packages/engine/src/owners/p5-q13-admission.ts";
+    try {
+      vi.resetModules();
+      const fresh: typeof import("../../packages/engine/src/commit/p5-perimeter.ts") = await import(
+        PERIMETER
+      );
+      let foreignCalls = 0;
+      fresh.installP5Q13OriginalJudge(() => {
+        foreignCalls += 1;
+        return null;
+      });
+      const judged = (verifier: any, group: CommitGroup) =>
+        fresh.p5PerimeterViolation(
+          group,
+          core.state,
+          fresh.withP5Q13Verifier({}, verifier),
+          () => base.history as any,
+        );
+      // [HOLD WITNESS] the exact residual: in the window before the real judge loads, in-package code that installed first can issue a
+      // verifier and have a protected group judged by its own function. Recorded here so that the day a fix removes it, this test says so.
+      let inWindow: any;
+      try {
+        inWindow = fresh.issueP5Q13Verifier(binding);
+      } catch {
+        inWindow = undefined; // a closed window is the stronger result
+      }
+      if (inWindow) expect(judged(inWindow, tampered)).toBeNull();
+      const callsInWindow = foreignCalls;
+      // the real judge's module now loads: it refuses (a foreign judge is already installed) and the perimeter is poisoned for good
+      await expect(import(JUDGE)).rejects.toThrow(/installed once/);
+      // after it: nothing is issued, for any binding
+      expect(() => fresh.issueP5Q13Verifier(binding)).toThrow(/POISONED/);
+      expect(() =>
+        fresh.issueP5Q13Verifier(
+          p5FixtureBinding({}, `${P5_FIXTURE_CAMPAIGN_PREFIX}another-opening`),
+        ),
+      ).toThrow(/POISONED/);
+      // and a verifier issued in the window admits nothing any more: the exact, a tampered and a foreign-rule group are all refused, with the
+      // dedicated reason, and the foreign function is never consulted again
+      if (inWindow)
+        for (const [label, group] of [
+          ["exact", exact.group],
+          ["tampered", tampered],
+          ["foreign rule", foreignRule],
+        ] as const) {
+          const refused = judged(inWindow, group);
+          expect(refused, label).not.toBeNull();
+          if (label !== "foreign rule")
+            expect((refused!.details as any).reason, label).toBe("P5_ORIGINAL_JUDGE_UNAVAILABLE");
+        }
+      expect(foreignCalls).toBe(callsInWindow);
+    } finally {
+      vi.resetModules();
+    }
   });
 
   it("the production composition cannot be given a fixture identity, nor the fixture one an adopted identity", () => {

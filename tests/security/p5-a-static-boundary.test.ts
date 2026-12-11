@@ -7,7 +7,7 @@
 // tests/integration/p5-q13-producer.test.ts and tests/unit/p5-profile-loader.test.ts, and the source custody in
 // tests/conformance/p5-a-source.test.ts.
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
 import {
@@ -175,6 +175,54 @@ describe("P5 Package A static boundary", () => {
       expect(code(f), f).not.toMatch(/P5_ADOPTION_TABLE|p5AdoptionForCampaign|p5AdoptedCampaignId/);
   });
 
+  it("A1 residual: the judge is installed, not imported, because the perimeter cannot import it without a load cycle that only an edit to the byte-pinned S3 kernel removes (the exact dependency facts, pinned so a change to any of them is seen)", () => {
+    const E = "packages/engine/src/";
+    const CORE_PATH = `${E}commit/campaign-core.ts`;
+    const JUDGE = P5_A_ADMISSION_PATH;
+    const KERNEL = `${E}population/p5-q13-accounting.ts`;
+    // 1. the commit core value-imports the perimeter, and the registry reaches the core by VALUE (gm-wait-custody -> if6b-stage -> core)
+    expect(valueChain(CORE_PATH, P5_A_PERIMETER_PATH)).toEqual([CORE_PATH, P5_A_PERIMETER_PATH]);
+    expect(valueChain(REGISTRY, CORE_PATH)).toEqual([
+      REGISTRY,
+      `${E}gm-wait-custody.ts`,
+      `${E}temporal/if6b-stage.ts`,
+      CORE_PATH,
+    ]);
+    // 2. the judge reaches the registry (and the S3 kernel) by value, and the kernel reaches the registry back
+    expect(valueChain(JUDGE, REGISTRY)).toEqual([JUDGE, P5_A_PRODUCER_PATH, REGISTRY]);
+    expect(valueChain(JUDGE, KERNEL)).toEqual([JUDGE, P5_A_PRODUCER_PATH, KERNEL]);
+    expect(valueChain(KERNEL, REGISTRY)).toEqual([KERNEL, REGISTRY]);
+    // 3. so a perimeter -> judge value import would close core -> perimeter -> judge -> producer -> kernel -> registry -> ... -> core,
+    //    and the kernel READS the registry's table at its own top level (so a registry-first load sees it undefined)
+    expect(code(KERNEL)).toMatch(/^const DEFAULT_POPULATION_KINDS = ALL_FACT_KINDS\.filter\(/m);
+    expect(code(KERNEL)).toMatch(/^const REGISTERED_KINDS\b[^\n]*= new Set\(ALL_FACT_KINDS\);$/m);
+    expect(code(KERNEL)).toMatch(
+      /^const REGISTERED_KIND_IDS\b[^\n]*= new Set\(ALL_FACT_KINDS\.map\(/m,
+    );
+    // 4. and the perimeter today has no value path to the judge, the producer, the kernel or the registry (the chain above is the reason)
+    for (const target of [JUDGE, P5_A_PRODUCER_PATH, KERNEL, REGISTRY])
+      expect(valueChain(P5_A_PERIMETER_PATH, target), target).toBeUndefined();
+    // 5. the S3 kernel is held byte-identical to its base by the retained Package A custody (the lazy edit that would remove the cycle
+    //    is therefore a separate, authorized change to S3 and to every pin that holds it)
+    expect(text("tests/conformance/p5-a-source.test.ts")).toMatch(/leaves the S3 kernel/);
+    // 6. the install seam is not reachable from outside the engine package: its exports map is the index only, and the index names none of it
+    expect(JSON.parse(text("packages/engine/package.json")).exports).toEqual({
+      ".": "./src/index.ts",
+    });
+    expect(code("packages/engine/src/index.ts")).not.toMatch(
+      /installP5Q13OriginalJudge|judgeP5Q13Publication|p5-perimeter|p5-q13-admission/,
+    );
+    // 7. the install is the write-once, poisoning, fail-closed cell the behaviour tests exercise: no replacement path, no reset, no getter
+    const perimeter = code(P5_A_PERIMETER_PATH);
+    expect(perimeter).toMatch(/judgeState = "POISONED"/);
+    expect(perimeter).toMatch(/P5_ORIGINAL_JUDGE_UNAVAILABLE/);
+    expect(perimeter.match(/judgeState = "INSTALLED"/g)).toHaveLength(1);
+    expect(perimeter).not.toMatch(/judgeState = "ABSENT"/);
+    expect(perimeter).not.toMatch(
+      /export (?:function|const|let) (?:reset|get|replace|clear)\w*Judge/i,
+    );
+  });
+
   it("the producer pair is reached only by its own admission judge and the loader's binding; nothing calls it", () => {
     expect(
       naming(
@@ -278,6 +326,54 @@ describe("P5 Package A static boundary", () => {
       );
   });
 });
+
+/** the shortest chain of VALUE imports (type-only imports and exports are erased at run time) from one module to another, or undefined */
+function valueChain(start: string, goal: string): string[] | undefined {
+  const valueImportsOf = (path: string): string[] => {
+    const source = ts.createSourceFile(path, text(path), ts.ScriptTarget.Latest, true);
+    const out: string[] = [];
+    for (const node of source.statements) {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
+        const clause = node.importClause;
+        if (clause?.isTypeOnly) continue;
+        const bindings = clause?.namedBindings;
+        const named = bindings && ts.isNamedImports(bindings) ? bindings.elements : [];
+        if (clause && !clause.name && named.length > 0 && named.every((e) => e.isTypeOnly))
+          continue;
+        out.push(node.moduleSpecifier.text);
+      } else if (
+        ts.isExportDeclaration(node) &&
+        !node.isTypeOnly &&
+        node.moduleSpecifier &&
+        ts.isStringLiteralLike(node.moduleSpecifier)
+      )
+        out.push(node.moduleSpecifier.text);
+    }
+    return out.filter((s) => s.startsWith("."));
+  };
+  const previous = new Map<string, string>();
+  const queue = [start];
+  const seen = new Set(queue);
+  while (queue.length > 0) {
+    const from = queue.shift()!;
+    if (from === goal) {
+      const chain = [from];
+      for (let at = from; previous.has(at);) {
+        at = previous.get(at)!;
+        chain.unshift(at);
+      }
+      return chain;
+    }
+    for (const spec of valueImportsOf(from)) {
+      const to = relative(ROOT, join(ROOT, dirname(from), spec));
+      if (seen.has(to) || !files.includes(to)) continue;
+      seen.add(to);
+      previous.set(to, from);
+      queue.push(to);
+    }
+  }
+  return undefined;
+}
 
 /** every import specifier and call name of a module, from its syntax */
 function surfaceOf(path: string) {

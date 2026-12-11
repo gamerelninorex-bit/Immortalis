@@ -31,9 +31,11 @@ import type { AdmissionHistory, CampaignState } from "./campaign-core.ts";
  *  - issuance takes ONE input, the binding: the verifier's identity, origin, digest and both protected slots are DERIVED here, its binding
  *    is a private deep-frozen snapshot rebuilt from the six known fields only (any other own property, a judge, a slot, an origin, an id
  *    or a symbol, refuses issuance), and its behaviour is the ONE real judge, which the perimeter itself calls. That judge is installed once
- *    by its own module (`installP5Q13OriginalJudge`: write-once, a second installation of anything throws, nothing is issued before it is
- *    installed, no verifier or binding carries or names a judge), because importing it here would be a runtime import cycle through the
- *    owner registry and the commit core; a static test pins who may name the installer.
+ *    by its own module (`installP5Q13OriginalJudge`: write-once; a second installation of anything throws AND poisons the perimeter, so every
+ *    P5 original publication is then refused, even for a verifier issued earlier; nothing is issued before it is installed; no verifier or
+ *    binding carries or names a judge), because importing it here would be a runtime import cycle through the owner registry, the S3
+ *    kernel and the commit core. It is a trusted-install dependency, not an authenticated judge: the exact residual window is stated
+ *    at the installer, and a static test pins the dependency facts and who may name the installer.
  *
  * Fail closed, never a generic fallback:
  *  - a P5-BOUND campaign whose admission carries no verifier for THIS campaign refuses every group;
@@ -194,7 +196,8 @@ export type P5PerimeterReason =
   | "P5_RULE_OUTSIDE_PROTECTED_SLOTS"
   | "P5_PROTECTED_SLOT_FOREIGN_WRITE"
   | "P5_ORIGINAL_DERIVATION_REFUSED"
-  | "P5_ORIGINAL_PHASE_EVIDENCE_UNAVAILABLE";
+  | "P5_ORIGINAL_PHASE_EVIDENCE_UNAVAILABLE"
+  | "P5_ORIGINAL_JUDGE_UNAVAILABLE";
 
 export type P5VerifierOrigin = "ADOPTED_ROW" | "FIXTURE_NONCANONICAL";
 
@@ -223,24 +226,40 @@ export type P5Q13OriginalJudge = (
   history: AdmissionHistory | undefined,
 ) => Rejection | null;
 
+/** ABSENT until the judge's own module loads; INSTALLED once; POISONED for good by any second installation (nothing is then issued or admitted) */
 let installedJudge: P5Q13OriginalJudge | undefined;
+let judgeState: "ABSENT" | "INSTALLED" | "POISONED" = "ABSENT";
 
 /**
- * Installs THE judge, once. A direct import is impossible here (the judge reads the owner registry, which already reaches the commit core,
- * so core -> perimeter -> judge -> registry -> core would be a runtime import cycle that fails module initialisation depending on which
- * module loads first), so the judge's own module installs itself when it loads: `owners/p5-q13-admission.ts` and nothing else names this
- * function (a static test pins that). It is WRITE-ONCE: a second installation, of any function, throws, so the judge can never be replaced,
- * wrapped or supplied by anything that runs after it, and nothing that runs before it can issue a verifier (issuance throws until the
- * judge is installed). It is not a parameter of issuance: no verifier, binding or group carries or names a judge.
+ * Installs THE judge, once. This is a TRUSTED-INSTALL DEPENDENCY, stated as such, not an authenticated judge: a direct static import is
+ * impossible here, because the judge reads the S3 accounting kernel, whose module body reads the owner registry at evaluation time, and the
+ * registry already reaches the commit core through the GM-wait custody and the temporal stage (core -> perimeter -> judge -> kernel ->
+ * registry -> ... -> core): a runtime import cycle that fails module initialisation whenever the registry loads first. So the judge's own
+ * module (`owners/p5-q13-admission.ts`, the only module that names this function, pinned statically) installs itself when it loads.
+ *  - WRITE-ONCE and FAIL-CLOSED: a second installation, of any function, throws AND POISONS the perimeter for good: nothing more is
+ *    issued, every P5 original publication is refused (including by a verifier issued earlier), and the judge's own module fails to load.
+ *    Nothing that runs after the real judge can replace, wrap or add to it, and a foreign function installed before it is poisoned the
+ *    moment the real module loads, so it cannot survive into any composition that imports the real judge (every canonical composition does).
+ *  - Nothing is issued before an installation, and the function is not a parameter of issuance: no verifier, binding or group carries or
+ *    names a judge.
+ *  - Reachability: the engine package exports only its index, and the index does not export this module, the installer or the judge, so no
+ *    other package can name it; only a file inside the engine package (or a test, by relative path) can.
+ *  - EXACT RESIDUAL (HOLD): in-package code that installs a function BEFORE the real module loads can issue and judge with it for as long
+ *    as the real module has not loaded. The seam cannot be closed here without editing the byte-pinned S3 kernel (see the static boundary
+ *    test that pins the dependency facts); it is reported, not hidden.
  */
 export function installP5Q13OriginalJudge(judge: P5Q13OriginalJudge): void {
   if (typeof judge !== "function")
     throw new Error("the P5 original-publication judge is a function");
-  if (installedJudge !== undefined)
+  if (judgeState !== "ABSENT") {
+    judgeState = "POISONED";
+    installedJudge = undefined;
     throw new Error(
-      "the P5 original-publication judge is installed once, at load, and never replaced",
+      "the P5 original-publication judge is installed once, at load, and never replaced: the perimeter is now poisoned and admits no original publication",
     );
+  }
   installedJudge = judge;
+  judgeState = "INSTALLED";
 }
 
 const marker = Symbol("P5 Q13 original-population verifier");
@@ -314,8 +333,10 @@ function snapshotOf(binding: P5Q13Binding): P5Q13Binding {
  * With the table empty no adopted verifier exists.
  */
 export function issueP5Q13Verifier(given: P5Q13Binding): P5Q13Verifier {
-  if (installedJudge === undefined)
-    throw new Error("no P5 original-publication judge is installed: no verifier is issued");
+  if (judgeState !== "INSTALLED")
+    throw new Error(
+      `no P5 original-publication judge is installed (${judgeState}): no verifier is issued`,
+    );
   const binding = snapshotOf(given);
   let origin: P5VerifierOrigin;
   if (binding.campaign_id.startsWith(P5_ADOPTED_CAMPAIGN_PREFIX)) {
@@ -433,11 +454,12 @@ export function p5PerimeterViolation(
       "a protected P5 Population slot is written only by its original producer under the P5 source rule: no other rule, producer or alternative source",
       touched.key,
     );
-  // issuance throws without the installed judge, so a qualified verifier implies it; absent it anyway, nothing is admitted
-  if (installedJudge === undefined)
+  // a verifier is judged only by the installed judge, read here at judgment time: a poisoned or absent judge admits nothing, including for
+  // a verifier issued earlier (a second installation poisons every P5 original publication, never only the later ones)
+  if (judgeState !== "INSTALLED" || installedJudge === undefined)
     return refuse(
-      "P5_CAMPAIGN_VERIFIER_MISSING",
-      "no P5 original-publication judge is installed: nothing is admitted",
+      "P5_ORIGINAL_JUDGE_UNAVAILABLE",
+      `the P5 original-publication judge is ${judgeState === "POISONED" ? "poisoned by a second installation" : "not installed"}: nothing is admitted`,
     );
   return installedJudge(verifier.binding, group, state, history());
 }

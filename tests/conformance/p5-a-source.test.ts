@@ -23,7 +23,6 @@ import {
 } from "../../packages/engine/src/owners/p5-profile.ts";
 import {
   carryP5Q13Verifier,
-  installP5Q13OriginalJudge,
   issueP5Q13Verifier,
   p5AdoptedBindingFor,
   p5Q13VerifierOf,
@@ -297,23 +296,38 @@ describe("Package A adds no adoption, activation, key or host surface", () => {
     }).toThrow();
   });
 
-  it("A1 residual: the ONE judge is installed once, by its own module — nothing runs before it to issue, nothing after it can replace it, and an early foreign installation fails the real module's load", async () => {
-    // in the loaded graph the real judge is installed: a second installation, of any function, throws
-    expect(() => installP5Q13OriginalJudge(() => null)).toThrow(/once/);
-    expect(() => (installP5Q13OriginalJudge as (j: unknown) => void)("not a function")).toThrow();
-    // in a FRESH graph: before the judge's module has loaded, nothing can be issued at all (not even for a valid fixture binding)
+  it("A1 residual: the judge is installed ONCE; any second installation poisons the perimeter for good (nothing issued, nothing admitted), in a genuine-first graph and in a foreign-first graph", async () => {
     const fixture = p5FixtureBinding();
-    vi.resetModules();
-    const fresh = await import("../../packages/engine/src/commit/p5-perimeter.ts");
-    expect(() => fresh.issueP5Q13Verifier(fixture)).toThrow(
-      /no P5 original-publication judge is installed/,
-    );
-    // a foreign judge installed first (an always-allow function) is never used silently: the real judge's module then refuses to load
-    fresh.installP5Q13OriginalJudge(() => null);
-    await expect(import("../../packages/engine/src/owners/p5-q13-admission.ts")).rejects.toThrow(
-      /installed once/,
-    );
-    vi.resetModules();
+    const PERIMETER = "../../packages/engine/src/commit/p5-perimeter.ts";
+    const JUDGE = "../../packages/engine/src/owners/p5-q13-admission.ts";
+    try {
+      // (1) a FRESH graph before the judge's module has loaded: nothing can be issued at all, not even for a valid fixture binding
+      vi.resetModules();
+      const absent = await import(PERIMETER);
+      expect(() => absent.issueP5Q13Verifier(fixture)).toThrow(/\(ABSENT\)/);
+      // (2) GENUINE first: the real judge installs itself on load and then issues; a later installation of anything is refused and POISONS
+      vi.resetModules();
+      const genuine = await import(PERIMETER);
+      await import(JUDGE);
+      expect(genuine.issueP5Q13Verifier(fixture).origin).toBe("FIXTURE_NONCANONICAL");
+      expect(() => genuine.installP5Q13OriginalJudge(() => null)).toThrow(/poisoned/);
+      expect(() => genuine.issueP5Q13Verifier(fixture)).toThrow(/\(POISONED\)/);
+      expect(() => genuine.installP5Q13OriginalJudge(() => null)).toThrow(/poisoned/);
+      expect(() => (genuine.installP5Q13OriginalJudge as (j: unknown) => void)("x")).toThrow(
+        /is a function/,
+      );
+      // (3) FOREIGN first (an always-allow function): the real judge's module then refuses to load, and the perimeter is poisoned for good
+      // (what a foreign function can do in the window before the real module loads is the exact residual HOLD, judged in
+      // tests/integration/p5-q13-producer.test.ts through the perimeter itself; here: nothing survives the real module's load)
+      vi.resetModules();
+      const foreign = await import(PERIMETER);
+      foreign.installP5Q13OriginalJudge(() => null);
+      await expect(import(JUDGE)).rejects.toThrow(/installed once/);
+      expect(() => foreign.issueP5Q13Verifier(fixture)).toThrow(/\(POISONED\)/);
+      await expect(import(JUDGE)).rejects.toThrow();
+    } finally {
+      vi.resetModules();
+    }
   });
 
   it("states what each new module is not, in its own header (no adoption, no authority, no key, no clock, no scan, no phase claim)", () => {
