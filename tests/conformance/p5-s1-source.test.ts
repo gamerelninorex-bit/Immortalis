@@ -3,6 +3,10 @@ import {
   SET_1_STRICT_S2_PACKAGE_PATHS,
 } from "../support/set-1-strict-s2-scoped-deltas.ts";
 import {
+  SET_1_STRICT_S3_CATALOGUE,
+  SET_1_STRICT_S3_PACKAGE_PATHS,
+} from "../support/set-1-strict-s3-scoped-deltas.ts";
+import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUES,
   SET_1_STRICT_S1_PACKAGE_PATHS,
@@ -51,6 +55,7 @@ describe("P5 S1 scoped source custody", () => {
           ...P5_S6_PACKAGE_PATHS,
           ...SET_1_STRICT_S1_PACKAGE_PATHS,
           ...SET_1_STRICT_S2_PACKAGE_PATHS,
+          ...SET_1_STRICT_S3_PACKAGE_PATHS,
         ]),
       ].sort(),
     );
@@ -95,11 +100,12 @@ describe("P5 S1 scoped source custody", () => {
         `${directory}/${P5_S5_CATALOGUE}.json`,
         `${directory}/${P5_S6_CATALOGUE}.json`,
         `${directory}/${SET_1_STRICT_S2_CATALOGUE}.json`,
+        `${SET_1_STRICT_S3_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S1_PREVIOUS_CATALOGUE}.json`);
-    // S1's catalogue stays retained, with SET-1 strict setup S1's; the current one is SET-1 strict setup S2's.
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
+    // S1's catalogue stays retained, with SET-1 strict setup S1's; the current one is SET-1 strict setup S3's.
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S3_CATALOGUE);
   });
 });
 

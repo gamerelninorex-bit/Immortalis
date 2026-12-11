@@ -32,11 +32,16 @@ import {
   P5_S6_RETAINED_TEST_PATHS,
 } from "../support/p5-s6-scoped-deltas.ts";
 import {
-  SET_1_STRICT_S2_CATALOGUE,
   SET_1_STRICT_S2_MANIFEST,
   SET_1_STRICT_S2_PACKAGE_PATHS,
   SET_1_STRICT_S2_TEST_PATHS,
 } from "../support/set-1-strict-s2-scoped-deltas.ts";
+import {
+  SET_1_STRICT_S3_CATALOGUE,
+  SET_1_STRICT_S3_PACKAGE_PATHS,
+  SET_1_STRICT_S3_MANIFEST,
+  SET_1_STRICT_S3_TEST_PATHS,
+} from "../support/set-1-strict-s3-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const source = () => readFileSync(join(ROOT, P5_S6_MODULE_PATH), "utf8");
@@ -262,7 +267,13 @@ describe("P5 S6 scoped source custody", () => {
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
     expect([...actual].sort()).toEqual(
-      [...new Set([...P5_S6_PACKAGE_PATHS, ...SET_1_STRICT_S2_PACKAGE_PATHS])].sort(),
+      [
+        ...new Set([
+          ...P5_S6_PACKAGE_PATHS,
+          ...SET_1_STRICT_S2_PACKAGE_PATHS,
+          ...SET_1_STRICT_S3_PACKAGE_PATHS,
+        ]),
+      ].sort(),
     );
     expect(actual.has(P5_S6_MODULE_PATH)).toBe(true);
   });
@@ -279,6 +290,7 @@ describe("P5 S6 scoped source custody", () => {
           ...P5_S6_RETAINED_TEST_PATHS,
           ...P5_S6_NEW_TEST_PATHS,
           ...SET_1_STRICT_S2_TEST_PATHS,
+          ...SET_1_STRICT_S3_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -352,9 +364,15 @@ describe("P5 S6 scoped source custody", () => {
       readdirSync(directory)
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path)),
-    ).toEqual([`${directory}/${P5_S6_CATALOGUE}.json`, SET_1_STRICT_S2_MANIFEST].sort());
+    ).toEqual(
+      [
+        `${directory}/${P5_S6_CATALOGUE}.json`,
+        SET_1_STRICT_S2_MANIFEST,
+        SET_1_STRICT_S3_MANIFEST,
+      ].sort(),
+    );
     expect(archived).toContain(`${directory}/${P5_S6_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S3_CATALOGUE);
   });
 });
 

@@ -1,0 +1,404 @@
+import { randomBytes } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+import { PROTOCOL_OP_READ_CURRENT_OBSERVATION_GLANCE } from "@immortalis/contracts";
+import {
+  CanonicalCampaign,
+  fixtureMsCanonicalAdmission,
+  msContextManifestHash,
+  resolveKey,
+  sha256Bytes,
+} from "@immortalis/engine";
+import { bindHost, MsActorRunner, PrivateRunner, runCli } from "@immortalis/operator";
+import {
+  delegatedSelection,
+  delegatingScope,
+  FIXTURE_SETUP_MESSAGE,
+  FixtureEvidenceVerifier,
+  generateFixtureRunnerKeys,
+  ScriptedIsolatedDriver,
+} from "@immortalis/testkit";
+import {
+  captureOriginalObservation,
+  ensurePlayerViewBinding,
+} from "../../apps/phone/src/recovery.ts";
+import { loadConfig } from "../../apps/phone/src/config.ts";
+import { readPlayerViewGlance } from "../../packages/operator/src/player-view.ts";
+import { issueReviewEvidence } from "../../packages/operator/src/review-evidence.ts";
+import { defaultOperatorDir } from "../../packages/operator/src/session.ts";
+import {
+  StrictSetupConductor,
+  type ResolveStrictOpeningReview,
+  type StrictOpeningReview,
+  type StrictSetupRequest,
+} from "../../packages/operator/src/strict-setup-conductor.ts";
+import { PLAYER, REFEREE } from "../support/chat-client.ts";
+import {
+  freshDirs,
+  LOCALITY_CAMPAIGN,
+  LOCUS_ID,
+  setupDoc,
+  WORLD_ID,
+  writeSetup,
+} from "../support/locality.ts";
+import { observationPolicy, observe, PC_WORDS, redScene } from "../support/observation.ts";
+import { authorArgs, HOST_ID, PC_ID, startScriptedHost, WORDS } from "../support/original-pc.ts";
+import { locusArgs } from "../support/original-pc-locus.ts";
+import { must } from "../support/temporal.ts";
+import { tempDir } from "../support/tmp.ts";
+
+afterEach(() => vi.restoreAllMocks());
+
+async function parkedAtB2() {
+  const { campaignDir } = freshDirs();
+  const dirs = { campaignDir, operatorDir: defaultOperatorDir(campaignDir) };
+  mkdirSync(dirs.operatorDir, { mode: 0o700, recursive: true });
+  const stateDir = dirs.operatorDir;
+  const keys = generateFixtureRunnerKeys();
+  const outboxDir = tempDir();
+  const macKey = randomBytes(32);
+  const selectionMacKey = randomBytes(32);
+  const chronologyMacKey = randomBytes(32);
+  const driver = new ScriptedIsolatedDriver({
+    scope: delegatingScope(),
+    scene: (input) => ({
+      kind: "SELECTION",
+      selection: delegatedSelection(input, {
+        actors: {
+          kind: "ACTOR_PRODUCER_REQUIRED",
+          constraints: ["SYNTHETIC FIXTURE: one boatwright"],
+          ground: "One source-licensed actor",
+        },
+      }),
+    }),
+  });
+  const run = vi.fn(async ({ producerInput }: { producerInput: Uint8Array }) => {
+    const { task_id } = JSON.parse(Buffer.from(producerInput).toString()) as { task_id: string };
+    return {
+      raw: Buffer.from(JSON.stringify({ kind: "CONFIRM_INDEX", task_id, constraint_index: 0 })),
+      context_manifest_hash: msContextManifestHash(sha256Bytes(producerInput)),
+    };
+  });
+  const verifier = new FixtureEvidenceVerifier();
+  const enrol = () =>
+    new StrictSetupConductor({
+      verifier,
+      continuity: { prove: async () => "proved" },
+      selectionMacKey,
+      chronologyMacKey,
+      runners: {
+        private: new PrivateRunner({ ...keys, driver, outboxDir, macKey }),
+        actor: new MsActorRunner({
+          ...keys,
+          outboxDir,
+          macKey,
+          driver: { driver_id: driver.driver_id, config_hash: driver.config_hash, run },
+        }),
+      },
+    });
+  const message = `${FIXTURE_SETUP_MESSAGE} ${PC_WORDS.presence}`;
+  const author = verifier.authoredEvidence({ message, request_ref: "fixture:s3-original-source" });
+  const approvals = vi.fn<StrictSetupRequest["locality"]["review"]>(async ({ verb, subject }) =>
+    issueReviewEvidence(verb, subject),
+  );
+  const setting = setupDoc();
+  redScene()(setting);
+  const request: StrictSetupRequest = {
+    campaignDir: dirs.campaignDir,
+    campaignId: LOCALITY_CAMPAIGN,
+    locality: { setupFile: writeSetup(setting), review: approvals },
+    character: {
+      pcId: PC_ID,
+      worldId: WORLD_ID,
+      locusId: LOCUS_ID,
+      draft: {
+        identity: WORDS.identityFinal,
+        contact: { kind: "CONTACT_ANCHOR", surfaces: [WORDS.contact] },
+        embodiment: PC_WORDS.embodiment,
+        continuity: WORDS.continuity,
+        exceptions: [],
+        open: [],
+        possessions: [WORDS.possession],
+      },
+      review: approvals,
+    },
+    original: {
+      client: author.client,
+      oauth_grant: author.oauth_grant,
+      authenticated_setup_request_id: "fixture:s3-setup",
+      message,
+      author,
+      chronology: {
+        capture_ref: "fixture:s3-capture",
+        grade: author.grade,
+        declares_one_si_second_per_unit: true,
+        authored: { statement: "SYNTHETIC FIXTURE: first light", unit: "seconds", value: 0 },
+        source: {
+          method_id: author.method_id,
+          client: author.client,
+          oauth_grant: author.oauth_grant,
+          request_ref: author.request_ref,
+          original_message_hash: author.original_message_hash,
+          attestation_hash: author.proof_hash,
+        },
+      },
+    },
+  };
+  const create = CanonicalCampaign.create.bind(CanonicalCampaign);
+  const open = CanonicalCampaign.open.bind(CanonicalCampaign);
+  const { campaignId } = request;
+  const source = {
+    author,
+    campaignId,
+    pcId: PC_ID,
+    worldId: WORLD_ID,
+    locusId: LOCUS_ID,
+    presence: PC_WORDS.presence,
+  };
+  vi.spyOn(CanonicalCampaign, "create").mockImplementation((dir, options) =>
+    create(
+      dir,
+      dir === campaignDir && options.msActorBinding
+        ? {
+            ...options,
+            testkitFixtureAdmission: fixtureMsCanonicalAdmission(options.msActorBinding),
+          }
+        : options,
+    ),
+  );
+  // Only replace admission for this fixture and only after a real enrolled create has supplied its tuple.
+  let fixtureAdmission: ReturnType<typeof fixtureMsCanonicalAdmission> | undefined;
+  vi.spyOn(CanonicalCampaign, "open").mockImplementation((dir, options) => {
+    if (dir !== campaignDir) return open(dir, options);
+    if (options?.msActorBinding)
+      fixtureAdmission ??= fixtureMsCanonicalAdmission(options.msActorBinding);
+    return open(
+      dir,
+      fixtureAdmission ? { ...options, testkitFixtureAdmission: fixtureAdmission } : options,
+    );
+  });
+  await must(
+    bindHost({
+      stateDir,
+      campaignId,
+      hostId: HOST_ID,
+      operatorUid: process.getuid!(),
+      operations: [
+        "I002_CLASSIFY",
+        "IR_NATIVE_COMPATIBILITY",
+        "IR_PHYSICAL_PLACEMENT",
+        "F014D_DIRECT_PERCEPTION",
+      ],
+    }),
+  );
+  const host = startScriptedHost(dirs, observationPolicy());
+  try {
+    expect(await enrol().start(request)).toEqual({ status: "B2" });
+    expect(approvals.mock.calls.map(([r]) => r.verb)).toEqual([
+      "establish-locality",
+      "keep-character",
+    ]);
+  } catch (error) {
+    await host.stop();
+    throw error;
+  }
+
+  // Fixture adapter for the already accepted native entry. No human approval is added here.
+  const review = vi.fn<StrictOpeningReview["review"]>(async (received) => {
+    expect(JSON.parse(received.subject)).toMatchObject({
+      campaign_id: campaignId,
+      pc_id: PC_ID,
+      world_id: WORLD_ID,
+      locus_id: LOCUS_ID,
+      statement: PC_WORDS.presence,
+    });
+    return issueReviewEvidence(received.verb, received.subject);
+  });
+  const accepted = { client: author.client, oauthGrant: author.oauth_grant, source, review };
+  const sameGrant: ResolveStrictOpeningReview = async () => accepted;
+  const journal = () => readFileSync(join(campaignDir, "journal.jsonl"), "utf8");
+  const facts = async () => {
+    const campaign = await must(CanonicalCampaign.open(campaignDir));
+    try {
+      expect(campaign.verify()).toEqual([]);
+      return campaign.store
+        .listFacts()
+        .map((fact) => ({
+          key: fact.key,
+          kind: resolveKey(fact.key)?.kind.id,
+          revision: campaign.store.lookupReceipt(fact.provenance.intent_id)!.revision,
+        }))
+        .sort((left, right) => left.revision - right.revision);
+    } finally {
+      await campaign.close();
+    }
+  };
+  return {
+    dirs,
+    request,
+    approvals,
+    accepted,
+    review,
+    sameGrant,
+    host,
+    enrol,
+    journal,
+    facts,
+    driver,
+    run,
+  };
+}
+
+it("continues after B2 and a PLACE restart with the same accepted review, then uses the existing first-look route", async () => {
+  const f = await parkedAtB2();
+  try {
+    const before = await f.facts();
+    expect(
+      await f
+        .enrol()
+        .completeOpening(f.request, async (stage) => (stage === "PLACE" ? f.accepted : null)),
+    ).toEqual({ status: "REVIEW_BLOCKED" });
+    const placed = await f.facts();
+    expect(placed.slice(before.length).map((fact) => fact.kind)).toEqual([
+      "referee_decision",
+      "pc_standing_instruction_ledger_head",
+      "pc_standing_instruction_ledger_version",
+      "player_character_binding",
+    ]);
+    expect(await f.enrol().completeOpening(f.request, f.sameGrant)).toEqual({
+      status: "LOCUS_ESTABLISHED",
+    });
+    expect((await f.facts()).slice(placed.length).map((fact) => fact.kind)).toEqual([
+      "referee_decision",
+      "world_pc_locus_custody",
+    ]);
+    const placedHistory = f.journal();
+    expect(await f.enrol().completeOpening(f.request, f.sameGrant)).toEqual({
+      status: "LOCUS_ESTABLISHED",
+    });
+    expect(f.journal()).toBe(placedHistory);
+    expect(f.review.mock.calls.map(([r]) => r.verb)).toEqual([
+      "place-character",
+      "establish-character-locus",
+    ]);
+    expect(f.approvals).toHaveBeenCalledTimes(2);
+    expect(f.driver.calls.map(({ phase }) => phase)).toEqual(["SCOPE", "SCENE"]);
+    expect(f.run).toHaveBeenCalledTimes(1);
+
+    const configured = loadConfig({
+      IMMORTALIS_CAMPAIGN_DIR: f.dirs.campaignDir,
+      IMMORTALIS_CAMPAIGN_ID: LOCALITY_CAMPAIGN,
+      IMMORTALIS_OPERATOR_DIR: f.dirs.operatorDir,
+      IMMORTALIS_PLAYER_TOKEN: PLAYER,
+      IMMORTALIS_REFEREE_TOKEN: REFEREE,
+      IMMORTALIS_REFEREE_HOST_IDS: HOST_ID,
+      IMMORTALIS_TRANSPORT: "insecure-loopback",
+      IMMORTALIS_PUBLIC_URL: "http://127.0.0.1:3000",
+      IMMORTALIS_PLAYER_VIEW_HOST_ID: "fixture-s3-view",
+    });
+    if (!configured.ok) throw new Error(configured.problems.join("; "));
+    const config = configured.value;
+    expect(await captureOriginalObservation(config)).toMatchObject({ pc_id: PC_ID });
+    const view = await ensurePlayerViewBinding(config);
+    expect(view).not.toBeNull();
+    const glance = () =>
+      readPlayerViewGlance(
+        {
+          campaignDir: f.dirs.campaignDir,
+          campaignId: LOCALITY_CAMPAIGN,
+          stateDir: f.dirs.operatorDir,
+          hostId: view!.host,
+          secret: readFileSync(view!.secretFile, "utf8").trim(),
+        },
+        { operation: PROTOCOL_OP_READ_CURRENT_OBSERVATION_GLANCE },
+      );
+    expect((await glance()).ok).toBe(false);
+    const observation = await observe(f.dirs, undefined, {}, null);
+    expect(observation.result.status, observation.result.details.join("\n")).toBe(
+      "OBSERVATION_RECEIVED",
+    );
+    expect(await glance()).toMatchObject({ ok: true });
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it.each(["client", "oauthGrant"] as const)(
+  "blocks a changed %s at both durable cuts before dispatch",
+  async (key) => {
+    const f = await parkedAtB2();
+    try {
+      const blocked = vi.fn<ResolveStrictOpeningReview>(async () => ({
+        ...f.accepted,
+        [key]: "fixture:different",
+      }));
+      const assertRefusal = async () => {
+        const before = f.journal();
+        const answered = [...f.host.answered];
+        expect(await f.enrol().completeOpening(f.request, blocked)).toEqual({
+          status: "REVIEW_BLOCKED",
+        });
+        expect(f.journal()).toBe(before);
+        expect(f.host.answered).toEqual(answered);
+      };
+      await assertRefusal();
+      expect(blocked.mock.calls).toEqual([["PLACE"]]);
+      expect(
+        await f
+          .enrol()
+          .completeOpening(f.request, async (stage) =>
+            stage === "PLACE" ? f.accepted : { ...f.accepted, [key]: "fixture:different" },
+          ),
+      ).toEqual({ status: "REVIEW_BLOCKED" });
+      blocked.mockClear();
+      await assertRefusal();
+      expect(blocked.mock.calls).toEqual([["LOCUS"]]);
+      expect(f.review.mock.calls.map(([r]) => r.verb)).toEqual(["place-character"]);
+      expect(await f.enrol().completeOpening(f.request, f.sameGrant)).toEqual({
+        status: "LOCUS_ESTABLISHED",
+      });
+    } finally {
+      await f.host.stop();
+    }
+  },
+);
+
+it("opens no typed fallback from the bare conductor or ordinary operator entries on a strict campaign", async () => {
+  const f = await parkedAtB2();
+  try {
+    const before = f.journal();
+    const output = vi.fn<(text: string) => void>();
+    const ask = vi.fn(async () => {
+      throw new Error("typed fallback");
+    });
+    const terminal = { say: output, ask, close: () => undefined };
+    expect(await f.enrol().completeOpening(f.request)).toEqual({ status: "REVIEW_BLOCKED" });
+    for (const args of [authorArgs(f.dirs), locusArgs(f.dirs)])
+      expect(await runCli(args, { terminal, out: output })).not.toBe(0);
+    expect(output.mock.calls.flat().join("\n")).not.toContain("To confirm");
+    expect(ask).not.toHaveBeenCalled();
+    expect(f.journal()).toBe(before);
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it("does not substitute a new authority when the grant changes during the PLACE ruling", async () => {
+  const f = await parkedAtB2();
+  try {
+    const before = f.journal();
+    const changed = vi
+      .fn<ResolveStrictOpeningReview>()
+      .mockResolvedValueOnce(f.accepted)
+      .mockResolvedValue({ ...f.accepted, oauthGrant: "fixture:replacement-grant" });
+    expect(await f.enrol().completeOpening(f.request, changed)).toEqual({
+      status: "REVIEW_BLOCKED",
+    });
+    expect(changed.mock.calls).toEqual([["PLACE"], ["PLACE"]]);
+    expect(f.review).not.toHaveBeenCalled();
+    expect(f.journal()).toBe(before);
+  } finally {
+    await f.host.stop();
+  }
+});
