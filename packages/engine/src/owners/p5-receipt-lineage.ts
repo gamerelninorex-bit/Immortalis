@@ -7,6 +7,7 @@ import {
 } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
 import { resolveKey } from "./registry.ts";
+import { isP5Q13OriginalPopulationRule } from "./p5-q13-rule.ts";
 
 /**
  * P5-S5 / WAIT-6 — the DORMANT, nonwriting, CONDITIONAL receipt-lineage predicate for a Q13 second first write.
@@ -304,6 +305,10 @@ export function checkQ13ReceiptLineage(input: LineageInput): LineageResult {
   ];
   for (const rule of nativeRules) {
     if (rule === undefined) continue;
+    // P5 Package A: the ratified Q13 citation is registered on the kind as an additive alternate (otherwise no group could carry it
+    // through the registry), so it appears in this list. It is the one distinct source rule this predicate exists to link, never the
+    // existing publishers' origin: it alone is exempt. Every other registered citation (CPAA, OPTION_A_V9, the legacy rules) still refuses.
+    if (isP5Q13OriginalPopulationRule(rule)) continue;
     work.canonical_comparisons += 1;
     if (canonicalEqual(rule, first.rule))
       return withheld({

@@ -233,6 +233,7 @@ import {
 } from "@immortalis/contracts";
 import type { OwnerRegistry } from "../commit/campaign-core.ts";
 import { GM_WAIT_CUSTODY_RULE } from "../gm-wait-custody.ts";
+import { P5_Q13_ORIGINAL_POPULATION_RULE } from "./p5-q13-rule.ts";
 import {
   INITIAL_COMPLETION_SCENE_CLOSURE_RULE,
   INITIAL_COMPLETION_WORKFORCE_SCOPE_RULE,
@@ -2625,6 +2626,15 @@ export const PC_COLLECTION_FACT_KINDS: readonly FactKind[] = [
     new RegExp(`^population-pc/${ID}/representation$`),
     PopulationPcRepresentationSchema,
     POPULATION_PC_AGGREGATE_STATUS_RULE,
+    // P5 Package A (Q13, additive): the original Population PC representation of the one separately adopted disposable profile carries
+    // its own distinct citation. This only names a value class the kind already holds; it grants nothing by itself. The Q13 producer
+    // admission (owners/p5-q13-admission.ts) is what admits a group under it, and only for an exactly adopted campaign.
+    [
+      {
+        rule: P5_Q13_ORIGINAL_POPULATION_RULE,
+        admits: (value) => PopulationPcRepresentationSchema.safeParse(value).success,
+      },
+    ],
   ),
   pcCollectionKind(
     "world_scene_closure",
@@ -2657,6 +2667,11 @@ export const PC_COLLECTION_FACT_KINDS: readonly FactKind[] = [
     [
       {
         rule: INITIAL_COMPLETION_WORKFORCE_SCOPE_RULE,
+        admits: (value) => PopulationWorkforceScopeSchema.safeParse(value).success,
+      },
+      // P5 Package A (Q13, additive): see the representation kind above. OPTION_A_V9 above is unchanged.
+      {
+        rule: P5_Q13_ORIGINAL_POPULATION_RULE,
         admits: (value) => PopulationWorkforceScopeSchema.safeParse(value).success,
       },
     ],

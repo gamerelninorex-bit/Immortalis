@@ -29,6 +29,7 @@ import {
   type ObservationWitness,
 } from "../pc-collection/observation-publication.ts";
 import { IncrementalStateDigest } from "./state-digest.ts";
+import { p5PerimeterViolation } from "./p5-perimeter.ts";
 import type {
   CoreEvidenceOpening,
   CoreFreshIntervalEvidence,
@@ -1072,6 +1073,14 @@ export class CampaignCore {
       return bad("KEY_NOT_ADMITTED", "dormant workshop pickup occupancy surface", {
         key: dormantOccupancy,
       });
+    // P5 Package A: the mandatory campaign-binding perimeter of the original Q13 Population publications. Like the dormant refusals above it
+    // reads only the group, the core's own immutable campaign identity and the verifier its own admission carries, never a group-supplied
+    // policy or flag, and it runs for a live commit AND a replayed entry before the registry, the admission and any extension early return.
+    // It returns null at once for every group of every campaign that is not P5-bound and does not cite the P5 rule.
+    const p5 = p5PerimeterViolation(group, state, this.#params.admission, () =>
+      this.#admissionHistory(state),
+    );
+    if (p5) return p5;
     if (healthCommitHeld(this.#healthFenceProjection, group, state)) return HEALTH_GUARD_HELD;
     if (
       group.authority.role !== CANON_WRITE_AUTHORITY.role ||
