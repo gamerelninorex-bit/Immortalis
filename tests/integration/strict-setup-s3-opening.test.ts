@@ -1,9 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   EXISTING_ACTOR_HANDOVER,
+  InitialSetupInputSchema,
   OWNER_WORLD_STATE,
   pcExistenceContractKey,
   PROTOCOL_OP_READ_CURRENT_OBSERVATION_GLANCE,
@@ -15,6 +23,7 @@ import {
 import {
   CanonicalCampaign,
   fixtureMsCanonicalAdmission,
+  inspectMsFenceView,
   msContextManifestHash,
   resolveKey,
   sha256Bytes,
@@ -33,7 +42,10 @@ import {
   ensurePlayerViewBinding,
 } from "../../apps/phone/src/recovery.ts";
 import { loadConfig } from "../../apps/phone/src/config.ts";
+import * as characterOwner from "../../packages/operator/src/original-pc.ts";
+import * as locusOwner from "../../packages/operator/src/original-pc-locus.ts";
 import { readPlayerViewGlance } from "../../packages/operator/src/player-view.ts";
+import { refereeDir } from "../../packages/operator/src/referee-exchange.ts";
 import { issueReviewEvidence } from "../../packages/operator/src/review-evidence.ts";
 import { defaultOperatorDir } from "../../packages/operator/src/session.ts";
 import {
@@ -42,6 +54,10 @@ import {
   type StrictOpeningReview,
   type StrictSetupRequest,
 } from "../../packages/operator/src/strict-setup-conductor.ts";
+import {
+  StrictSetupSelectionStore,
+  strictSetupHostTupleHash,
+} from "../../packages/operator/src/strict-setup-selection.ts";
 import { PLAYER, REFEREE } from "../support/chat-client.ts";
 import {
   freshDirs,
@@ -55,11 +71,11 @@ import { observationPolicy, observe, PC_WORDS, redScene } from "../support/obser
 import { authorArgs, HOST_ID, PC_ID, startScriptedHost, WORDS } from "../support/original-pc.ts";
 import { locusArgs } from "../support/original-pc-locus.ts";
 import { must } from "../support/temporal.ts";
-import { tempDir } from "../support/tmp.ts";
+import { snapshotDir, tempDir } from "../support/tmp.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
-async function parkedAtB2() {
+async function openingFixture(cut: "B2" | "pre-B2") {
   const { campaignDir } = freshDirs();
   const dirs = { campaignDir, operatorDir: defaultOperatorDir(campaignDir) };
   mkdirSync(dirs.operatorDir, { mode: 0o700, recursive: true });
@@ -94,7 +110,10 @@ async function parkedAtB2() {
   const enrol = () =>
     new StrictSetupConductor({
       verifier,
-      continuity: { prove: async () => "proved" },
+      continuity: {
+        prove: async ({ operation }) =>
+          cut === "pre-B2" && operation.phase === "SCOPE" ? "unproven" : "proved",
+      },
       selectionMacKey,
       chronologyMacKey,
       runners: {
@@ -204,7 +223,11 @@ async function parkedAtB2() {
   );
   const host = startScriptedHost(dirs, observationPolicy());
   try {
-    expect(await enrol().start(request)).toEqual({ status: "B2" });
+    if (cut === "B2") {
+      expect(await enrol().start(request)).toEqual({ status: "B2" });
+    } else {
+      expect((await enrol().start(request)).status).toBe("PARKED_UNKNOWN");
+    }
     expect(approvals.mock.calls.map(([r]) => r.verb)).toEqual([
       "establish-locality",
       "keep-character",
@@ -260,6 +283,8 @@ async function parkedAtB2() {
     run,
   };
 }
+
+const parkedAtB2 = () => openingFixture("B2");
 
 it("continues after B2 and a PLACE restart with the same accepted review, then uses the existing first-look route", async () => {
   const f = await parkedAtB2();
@@ -603,3 +628,177 @@ it("blocks a LOCUS review whose presence differs from the bound statement", asyn
     await f.host.stop();
   }
 });
+
+it("refuses an authenticated selection with committed Input before B2", async () => {
+  const f = await openingFixture("pre-B2");
+  try {
+    const campaign = await must(CanonicalCampaign.open(f.dirs.campaignDir));
+    try {
+      expect(campaign.verify()).toEqual([]);
+      const view = inspectMsFenceView(campaign.store.canonicalState());
+      if (!view?.input) throw new Error("the pre-B2 fixture must hold a verified MS Input");
+      expect(view.released).toBe(false);
+      const input = InitialSetupInputSchema.parse(
+        campaign.store.getFact(view.input.fact_key)?.value,
+      );
+      const selections = new StrictSetupSelectionStore(
+        f.dirs.campaignDir,
+        f.defaultEnrollment.selectionMacKey,
+      );
+      expect(
+        (
+          await selections.read({
+            campaign_id: f.request.campaignId,
+            setup_id: input.setup_id,
+            route: "MS",
+            host_tuple_hash: strictSetupHostTupleHash(input.runner),
+          })
+        ).state,
+      ).toBe("VALID");
+    } finally {
+      await campaign.close();
+    }
+
+    const resolveReview = vi.fn(f.sameGrant);
+    await expectNoOpeningActivity(
+      f,
+      () => f.enrol().completeOpening(f.request, resolveReview),
+      "REFUSED",
+    );
+    expect(resolveReview).not.toHaveBeenCalled();
+  } finally {
+    await f.host.stop();
+  }
+});
+
+async function expectReviewBlockedBeforeOwners(
+  f: OpeningFixture,
+  resolveReview: ResolveStrictOpeningReview,
+) {
+  const tasks = join(
+    refereeDir({ stateDir: f.dirs.operatorDir, campaignId: f.request.campaignId }),
+    "tasks",
+  );
+  const before = snapshotDir(tasks);
+  const place = vi.spyOn(characterOwner, "authorCharacter");
+  const locus = vi.spyOn(locusOwner, "establishCharacterLocus");
+  const resolve = vi.fn(resolveReview);
+
+  await expectNoOpeningActivity(
+    f,
+    () => f.enrol().completeOpening(f.request, resolve),
+    "REVIEW_BLOCKED",
+  );
+  expect(resolve.mock.calls).toEqual([["PLACE"]]);
+  expect(snapshotDir(tasks)).toEqual(before);
+  // Neither owner's terminal or referee path was entered.
+  expect(place).not.toHaveBeenCalled();
+  expect(locus).not.toHaveBeenCalled();
+}
+
+it.each(["author", "campaignId", "pcId", "worldId", "locusId"] as const)(
+  "blocks a foreign accepted-source %s with the original client and grant",
+  async (field) => {
+    const f = await parkedAtB2();
+    try {
+      const foreign =
+        field === "author"
+          ? { ...f.accepted.source.author, request_ref: "fixture:foreign-source" }
+          : `fixture:foreign-${field}`;
+      await expectReviewBlockedBeforeOwners(f, async () => ({
+        ...f.accepted,
+        source: { ...f.accepted.source, [field]: foreign },
+      }));
+    } finally {
+      await f.host.stop();
+    }
+  },
+);
+
+it("blocks a noncanonical accepted presence before calling either owner", async () => {
+  const f = await parkedAtB2();
+  try {
+    await expectReviewBlockedBeforeOwners(f, async () => ({
+      ...f.accepted,
+      source: { ...f.accepted.source, presence: `${PC_WORDS.presence} ` },
+    }));
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it.each(["foreign chronology source", "group-writable campaign"] as const)(
+  "refuses a %s before opening the campaign",
+  async (caseName) => {
+    const f = await parkedAtB2();
+    try {
+      let request = f.request;
+      if (caseName === "group-writable campaign") {
+        chmodSync(f.dirs.campaignDir, 0o720);
+      } else {
+        const { original } = request;
+        const { chronology } = original;
+        request = {
+          ...request,
+          original: {
+            ...original,
+            chronology: {
+              ...chronology,
+              source: { ...chronology.source, request_ref: "fixture:foreign-chronology" },
+            },
+          },
+        };
+      }
+      const opens = vi.mocked(CanonicalCampaign.open).mock.calls.length;
+      const resolveReview = vi.fn(f.sameGrant);
+      await expectNoOpeningActivity(
+        f,
+        () => f.enrol().completeOpening(request, resolveReview),
+        "REFUSED",
+      );
+      expect(CanonicalCampaign.open).toHaveBeenCalledTimes(opens);
+      expect(resolveReview).not.toHaveBeenCalled();
+    } finally {
+      if (caseName === "group-writable campaign") chmodSync(f.dirs.campaignDir, 0o700);
+      await f.host.stop();
+    }
+  },
+);
+
+it.each([
+  ["PLACE", "verb"],
+  ["PLACE", "subject"],
+  ["LOCUS", "verb"],
+  ["LOCUS", "subject"],
+] as const)(
+  "%s blocks returned review evidence with the wrong %s before publishing owner facts",
+  async (stage, field) => {
+    const f = await parkedAtB2();
+    try {
+      if (stage === "LOCUS") await parkAfterPlace(f);
+      const expectedVerb = stage === "PLACE" ? "place-character" : "establish-character-locus";
+      const wrongVerb = stage === "PLACE" ? "establish-character-locus" : "place-character";
+      const journal = f.journal();
+      const facts = await f.facts();
+      const approvals = f.approvals.mock.calls.length;
+      const review = vi.fn<StrictOpeningReview["review"]>(async ({ verb, subject }) =>
+        issueReviewEvidence(
+          field === "verb" ? wrongVerb : verb,
+          field === "subject" ? JSON.stringify({ campaign_id: "fixture:foreign-review" }) : subject,
+        ),
+      );
+      const result = await f
+        .enrol()
+        .completeOpening(f.request, async () => ({ ...f.accepted, review }));
+      expect(review).toHaveBeenCalledTimes(1);
+      expect(review.mock.calls[0]?.[0].verb).toBe(expectedVerb);
+      expect(f.approvals).toHaveBeenCalledTimes(approvals);
+      expect(f.journal()).toBe(journal);
+      expect(await f.facts()).toEqual(facts);
+      // The retained owner's refusal keeps the journal clean even if this status mapping is removed.
+      expect(result.status).toBe("REVIEW_BLOCKED");
+    } finally {
+      await f.host.stop();
+    }
+  },
+);
