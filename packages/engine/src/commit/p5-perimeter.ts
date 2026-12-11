@@ -1,4 +1,8 @@
-import type { CommitGroup } from "@immortalis/contracts";
+import {
+  popPcRepresentationKey,
+  popWorkforceScopeKey,
+  type CommitGroup,
+} from "@immortalis/contracts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { isP5Q13OriginalPopulationRule } from "../owners/p5-q13-rule.ts";
 import { reject, type Rejection } from "../owners/rejection.ts";
@@ -23,7 +27,13 @@ import type { AdmissionHistory, CampaignState } from "./campaign-core.ts";
  *  - a FIXTURE campaign (`fixture:p5-q13:` identity) is bound only through a verified, labelled, noncanonical fixture envelope; it can
  *    never name an adopted identity and an adopted identity can never carry a fixture envelope;
  *  - a verifier exists only if `issueP5Q13Verifier` issued it (a module-private registry), and a marker can be attached only for an issued
- *    verifier, so a hand-built verifier, a copied marker or a verifier issued for another identity attaches nowhere.
+ *    verifier, so a hand-built verifier, a copied marker or a verifier issued for another identity attaches nowhere;
+ *  - issuance takes ONE input, the binding: the verifier's identity, origin, digest and both protected slots are DERIVED here, its binding
+ *    is a private deep-frozen snapshot rebuilt from the six known fields only (any other own property, a judge, a slot, an origin, an id
+ *    or a symbol, refuses issuance), and its behaviour is the ONE real judge, which the perimeter itself calls. That judge is installed once
+ *    by its own module (`installP5Q13OriginalJudge`: write-once, a second installation of anything throws, nothing is issued before it is
+ *    installed, no verifier or binding carries or names a judge), because importing it here would be a runtime import cycle through the
+ *    owner registry and the commit core; a static test pins who may name the installer.
  *
  * Fail closed, never a generic fallback:
  *  - a P5-BOUND campaign whose admission carries no verifier for THIS campaign refuses every group;
@@ -188,7 +198,12 @@ export type P5PerimeterReason =
 
 export type P5VerifierOrigin = "ADOPTED_ROW" | "FIXTURE_NONCANONICAL";
 
-/** What a bound campaign's composition supplies: its identity, the two protected slots and the judge of an exact original publication. */
+/**
+ * What a bound campaign's composition carries: its identity, its origin, the digest of the exact original input, the two protected slots
+ * (all DERIVED here from the binding, never supplied) and the deep-frozen private snapshot of the binding the judge reads. There is no
+ * judge, slot or identity field to supply: the perimeter itself calls the ONE real internal judge (a pure function of this snapshot,
+ * the group, the prestate and the core's addressed history), installed once and never replaced (see `installP5Q13OriginalJudge`).
+ */
 export interface P5Q13Verifier {
   readonly campaign_id: string;
   readonly origin: P5VerifierOrigin;
@@ -196,27 +211,112 @@ export interface P5Q13Verifier {
   readonly input_sha256: string;
   readonly scope_key: string;
   readonly representation_key: string;
-  /** pure: judges a group that cites the P5 rule and writes a protected slot, at the exact prestate it is given */
-  readonly judge: (
-    group: CommitGroup,
-    state: CampaignState,
-    history: AdmissionHistory | undefined,
-  ) => Rejection | null;
+  /** the immutable snapshot the judge reads: a caller's later change to its own binding changes nothing here */
+  readonly binding: P5Q13Binding;
+}
+
+/** the pure judge of an exact original publication: a function of the binding snapshot, the group, the prestate and the addressed history */
+export type P5Q13OriginalJudge = (
+  binding: P5Q13Binding,
+  group: unknown,
+  state: CampaignState,
+  history: AdmissionHistory | undefined,
+) => Rejection | null;
+
+let installedJudge: P5Q13OriginalJudge | undefined;
+
+/**
+ * Installs THE judge, once. A direct import is impossible here (the judge reads the owner registry, which already reaches the commit core,
+ * so core -> perimeter -> judge -> registry -> core would be a runtime import cycle that fails module initialisation depending on which
+ * module loads first), so the judge's own module installs itself when it loads: `owners/p5-q13-admission.ts` and nothing else names this
+ * function (a static test pins that). It is WRITE-ONCE: a second installation, of any function, throws, so the judge can never be replaced,
+ * wrapped or supplied by anything that runs after it, and nothing that runs before it can issue a verifier (issuance throws until the
+ * judge is installed). It is not a parameter of issuance: no verifier, binding or group carries or names a judge.
+ */
+export function installP5Q13OriginalJudge(judge: P5Q13OriginalJudge): void {
+  if (typeof judge !== "function")
+    throw new Error("the P5 original-publication judge is a function");
+  if (installedJudge !== undefined)
+    throw new Error(
+      "the P5 original-publication judge is installed once, at load, and never replaced",
+    );
+  installedJudge = judge;
 }
 
 const marker = Symbol("P5 Q13 original-population verifier");
 /** every verifier this module issued: nothing else can be attached */
 const issued = new WeakSet<object>();
 
+const BINDING_FIELDS: ReadonlySet<string> = new Set([
+  "campaign_id",
+  "profile_sha256",
+  "premises",
+  "declaration",
+  "later_phase_keys",
+  "fixture_envelope",
+]);
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    for (const v of Object.values(value)) deepFreeze(v);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/** a plain-data deep copy (strings, numbers, booleans, null, arrays, plain records): anything else in a binding is refused */
+function copyData<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(copyData) as T;
+  if (typeof value === "object" && value !== null) {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value)) {
+      if (key === "__proto__") throw new Error("a P5 binding is plain data: __proto__ is refused");
+      out[key] = copyData((value as Record<string, unknown>)[key]);
+    }
+    return out as T;
+  }
+  if (typeof value === "function" || typeof value === "symbol" || typeof value === "bigint")
+    throw new Error("a P5 binding is plain data: a function, symbol or bigint is refused");
+  return value;
+}
+
 /**
- * Issues the verifier of a binding, or THROWS. An adopted identity is issued only for the table's own row, and only for the binding that
- * row fixes (never one a caller built or altered); a fixture identity only for a binding carrying a verified, matching, labelled fixture
- * envelope; anything else, and an adopted identity with a fixture envelope, is refused. With the table empty no adopted verifier exists.
+ * A private, deep-frozen snapshot of a binding, rebuilt from its six known fields only (each read once): any other own property (a
+ * judge, a slot, an origin, an id, a symbol) makes the binding unissuable, so nothing but the six fields can ever reach a verifier.
  */
-export function issueP5Q13Verifier(
-  binding: P5Q13Binding,
-  parts: Pick<P5Q13Verifier, "scope_key" | "representation_key" | "judge">,
-): P5Q13Verifier {
+function snapshotOf(binding: P5Q13Binding): P5Q13Binding {
+  for (const key of [
+    ...Object.getOwnPropertyNames(binding),
+    ...Object.getOwnPropertySymbols(binding),
+  ])
+    if (typeof key !== "string" || !BINDING_FIELDS.has(key))
+      throw new Error(`a P5 binding carries no field but its own six: ${String(key)} is refused`);
+  return deepFreeze(
+    copyData({
+      campaign_id: binding.campaign_id,
+      profile_sha256: binding.profile_sha256,
+      premises: binding.premises,
+      declaration: binding.declaration,
+      later_phase_keys: binding.later_phase_keys,
+      ...(binding.fixture_envelope !== undefined
+        ? { fixture_envelope: binding.fixture_envelope }
+        : {}),
+    }),
+  );
+}
+
+/**
+ * Issues the verifier of a binding, or THROWS. The ONLY input is the binding: the verifier's identity, origin, digest and the two
+ * protected slots are derived here from the deep-frozen snapshot, and its behaviour is the one real internal judge, so no caller can
+ * supply a judge, a slot, an origin or an id (an extra property on the binding is refused). An adopted identity is issued only for the
+ * table's own row, and only for the binding that row fixes (never one a caller built or altered); a fixture identity only for a binding
+ * carrying a verified, matching, labelled fixture envelope; anything else, and an adopted identity with a fixture envelope, is refused.
+ * With the table empty no adopted verifier exists.
+ */
+export function issueP5Q13Verifier(given: P5Q13Binding): P5Q13Verifier {
+  if (installedJudge === undefined)
+    throw new Error("no P5 original-publication judge is installed: no verifier is issued");
+  const binding = snapshotOf(given);
   let origin: P5VerifierOrigin;
   if (binding.campaign_id.startsWith(P5_ADOPTED_CAMPAIGN_PREFIX)) {
     const fixed = p5AdoptedBindingFor(binding.campaign_id);
@@ -239,7 +339,12 @@ export function issueP5Q13Verifier(
     campaign_id: binding.campaign_id,
     origin,
     input_sha256: p5Q13InputDigest(binding),
-    ...parts,
+    scope_key: popWorkforceScopeKey(
+      binding.premises.locality.world_id,
+      binding.premises.locality.locus_id,
+    ),
+    representation_key: popPcRepresentationKey(binding.premises.pc_id),
+    binding,
   });
   issued.add(verifier);
   return verifier;
@@ -328,5 +433,11 @@ export function p5PerimeterViolation(
       "a protected P5 Population slot is written only by its original producer under the P5 source rule: no other rule, producer or alternative source",
       touched.key,
     );
-  return verifier.judge(group, state, history());
+  // issuance throws without the installed judge, so a qualified verifier implies it; absent it anyway, nothing is admitted
+  if (installedJudge === undefined)
+    return refuse(
+      "P5_CAMPAIGN_VERIFIER_MISSING",
+      "no P5 original-publication judge is installed: nothing is admitted",
+    );
+  return installedJudge(verifier.binding, group, state, history());
 }

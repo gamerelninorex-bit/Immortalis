@@ -6,10 +6,11 @@ import {
   P5_FIXTURE_CAMPAIGN_PREFIX,
   p5AdoptedBindingFor,
   p5PerimeterViolation,
+  issueP5Q13Verifier,
   withP5Q13Verifier,
   type P5Q13Binding,
 } from "../commit/p5-perimeter.ts";
-import { p5Q13CheckpointSegment, p5Q13HistorySegment, p5Q13Verifier } from "./p5-q13-admission.ts";
+import { p5Q13CheckpointSegment, p5Q13HistorySegment } from "./p5-q13-admission.ts";
 import { PICKUP_RELEASE_CHECKPOINT_SEGMENT } from "./pickup-release.ts";
 import {
   B3_ECONOMY_FORWARD_HISTORY_SEGMENT,
@@ -1051,7 +1052,7 @@ function buildCanonicalAdmission(
   };
   const built = if6b ? installIf6b(admission, if6b) : admission;
   // P5 Package A: the verifier the commit core's perimeter looks for. Absent for every composition without an adopted P5 binding.
-  return p5 ? withP5Q13Verifier(built, p5Q13Verifier(p5)) : built;
+  return p5 ? withP5Q13Verifier(built, issueP5Q13Verifier(p5)) : built;
 }
 
 /**

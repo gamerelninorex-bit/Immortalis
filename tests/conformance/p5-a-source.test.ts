@@ -6,9 +6,13 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as engine from "@immortalis/engine";
-import { BUILD_SPEC_IDENTITY } from "@immortalis/contracts";
+import {
+  BUILD_SPEC_IDENTITY,
+  popPcRepresentationKey,
+  popWorkforceScopeKey,
+} from "@immortalis/contracts";
 import {
   GM_WAIT_CATALOGUE_CURRENT_SHA256,
   GM_WAIT_CATALOGUE_RETAINED_SHA256,
@@ -19,13 +23,13 @@ import {
 } from "../../packages/engine/src/owners/p5-profile.ts";
 import {
   carryP5Q13Verifier,
+  installP5Q13OriginalJudge,
   issueP5Q13Verifier,
   p5AdoptedBindingFor,
   p5Q13VerifierOf,
   withP5Q13Verifier,
   type P5Q13Binding,
 } from "../../packages/engine/src/commit/p5-perimeter.ts";
-import { p5Q13Verifier } from "../../packages/engine/src/owners/p5-q13-admission.ts";
 import { p5FixtureBinding } from "../support/p5-q13-producer-fixture.ts";
 import {
   P5_A_ADMISSION_PATH,
@@ -147,26 +151,27 @@ describe("Package A adds no adoption, activation, key or host surface", () => {
       // no P5-bound identity at all
       { ...fixture, campaign_id: "campaign-1" },
     ] as P5Q13Binding[])
-      expect(() => p5Q13Verifier(binding), JSON.stringify(binding.campaign_id)).toThrow();
+      expect(() => issueP5Q13Verifier(binding), JSON.stringify(binding.campaign_id)).toThrow();
     // the labelled fixture envelope itself verifies, and it is never an adopted trust
-    const issued = p5Q13Verifier(fixture);
+    const issued = issueP5Q13Verifier(fixture);
     expect(issued.origin).toBe("FIXTURE_NONCANONICAL");
     expect(issued.campaign_id).toBe(fixture.campaign_id);
   });
 
   it("A1: a marker attaches only for a verifier the perimeter issued, and a copied marker brings nothing to another identity", () => {
+    const issuedFixture = issueP5Q13Verifier(p5FixtureBinding());
     const hand = {
       campaign_id: "p5-opening:workshop-opening-p5-glassbell-v1:" + "d".repeat(64),
       origin: "ADOPTED_ROW",
       input_sha256: "e".repeat(64),
       scope_key: "k1",
       representation_key: "k2",
-      judge: () => null,
+      binding: issuedFixture.binding,
     } as const;
     expect(() => withP5Q13Verifier({}, hand)).toThrow(/issued/);
-    expect(() => withP5Q13Verifier({}, { ...p5Q13Verifier(p5FixtureBinding()) })).toThrow(/issued/);
+    expect(() => withP5Q13Verifier({}, { ...issuedFixture })).toThrow(/issued/);
     // an issued fixture verifier attaches to a fixture composition, and is carried only as itself
-    const verifier = p5Q13Verifier(p5FixtureBinding());
+    const verifier = issueP5Q13Verifier(p5FixtureBinding());
     const attached = withP5Q13Verifier({}, verifier);
     expect(p5Q13VerifierOf(attached)).toBe(verifier);
     expect(p5Q13VerifierOf(carryP5Q13Verifier(attached, {}))).toBe(verifier);
@@ -176,13 +181,139 @@ describe("Package A adds no adoption, activation, key or host surface", () => {
       p5Q13VerifierOf({ [Symbol("P5 Q13 original-population verifier")]: verifier }),
     ).toBeUndefined();
     expect(p5Q13VerifierOf(Object.assign({}, attached))).toBeUndefined();
-    // issuance with another binding's parts cannot be used to forge: the parts only carry the judge, the identity is the binding's
+    // a verifier is the binding's own: an issued verifier of another identity cannot be made by naming one
     expect(() =>
-      issueP5Q13Verifier(
-        { ...p5FixtureBinding(), campaign_id: "p5-opening:y:" + "0".repeat(64) },
-        verifier,
-      ),
+      issueP5Q13Verifier({ ...p5FixtureBinding(), campaign_id: "p5-opening:y:" + "0".repeat(64) }),
     ).toThrow();
+  });
+
+  it("A1 residual: issuance takes ONE input (the binding) and derives everything else — no judge, slot, origin or id can be injected, through a second argument or through the binding", () => {
+    expect(issueP5Q13Verifier.length).toBe(1);
+    const fixture = p5FixtureBinding();
+    const honest = issueP5Q13Verifier(fixture);
+    // the verifier is a closed, frozen object of exactly its own explicit fields: there is no `judge` field to supply or to find
+    expect(Object.keys(honest).sort()).toEqual(
+      [
+        "binding",
+        "campaign_id",
+        "input_sha256",
+        "origin",
+        "representation_key",
+        "scope_key",
+      ].sort(),
+    );
+    expect(Object.isFrozen(honest)).toBe(true);
+    expect(Object.isFrozen(honest.binding)).toBe(true);
+    expect(Object.isFrozen(honest.binding.premises)).toBe(true);
+    expect(Object.isFrozen(honest.binding.later_phase_keys)).toBe(true);
+    expect(honest.origin).toBe("FIXTURE_NONCANONICAL");
+    expect(honest.scope_key).toBe(
+      popWorkforceScopeKey(fixture.premises.locality.world_id, fixture.premises.locality.locus_id),
+    );
+    expect(honest.representation_key).toBe(popPcRepresentationKey(fixture.premises.pc_id));
+
+    // (1) a SECOND ARGUMENT — an always-allow judge, changed slots, another origin or id, the old `parts` — is not read at all
+    const alwaysAllow = () => null;
+    const injectedArgs = {
+      judge: alwaysAllow,
+      scope_key: "population/injected/scope",
+      representation_key: "population/injected/representation",
+      origin: "ADOPTED_ROW",
+      campaign_id: "p5-opening:workshop-opening-p5-glassbell-v1:" + "9".repeat(64),
+      input_sha256: "8".repeat(64),
+      binding: { ...fixture, campaign_id: "fixture:p5-q13:another-opening" },
+    };
+    const viaSecondArgument = (
+      issueP5Q13Verifier as unknown as (
+        a: unknown,
+        b: unknown,
+      ) => ReturnType<typeof issueP5Q13Verifier>
+    )(fixture, injectedArgs);
+    expect(viaSecondArgument.scope_key).toBe(honest.scope_key);
+    expect(viaSecondArgument.representation_key).toBe(honest.representation_key);
+    expect(viaSecondArgument.origin).toBe("FIXTURE_NONCANONICAL");
+    expect(viaSecondArgument.campaign_id).toBe(fixture.campaign_id);
+    expect(viaSecondArgument.input_sha256).toBe(honest.input_sha256);
+    expect(viaSecondArgument.binding).toEqual(honest.binding);
+    expect("judge" in viaSecondArgument).toBe(false);
+
+    // (2) EXTRA PROPERTIES on the binding itself (a judge, slots, an origin, an id, a digest, a symbol) make it unissuable — nothing is spread
+    const extras: Record<string, unknown> = {
+      judge: alwaysAllow,
+      scope_key: injectedArgs.scope_key,
+      representation_key: injectedArgs.representation_key,
+      origin: "ADOPTED_ROW",
+      id: "p5-opening:x",
+      input_sha256: "7".repeat(64),
+      verifier: honest,
+    };
+    for (const [key, value] of Object.entries(extras))
+      expect(
+        () => issueP5Q13Verifier({ ...fixture, [key]: value } as unknown as P5Q13Binding),
+        key,
+      ).toThrow(/six|refused/);
+    expect(() =>
+      issueP5Q13Verifier({
+        ...fixture,
+        [Symbol("origin")]: "ADOPTED_ROW",
+      } as unknown as P5Q13Binding),
+    ).toThrow(/refused/);
+    // an inherited (prototype) judge or origin is never read either: only the six own fields are
+    const inherited = Object.assign(
+      Object.create({ judge: alwaysAllow, origin: "ADOPTED_ROW" }),
+      fixture,
+    );
+    const viaPrototype = issueP5Q13Verifier(inherited as P5Q13Binding);
+    expect("judge" in viaPrototype).toBe(false);
+    expect(viaPrototype.origin).toBe("FIXTURE_NONCANONICAL");
+    // a getter-bearing binding is read ONCE into the snapshot: it cannot show one value to the check and another to the judge
+    let reads = 0;
+    const flipping = {
+      ...fixture,
+      get profile_sha256() {
+        reads += 1;
+        return reads === 1 ? fixture.profile_sha256 : "6".repeat(64);
+      },
+    } as unknown as P5Q13Binding;
+    const flipped = issueP5Q13Verifier(flipping);
+    expect(reads).toBe(1);
+    expect(flipped.binding.profile_sha256).toBe(fixture.profile_sha256);
+    expect(flipped.input_sha256).toBe(honest.input_sha256);
+
+    // (3) the binding is SNAPSHOTTED: a caller's later change to its own object changes nothing in the issued verifier
+    const mine = structuredClone(fixture);
+    const mineVerifier = issueP5Q13Verifier(mine);
+    const before = JSON.stringify(mineVerifier.binding);
+    (mine.premises as { pc_id: string }).pc_id = "pc-changed-later";
+    (mine.later_phase_keys as string[]).push("economy/request/changed-later");
+    (mine.declaration as { statement: string }).statement = "changed later";
+    expect(JSON.stringify(mineVerifier.binding)).toBe(before);
+    expect(mineVerifier.binding).not.toBe(mine);
+    expect(() => {
+      (mineVerifier.binding.premises as { pc_id: string }).pc_id = "pc-tampered";
+    }).toThrow();
+    expect(() => {
+      (mineVerifier as unknown as { scope_key: string }).scope_key = "x";
+    }).toThrow();
+  });
+
+  it("A1 residual: the ONE judge is installed once, by its own module — nothing runs before it to issue, nothing after it can replace it, and an early foreign installation fails the real module's load", async () => {
+    // in the loaded graph the real judge is installed: a second installation, of any function, throws
+    expect(() => installP5Q13OriginalJudge(() => null)).toThrow(/once/);
+    expect(() => (installP5Q13OriginalJudge as (j: unknown) => void)("not a function")).toThrow();
+    // in a FRESH graph: before the judge's module has loaded, nothing can be issued at all (not even for a valid fixture binding)
+    const fixture = p5FixtureBinding();
+    vi.resetModules();
+    const fresh = await import("../../packages/engine/src/commit/p5-perimeter.ts");
+    expect(() => fresh.issueP5Q13Verifier(fixture)).toThrow(
+      /no P5 original-publication judge is installed/,
+    );
+    // a foreign judge installed first (an always-allow function) is never used silently: the real judge's module then refuses to load
+    fresh.installP5Q13OriginalJudge(() => null);
+    await expect(import("../../packages/engine/src/owners/p5-q13-admission.ts")).rejects.toThrow(
+      /installed once/,
+    );
+    vi.resetModules();
   });
 
   it("states what each new module is not, in its own header (no adoption, no authority, no key, no clock, no scan, no phase claim)", () => {

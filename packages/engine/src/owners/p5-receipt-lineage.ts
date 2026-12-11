@@ -35,10 +35,12 @@ import { isP5Q13OriginalPopulationRule } from "./p5-q13-rule.ts";
  *    so the predicate could only be exercised with a hypothetical first group. Since Package A the ratified Q13 citation is registered
  *    on the scope kind (an additive alternate), so it ALONE is exempt from the refusal just described, recognised only by the exact
  *    field-for-field identity of the registered rule constant (`isP5Q13OriginalPopulationRule`), never by name, URL, prefix or shape: a
- *    counterfeit citation is not that rule and is still refused. The predicate stays CONDITIONAL exactly as before: the Q13 producer
- *    admission does not import it (that judge applies its own exact original request and the S6 same-instant check), it still has no
- *    caller outside tests, and LINKED is still only a statement about the addressed committed group and receipt, never a qualification
- *    or a permission;
+ *    counterfeit citation is not that rule and is still refused. The predicate stays CONDITIONAL exactly as before, but it is NO LONGER
+ *    UNCALLED: it is called by exactly one production module, S6 (the same-instant check), and the Q13 original-publication judge calls
+ *    S6 when it judges a representation write, so S5 is reached INDIRECTLY, through S6, by that judge only (the judge itself applies its own
+ *    exact original request and names no S5 symbol; the sentence further below that S5 "is called by no admission ... path" is the S5-era
+ *    statement, kept as history, and is superseded in exactly this way). LINKED is still only a statement about the addressed committed
+ *    group and receipt, never a qualification or a permission;
  *  - not a general receipt API, a checkpoint trust extension, a history policy or an activation: it is deliberately NOT exported from the
  *    engine index, is called by no admission, extension, commit, persistence, replay or history path, and adds no operation, kind or registry rule;
  *  - not a writer: it holds no store, makes no commit, mints no identity and persists nothing. S3 (accounting and currentness) and S4

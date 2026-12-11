@@ -31,7 +31,10 @@ import { canonicalEqual } from "../../packages/engine/src/hash.ts";
 import { fixtureP5Q13Admission } from "../../packages/engine/src/owners/admission.ts";
 import {
   P5_FIXTURE_CAMPAIGN_PREFIX,
+  issueP5Q13Verifier,
+  p5PerimeterViolation,
   p5Q13VerifierOf,
+  withP5Q13Verifier,
 } from "../../packages/engine/src/commit/p5-perimeter.ts";
 import {
   P5_Q13_ORIGINAL_POPULATION_RULE,
@@ -420,6 +423,58 @@ describe("F5 / F6 — the perimeter: foreign writes, unqualified campaigns, abse
     expect(r.ok).toBe(false);
   });
 
+  it("A1 residual: an always-allow judge, changed slots or an extra origin/id offered at issuance change NOTHING — the issued verifier judges exactly as the real one, refusing a tampered original group and a write to an injected slot", () => {
+    const binding = p5FixtureBinding();
+    const base = rebased(vacant, binding.campaign_id);
+    const core = p5CoreAt(vacant, binding);
+    const exact = buildQ13ScopeGroup(
+      { campaign_id: core.state.campaign_id, facts: core.state.facts },
+      p5FixtureInput(binding),
+    );
+    expect(exact.verdict).toBe("GROUP");
+    if (exact.verdict !== "GROUP") return;
+    const alwaysAllow = () => null;
+    const injected = (issueP5Q13Verifier as any)(binding, {
+      judge: alwaysAllow,
+      scope_key: "population/injected/scope",
+      representation_key: "population/injected/representation",
+      origin: "ADOPTED_ROW",
+      campaign_id: "p5-opening:workshop-opening-p5-glassbell-v1:" + "9".repeat(64),
+    });
+    const real = issueP5Q13Verifier(binding);
+    expect(injected.scope_key).toBe(SCOPE_KEY);
+    expect(injected.representation_key).toBe(REP_KEY);
+    expect(injected.origin).toBe("FIXTURE_NONCANONICAL");
+    expect(injected.campaign_id).toBe(binding.campaign_id);
+    const tampered = structuredClone(exact.group) as any;
+    tampered.writes[0].value = { ...tampered.writes[0].value, tampered: true };
+    const retargeted = structuredClone(exact.group) as any;
+    retargeted.writes[0].key = "population/injected/scope";
+    const foreign = { ...structuredClone(exact.group), rule: cpaaScope.rule } as CommitGroup;
+    const judge = (verifier: unknown, group: CommitGroup) => {
+      const r = p5PerimeterViolation(
+        group,
+        core.state,
+        withP5Q13Verifier({}, verifier as any),
+        () => base.history as any,
+      );
+      return r === null ? null : [(r.details as any).reason, r.code];
+    };
+    for (const [label, group] of [
+      ["exact", exact.group],
+      ["tampered", tampered],
+      ["retargeted to the injected slot", retargeted],
+      ["foreign rule on the real slot", foreign],
+    ] as const)
+      expect(judge(injected, group), label).toEqual(judge(real, group));
+    // and the discriminators really discriminate: the real judge refuses the tampered and the retargeted group, and the foreign one
+    expect(judge(real, tampered)).not.toBeNull();
+    expect(judge(real, retargeted)).not.toBeNull();
+    expect(judge(real, foreign)?.[0]).toBe("P5_PROTECTED_SLOT_FOREIGN_WRITE");
+    // the injected slot is no protected slot of this verifier: a P5-rule write there is outside the two protected slots
+    expect(judge(injected, retargeted)?.[0]).toBe("P5_RULE_OUTSIDE_PROTECTED_SLOTS");
+  });
+
   it("the production composition cannot be given a fixture identity, nor the fixture one an adopted identity", () => {
     expect(() => fixtureP5Q13Admission(p5FixtureBinding({}, "p5-opening:x"))).toThrow();
   });
@@ -706,7 +761,7 @@ describe("A2 — the original cut is the only cut that completes: nothing comple
 });
 
 describe("A2 — INCLUDED is a labelled noncanonical observation that never qualifies; UNKNOWN writes nothing", () => {
-  it("a PC counted after the scope yields NO write, an explicit NONCANONICAL_INCLUDED status with qualifies:false, and no INCLUDED fact can be committed", async () => {
+  it("a PC counted after the scope yields NO write (observed-status witness: UNAVAILABLE, the branch is not reached), and no INCLUDED fact can be committed", async () => {
     const { core } = await afterScope();
     const counted = reseeded(core, (facts) => {
       const edited = editFact(facts as any, REQUIRED_LEDGER_KEY, (f: any) => {
@@ -725,13 +780,10 @@ describe("A2 — INCLUDED is a labelled noncanonical observation that never qual
     expect(built.verdict).toBe("NO_WRITE");
     if (built.verdict === "NO_WRITE") {
       expect(built.refusals.length).toBeGreaterThan(0);
-      // whatever the derivation observed is only ever a labelled noncanonical record that qualifies nothing
-      if (built.noncanonical_observation)
-        expect(built.noncanonical_observation).toEqual({
-          variant: "NONCANONICAL_INCLUDED",
-          status: PC_REPRESENTATION_INCLUDED,
-          qualifies: false,
-        });
+      // The observed-status witness is UNAVAILABLE here: a counted PC withholds the scope, so the derivation refuses before any
+      // representation status is observed and the producer's labelled noncanonical branch is NOT reached. This test therefore asserts no
+      // noncanonical status path; it records the absence (and so would notice if the branch ever became reachable and needed its own witness).
+      expect(built.noncanonical_observation).toBeUndefined();
     }
     const out = await new P5Q13Producer(
       coreStore(counted).store,

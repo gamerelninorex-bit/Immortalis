@@ -14,11 +14,22 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { P5_WORKSHOP_PROFILE_FORMAT } from "@immortalis/contracts";
 import {
+  P5_WORKSHOP_PROFILE_FORMAT,
+  popPcRepresentationKey,
+  popWorkforceScopeKey,
+} from "@immortalis/contracts";
+import {
+  P5_HELD_RECIPE_FIELDS,
   P5_ORIGINAL_PINS,
+  P5_Q13_SCOPE_RECEIPT_PREDECESSOR,
+  P5_Q13_UNCHANGED_CUT_PREDECESSOR,
   loadP5WorkshopProfile,
 } from "../../packages/engine/src/owners/p5-profile.ts";
+import {
+  P5_Q13_REPRESENTATION_OPERATION,
+  P5_Q13_SCOPE_OPERATION,
+} from "../../packages/engine/src/owners/p5-q13-producer.ts";
 
 const read = (name: string): Buffer =>
   readFileSync(fileURLToPath(new URL(`../fixtures/p5-source-custody/${name}`, import.meta.url)));
@@ -188,6 +199,68 @@ describe("custody: the real documents are refused by name, and no altered copy i
     expect(q13.source_rule.actual_registered_rule_identity).toBeNull();
     expect(draft.q13_adoption_input.adopted_raw_digest).toBeNull();
     expect(draft.identity.adopted_profile_digest).toBeNull();
+  });
+});
+
+describe("custody: the Q13 recipe the loader binds is the Q13 recipe the real amended draft states", () => {
+  const draft = () => JSON.parse(read(AMENDED_DRAFT.file).toString("utf8"));
+  const q13 = (d: any) => d.producer_original_recipes.find((r: any) => r.id === "Q13");
+
+  it("both groups are the Population owner's single version-0 writes of the two canonical slots, equal to the milestone's own write list", () => {
+    const d = draft();
+    const recipe = q13(d);
+    const scopeKey = popWorkforceScopeKey(d.identity.world, d.identity.locus);
+    const repKey = popPcRepresentationKey(d.identity.pc_slot);
+    const scope = {
+      owner: "population",
+      facet: "population_workforce_scope",
+      kind: "population_workforce_scope",
+      slot: scopeKey,
+    };
+    const representation = {
+      owner: "population",
+      facet: "population_pc_occupancy",
+      kind: "population_pc_representation",
+      slot: repKey,
+    };
+    expect(recipe.writes).toEqual([scope, representation]);
+    expect(recipe.publication_groups).toHaveLength(2);
+    const [first, second] = recipe.publication_groups;
+    expect(first.operation).toBe(P5_Q13_SCOPE_OPERATION);
+    expect(second.operation).toBe(P5_Q13_REPRESENTATION_OPERATION);
+    for (const [group, expected] of [
+      [first, scope],
+      [second, representation],
+    ] as const) {
+      expect(group.owner).toBe(expected.owner);
+      expect(group.facet).toBe(expected.facet);
+      expect(group.writes).toEqual([{ ...expected, expected_version: 0 }]);
+    }
+  });
+
+  it("the dependency statements the loader pins byte-for-byte are the ones the real draft carries, in order; the first group's four ids lead its own", () => {
+    const [first, second] = q13(draft()).publication_groups;
+    expect(first.requires.slice(0, 4)).toEqual(["Q01", "Q06", "Q07", "Q09"]);
+    expect(q13(draft()).requires.slice(0, 4)).toEqual(["Q01", "Q06", "Q07", "Q09"]);
+    expect(second.requires[0]).toBe(P5_Q13_SCOPE_RECEIPT_PREDECESSOR);
+    expect(second.requires[1]).toBe(P5_Q13_UNCHANGED_CUT_PREDECESSOR);
+    // the pinned statements are the second group's own: neither the first group nor the milestone carries them
+    for (const requires of [first.requires, q13(draft()).requires])
+      for (const statement of [P5_Q13_SCOPE_RECEIPT_PREDECESSOR, P5_Q13_UNCHANGED_CUT_PREDECESSOR])
+        expect(requires).not.toContain(statement);
+  });
+
+  it("the prose the loader does NOT type is really prose in the real draft, and is listed as HOLD (the draft's prose fields are not claimed validated)", () => {
+    const recipe = q13(draft());
+    for (const field of ["operation", "epoch", "availability", "proof", "writes_role", "replay"])
+      expect(typeof recipe[field], field).toBe("string");
+    expect(recipe.requires.slice(4)).toEqual([
+      "exact adopted declaration author/source/raw digest/field and bounds",
+      "authenticated opening phase and complete enumerable canonical prestate",
+    ]);
+    for (const group of recipe.publication_groups) expect(typeof group.acceptance).toBe("string");
+    expect(P5_HELD_RECIPE_FIELDS.join("\n")).toContain("Q13.epoch");
+    expect(P5_HELD_RECIPE_FIELDS.join("\n")).toContain("Q13.publication_groups[*].acceptance");
   });
 });
 

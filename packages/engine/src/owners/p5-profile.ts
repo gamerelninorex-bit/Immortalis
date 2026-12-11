@@ -73,6 +73,32 @@ export type P5LoadCode =
   | "RECIPE_CONTRACT_INCOMPLETE"
   | "ORIGINAL_PIN_CHANGED";
 
+/**
+ * The two dependencies of the SECOND Q13 group that are not recipe ids but exact ratified dependency statements, bound byte-for-byte to the
+ * amended source draft (a conformance test pins them against the retained exact bytes). The first says the second group depends on the
+ * FIRST group's own original scope receipt, version 1, at the same canonical instant; the second says it reverifies every first-group
+ * dependency over the unchanged original opening cut. They are the only prose the loader treats as typed, and only by exact equality.
+ */
+export const P5_Q13_SCOPE_RECEIPT_PREDECESSOR =
+  "first original scope receipt, version 1, same canonical instant";
+export const P5_Q13_UNCHANGED_CUT_PREDECESSOR =
+  "reverify all first-group dependencies and unchanged original opening cut";
+
+/**
+ * Fields of the typed recipes that are STILL PROSE ONLY: present, never interpreted, never a gate. They are HOLD, expressly: nothing in this
+ * verdict claims the whole roster, a phase wording, an acceptance, a proof or a replay statement as validated.
+ */
+export const P5_HELD_RECIPE_FIELDS: readonly string[] = [
+  "Q01.operation, Q01.epoch, Q01.availability, Q01.proof, Q01.requires beyond its typed ids",
+  "Q07.operation, Q07.epoch, Q07.availability, Q07.proof, Q07.requires beyond Q04 and Q06",
+  "Q13.operation, Q13.epoch, Q13.availability, Q13.proof, Q13.writes_role, Q13.replay",
+  "Q13.requires beyond Q01, Q06, Q07, Q09",
+  "Q13.publication_groups[0].requires beyond Q01, Q06, Q07, Q09 (declaration, authenticated opening phase and prestate: prose)",
+  "Q13.publication_groups[1].requires beyond the scope-receipt and unchanged-cut dependencies",
+  "Q13.publication_groups[*].acceptance",
+  "Q13.source_rule.authority",
+];
+
 export interface P5LoadRefusal {
   readonly code: P5LoadCode;
   readonly message: string;
@@ -95,6 +121,8 @@ export interface P5IntakeVerdict {
   readonly hold_recipes: readonly string[];
   /** producer inputs and sections that are present but not typed or interpreted here: HOLD */
   readonly unvalidated_inputs: readonly string[];
+  /** fields of the typed recipes that are still prose only: present, never interpreted, expressly HOLD (no whole-roster PASS is claimed) */
+  readonly held_fields: readonly string[];
 }
 
 export interface LoadedP5Profile {
@@ -801,36 +829,105 @@ function recipeChecks(p: P5WorkshopOpeningProfile): P5LoadRefusal[] {
         "producer_original_inputs.actual_original_pc_source.pc_id",
       ),
     );
-  // Q13: exactly the ratified pair, on exactly the two slots, under the registered rule's identity
+  // Q13: exactly the ratified pair, on exactly the two slots, under the registered rule's identity. Every typed part of BOTH groups is bound
+  // to the canonical whole-group write and to the other group: owners, facets, kinds, slots, versions and the dependency order. A field
+  // that is still only prose is not checked here and is listed as HOLD (P5_HELD_RECIPE_FIELDS), never as validated.
   const q13 = p.producer_original_recipes.find((r) => r.id === "Q13");
   const scopeKey = popWorkforceScopeKey(p.identity.world, p.identity.locus);
   const repKey = popPcRepresentationKey(p.identity.pc_slot);
   const groups = q13?.publication_groups;
-  if (
-    !q13 ||
-    !groups ||
-    groups.length !== 2 ||
-    groups[0]!.operation !== P5_Q13_SCOPE_OPERATION ||
-    groups[1]!.operation !== P5_Q13_REPRESENTATION_OPERATION ||
-    groups[0]!.writes[0]!.slot !== scopeKey ||
-    groups[0]!.writes[0]!.kind !== "population_workforce_scope" ||
-    groups[0]!.facet !== "population_workforce_scope" ||
-    groups[1]!.writes[0]!.slot !== repKey ||
-    groups[1]!.writes[0]!.kind !== "population_pc_representation" ||
-    groups[1]!.facet !== "population_pc_occupancy" ||
-    q13.writes.length !== 2 ||
-    q13.writes[0]!.slot !== scopeKey ||
-    q13.writes[1]!.slot !== repKey ||
-    !predecessors(q13, ["Q01", "Q06", "Q07", "Q09"]) ||
-    !predecessors(groups[0], ["Q01", "Q06", "Q07", "Q09"])
-  )
-    out.push(
-      R(
-        "Q13_RECIPE_INVALID",
-        "Q13 is not exactly the two ratified single-write publication groups on the two slots of this identity",
-        "producer_original_recipes.Q13",
-      ),
+  const SCOPE = {
+    owner: "population",
+    facet: "population_workforce_scope",
+    kind: "population_workforce_scope",
+    slot: scopeKey,
+  } as const;
+  const REPRESENTATION = {
+    owner: "population",
+    facet: "population_pc_occupancy",
+    kind: "population_pc_representation",
+    slot: repKey,
+  } as const;
+  const q13Refusal = (message: string, path: string) =>
+    out.push(R("Q13_RECIPE_INVALID", message, `producer_original_recipes.Q13${path}`));
+  if (!q13 || !groups || groups.length !== 2) {
+    q13Refusal(
+      "Q13 is not exactly the two ratified single-write publication groups on the two slots of this identity",
+      "",
     );
+  } else {
+    const first = groups[0]!;
+    const second = groups[1]!;
+    if (!sameWrites(q13.writes, [SCOPE, REPRESENTATION]))
+      q13Refusal(
+        "the Q13 milestone's finite write list is not exactly the scope write then the representation write (owner, facet, kind, slot)",
+        ".writes",
+      );
+    // each group: its own operation, its OWN owner and facet, and exactly one nested write that is the canonical whole-group write
+    for (const [index, group, operation, expected] of [
+      [0, first, P5_Q13_SCOPE_OPERATION, SCOPE],
+      [1, second, P5_Q13_REPRESENTATION_OPERATION, REPRESENTATION],
+    ] as const) {
+      const at = `.publication_groups[${index}]`;
+      if (group.operation !== operation)
+        q13Refusal(
+          `Q13 group ${index + 1} is not the ratified ${index === 0 ? "scope" : "representation"} operation, in order`,
+          `${at}.operation`,
+        );
+      if (group.owner !== expected.owner || group.facet !== expected.facet)
+        q13Refusal(
+          `Q13 group ${index + 1} is not owned by the Population owner on its ratified facet`,
+          `${at}.owner`,
+        );
+      const nested = group.writes[0]!;
+      if (
+        group.writes.length !== 1 ||
+        nested.expected_version !== 0 ||
+        !canonicalEqual(
+          { owner: nested.owner, facet: nested.facet, kind: nested.kind, slot: nested.slot },
+          expected,
+        )
+      )
+        q13Refusal(
+          `Q13 group ${index + 1}'s one nested write is not exactly the canonical whole-group write (owner, facet, kind, slot) at expected version 0`,
+          `${at}.writes[0]`,
+        );
+      else if (nested.owner !== group.owner || nested.facet !== group.facet)
+        q13Refusal(
+          `Q13 group ${index + 1}'s nested write contradicts its own group's owner or facet`,
+          `${at}.writes[0]`,
+        );
+    }
+    // dependencies: the first group and the milestone depend on exactly Q01, Q06, Q07, Q09 (in order); the second depends on the FIRST group's own
+    // original scope receipt at the same instant, and reverifies the unchanged cut — it never repeats the first group's dependencies as its own
+    if (!predecessors(q13, ["Q01", "Q06", "Q07", "Q09"]))
+      q13Refusal("the Q13 milestone does not follow Q01, Q06, Q07 and Q09, in order", ".requires");
+    if (!predecessors(first, ["Q01", "Q06", "Q07", "Q09"]))
+      q13Refusal(
+        "Q13 group 1 does not depend on Q01, Q06, Q07 and Q09, in order",
+        ".publication_groups[0].requires",
+      );
+    if (
+      second.requires[0] !== P5_Q13_SCOPE_RECEIPT_PREDECESSOR ||
+      second.requires[1] !== P5_Q13_UNCHANGED_CUT_PREDECESSOR
+    )
+      q13Refusal(
+        "Q13 group 2 does not depend, first, on the first original scope receipt (version 1, same canonical instant) and, second, on the reverified first-group dependencies over the unchanged original opening cut",
+        ".publication_groups[1].requires",
+      );
+    for (const [path, requires] of [
+      [".requires", q13.requires],
+      [".publication_groups[0].requires", first.requires],
+    ] as const)
+      if (
+        requires.includes(P5_Q13_SCOPE_RECEIPT_PREDECESSOR) ||
+        requires.includes(P5_Q13_UNCHANGED_CUT_PREDECESSOR)
+      )
+        q13Refusal(
+          "the first group (and the milestone) cannot depend on the second group's own scope-receipt or unchanged-cut dependency",
+          path,
+        );
+  }
   const rule = q13?.source_rule;
   if (
     !rule ||
@@ -952,6 +1049,7 @@ export function loadP5WorkshopProfile(bytes: Uint8Array): P5LoadResult {
           ...P5_UNTYPED_PRODUCER_INPUTS.map((k) => `producer_original_inputs.${k}`),
           ...P5_UNTYPED_SECTIONS,
         ],
+        held_fields: P5_HELD_RECIPE_FIELDS,
       },
       profile: p,
       raw_sha256: sha256Bytes(bytes),

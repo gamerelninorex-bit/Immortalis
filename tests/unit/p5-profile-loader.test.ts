@@ -13,6 +13,9 @@ import { p5AdoptedBindingFor } from "../../packages/engine/src/commit/p5-perimet
 import { WORKSHOP_PRODUCTION_PROFILES } from "../../packages/engine/src/owners/workshop/source.ts";
 import {
   P5_ADOPTION_TABLE,
+  P5_HELD_RECIPE_FIELDS,
+  P5_Q13_SCOPE_RECEIPT_PREDECESSOR,
+  P5_Q13_UNCHANGED_CUT_PREDECESSOR,
   P5_TIMING_ORDINARY_MEANS,
   loadP5WorkshopProfile,
   p5AdoptionForCampaign,
@@ -34,6 +37,16 @@ const load = (doc: unknown) => loadP5WorkshopProfile(bytesOf(doc));
 const codes = (doc: unknown): P5LoadCode[] => {
   const r = load(doc);
   return r.ok ? [] : [...new Set(r.refusals.map((x) => x.code))];
+};
+/** the paths of the Q13 refusals a mutation earns (so a test names WHICH typed part of WHICH group was refused) */
+const q13Paths = (doc: unknown): string[] => {
+  const r = load(doc);
+  return r.ok
+    ? []
+    : r.refusals
+        .filter((x) => x.code === "Q13_RECIPE_INVALID")
+        .map((x) => x.path ?? "")
+        .sort();
 };
 const mutate = (change: (doc: any) => void) => {
   const doc = syntheticSuccessor();
@@ -186,6 +199,182 @@ describe("F2 — key classes and recipes (D-4)", () => {
     expect(codes(mutate((d) => (d.closed_roster.extensions_allowed = true)))).toContain(
       "SCHEMA_INVALID",
     );
+  });
+});
+
+describe("A3 — both Q13 groups are bound in every typed part, to the canonical whole-group write and to each other", () => {
+  const q13 = (d: any) => d.producer_original_recipes[12];
+  const P = "producer_original_recipes.Q13";
+  it("[control] the exact pair earns no Q13 refusal, and the second group's two dependencies are the exact ratified statements", () => {
+    expect(q13Paths(syntheticSuccessor())).toEqual([]);
+    expect(q13(syntheticSuccessor()).publication_groups[1].requires.slice(0, 2)).toEqual([
+      P5_Q13_SCOPE_RECEIPT_PREDECESSOR,
+      P5_Q13_UNCHANGED_CUT_PREDECESSOR,
+    ]);
+    expect(P5_Q13_SCOPE_RECEIPT_PREDECESSOR).toBe(
+      "first original scope receipt, version 1, same canonical instant",
+    );
+  });
+
+  it("the SECOND group's owner, its nested write's owner, facet, kind, slot and version are each bound (mutation: each alone is refused, by path)", () => {
+    const second = (d: any) => q13(d).publication_groups[1];
+    const cases: [string, (d: any) => void, string][] = [
+      ["group 2 owner", (d) => (second(d).owner = "economy"), `${P}.publication_groups[1].owner`],
+      [
+        "group 2 facet",
+        (d) => (second(d).facet = "population_workforce_scope"),
+        `${P}.publication_groups[1].owner`,
+      ],
+      [
+        "group 2 nested owner",
+        (d) => (second(d).writes[0].owner = "economy"),
+        `${P}.publication_groups[1].writes[0]`,
+      ],
+      [
+        "group 2 nested facet",
+        (d) => (second(d).writes[0].facet = "population_workforce_scope"),
+        `${P}.publication_groups[1].writes[0]`,
+      ],
+      [
+        "group 2 nested kind",
+        (d) => (second(d).writes[0].kind = "population_workforce_scope"),
+        `${P}.publication_groups[1].writes[0]`,
+      ],
+      [
+        "group 2 nested slot",
+        (d) => (second(d).writes[0].slot = "population-pc/pc-other/representation"),
+        `${P}.publication_groups[1].writes[0]`,
+      ],
+    ];
+    for (const [label, change, path] of cases) {
+      const found = q13Paths(mutate(change));
+      expect(found, label).toContain(path);
+    }
+    // a second nested write is refused already by the strict schema (exactly one write per group), before any Q13 check
+    expect(codes(mutate((d) => second(d).writes.push({ ...second(d).writes[0] })))).toContain(
+      "SCHEMA_INVALID",
+    );
+    // the same for the FIRST group, and for a contradiction between a group and its own nested write
+    const first = (d: any) => q13(d).publication_groups[0];
+    for (const [label, change, path] of [
+      [
+        "group 1 owner",
+        (d: any) => (first(d).owner = "economy"),
+        `${P}.publication_groups[0].owner`,
+      ],
+      [
+        "group 1 nested owner",
+        (d: any) => (first(d).writes[0].owner = "economy"),
+        `${P}.publication_groups[0].writes[0]`,
+      ],
+      [
+        "group 1 nested kind",
+        (d: any) => (first(d).writes[0].kind = "population_pc_representation"),
+        `${P}.publication_groups[0].writes[0]`,
+      ],
+    ] as const)
+      expect(q13Paths(mutate(change)), label).toContain(path);
+    // the whole-group write list disagrees with the groups' own writes
+    expect(
+      q13Paths(mutate((d) => (q13(d).writes[1].facet = "population_workforce_scope"))),
+    ).toContain(`${P}.writes`);
+    expect(q13Paths(mutate((d) => q13(d).writes.reverse()))).toContain(`${P}.writes`);
+  });
+
+  it("group 2's dependency on the FIRST group's original scope receipt (same canonical instant) and on the unchanged cut is exact, ordered and present", () => {
+    const requires = (d: any) => q13(d).publication_groups[1].requires;
+    const path = `${P}.publication_groups[1].requires`;
+    for (const [label, change] of [
+      ["receipt dependency removed", (d: any) => requires(d).splice(0, 1)],
+      ["receipt dependency replaced", (d: any) => (requires(d)[0] = "Q01")],
+      [
+        "receipt dependency reworded (another version)",
+        (d: any) =>
+          (requires(d)[0] = "first original scope receipt, version 2, same canonical instant"),
+      ],
+      [
+        "receipt dependency reworded (another instant)",
+        (d: any) => (requires(d)[0] = "first original scope receipt, version 1, any later instant"),
+      ],
+      ["the two dependencies swapped", (d: any) => requires(d).reverse()],
+      ["unchanged-cut dependency removed", (d: any) => requires(d).splice(1, 1)],
+      [
+        "unchanged-cut dependency reworded",
+        (d: any) => (requires(d)[1] = "reverify some first-group dependencies"),
+      ],
+      [
+        "group 2 repeats the first group's ids instead",
+        (d: any) => (q13(d).publication_groups[1].requires = ["Q01", "Q06", "Q07", "Q09"]),
+      ],
+    ] as const)
+      expect(q13Paths(mutate(change)), label).toContain(path);
+    // contradictory predecessor fields: the first group (or the milestone) naming the second group's own dependency
+    for (const [label, change, where] of [
+      [
+        "group 1 depends on the scope receipt",
+        (d: any) => q13(d).publication_groups[0].requires.push(P5_Q13_SCOPE_RECEIPT_PREDECESSOR),
+        `${P}.publication_groups[0].requires`,
+      ],
+      [
+        "the milestone depends on the unchanged cut",
+        (d: any) => q13(d).requires.push(P5_Q13_UNCHANGED_CUT_PREDECESSOR),
+        `${P}.requires`,
+      ],
+    ] as const)
+      expect(q13Paths(mutate(change)), label).toContain(where);
+  });
+
+  it("group 1's dependency on Q01, Q06, Q07, Q09 must match, in order, the milestone's and the group's own (a mismatch in either is refused)", () => {
+    for (const [label, change, where] of [
+      [
+        "group 1 reordered",
+        (d: any) => q13(d).publication_groups[0].requires.splice(0, 2, "Q06", "Q01"),
+        `${P}.publication_groups[0].requires`,
+      ],
+      [
+        "group 1 loses Q09",
+        (d: any) => (q13(d).publication_groups[0].requires = ["Q01", "Q06", "Q07"]),
+        `${P}.publication_groups[0].requires`,
+      ],
+      [
+        "milestone differs from group 1",
+        (d: any) => (q13(d).requires = ["Q01", "Q06", "Q09", "Q07"]),
+        `${P}.requires`,
+      ],
+      [
+        "group 1 keeps only a prose requirement",
+        (d: any) => (q13(d).publication_groups[0].requires = ["SYNTHETIC FIXTURE requirement"]),
+        `${P}.publication_groups[0].requires`,
+      ],
+    ] as const)
+      expect(q13Paths(mutate(change)), label).toContain(where);
+  });
+
+  it("the fields that are STILL PROSE ONLY are expressly HOLD: listed in the intake verdict, never claimed validated, and changing them neither loads nor refuses", () => {
+    const r = load(syntheticSuccessor());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.intake.held_fields).toEqual(P5_HELD_RECIPE_FIELDS);
+    for (const claim of [
+      "Q13.operation",
+      "Q13.epoch",
+      "Q13.proof",
+      "Q13.replay",
+      "Q13.publication_groups[*].acceptance",
+      "Q13.source_rule.authority",
+    ])
+      expect(r.value.intake.held_fields.join(" | "), claim).toContain(claim);
+    expect(r.value.intake.adoptable).toBe(false);
+    expect(r.value.intake.qv1).toBe("HOLD");
+    // prose is not a gate: other wording in a held field changes nothing about what is typed
+    const reworded = mutate((d) => {
+      q13(d).epoch = "another epoch wording";
+      q13(d).proof = "another proof wording";
+      q13(d).publication_groups[0].acceptance = "another acceptance wording";
+      q13(d).publication_groups[1].requires.push("a further prose requirement");
+    });
+    expect(q13Paths(reworded)).toEqual([]);
+    expect(codes(reworded)).toEqual([]);
   });
 });
 

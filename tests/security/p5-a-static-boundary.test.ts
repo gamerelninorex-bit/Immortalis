@@ -147,14 +147,29 @@ describe("P5 Package A static boundary", () => {
   });
 
   it("A1: trust is minted, attached and carried only where declared: issuance in the perimeter and the P5 admission segment, attachment in the perimeter and admission.ts, carrying in the extension wrapper", () => {
-    expect(naming(/issueP5Q13Verifier/)).toEqual([P5_A_PERIMETER_PATH, P5_A_ADMISSION_PATH].sort());
+    expect(naming(/issueP5Q13Verifier/)).toEqual([P5_A_PERIMETER_PATH, ADMISSION].sort());
     expect(naming(/withP5Q13Verifier/)).toEqual([P5_A_PERIMETER_PATH, ADMISSION].sort());
     expect(naming(/carryP5Q13Verifier/)).toEqual([P5_A_PERIMETER_PATH, EXTENSION].sort());
     expect(naming(/p5Q13VerifierOf/)).toEqual([P5_A_PERIMETER_PATH]);
     expect(naming(/p5Q13FixtureEnvelopeFor|p5Q13InputDigest/)).toEqual([P5_A_PERIMETER_PATH]);
-    expect(naming(/\bp5Q13Verifier\b/)).toEqual([P5_A_ADMISSION_PATH, ADMISSION].sort());
-    // the admission segment issues a verifier only from a binding it is handed, and the perimeter alone decides whether that binding is trusted
-    expect(code(P5_A_ADMISSION_PATH)).toMatch(/issueP5Q13Verifier\(/);
+    // the old two-argument issuance and the P5 admission segment's own issuer no longer exist: issuance is the perimeter's, from ONE input
+    expect(naming(/\bp5Q13Verifier\b/)).toEqual([]);
+    expect(code(P5_A_PERIMETER_PATH)).toMatch(
+      /export function issueP5Q13Verifier\(given: P5Q13Binding\): P5Q13Verifier \{/,
+    );
+    // issuance takes no judge, slot, origin or id, and the verifier type has no judge field
+    expect(code(P5_A_PERIMETER_PATH)).not.toMatch(/readonly judge\b|parts:|\.\.\.parts/);
+    // the ONE judge is installed once, by its own module and by nothing else; it is never a parameter of issuance
+    expect(naming(/installP5Q13OriginalJudge/)).toEqual(
+      [P5_A_PERIMETER_PATH, P5_A_ADMISSION_PATH].sort(),
+    );
+    expect(code(P5_A_ADMISSION_PATH).match(/installP5Q13OriginalJudge\(/g)).toHaveLength(1);
+    expect(code(P5_A_ADMISSION_PATH)).toMatch(
+      /^installP5Q13OriginalJudge\(judgeP5Q13Publication\);$/m,
+    );
+    expect(naming(/judgeP5Q13Publication/)).toEqual([P5_A_ADMISSION_PATH]);
+    // admission.ts hands the perimeter the binding and nothing else
+    expect(code(ADMISSION)).toMatch(/issueP5Q13Verifier\(p5\)/);
     // neither the P5 admission segment nor admission.ts names the table, so neither can add, alias or promote a row
     for (const f of [P5_A_ADMISSION_PATH, ADMISSION])
       expect(code(f), f).not.toMatch(/P5_ADOPTION_TABLE|p5AdoptionForCampaign|p5AdoptedCampaignId/);
@@ -193,6 +208,37 @@ describe("P5 Package A static boundary", () => {
     // the commit directory names none of them (the perimeter speaks its own vocabulary, never the kernel's)
     for (const f of files.filter((f) => f.startsWith("packages/engine/src/commit/")))
       expect(S3.test(text(f)) || S6.test(text(f)), f).toBe(false);
+  });
+
+  it("S5 is reached INDIRECTLY: its predicate is named by its own module and by S6 only, and S6 is named by its own module and the P5 admission judge only (the chain: perimeter -> installed judge -> S6 -> S5)", () => {
+    const S5 = /checkQ13ReceiptLineage|p5-receipt-lineage/;
+    const S6_MODULE = "packages/engine/src/owners/p5-same-instant.ts";
+    expect(files.filter((f) => S5.test(code(f))).sort()).toEqual(
+      [RECEIPT_LINEAGE, S6_MODULE].sort(),
+    );
+    expect(files.filter((f) => /checkQ13SameInstant/.test(code(f))).sort()).toEqual(
+      [S6_MODULE, P5_A_ADMISSION_PATH].sort(),
+    );
+    // S6 really calls S5 (so "S5 has no caller" would be false), and the judge really calls S6
+    expect(code(S6_MODULE)).toMatch(/checkQ13ReceiptLineage\(\{/);
+    expect(code(P5_A_ADMISSION_PATH)).toMatch(/checkQ13SameInstant\(\{/);
+    // the judge itself reaches no S5 name directly
+    expect(code(P5_A_ADMISSION_PATH)).not.toMatch(S5);
+    // no touched header may claim S5 has no caller, is "not called", or is unimported while the chain above exists
+    const headerOf = (f: string) =>
+      text(f)
+        .slice(0, text(f).indexOf("*/"))
+        .replace(/\s*\n\s*\*\s*/g, " ")
+        .replace(/\s+/g, " ");
+    for (const f of [P5_A_ADMISSION_PATH, P5_A_PRODUCER_PATH])
+      expect(headerOf(f), f).not.toMatch(
+        /no caller|NOT called here|is not called|does not import it/,
+      );
+    const lineageHeader = headerOf(RECEIPT_LINEAGE);
+    expect(lineageHeader).toContain("it is called by exactly one production module, S6");
+    expect(lineageHeader).toContain("reached INDIRECTLY, through S6");
+    expect(lineageHeader).not.toContain("it still has no caller outside tests");
+    expect(lineageHeader).not.toContain("the Q13 producer admission does not import it");
   });
 
   it("the successor schema is exported by the contracts index and read only by the loader; the engine admission segment names no schema", () => {
@@ -365,9 +411,16 @@ describe("P5 Package A modules are pure, keyless, clockless and journal-free", (
         "@immortalis/contracts",
       ].sort(),
     );
-    // type-only from the core and the contracts: no cycle through the core, no value the core could be told about
+    // type-only from the core: no cycle through the core, no value the core could be told about. The contracts supply only the two PURE slot-key
+    // builders (the slots are derived, never supplied) and types; the perimeter imports no owner module that reaches the core (the judge installs
+    // itself, write-once, from its own module — a direct import would be a runtime import cycle through the owner registry)
     expect(typeOnly.has("./campaign-core.ts")).toBe(true);
-    expect(typeOnly.has("@immortalis/contracts")).toBe(true);
+    expect(code(P5_A_PERIMETER_PATH)).toMatch(
+      /import \{\s*popPcRepresentationKey,\s*popWorkforceScopeKey,\s*type CommitGroup,?\s*\} from "@immortalis\/contracts";/,
+    );
+    expect(code(P5_A_PERIMETER_PATH)).not.toMatch(
+      /p5-q13-admission|p5-q13-producer|population\/|registry/,
+    );
     expect(code(P5_A_PERIMETER_PATH)).not.toMatch(
       /new\s+AdmissionHistory|new\s+CampaignCore|structuredClone|Object\.getPrototypeOf|Reflect\./,
     );

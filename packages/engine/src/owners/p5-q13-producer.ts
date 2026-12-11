@@ -41,9 +41,11 @@ import {
  * premises the (separately adopted) profile bounds: the value, the reads, the dependencies, the identities, the rule and the
  * authority are all derived here, so the same function is the producer AND the expectation admission compares a proposed group to.
  *
- * Derived from the unchanged S3 kernel over the full enumerable prestate (cost: each derivation makes ONE full enumeration of the facts of the
- * cut's view inside that kernel, O(facts in the view), examining in depth only the Population candidates; this module itself scans no journal
- * and lists no facts: the cut it derives from is the store's own exact canonical state). Anything the kernel cannot derive WRITES NOTHING: a
+ * Derived from the unchanged S3 kernel over the full enumerable prestate (cost: each S3 derivation makes ONE full enumeration of the facts
+ * of the cut's view inside that kernel, O(facts in the view), examining in depth only the Population candidates; this module itself scans no
+ * journal and lists no facts: the cut it derives from is the store's own exact canonical state. A complete live operation derives MORE than
+ * once, because the admission re-derives the group to judge it: the scope write is 3 derivations in all, the representation write 5; the
+ * counts are pinned in tests/integration/p5-q13-cost.test.ts and stated in `owners/p5-q13-admission.ts`). Anything the kernel cannot derive WRITES NOTHING: a
  * missing, extra, malformed or unrecognised carrier, a counted PC, a mismatched bound, a stale or occupied slot, UNKNOWN. INCLUDED is
  * never a canonical write: it is reported as a labelled NONCANONICAL record that qualifies nothing.
  */

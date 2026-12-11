@@ -11,9 +11,8 @@ import {
 } from "../commit/campaign-core.ts";
 import {
   P5_ADOPTED_CAMPAIGN_PREFIX,
-  issueP5Q13Verifier,
+  installP5Q13OriginalJudge,
   type P5Q13Binding,
-  type P5Q13Verifier,
 } from "../commit/p5-perimeter.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import {
@@ -30,8 +29,10 @@ import { reject, type Rejection } from "./rejection.ts";
 /**
  * P5 Package A — the exact original-publication judge of the two Q13 first writes, composed from the unchanged S3 accounting kernel (through
  * the producer's own builders) and the unchanged S6 same-instant check, with the commit core's own addressed accessors for the stored scope.
- * The S5 receipt-lineage predicate is NOT called here: this judge applies its own exact-request comparison (the stored scope must be the
- * original committed group of THIS request's first publication), and S5 stays a separate, conditional predicate with no caller.
+ * This judge names no S5 symbol and applies its own exact-request comparison (the stored scope must be the original committed group of THIS
+ * request's first publication), but the S5 receipt-lineage predicate IS reached, indirectly: the S6 same-instant check, which the
+ * representation judge calls, calls S5 once. So S5 is called (through S6) on every representation judgement; it stays a conditional,
+ * nonwriting predicate, and the earlier S3/S5/S6 header statements that S5 is uncalled are slice-era history, kept as written.
  *
  * It judges only a group that already cites the P5 rule and writes a protected slot of a campaign bound to this adoption (the commit
  * core's perimeter decides that, ahead of every owner, admission and extension rule). A group is admitted only if it IS the producer's
@@ -52,11 +53,16 @@ import { reject, type Rejection } from "./rejection.ts";
  *    at the cut. That is a fixture statement about a disposable test campaign, never a claim about any original opening.
  * Anything that cannot be re-derived, linked or witnessed is refused.
  *
- * Cost, stated plainly (a full enumeration of the cut, not a constant-time lookup). Judging a P5 group re-derives it, and each derivation makes ONE full enumeration of the facts
- * of the cut's view inside the S3 kernel (O(facts in the view)), examining in depth only the Population candidates. That is paid for each P5
- * group judged live and for each P5 group replayed (only groups that cite the P5 rule on a P5-bound campaign; every other group of every
- * other campaign returns at the perimeter before any of it). Nothing beyond the view (no journal, no history walk) is enumerated by this
- * module or the producer.
+ * Cost, COUNTED (tests/integration/p5-q13-cost.test.ts pins every figure below: observed calls, not an estimate). One S3 derivation makes
+ * ONE full enumeration of the facts of the cut's view (O(facts in the view)), examining in depth only the Population candidates; nothing beyond
+ * the view (no journal, no history walk) is enumerated. Per JUDGE call (this module): a scope write is 1 derivation; a representation write is
+ * 2 derivations (S6's own, then the producer builder's) and 1 call of S5, reached through S6. Per VALIDATION of one P5 group: the perimeter
+ * function runs TWICE, once in the commit core and once at the admission's own seam (the same function, for a live commit and for each
+ * replayed entry), so a scope entry costs 2 derivations and a representation entry 4 derivations and 2 S5 calls. A COMPLETE live operation
+ * adds the producer's own build: the scope write is 3 derivations; the representation write is 5 derivations and 2 S5 calls. A strict
+ * replay of an entry costs its validation alone (2; 4 and 2 S5). An extension wrapper adds none, and an exact retry is reconciled by identity
+ * at 0. Every other group of every other campaign returns at the perimeter before any of it. This is a statement of cost, not an
+ * optimisation: nothing was changed to reduce it.
  */
 
 export type { P5Q13Binding } from "../commit/p5-perimeter.ts";
@@ -206,39 +212,33 @@ function judgeRepresentation(
   return null;
 }
 
-function deepFreeze<T>(value: T): T {
-  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
-    for (const v of Object.values(value)) deepFreeze(v);
-    Object.freeze(value);
-  }
-  return value;
-}
-
 /**
- * The verifier a bound campaign's composition carries: judge only; the perimeter decides when it applies. It is ISSUED by the perimeter
- * (which refuses an adopted binding the table's row does not fix, and a fixture binding with no verified envelope), over a deep-frozen
- * private copy of the binding, so a caller's later change to its own binding changes nothing.
+ * The ONE real judge of an original publication: a pure, deterministic function of an ISSUED binding (the perimeter calls it with the
+ * verifier's own deep-frozen snapshot, never with anything a caller supplied), the group, the prestate and the core's addressed history.
+ * The protected slots are derived from the binding here, never taken from a caller. Calling it directly grants nothing: it is a verdict,
+ * and only the perimeter's issued verifier makes a verdict count.
  */
-export function p5Q13Verifier(given: P5Q13Binding): P5Q13Verifier {
-  const binding = deepFreeze(structuredClone(given));
+export function judgeP5Q13Publication(
+  binding: P5Q13Binding,
+  group: unknown,
+  state: CampaignState,
+  history: AdmissionHistory | undefined,
+): Rejection | null {
   const input = q13InputOfBinding(binding);
-  const scope_key = popWorkforceScopeKey(
+  const scopeKey = popWorkforceScopeKey(
     binding.premises.locality.world_id,
     binding.premises.locality.locus_id,
   );
-  const representation_key = popPcRepresentationKey(binding.premises.pc_id);
-  return issueP5Q13Verifier(binding, {
-    scope_key,
-    representation_key,
-    judge(group, state, history) {
-      const parsed = CommitGroupSchema.safeParse(group);
-      if (!parsed.success || parsed.data.writes.length !== 1)
-        return refuse("a P5 original publication is exactly one write");
-      const g = parsed.data;
-      const key = g.writes[0]!.key;
-      if (key === scope_key) return judgeScope(g, state, binding, input);
-      if (key === representation_key) return judgeRepresentation(g, state, history, binding, input);
-      return refuse("the group writes no protected slot", { key });
-    },
-  });
+  const representationKey = popPcRepresentationKey(binding.premises.pc_id);
+  const parsed = CommitGroupSchema.safeParse(group);
+  if (!parsed.success || parsed.data.writes.length !== 1)
+    return refuse("a P5 original publication is exactly one write");
+  const g = parsed.data;
+  const key = g.writes[0]!.key;
+  if (key === scopeKey) return judgeScope(g, state, binding, input);
+  if (key === representationKey) return judgeRepresentation(g, state, history, binding, input);
+  return refuse("the group writes no protected slot", { key });
 }
+
+// The ONE installation of the ONE real judge (write-once: see `installP5Q13OriginalJudge`). Nothing else installs a judge.
+installP5Q13OriginalJudge(judgeP5Q13Publication);

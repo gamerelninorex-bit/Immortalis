@@ -16,7 +16,11 @@ import {
   P5_Q13_REPRESENTATION_OPERATION,
   P5_Q13_SCOPE_OPERATION,
 } from "../../packages/engine/src/owners/p5-q13-producer.ts";
-import { p5SignerKeyId } from "../../packages/engine/src/owners/p5-profile.ts";
+import {
+  P5_Q13_SCOPE_RECEIPT_PREDECESSOR,
+  P5_Q13_UNCHANGED_CUT_PREDECESSOR,
+  p5SignerKeyId,
+} from "../../packages/engine/src/owners/p5-profile.ts";
 
 /**
  * P5 Package A SYNTHETIC TEST SUPPORT. A complete SYNTHETIC successor-format document: every prose value is a labelled fixture, and the
@@ -136,14 +140,14 @@ export function syntheticSuccessor(): any {
       });
     if (id === "Q13")
       return recipe(id, [write(scopeKey), write(repKey)], {
-        requires: Q13_PREDECESSORS,
+        requires: [...Q13_PREDECESSORS],
         publication_groups: [
           {
             operation: P5_Q13_SCOPE_OPERATION,
             owner: "population",
             facet: "population_workforce_scope",
             writes: [{ ...write(scopeKey), expected_version: 0 }],
-            requires: Q13_PREDECESSORS,
+            requires: [...Q13_PREDECESSORS],
             acceptance: "SYNTHETIC FIXTURE acceptance",
           },
           {
@@ -151,7 +155,11 @@ export function syntheticSuccessor(): any {
             owner: "population",
             facet: "population_pc_occupancy",
             writes: [{ ...write(repKey), expected_version: 0 }],
-            requires: ["SYNTHETIC FIXTURE requirement"],
+            requires: [
+              P5_Q13_SCOPE_RECEIPT_PREDECESSOR,
+              P5_Q13_UNCHANGED_CUT_PREDECESSOR,
+              "SYNTHETIC FIXTURE requirement",
+            ],
             acceptance: "SYNTHETIC FIXTURE acceptance",
           },
         ],
