@@ -1,8 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { PROTOCOL_OP_READ_CURRENT_OBSERVATION_GLANCE } from "@immortalis/contracts";
+import {
+  EXISTING_ACTOR_HANDOVER,
+  OWNER_WORLD_STATE,
+  pcExistenceContractKey,
+  PROTOCOL_OP_READ_CURRENT_OBSERVATION_GLANCE,
+  worldActorCouplingKey,
+  worldLocusKey,
+  worldProfileKey,
+  type PlayerCharacterBinding,
+} from "@immortalis/contracts";
 import {
   CanonicalCampaign,
   fixtureMsCanonicalAdmission,
@@ -60,6 +69,7 @@ async function parkedAtB2() {
   const macKey = randomBytes(32);
   const selectionMacKey = randomBytes(32);
   const chronologyMacKey = randomBytes(32);
+  const defaultEnrollment = { selectionMacKey, chronologyMacKey };
   const driver = new ScriptedIsolatedDriver({
     scope: delegatingScope(),
     scene: (input) => ({
@@ -243,6 +253,7 @@ async function parkedAtB2() {
     sameGrant,
     host,
     enrol,
+    defaultEnrollment,
     journal,
     facts,
     driver,
@@ -398,6 +409,196 @@ it("does not substitute a new authority when the grant changes during the PLACE 
     expect(changed.mock.calls).toEqual([["PLACE"], ["PLACE"]]);
     expect(f.review).not.toHaveBeenCalled();
     expect(f.journal()).toBe(before);
+  } finally {
+    await f.host.stop();
+  }
+});
+
+type OpeningFixture = Awaited<ReturnType<typeof parkedAtB2>>;
+
+async function expectNoOpeningActivity(
+  f: OpeningFixture,
+  attempt: () => ReturnType<StrictSetupConductor["completeOpening"]>,
+  status: "REFUSED" | "UNAVAILABLE" | "REVIEW_BLOCKED",
+) {
+  const journal = f.journal();
+  const answered = [...f.host.answered];
+  const reviews = f.review.mock.calls.length;
+  const approvals = f.approvals.mock.calls.length;
+  expect((await attempt()).status).toBe(status);
+  expect(f.journal()).toBe(journal);
+  expect(f.host.answered).toEqual(answered);
+  expect(f.review).toHaveBeenCalledTimes(reviews);
+  expect(f.approvals).toHaveBeenCalledTimes(approvals);
+}
+
+async function parkAfterPlace(f: OpeningFixture) {
+  expect(
+    await f
+      .enrol()
+      .completeOpening(f.request, async (stage) => (stage === "PLACE" ? f.accepted : null)),
+  ).toEqual({ status: "REVIEW_BLOCKED" });
+  const facts = await f.facts();
+  expect(facts.some((fact) => fact.kind === "player_character_binding")).toBe(true);
+  expect(facts.some((fact) => fact.kind === "world_pc_locus_custody")).toBe(false);
+}
+
+it.each(["MISSING", "CORRUPT"] as const)(
+  "refuses a %s selection at B2 before resolving a review",
+  async (state) => {
+    const f = await parkedAtB2();
+    try {
+      const dir = join(f.dirs.operatorDir, "strict-setup-selection");
+      const records = readdirSync(dir).filter((file) => file.endsWith(".json"));
+      expect(records).toHaveLength(1);
+      const record = join(dir, records[0]!);
+      if (state === "MISSING") unlinkSync(record);
+      else writeFileSync(record, readFileSync(record).subarray(0, 15));
+
+      const resolveReview = vi.fn(f.sameGrant);
+      await expectNoOpeningActivity(
+        f,
+        () => f.enrol().completeOpening(f.request, resolveReview),
+        "REFUSED",
+      );
+      // The owner guard would also refuse. Prove the conductor stops before reaching it.
+      expect(resolveReview).not.toHaveBeenCalled();
+    } finally {
+      await f.host.stop();
+    }
+  },
+);
+
+it("reports UNAVAILABLE with production-default enrolment at B2", async () => {
+  const f = await parkedAtB2();
+  try {
+    const conductor = new StrictSetupConductor(f.defaultEnrollment);
+    const resolveReview = vi.fn(f.sameGrant);
+    await expectNoOpeningActivity(
+      f,
+      () => conductor.completeOpening(f.request, resolveReview),
+      "UNAVAILABLE",
+    );
+    expect(resolveReview).not.toHaveBeenCalled();
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it("refuses when the request chronology differs from the committed Input", async () => {
+  const f = await parkedAtB2();
+  try {
+    const { original } = f.request;
+    const { chronology } = original;
+    const request = {
+      ...f.request,
+      original: {
+        ...original,
+        chronology: {
+          ...chronology,
+          authored: { ...chronology.authored, value: chronology.authored.value + 1 },
+        },
+      },
+    };
+    const resolveReview = vi.fn(f.sameGrant);
+    await expectNoOpeningActivity(
+      f,
+      () => f.enrol().completeOpening(request, resolveReview),
+      "REFUSED",
+    );
+    expect(resolveReview).not.toHaveBeenCalled();
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it("refuses when the existing binding differs in PC, world, locus or transition", async () => {
+  const f = await parkedAtB2();
+  try {
+    await parkAfterPlace(f);
+    const campaign = await must(CanonicalCampaign.open(f.dirs.campaignDir));
+    let binding: ReturnType<CanonicalCampaign["binding"]>;
+    try {
+      binding = campaign.binding();
+    } finally {
+      await campaign.close();
+    }
+    if (!binding) throw new Error("PLACE must leave a committed binding");
+    const { value } = binding;
+    expect(value.transition.type).toBe("ACTIVATION");
+    const otherPc = "fixture:other-pc";
+    const otherWorld = "fixture:other-world";
+    const otherLocus = "fixture:other-locus";
+    const couplingKey = worldActorCouplingKey(PC_ID);
+    const alternatives = {
+      PC: {
+        ...value,
+        active_pc: { entity_id: otherPc, fact_key: pcExistenceContractKey(otherPc) },
+      },
+      world: {
+        ...value,
+        coupling: {
+          ...value.coupling,
+          world: { entity_id: otherWorld, fact_key: worldProfileKey(otherWorld) },
+        },
+      },
+      locus: {
+        ...value,
+        coupling: {
+          ...value.coupling,
+          locus: { entity_id: otherLocus, fact_key: worldLocusKey(WORLD_ID, otherLocus) },
+        },
+      },
+      transition: {
+        ...value,
+        transition: {
+          type: EXISTING_ACTOR_HANDOVER,
+          basis: { pinned_versions: { ...value.transition.basis.pinned_versions, coupling: 1 } },
+        },
+        intrinsic_authority_migration: [
+          { owner: OWNER_WORLD_STATE, fact_key: couplingKey, version: 1 },
+        ],
+      },
+    } satisfies Record<string, PlayerCharacterBinding>;
+
+    for (const [field, value] of Object.entries(alternatives)) {
+      // Vary just the conductor's binding read. The B2 Input and committed journal stay real.
+      const readBinding = vi.spyOn(CanonicalCampaign.prototype, "binding").mockReturnValueOnce({
+        ...binding,
+        value,
+      });
+      const resolveReview = vi.fn(f.sameGrant);
+      try {
+        await expectNoOpeningActivity(
+          f,
+          () => f.enrol().completeOpening(f.request, resolveReview),
+          "REFUSED",
+        );
+        expect(readBinding, field).toHaveBeenCalledTimes(1);
+        expect(resolveReview, field).not.toHaveBeenCalled();
+      } finally {
+        readBinding.mockRestore();
+      }
+    }
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it("blocks a LOCUS review whose presence differs from the bound statement", async () => {
+  const f = await parkedAtB2();
+  try {
+    await parkAfterPlace(f);
+    const resolveReview = vi.fn<ResolveStrictOpeningReview>(async () => ({
+      ...f.accepted,
+      source: { ...f.accepted.source, presence: `${PC_WORDS.presence} I am standing.` },
+    }));
+    await expectNoOpeningActivity(
+      f,
+      () => f.enrol().completeOpening(f.request, resolveReview),
+      "REVIEW_BLOCKED",
+    );
+    expect(resolveReview.mock.calls).toEqual([["LOCUS"]]);
   } finally {
     await f.host.stop();
   }
