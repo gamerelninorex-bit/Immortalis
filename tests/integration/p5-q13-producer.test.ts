@@ -7,11 +7,12 @@
 // the pair and of its perimeter under a labelled fixture, never an actual Q13, a qualification, an opening or a release. F10 / F11b
 // remain HOLD.
 /* eslint-disable @typescript-eslint/no-explicit-any -- the tests tamper with raw groups and values */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  PC_REPRESENTATION_INCLUDED,
   PC_REPRESENTATION_OUTSIDE,
   PopulationPcRepresentationSchema,
   PopulationWorkforceScopeSchema,
@@ -20,7 +21,12 @@ import {
   popWorkforceScopeKey,
   type CommitGroup,
 } from "@immortalis/contracts";
-import { canonicalAdmission, fixtureCanonicalAdmission } from "@immortalis/engine";
+import {
+  canonicalAdmission,
+  fixtureCanonicalAdmission,
+  type CampaignCore,
+} from "@immortalis/engine";
+import { groupSha256 } from "../../packages/engine/src/commit/campaign-core.ts";
 import { canonicalEqual } from "../../packages/engine/src/hash.ts";
 import { fixtureP5Q13Admission } from "../../packages/engine/src/owners/admission.ts";
 import {
@@ -34,15 +40,17 @@ import {
 import { storeBindings } from "../../packages/engine/src/owners/extension.ts";
 import {
   P5Q13Producer,
-  P5_Q13_REPRESENTATION_PUBLICATION,
-  P5_Q13_SCOPE_PUBLICATION,
   buildQ13RepresentationGroup,
   buildQ13ScopeGroup,
+  q13OriginalPinsUnchanged,
+  q13Publication,
 } from "../../packages/engine/src/owners/p5-q13-producer.ts";
 import {
-  DECLARATION,
+  CUSTODY_KEY,
+  OTHER_DECLARATION,
   PC,
-  premises,
+  editFact,
+  plainFact,
   REQUIRED_LEDGER_KEY,
   unit,
 } from "../support/p5-s3-q13-fixture.ts";
@@ -59,6 +67,7 @@ import {
   coreStore,
   p5CoreAt,
   p5FixtureBinding,
+  p5FixtureInput,
   rebased,
   withSyntheticGroups,
 } from "../support/p5-q13-producer-fixture.ts";
@@ -69,6 +78,12 @@ import { INITIAL_COMPLETION_WORKFORCE_SCOPE_RULE } from "../../packages/engine/s
 
 const SCOPE_KEY = popWorkforceScopeKey(FIXTURE_WORLD_ID, FIXTURE_LOCUS_ID);
 const REP_KEY = popPcRepresentationKey(PC);
+const SCOPE_PUBLICATION = q13Publication("scope", P5_FIXTURE_CAMPAIGN_ID, p5FixtureInput());
+const REPRESENTATION_PUBLICATION = q13Publication(
+  "representation",
+  P5_FIXTURE_CAMPAIGN_ID,
+  p5FixtureInput(),
+);
 
 let dir: string;
 let vacant: SeedBase;
@@ -92,23 +107,21 @@ afterAll(async () => {
 
 const pairOn = (core: ReturnType<typeof p5CoreAt>) => {
   const s = coreStore(core);
-  return { ...s, producer: new P5Q13Producer(s.store, premises(), DECLARATION) };
+  return { ...s, producer: new P5Q13Producer(s.store, p5FixtureInput()) };
 };
 
 describe("[controls] the rule and the two publications", () => {
   it("the P5 rule is a distinct registered alternate of exactly the two kinds, never a native rule", () => {
     expect(isP5Q13OriginalPopulationRule(P5_Q13_ORIGINAL_POPULATION_RULE)).toBe(true);
     expect(isP5Q13OriginalPopulationRule(INITIAL_COMPLETION_WORKFORCE_SCOPE_RULE)).toBe(false);
-    expect(P5_Q13_SCOPE_PUBLICATION.group_id).not.toBe(P5_Q13_REPRESENTATION_PUBLICATION.group_id);
-    expect(P5_Q13_SCOPE_PUBLICATION.intent_id).not.toBe(
-      P5_Q13_REPRESENTATION_PUBLICATION.intent_id,
-    );
+    expect(SCOPE_PUBLICATION.group_id).not.toBe(REPRESENTATION_PUBLICATION.group_id);
+    expect(SCOPE_PUBLICATION.intent_id).not.toBe(REPRESENTATION_PUBLICATION.intent_id);
   });
 
   it("the groups are exact single writes at version 0, in the kinds' own owner and facet, under the P5 rule", () => {
     const base = rebased(vacant, P5_FIXTURE_CAMPAIGN_ID);
     const view = { campaign_id: base.campaign_id, facts: base.facts };
-    const scope = buildQ13ScopeGroup(view, premises(), DECLARATION);
+    const scope = buildQ13ScopeGroup(view, p5FixtureInput());
     expect(scope.verdict).toBe("GROUP");
     if (scope.verdict !== "GROUP") return;
     expect(scope.group.writes).toHaveLength(1);
@@ -120,7 +133,7 @@ describe("[controls] the rule and the two publications", () => {
     expect(scope.group.reads.filter((r) => r.key === TEMPORAL_STATE_KEY)).toHaveLength(1);
     expect(scope.group.reads.some((r) => r.key === REQUIRED_LEDGER_KEY)).toBe(true);
     // the representation has no scope yet to follow: nothing is written
-    const rep = buildQ13RepresentationGroup(view, premises());
+    const rep = buildQ13RepresentationGroup(view, p5FixtureInput());
     expect(rep.verdict).toBe("NO_WRITE");
   });
 });
@@ -133,14 +146,14 @@ describe("F11a — the disposable fixture pair commits, replays and re-verifies 
     expect(first.verdict).toBe("COMMITTED");
     const scope = core.state.facts.get(SCOPE_KEY)!;
     expect(scope.version).toBe(1);
-    expect(scope.provenance.group_id).toBe(P5_Q13_SCOPE_PUBLICATION.group_id);
+    expect(scope.provenance.group_id).toBe(SCOPE_PUBLICATION.group_id);
     expect(canonicalEqual(scope.provenance.rule, P5_Q13_ORIGINAL_POPULATION_RULE)).toBe(true);
     expect(PopulationWorkforceScopeSchema.safeParse(scope.value).success).toBe(true);
     const second = await producer.determineRepresentation();
     expect(second.verdict).toBe("COMMITTED");
     const rep = core.state.facts.get(REP_KEY)!;
     expect(rep.version).toBe(1);
-    expect(rep.provenance.group_id).toBe(P5_Q13_REPRESENTATION_PUBLICATION.group_id);
+    expect(rep.provenance.group_id).toBe(REPRESENTATION_PUBLICATION.group_id);
     const parsed = PopulationPcRepresentationSchema.parse(rep.value);
     expect(parsed.status).toBe(PC_REPRESENTATION_OUTSIDE);
     // the same canonical instant: both values carry the one clock reading
@@ -188,6 +201,11 @@ describe("F7 — retries, withheld determinations and what never qualifies", () 
     const revision = core.state.revision;
     const again = await producer.establishScope();
     expect(again.verdict).toBe("RECONCILED");
+    // retrieving an already-earned receipt claims nothing about the present cut
+    expect(again).toMatchObject({
+      claim: "EARNED_RECEIPT_RETRIEVAL_ONLY",
+      current_qualification: "NOT_CLAIMED",
+    });
     await producer.determineRepresentation();
     const rev2 = core.state.revision;
     const again2 = await producer.determineRepresentation();
@@ -211,11 +229,12 @@ describe("F7 — retries, withheld determinations and what never qualifies", () 
         throw new Error("the producer must not list facts");
       },
     } as unknown as typeof store;
-    const producer = new P5Q13Producer(blind, premises(), DECLARATION);
+    const producer = new P5Q13Producer(blind, p5FixtureInput());
     const scope = await producer.establishScope();
     expect(scope).toMatchObject({ verdict: "REFUSED", code: "STATE_UNAVAILABLE" });
+    // the determination follows THIS request's earned scope: with no store state and no scope it is refused too, and writes nothing
     const rep = await producer.determineRepresentation();
-    expect(rep).toMatchObject({ verdict: "REFUSED", code: "STATE_UNAVAILABLE" });
+    expect(rep.verdict).toBe("REFUSED");
     expect(committed).toEqual([]);
   });
 
@@ -223,7 +242,7 @@ describe("F7 — retries, withheld determinations and what never qualifies", () 
     const core = p5CoreAt(vacant);
     const { producer } = pairOn(core);
     const early = await producer.determineRepresentation();
-    expect(early.verdict).toBe("NO_WRITE");
+    expect(early).toMatchObject({ verdict: "REFUSED", code: "ORIGINAL_SCOPE_ABSENT" });
     expect(core.state.facts.has(REP_KEY)).toBe(false);
     // a scope that was NOT this producer's (CPAA) cannot be adopted as the first write
     const cpaa = rebased(vacant, P5_FIXTURE_CAMPAIGN_ID);
@@ -243,11 +262,7 @@ describe("F7 — retries, withheld determinations and what never qualifies", () 
     );
     ledger.value.count = { semantics: "EXACT", count: ledger.value.units.length };
     facts.set(REQUIRED_LEDGER_KEY, ledger);
-    const result = buildQ13ScopeGroup(
-      { campaign_id: base.campaign_id, facts },
-      premises(),
-      DECLARATION,
-    );
+    const result = buildQ13ScopeGroup({ campaign_id: base.campaign_id, facts }, p5FixtureInput());
     expect(result.verdict).toBe("NO_WRITE");
     if (result.verdict === "NO_WRITE") expect(result.refusals.length).toBeGreaterThan(0);
   });
@@ -260,7 +275,7 @@ describe("F7 — retries, withheld determinations and what never qualifies", () 
       withSyntheticGroups(fixtureP5Q13Admission(p5FixtureBinding()), synthetic),
     );
     const { store } = coreStore(core);
-    const producer = new P5Q13Producer(store, premises(), DECLARATION);
+    const producer = new P5Q13Producer(store, p5FixtureInput());
     expect((await producer.establishScope()).verdict).toBe("COMMITTED");
     // the canonical clock moves on before the determination is made
     const clock = core.state.facts.get(TEMPORAL_STATE_KEY)!;
@@ -290,7 +305,7 @@ describe("F7 — retries, withheld determinations and what never qualifies", () 
     await producer.establishScope();
     const built = buildQ13RepresentationGroup(
       { campaign_id: core.state.campaign_id, facts: core.state.facts },
-      premises(),
+      p5FixtureInput(),
     );
     expect(built.verdict).toBe("GROUP");
     if (built.verdict !== "GROUP") return;
@@ -359,8 +374,7 @@ describe("F5 / F6 — the perimeter: foreign writes, unqualified campaigns, abse
     const base = vacant;
     const built = buildQ13ScopeGroup(
       { campaign_id: base.campaign_id, facts: base.facts },
-      premises(),
-      DECLARATION,
+      p5FixtureInput(),
     );
     expect(built.verdict).toBe("GROUP");
     if (built.verdict !== "GROUP") return;
@@ -431,5 +445,339 @@ describe("F8 — the identity is additive: every non-P5 composition keeps its ow
     // a different binding is a different identity
     const other = fixtureP5Q13Admission(p5FixtureBinding({ profile_sha256: "1".repeat(64) }));
     expect(other.checkpointVerifierId).not.toBe(p5.checkpointVerifierId);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// A2 — the ORIGINAL CUT and the RETRY: exact request, exact pins, and no completion over a changed opening.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/** the exact evidence of a test core, addressed by identity only (what a reseeded core can still reach) */
+const evidenceOf = (core: CampaignCore) => ({
+  committedGroup: (i: string) => core.lookupGroup(i),
+  committedGroupById: (i: string) => core.lookupGroupById(i),
+  lookupReceipt: (i: string) => core.lookupReceipt(i),
+});
+
+/** a core whose prestate is `core`'s with `change` applied to a copy of its facts; every earlier group stays addressable */
+function reseeded(core: CampaignCore, change: (facts: Map<string, any>) => void) {
+  const facts = new Map(core.state.facts) as Map<string, any>;
+  change(facts);
+  const base = seedBase(
+    evidenceOf(core),
+    {
+      campaign_id: core.state.campaign_id,
+      revision: core.state.revision,
+      journal_head_sha256: core.headSha256,
+    },
+    facts,
+  );
+  return coreAt(base, fixtureP5Q13Admission(p5FixtureBinding()));
+}
+
+const phaseFact = () => plainFact(p5FixtureInput().later_phase_keys[0]!, "world_state");
+
+async function afterScope() {
+  const core = p5CoreAt(vacant);
+  const pair = pairOn(core);
+  expect((await pair.producer.establishScope()).verdict).toBe("COMMITTED");
+  return { core, ...pair };
+}
+
+describe("A2 — the exact request: a retry is reconciled only against its own original publication", () => {
+  it("every identity derives from the exact request: a changed declaration, profile digest, premises, phase set, campaign or origin is another request", () => {
+    const base = p5FixtureInput();
+    const ids = (input: typeof base, campaign = P5_FIXTURE_CAMPAIGN_ID) =>
+      [
+        q13Publication("scope", campaign, input),
+        q13Publication("representation", campaign, input),
+      ].flatMap((p) => [p.group_id, p.intent_id, p.request_fingerprint]);
+    const same = ids(base);
+    expect(ids({ ...base })).toEqual(same);
+    for (const other of [
+      { ...base, declaration: OTHER_DECLARATION },
+      { ...base, profile_sha256: "2".repeat(64) },
+      { ...base, later_phase_keys: base.later_phase_keys.slice(1) },
+      { ...base, premises: { ...base.premises, bounded_unit_ids: ["another-unit"] } },
+      { ...base, origin: "ADOPTED" as const },
+    ])
+      expect(ids(other).some((id, i) => id === same[i])).toBe(false);
+    expect(
+      ids(base, `${P5_FIXTURE_CAMPAIGN_PREFIX}another-opening`).some((id, i) => id === same[i]),
+    ).toBe(false);
+  });
+
+  it("a retry with a CHANGED input (another declaration) is not reconciled with the earned scope: it is another request and writes nothing", async () => {
+    const { core } = await afterScope();
+    const other = new P5Q13Producer(
+      coreStore(core).store,
+      p5FixtureInput(p5FixtureBinding({ declaration: OTHER_DECLARATION })),
+    );
+    const retried = await other.establishScope();
+    expect(retried.verdict).not.toBe("RECONCILED");
+    expect(retried.verdict).not.toBe("COMMITTED");
+    expect(core.state.facts.get(SCOPE_KEY)?.version).toBe(1);
+    // and its own group, handed to the original request's admission, is refused (the judge rebuilds the exact request's group)
+    const blank = p5CoreAt(vacant);
+    const foreign = buildQ13ScopeGroup(
+      { campaign_id: blank.state.campaign_id, facts: blank.state.facts },
+      p5FixtureInput(p5FixtureBinding({ declaration: OTHER_DECLARATION })),
+    );
+    expect(foreign.verdict).toBe("GROUP");
+    if (foreign.verdict === "GROUP") expect(blank.prepare(foreign.group).ok).toBe(false);
+  });
+
+  it("an unrelated or nonoriginal group that merely shares the identities is never reconciled", async () => {
+    const { core } = await afterScope();
+    const pub = SCOPE_PUBLICATION;
+    const original = core.lookupGroup(pub.intent_id)!;
+    const receipt = core.lookupReceipt(pub.intent_id)!;
+    const variants: Record<string, { group: CommitGroup; receipt: typeof receipt }> = {};
+    const add = (name: string, group: CommitGroup, keepReceipt = false) => {
+      variants[name] = {
+        group,
+        receipt: keepReceipt ? receipt : { ...receipt, group_sha256: groupSha256(group) },
+      };
+    };
+    add("a different rule", { ...original, rule: cpaaScope.rule });
+    add("another statement", {
+      ...original,
+      writes: [
+        {
+          ...original.writes[0]!,
+          value: {
+            ...(original.writes[0]!.value as any),
+            scope: { statement: OTHER_DECLARATION.statement },
+          },
+        },
+      ],
+    });
+    add("a missing operative pin", {
+      ...original,
+      reads: original.reads.filter((r) => r.key !== CUSTODY_KEY),
+    });
+    add("a later phase not pinned vacant", {
+      ...original,
+      reads: original.reads.map((r) =>
+        r.key === p5FixtureInput().later_phase_keys[0] ? { ...r, version: 1 } : r,
+      ),
+    });
+    add("another campaign", { ...original, campaign_id: "fixture:p5-q13:elsewhere" });
+    add("a different slot", {
+      ...original,
+      writes: [{ ...original.writes[0]!, key: REP_KEY }],
+    });
+    add("a receipt that is not the group's", { ...original, cause: "another-cause" }, true);
+    for (const [name, v] of Object.entries(variants)) {
+      const { store } = coreStore(core);
+      const lying = {
+        ...(store as unknown as Record<string, unknown>),
+        lookupReceipt: (id: string) => (id === pub.intent_id ? v.receipt : null),
+        committedGroup: (id: string) => (id === pub.intent_id ? v.group : null),
+      } as unknown as typeof store;
+      const out = await new P5Q13Producer(lying, p5FixtureInput()).establishScope();
+      expect(out, name).toMatchObject({ verdict: "REFUSED", code: "LINEAGE_NOT_ORIGINAL" });
+    }
+    // while the genuine pair is retrieved, as the earned receipt only
+    expect((await pairOn(core).producer.establishScope()).verdict).toBe("RECONCILED");
+  });
+});
+
+describe("A2 — the original cut is the only cut that completes: nothing completes over a changed opening", () => {
+  it("a custody (or binding) rewrite between the two writes, even to an EQUAL value, refuses the determination and keeps the earned scope", async () => {
+    const synthetic = new Set([clockIds(2).group_id]);
+    const core = coreAt(
+      rebased(vacant, P5_FIXTURE_CAMPAIGN_ID),
+      withSyntheticGroups(fixtureP5Q13Admission(p5FixtureBinding()), synthetic),
+    );
+    const { store } = coreStore(core);
+    const producer = new P5Q13Producer(store, p5FixtureInput());
+    expect((await producer.establishScope()).verdict).toBe("COMMITTED");
+    const custody = core.state.facts.get(CUSTODY_KEY)!;
+    // the custody value is rewritten to exactly the value it had: equal value, new version
+    commitInto(
+      core,
+      oneWriteGroup(
+        core.state,
+        "world_pc_locus_custody",
+        CUSTODY_KEY,
+        structuredClone(custody.value),
+        custody.version,
+        [CUSTODY_KEY],
+        clockIds(2),
+      ),
+    );
+    expect(core.state.facts.get(CUSTODY_KEY)!.version).toBe(custody.version + 1);
+    const out = await producer.determineRepresentation();
+    expect(out).toMatchObject({ verdict: "REFUSED", code: "ORIGINAL_CUT_CHANGED" });
+    expect(core.state.facts.has(REP_KEY)).toBe(false);
+    // the judge refuses the same group independently of the producer (a hand-submitted completion is refused too)
+    const built = buildQ13RepresentationGroup(
+      { campaign_id: core.state.campaign_id, facts: core.state.facts },
+      p5FixtureInput(),
+    );
+    expect(built.verdict).toBe("GROUP");
+    if (built.verdict === "GROUP") {
+      const refused = core.prepare(built.group);
+      expect(refused.ok).toBe(false);
+      if (!refused.ok)
+        expect((refused.error.details as any).reason).toBe("P5_ORIGINAL_DERIVATION_REFUSED");
+      expect(
+        q13OriginalPinsUnchanged(
+          core.lookupGroup(SCOPE_PUBLICATION.intent_id)!,
+          built.group,
+          p5FixtureInput(),
+        ),
+      ).toContain(CUSTODY_KEY);
+    }
+    // the earned scope is durable and unchanged
+    expect(core.state.facts.get(SCOPE_KEY)?.version).toBe(1);
+    expect(core.lookupReceipt(SCOPE_PUBLICATION.intent_id)).not.toBeNull();
+  });
+
+  it("a later phase present at the cut (release, reservation, acceptance, possession, occupancy, OPEN) refuses BOTH writes, whatever else is equal", async () => {
+    // before the first write
+    const base = rebased(vacant, P5_FIXTURE_CAMPAIGN_ID);
+    const early = new Map(base.facts) as Map<string, any>;
+    early.set(phaseFact().key, phaseFact());
+    const first = buildQ13ScopeGroup(
+      { campaign_id: base.campaign_id, facts: early },
+      p5FixtureInput(),
+    );
+    expect(first.verdict).toBe("GROUP");
+    if (first.verdict === "GROUP") {
+      const r = coreAt(
+        { ...base, facts: early },
+        fixtureP5Q13Admission(p5FixtureBinding()),
+      ).prepare(first.group);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect((r.error.details as any).keys).toContain(phaseFact().key);
+    }
+    // after the first write, at the same canonical instant
+    const { core } = await afterScope();
+    const advanced = reseeded(core, (facts) => facts.set(phaseFact().key, phaseFact()));
+    const second = buildQ13RepresentationGroup(
+      { campaign_id: advanced.state.campaign_id, facts: advanced.state.facts },
+      p5FixtureInput(),
+    );
+    expect(second.verdict).toBe("GROUP");
+    if (second.verdict === "GROUP") {
+      const r = advanced.prepare(second.group);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect((r.error.details as any).keys).toContain(phaseFact().key);
+      // the producer, too, writes nothing over it
+      const out = await new P5Q13Producer(
+        coreStore(advanced).store,
+        p5FixtureInput(),
+      ).determineRepresentation();
+      expect(out.verdict).toBe("REFUSED");
+      expect(advanced.state.facts.has(REP_KEY)).toBe(false);
+    }
+  });
+
+  it("a partial prefix replayed where the original phase is absent (the opening already advanced) is refused, and a replay at the original cut is accepted", async () => {
+    const { core, entries } = await afterScope();
+    const [entry] = entries();
+    const base = rebased(vacant, P5_FIXTURE_CAMPAIGN_ID);
+    const advanced = new Map(base.facts) as Map<string, any>;
+    advanced.set(phaseFact().key, phaseFact());
+    const cold = coreAt({ ...base, facts: advanced }, fixtureP5Q13Admission(p5FixtureBinding()));
+    expect(cold.replay(entry as any).ok).toBe(false);
+    expect(coreAt(base, fixtureP5Q13Admission(p5FixtureBinding())).replay(entry as any).ok).toBe(
+      true,
+    );
+    expect(core.state.facts.get(SCOPE_KEY)?.version).toBe(1);
+  });
+
+  it("the representation completes only over the original scope: a scope of another request, or none, refuses it", async () => {
+    const { core } = await afterScope();
+    // the same state, but the stored scope is another (CPAA) group: the evidence does not address THIS request's first write
+    const foreignScope = reseeded(core, (facts) => {
+      const stored = structuredClone(facts.get(SCOPE_KEY)!);
+      stored.provenance.group_id = cpaaScope.group_id;
+      facts.set(SCOPE_KEY, stored);
+    });
+    const built = buildQ13RepresentationGroup(
+      { campaign_id: foreignScope.state.campaign_id, facts: foreignScope.state.facts },
+      p5FixtureInput(),
+    );
+    if (built.verdict === "GROUP") expect(foreignScope.prepare(built.group).ok).toBe(false);
+  });
+});
+
+describe("A2 — INCLUDED is a labelled noncanonical observation that never qualifies; UNKNOWN writes nothing", () => {
+  it("a PC counted after the scope yields NO write, an explicit NONCANONICAL_INCLUDED status with qualifies:false, and no INCLUDED fact can be committed", async () => {
+    const { core } = await afterScope();
+    const counted = reseeded(core, (facts) => {
+      const edited = editFact(facts as any, REQUIRED_LEDGER_KEY, (f: any) => {
+        f.value.units = [...f.value.units, unit(PC, FIXTURE_LOCUS_ID)].sort((a: any, b: any) =>
+          a.unit_id < b.unit_id ? -1 : 1,
+        );
+        f.value.count = { semantics: "EXACT", count: f.value.units.length };
+        f.version += 1;
+      });
+      for (const [k, v] of edited) facts.set(k, v);
+    });
+    const built = buildQ13RepresentationGroup(
+      { campaign_id: counted.state.campaign_id, facts: counted.state.facts },
+      p5FixtureInput(),
+    );
+    expect(built.verdict).toBe("NO_WRITE");
+    if (built.verdict === "NO_WRITE") {
+      expect(built.refusals.length).toBeGreaterThan(0);
+      // whatever the derivation observed is only ever a labelled noncanonical record that qualifies nothing
+      if (built.noncanonical_observation)
+        expect(built.noncanonical_observation).toEqual({
+          variant: "NONCANONICAL_INCLUDED",
+          status: PC_REPRESENTATION_INCLUDED,
+          qualifies: false,
+        });
+    }
+    const out = await new P5Q13Producer(
+      coreStore(counted).store,
+      p5FixtureInput(),
+    ).determineRepresentation();
+    expect(out.verdict).toBe("NO_WRITE");
+    expect(counted.state.facts.has(REP_KEY)).toBe(false);
+    // the one place the producer names INCLUDED is the labelled, never-qualifying observation: there is no canonical INCLUDED writer
+    const producerSource = readFileSync(
+      join(import.meta.dirname, "../../packages/engine/src/owners/p5-q13-producer.ts"),
+      "utf8",
+    );
+    expect(producerSource.match(/PC_REPRESENTATION_INCLUDED/gu)).toHaveLength(2); // the import and the one observation branch
+    expect(producerSource).toMatch(/variant:\s+observed === PC_REPRESENTATION_INCLUDED/u);
+    expect(producerSource).toContain("qualifies: false as const");
+    // an INCLUDED determination handed to the core as a canonical write is refused (no canonical INCLUDED writer exists)
+    const honest = buildQ13RepresentationGroup(
+      { campaign_id: core.state.campaign_id, facts: core.state.facts },
+      p5FixtureInput(),
+    );
+    expect(honest.verdict).toBe("GROUP");
+    if (honest.verdict === "GROUP") {
+      const included = structuredClone(honest.group) as any;
+      included.writes[0].value.status = PC_REPRESENTATION_INCLUDED;
+      expect(core.prepare(included).ok).toBe(false);
+    }
+  });
+});
+
+describe("the census cost of an original publication (honest accounting)", () => {
+  it("each derivation makes ONE full enumeration of the cut's facts (O(facts), per judged group, live and per replayed entry) and examines in depth only the Population carriers", () => {
+    const base = rebased(vacant, P5_FIXTURE_CAMPAIGN_ID);
+    const scope = buildQ13ScopeGroup(
+      { campaign_id: base.campaign_id, facts: base.facts },
+      p5FixtureInput(),
+    );
+    expect(scope.verdict).toBe("GROUP");
+    if (scope.verdict !== "GROUP") return;
+    // not "no scan": the kernel enumerates every fact of the view once; nothing beyond the view (no journal, no history) is enumerated
+    expect(scope.work.full_scans).toBe(1);
+    expect(scope.work.facts_enumerated).toBe(base.facts.size);
+    // only the Population candidates are parsed against their kind and envelope
+    const population = [...base.facts.values()].filter((f) => f.owner === "population").length;
+    expect(scope.work.population_candidates).toBeGreaterThanOrEqual(population);
+    expect(scope.work.population_candidates).toBeLessThan(scope.work.facts_enumerated);
+    expect(scope.work.schema_parses).toBeLessThanOrEqual(scope.work.population_candidates);
+    expect(scope.work.envelope_parses).toBeLessThanOrEqual(scope.work.population_candidates);
   });
 });

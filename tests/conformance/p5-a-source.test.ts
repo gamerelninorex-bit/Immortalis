@@ -15,9 +15,18 @@ import {
 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
   P5_ADOPTION_TABLE,
-  p5AdoptedAdmissionFor,
   p5AdoptionForCampaign,
 } from "../../packages/engine/src/owners/p5-profile.ts";
+import {
+  carryP5Q13Verifier,
+  issueP5Q13Verifier,
+  p5AdoptedBindingFor,
+  p5Q13VerifierOf,
+  withP5Q13Verifier,
+  type P5Q13Binding,
+} from "../../packages/engine/src/commit/p5-perimeter.ts";
+import { p5Q13Verifier } from "../../packages/engine/src/owners/p5-q13-admission.ts";
+import { p5FixtureBinding } from "../support/p5-q13-producer-fixture.ts";
 import {
   P5_A_ADMISSION_PATH,
   P5_A_BASE,
@@ -58,42 +67,122 @@ describe("Package A adds no adoption, activation, key or host surface", () => {
       "anything",
     ]) {
       expect(p5AdoptionForCampaign(id), id).toBeUndefined();
-      expect(p5AdoptedAdmissionFor(id), id).toBeUndefined();
+      expect(p5AdoptedBindingFor(id), id).toBeUndefined();
+      expect(engine.p5AdoptedAdmissionFor(id), id).toBeUndefined();
     }
     // and the only way to a row is a row someone adds to the source: the source holds exactly the empty frozen literal
-    expect(read(P5_A_LOADER_PATH)).toMatch(
+    expect(read(P5_A_PERIMETER_PATH)).toMatch(
       /export const P5_ADOPTION_TABLE: readonly P5AdoptionRow\[\] = Object\.freeze\(\[\]\);/,
     );
   });
 
-  it("the public engine surface gains exactly the two admission builders of admission.ts (the existing fixture-admission precedent) and no other Package A name", () => {
+  it("the public engine surface gains exactly the fixture builder and the id-only adopted lookup of admission.ts, and no other Package A name", () => {
     const names = Object.keys(engine);
     expect(names).toContain("fixtureP5Q13Admission");
-    expect(names).toContain("p5Q13AdoptedAdmission");
+    expect(names).toContain("p5AdoptedAdmissionFor");
+    expect(names).not.toContain("p5Q13AdoptedAdmission");
     // none of the modules Package A adds is reachable from the engine package
     expect(
       names.filter((n) =>
         /P5_Q13|P5Q13|p5Q13|P5Perimeter|p5Perimeter|loadP5|P5_ADOPT|p5Adopt/.test(n),
       ),
-    ).toEqual(["fixtureP5Q13Admission", "p5Q13AdoptedAdmission"].sort());
+    ).toEqual(["fixtureP5Q13Admission", "p5AdoptedAdmissionFor"].sort());
   });
 
-  it("the production admission refuses the fixture builder's identity form and the fixture builder refuses an adopted identity, so neither stands in for the other", () => {
-    const binding = {
-      campaign_id: "fixture:p5-q13:disposable-opening-1",
-      profile_sha256: "0".repeat(64),
-      premises: {
-        locality: { world_id: "w", locus_id: "l" },
-        pc_id: "pc",
-        required_ledger_key: "k",
-        bounded_unit_ids: ["u"],
-      },
-      declaration: { statement: "s" },
+  it("A1: no function takes a row, a table or a binding from a caller and yields production trust (the lookups take an identity ALONE)", () => {
+    // the id-only lookups have exactly one parameter: there is no table, row or binding parameter to override
+    expect(engine.p5AdoptedAdmissionFor.length).toBe(1);
+    expect(p5AdoptionForCampaign.length).toBe(1);
+    expect(p5AdoptedBindingFor.length).toBe(1);
+    // an injected row or table is simply ignored (no parameter reads it): a hand-made "adopted" row changes nothing
+    const fakeRow = {
+      profile_id: "workshop-opening-p5-glassbell-v1",
+      raw_sha256: "a".repeat(64),
+      author: "x",
+      source: "x",
+      signer_key_id: "b".repeat(64),
+      pc_id: "pc-p5-workshop-visitor",
+      locality: { world_id: "w", locus_id: "l" },
+      ledger_slot: "population/x/ledger",
+      bounded_unit_ids: ["u"],
+      declaration_statement: "s",
+      later_phase_keys: [],
     };
-    expect(() => engine.p5Q13AdoptedAdmission(binding)).toThrow(/adopted opening identity/);
+    const id = `p5-opening:${fakeRow.profile_id}:${fakeRow.raw_sha256}`;
+    const lookups = [
+      engine.p5AdoptedAdmissionFor,
+      p5AdoptionForCampaign,
+      p5AdoptedBindingFor,
+    ] as unknown as ((...args: unknown[]) => unknown)[];
+    for (const lookup of lookups) {
+      expect(lookup(id, [fakeRow]), lookup.name).toBeUndefined();
+      expect(lookup(id, fakeRow), lookup.name).toBeUndefined();
+    }
+    // the frozen table cannot be added to, and a copy of it is not the table
+    expect(() => (P5_ADOPTION_TABLE as unknown as unknown[]).push(fakeRow)).toThrow();
+    expect(P5_ADOPTION_TABLE).toHaveLength(0);
+  });
+
+  it("A1: a verifier is issued only for the table's own row (fake p5-opening identity, fake row, altered digest or premises) or for a verified fixture envelope", () => {
+    const fixture = p5FixtureBinding();
+    const asAdopted = (over: Partial<P5Q13Binding>): P5Q13Binding => ({
+      ...fixture,
+      campaign_id: "p5-opening:workshop-opening-p5-glassbell-v1:" + "c".repeat(64),
+      ...over,
+    });
+    const { fixture_envelope: _drop, ...bare } = fixture;
+    void _drop;
+    for (const binding of [
+      // a fake adopted identity, with a fixture envelope and without one
+      asAdopted({}),
+      { ...asAdopted({}), fixture_envelope: undefined } as unknown as P5Q13Binding,
+      { ...bare, campaign_id: "p5-opening:x:" + "0".repeat(64) },
+      // a fixture identity with no envelope, an altered digest, altered premises, a foreign envelope
+      { ...bare },
+      { ...fixture, profile_sha256: "1".repeat(64) },
+      { ...fixture, premises: { ...fixture.premises, pc_id: "pc-other" } },
+      { ...fixture, declaration: { statement: "another statement" } },
+      { ...fixture, later_phase_keys: [] },
+      { ...fixture, campaign_id: "fixture:p5-q13:another-opening" },
+      // no P5-bound identity at all
+      { ...fixture, campaign_id: "campaign-1" },
+    ] as P5Q13Binding[])
+      expect(() => p5Q13Verifier(binding), JSON.stringify(binding.campaign_id)).toThrow();
+    // the labelled fixture envelope itself verifies, and it is never an adopted trust
+    const issued = p5Q13Verifier(fixture);
+    expect(issued.origin).toBe("FIXTURE_NONCANONICAL");
+    expect(issued.campaign_id).toBe(fixture.campaign_id);
+  });
+
+  it("A1: a marker attaches only for a verifier the perimeter issued, and a copied marker brings nothing to another identity", () => {
+    const hand = {
+      campaign_id: "p5-opening:workshop-opening-p5-glassbell-v1:" + "d".repeat(64),
+      origin: "ADOPTED_ROW",
+      input_sha256: "e".repeat(64),
+      scope_key: "k1",
+      representation_key: "k2",
+      judge: () => null,
+    } as const;
+    expect(() => withP5Q13Verifier({}, hand)).toThrow(/issued/);
+    expect(() => withP5Q13Verifier({}, { ...p5Q13Verifier(p5FixtureBinding()) })).toThrow(/issued/);
+    // an issued fixture verifier attaches to a fixture composition, and is carried only as itself
+    const verifier = p5Q13Verifier(p5FixtureBinding());
+    const attached = withP5Q13Verifier({}, verifier);
+    expect(p5Q13VerifierOf(attached)).toBe(verifier);
+    expect(p5Q13VerifierOf(carryP5Q13Verifier(attached, {}))).toBe(verifier);
+    expect(p5Q13VerifierOf(carryP5Q13Verifier({}, {}))).toBeUndefined();
+    // a hand-written marker property is not the marker
+    expect(
+      p5Q13VerifierOf({ [Symbol("P5 Q13 original-population verifier")]: verifier }),
+    ).toBeUndefined();
+    expect(p5Q13VerifierOf(Object.assign({}, attached))).toBeUndefined();
+    // issuance with another binding's parts cannot be used to forge: the parts only carry the judge, the identity is the binding's
     expect(() =>
-      engine.fixtureP5Q13Admission({ ...binding, campaign_id: "p5-opening:x:" + "0".repeat(64) }),
-    ).toThrow(/fixture: campaign identity/);
+      issueP5Q13Verifier(
+        { ...p5FixtureBinding(), campaign_id: "p5-opening:y:" + "0".repeat(64) },
+        verifier,
+      ),
+    ).toThrow();
   });
 
   it("states what each new module is not, in its own header (no adoption, no authority, no key, no clock, no scan, no phase claim)", () => {
@@ -108,14 +197,19 @@ describe("Package A adds no adoption, activation, key or host surface", () => {
         "mandatory campaign-binding perimeter",
         "Nothing a group supplies activates it",
         "Fail closed, never a generic fallback",
+        "the ONE trust root of who may be bound to it",
+        "bound only through the frozen `P5_ADOPTION_TABLE` (exported to be read, never to be extended",
+        "No function here, and none anywhere, takes a row, a table or a binding from a caller",
         "Every other group of every other campaign returns null here at once: non-P5 histories and semantics are unchanged",
       ],
       [P5_A_ADMISSION_PATH]: [
         "exact original-publication judge",
         "nothing a group carries is trusted",
-        "there is no UNAVAILABLE-as-permission",
-        "Full original-opening phase clearance is not established here",
-        "is NOT claimed",
+        "nothing here treats UNAVAILABLE, a group, a host flag or a synthetic proof as permission",
+        "an ADOPTED binding is refused EVERY write",
+        "production writes stay refused until the later authenticated opening supplies it",
+        "a FIXTURE binding (a labelled, noncanonical, verified fixture envelope) is judged CONDITIONALLY",
+        "never a claim about any original opening",
       ],
       [P5_A_LOADER_PATH]: [
         "EMPTY adoption table",

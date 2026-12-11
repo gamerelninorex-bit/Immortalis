@@ -1,11 +1,16 @@
 import { BUILD_SPEC_IDENTITY, type CommitGroup, type CommitReceipt } from "@immortalis/contracts";
 import { CANONICAL_OWNER_REGISTRY, CampaignCore, type WriteAdmission } from "@immortalis/engine";
 import { groupSha256 } from "../../packages/engine/src/commit/campaign-core.ts";
-import { carryP5Q13Verifier } from "../../packages/engine/src/commit/p5-perimeter.ts";
+import {
+  carryP5Q13Verifier,
+  p5Q13FixtureEnvelopeFor,
+  type P5Q13Binding,
+} from "../../packages/engine/src/commit/p5-perimeter.ts";
 import { fixtureP5Q13Admission } from "../../packages/engine/src/owners/admission.ts";
-import type { P5Q13Binding } from "../../packages/engine/src/owners/p5-q13-admission.ts";
+import { q13InputOfBinding } from "../../packages/engine/src/owners/p5-q13-admission.ts";
+import type { Q13OriginalInput } from "../../packages/engine/src/owners/p5-q13-producer.ts";
 import type { CampaignStore } from "../../packages/engine/src/persistence/store.ts";
-import { DECLARATION, premises } from "./p5-s3-q13-fixture.ts";
+import { DECLARATION, FIXTURE_WORLD_ID, PC, premises } from "./p5-s3-q13-fixture.ts";
 import { stateOf, type SeedBase } from "./p5-s5-lineage-fixture.ts";
 
 /**
@@ -16,16 +21,37 @@ import { stateOf, type SeedBase } from "./p5-s5-lineage-fixture.ts";
  */
 export const P5_FIXTURE_CAMPAIGN_ID = "fixture:p5-q13:disposable-opening-1";
 
+/**
+ * The keys of every later phase of the fixture's synthetic opening (release, acceptance, possession, occupancy, production start): the
+ * original cut requires every one of them vacant, and each is pinned at version 0 in both original groups.
+ */
+export const FIXTURE_LATER_PHASE_KEYS: readonly string[] = [
+  `gip/workshop-pickup-release/${FIXTURE_WORLD_ID}/request:fixture-p5-job`,
+  `world/${FIXTURE_WORLD_ID}/entity/durable:request:fixture-p5-job`,
+  `world/${FIXTURE_WORLD_ID}/pickup-possession/durable:request:fixture-p5-job`,
+  `population-p5-pickup-occupancy/${PC}`,
+  "economy/request/request:fixture-p5-job",
+].sort();
+
+/** a fixture binding WITH its own verified, labelled fixture envelope (recomputed for whatever the override changed) */
 export const p5FixtureBinding = (
-  over: Partial<P5Q13Binding> = {},
+  over: Partial<Omit<P5Q13Binding, "fixture_envelope" | "campaign_id">> = {},
   campaignId = P5_FIXTURE_CAMPAIGN_ID,
-): P5Q13Binding => ({
-  campaign_id: campaignId,
-  profile_sha256: "0".repeat(64),
-  premises: premises(),
-  declaration: DECLARATION,
-  ...over,
-});
+): P5Q13Binding => {
+  const body = {
+    campaign_id: campaignId,
+    profile_sha256: "0".repeat(64),
+    premises: premises(),
+    declaration: DECLARATION,
+    later_phase_keys: FIXTURE_LATER_PHASE_KEYS,
+    ...over,
+  };
+  return { ...body, fixture_envelope: p5Q13FixtureEnvelopeFor(body) };
+};
+
+/** the exact original input a fixture binding fixes (what the producer pair is constructed over) */
+export const p5FixtureInput = (binding: P5Q13Binding = p5FixtureBinding()): Q13OriginalInput =>
+  q13InputOfBinding(binding);
 
 /**
  * The same real evidence under another campaign identity: every addressed group and receipt is re-identified (and its digest

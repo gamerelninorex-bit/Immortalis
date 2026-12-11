@@ -3,17 +3,13 @@ import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "./pickup-possession.ts";
 import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "./pickup-occupancy.ts";
 import {
-  P5_ADOPTED_CAMPAIGN_PREFIX,
   P5_FIXTURE_CAMPAIGN_PREFIX,
+  p5AdoptedBindingFor,
   p5PerimeterViolation,
   withP5Q13Verifier,
-} from "../commit/p5-perimeter.ts";
-import {
-  p5Q13CheckpointSegment,
-  p5Q13HistorySegment,
-  p5Q13Verifier,
   type P5Q13Binding,
-} from "./p5-q13-admission.ts";
+} from "../commit/p5-perimeter.ts";
+import { p5Q13CheckpointSegment, p5Q13HistorySegment, p5Q13Verifier } from "./p5-q13-admission.ts";
 import { PICKUP_RELEASE_CHECKPOINT_SEGMENT } from "./pickup-release.ts";
 import {
   B3_ECONOMY_FORWARD_HISTORY_SEGMENT,
@@ -1201,9 +1197,10 @@ export const fixtureCanonicalAdmission: WriteAdmission = buildCanonicalAdmission
 
 /**
  * TESTKIT ONLY: the disposable, noncanonical composition of the P5 original Q13 publications. Its campaign identity is the reserved
- * `fixture:p5-q13:` form (which the production admission refuses at admission, startup, load and replay), it requires the same wholly
+ * `fixture:p5-q13:` form (which the production admission refuses at admission, startup, load and replay), it carries a verified, labelled
+ * fixture envelope (a fixture binding without one, or an adopted identity, is refused at issuance), it requires the same wholly
  * synthetic evidence as every fixture admission, and it carries a distinct history identity, so nothing it earns can be mistaken for real
- * evidence. Production code never imports it; a static security test enforces that.
+ * evidence. Production code never imports it; a static security test enforces that. It can never yield an adopted identity.
  */
 export function fixtureP5Q13Admission(binding: P5Q13Binding): WriteAdmission {
   if (!binding.campaign_id.startsWith(P5_FIXTURE_CAMPAIGN_PREFIX))
@@ -1220,21 +1217,25 @@ export function fixtureP5Q13Admission(binding: P5Q13Binding): WriteAdmission {
 }
 
 /**
- * The adoption-gated production composition: it exists only for a binding an ADOPTED profile row produced (`p5-opening:` identity). The
- * adoption table is EMPTY in this build, so no binding exists and nothing can reach it; any other identity is refused here.
+ * The adoption-gated production composition. Its ONLY input is a campaign identity (a string, which carries no trust): the binding is
+ * derived from the adoption table's own row for that identity, and from nothing a caller supplies. The table is EMPTY in this build, so
+ * this yields nothing for every identity; an adopted opening with no admission is refused by the commit core's perimeter, group by group.
+ * Even with a row, its composition would be refused every original write until an authenticated original opening supplies the phase
+ * evidence (see `owners/p5-q13-admission.ts`).
  */
-export function p5Q13AdoptedAdmission(binding: P5Q13Binding): WriteAdmission {
-  if (!binding.campaign_id.startsWith(P5_ADOPTED_CAMPAIGN_PREFIX))
-    throw new Error("an adopted P5 composition is bound only to an adopted opening identity");
-  return buildCanonicalAdmission(
-    PRODUCTION_INITIAL_SETUP_POLICY,
-    "",
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    binding,
-  );
+export function p5AdoptedAdmissionFor(campaignId: string): WriteAdmission | undefined {
+  const binding = p5AdoptedBindingFor(campaignId);
+  return binding
+    ? buildCanonicalAdmission(
+        PRODUCTION_INITIAL_SETUP_POLICY,
+        "",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        binding,
+      )
+    : undefined;
 }
 
 /**

@@ -11,7 +11,7 @@ import { canonicalEqual } from "../hash.ts";
  *
  * Authority (design only; construction authority is the separate Sovereign order of 11 December 2026): the Sovereign's ratification
  * of 4 December 2026 of the exact RED §2 replacement clause and §3 conforming edits ("Ratified"), the Sovereign's authoring of the
- * original setting of 10 December 2026 (issue #124 comment 7600332001), and the D-4 / AD-4(B) typed original-producer clarification
+ * original setting of 11 December 2026 PHT (issue #124 comment 7600332001), and the D-4 / AD-4(B) typed original-producer clarification
  * of 23 November 2026. It is DISTINCT from the CPAA publishers' citations and from `OPTION_A_V9`: it is registered as an additive
  * alternate on the two existing Population kinds (the workforce scope and the PC representation), so nothing is superseded and no
  * existing citation, publisher, admission result or replay result changes for any other campaign or policy.
@@ -33,7 +33,7 @@ export const P5_Q13_ORIGINAL_POPULATION_RULE: SourceRef = Object.freeze({
   authority_lineage: Object.freeze([
     `Sovereign ratification of the exact amended Q13 profile-only authority, 4 December 2026 PHT, native pin 2026-12-04T10:27:00.382Z (${Q13_RATIFICATION})`,
     `RED Independent Review §§2–3, fetch pin 2026-12-04T10:27:00.339Z (${Q13_RED_SECTIONS_2_3})`,
-    `Sovereign authored the original setting for E/Q13, 10 December 2026 (${SOVEREIGN_SETTING_AUTHORSHIP})`,
+    `Sovereign authored the original setting for E/Q13, 11 December 2026 PHT (${SOVEREIGN_SETTING_AUTHORSHIP})`,
     `Sovereign D-4 / AD-4(B) typed original-producer clarification, native pin 2026-11-23T11:42:34.869Z (${D4_TYPED_ORIGINAL_PRODUCER})`,
   ]) as string[],
   effective_basis: "sovereign-ratified-design-prospective-profile-adoption-gated-disposable-only",

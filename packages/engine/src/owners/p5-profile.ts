@@ -1,25 +1,25 @@
 import { createHash } from "node:crypto";
 import {
-  EstablishLedgerInputSchema,
   P5_EXCHANGE_DRAFT_FORMATS,
+  P5_WORKSHOP_PC_ID,
   P5WorkshopOpeningProfileSchema,
   PickupHandlingDurationSourceSchema,
+  PLAYER_CHARACTER_BINDING_KEY,
+  pcStandingLedgerHeadKey,
+  pcStandingLedgerVersionKey,
   popPcRepresentationKey,
   popWorkforceScopeKey,
   populationLedgerKey,
+  worldPcLocusCustodyKey,
   type P5WorkshopOpeningProfile,
   type PickupHandlingDurationSource,
 } from "@immortalis/contracts";
-import { sha256Canonical } from "../hash.ts";
+import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { strictEd25519Key } from "../ms-setup/protocol.ts";
 import { P5_Q13_REPRESENTATION_OPERATION, P5_Q13_SCOPE_OPERATION } from "./p5-q13-producer.ts";
 import type { Q13Declaration, Q13Premises } from "../population/p5-q13-accounting.ts";
-import { p5Q13AdoptedAdmission } from "./admission.ts";
-import { P5_ADOPTED_CAMPAIGN_PREFIX } from "../commit/p5-perimeter.ts";
-import type { P5Q13Binding } from "./p5-q13-admission.ts";
 import { P5_Q13_ORIGINAL_POPULATION_RULE, P5_Q13_RULE_NAME } from "./p5-q13-rule.ts";
 import { resolveKey } from "./registry.ts";
-import type { WriteAdmission } from "../commit/campaign-core.ts";
 
 /**
  * P5 Package A — the strict, pure loader/validator of the SUCCESSOR source of the P5 qualification opening profile (E/Q13), and the
@@ -40,8 +40,8 @@ import type { WriteAdmission } from "../commit/campaign-core.ts";
 
 const sha256Bytes = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
-/** the one fixed authored PC identity of this profile: contract, constitution scope, identity and Q13 must all name it */
-export const P5_WORKSHOP_PC_ID = "pc-p5-workshop-visitor";
+/** the one fixed authored PC identity of this profile: contract, constitution scope, identity and Q13 must all name it (the contracts' own constant) */
+export { P5_WORKSHOP_PC_ID };
 
 /** the four technical identifiers BLUE accepted for the native duration source (ruling 1): no number, no premise, only a name */
 export const P5_TIMING_START_BOUNDARY = "voluntary-reach-from-rest-begins";
@@ -68,7 +68,10 @@ export type P5LoadCode =
   | "CONSTITUTION_INVALID"
   | "SIGNER_INVALID"
   | "LEDGER_DISAGREES"
-  | "Q13_RECIPE_INVALID";
+  | "Q13_RECIPE_INVALID"
+  | "PC_SOURCE_RECIPE_INVALID"
+  | "RECIPE_CONTRACT_INCOMPLETE"
+  | "ORIGINAL_PIN_CHANGED";
 
 export interface P5LoadRefusal {
   readonly code: P5LoadCode;
@@ -76,7 +79,27 @@ export interface P5LoadRefusal {
   readonly path?: string;
 }
 
+/**
+ * What a successful load IS and is not. It is a bounded INTAKE verdict for Package A's own indispensable source (identity, static source,
+ * timing, constitution, signer, chronology, ledger, the PC-source binding recipe and the Q13 pair), never a strict-success, adoptable or
+ * QV-1 verdict: every other recipe and every other input has no complete typed contract and is listed here as HOLD, so nothing a placeholder,
+ * `{}` or free prose carries can earn QV-1, and no caller can read this as permission to adopt.
+ */
+export interface P5IntakeVerdict {
+  readonly verdict: "BOUNDED_INTAKE_QV1_HOLD";
+  readonly adoptable: false;
+  readonly qv1: "HOLD";
+  /** the recipes with a complete typed contract validated here */
+  readonly typed_recipes: readonly string[];
+  /** the recipes with NO complete typed contract: explicit HOLD / INCOMPLETE, in order */
+  readonly hold_recipes: readonly string[];
+  /** producer inputs and sections that are present but not typed or interpreted here: HOLD */
+  readonly unvalidated_inputs: readonly string[];
+}
+
 export interface LoadedP5Profile {
+  /** the bounded verdict: never adoptable, never QV-1 */
+  readonly intake: P5IntakeVerdict;
   readonly profile: P5WorkshopOpeningProfile;
   /** SHA-256 of the exact raw bytes: the identity an adoption would pin */
   readonly raw_sha256: string;
@@ -140,6 +163,218 @@ export function deriveP5HandlingDurationSource(
       .join(" | "),
   };
 }
+
+/**
+ * The ORIGINAL authored facts of this one qualification profile, pinned exactly: the identities, the original timing and physical
+ * premises, the starting chronology and ledger, the Q13 declaration's author, source, act and digest, and the ancestry (the original E and
+ * the v4 ancestor, by digest). They are the values BLUE verified in the original E and the amended source draft; the custody tests pin
+ * them against those very bytes. A source that changes any of them (a different clock origin, floor, physical pin, author, statement or
+ * ancestor) is another source, not this profile, and is refused: it cannot be offered as the adopted identity.
+ */
+export const P5_ORIGINAL_PINS = Object.freeze({
+  profile_id: "workshop-opening-p5-glassbell-v1",
+  identity: Object.freeze({
+    world: "p5-qualification-workshop-world",
+    locus: "p5-workshop-bay",
+    pc_slot: P5_WORKSHOP_PC_ID,
+    institution: "p5-workshop-institution",
+    release_office: "p5-workshop-release-keeper",
+    holder: "p5-workshop-release-holder",
+    demand: "p5-workshop-bracket-job",
+    operation: "request:p5-workshop-bracket-job",
+    conserved_reference: "durable:request:p5-workshop-bracket-job",
+  }),
+  clock_unit: "b3-qualification-in-world-second-v1",
+  clock_origin: 0,
+  timing: Object.freeze({
+    id: "p5-one-bracket-handling-span-v1",
+    coarse_context_band: "BRIEF_STATIONARY_ONE_OBJECT_HANDLING",
+    reference_start: 0,
+    reference_end: 5,
+    D: 5,
+    floor: 3,
+    beats: Object.freeze([
+      Object.freeze([0, 2]),
+      Object.freeze([2, 3]),
+      Object.freeze([3, 5]),
+    ] as const),
+    physical_pins: Object.freeze({
+      reach_cm: 25,
+      mass_g: 180,
+      longest_edge_cm: 10,
+      free_hands_used: 1,
+      stationary: true,
+      latch_or_tool: false,
+      material_counterparty: false,
+    }),
+  }),
+  production_start: Object.freeze({
+    request_key: "economy/request/request:p5-workshop-bracket-job",
+    reserve_id: "p5-workshop-bracket-stock",
+    completion_at: 600,
+    output_class: "bracket",
+    output_condition: "finished",
+  }),
+  ledger: Object.freeze({
+    ledger_id: "p5-workshop-local-demand-ledger",
+    unit_class: "HUMAN_WORKSHOP_STAFF",
+    bounded_unit_ids: Object.freeze(["p5-workshop-local-demand-carrier"]),
+  }),
+  q13: Object.freeze({
+    author: "Sovereign, creator of Immortalis",
+    original_source_id: "p5-workshop-original-founding-stipulations-v1",
+    governing_order_id: "p5-workshop-opening-order-v1",
+    author_act:
+      "https://github.com/gamerelninorex-bit/Immortalis/issues/124#issuecomment-7600332001",
+    author_act_form:
+      "BLUE transcription of affirmative Sovereign chat approval, not a signed digital message",
+    /** SHA-256 of the exact UTF-8 bytes of the authored workforce declaration */
+    declaration_sha256: "30dbf748d279ea73f51e7c41b79cf7e9a1afb5224d449cbf0d442cbe9335b59a",
+  }),
+  ancestry: Object.freeze({
+    original_e_file: "workshop-opening-p5-glassbell-v1-candidate.json",
+    original_e_bytes: 67668,
+    original_e_sha256: "39b1dd897a7be2f19cd97507a4705750f645a5c78af1a46159a4b3de154c27ac",
+    v4_ancestor_profile: "workshop-opening-glassbell-v4",
+    v4_ancestor_sha256: "cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+  }),
+});
+
+function pinChecks(p: P5WorkshopOpeningProfile): P5LoadRefusal[] {
+  const out: P5LoadRefusal[] = [];
+  const pins = P5_ORIGINAL_PINS;
+  const changed = (ok: boolean, what: string, path: string) => {
+    if (!ok)
+      out.push(
+        R("ORIGINAL_PIN_CHANGED", `${what}: this is not the original source's premise`, path),
+      );
+  };
+  changed(p.profile_id === pins.profile_id, "the profile identity", "profile_id");
+  for (const [k, v] of Object.entries(pins.identity))
+    changed(
+      (p.identity as Record<string, string>)[k] === v,
+      `the identity's ${k}`,
+      `identity.${k}`,
+    );
+  const t = p.static_exact[3].value;
+  const tp = pins.timing;
+  const at = (x: { unit: string; value: number }) => x.unit === pins.clock_unit;
+  changed(
+    t.id === tp.id &&
+      t.clock_unit === pins.clock_unit &&
+      t.coarse_context_band === tp.coarse_context_band,
+    "the timing's identity, clock unit or context band",
+    "static_exact[3]",
+  );
+  changed(
+    at(t.reference_start) &&
+      at(t.reference_end) &&
+      at(t.D) &&
+      at(t.floor) &&
+      t.reference_start.value === tp.reference_start &&
+      t.reference_end.value === tp.reference_end &&
+      t.D.value === tp.D &&
+      t.floor.value === tp.floor,
+    "the timing's reference span, D or floor",
+    "static_exact[3]",
+  );
+  changed(
+    t.authored_beats.length === tp.beats.length &&
+      t.authored_beats.every(
+        (b, i) =>
+          at(b.from) &&
+          at(b.to) &&
+          b.from.value === tp.beats[i]![0] &&
+          b.to.value === tp.beats[i]![1],
+      ),
+    "the authored beats",
+    "static_exact[3].authored_beats",
+  );
+  changed(
+    canonicalEqual(t.physical_pins, tp.physical_pins),
+    "the physical premises",
+    "static_exact[3].physical_pins",
+  );
+  const inputs = p.producer_original_inputs;
+  changed(
+    inputs.chronology.time.unit === pins.clock_unit &&
+      inputs.chronology.time.value === pins.clock_origin,
+    "the starting chronology",
+    "producer_original_inputs.chronology",
+  );
+  const ps = inputs.production_start;
+  changed(
+    ps.request_key === pins.production_start.request_key &&
+      ps.reserve_id === pins.production_start.reserve_id &&
+      ps.completion_at.unit === pins.clock_unit &&
+      ps.completion_at.value === pins.production_start.completion_at &&
+      ps.transformation.output_class === pins.production_start.output_class &&
+      ps.transformation.output_condition === pins.production_start.output_condition,
+    "the production start",
+    "producer_original_inputs.production_start",
+  );
+  const ledger = inputs.population_ledger;
+  changed(
+    ledger.ledger_id === pins.ledger.ledger_id &&
+      ledger.unit_class === pins.ledger.unit_class &&
+      ledger.point.unit === pins.clock_unit &&
+      ledger.point.value === pins.clock_origin &&
+      JSON.stringify(ledger.units.map((u) => u.unit_id).sort()) ===
+        JSON.stringify(pins.ledger.bounded_unit_ids),
+    "the bounded workforce ledger",
+    "producer_original_inputs.population_ledger",
+  );
+  const q = p.q13_adoption_input;
+  changed(
+    q.author === pins.q13.author &&
+      q.original_source_id === pins.q13.original_source_id &&
+      q.governing_order_id === pins.q13.governing_order_id &&
+      q.author_act === pins.q13.author_act &&
+      q.author_act_form === pins.q13.author_act_form &&
+      q.source_ancestor_sha256 === pins.ancestry.original_e_sha256,
+    "the Q13 declaration's author, source, act or ancestor",
+    "q13_adoption_input",
+  );
+  changed(
+    sha256Bytes(new TextEncoder().encode(inputs.workforce_scope.scope.statement)) ===
+      pins.q13.declaration_sha256,
+    "the authored workforce declaration (its digest)",
+    "producer_original_inputs.workforce_scope.scope.statement",
+  );
+  const e = p.provenance.original_E;
+  changed(
+    e.file === pins.ancestry.original_e_file &&
+      e.bytes === pins.ancestry.original_e_bytes &&
+      e.sha256 === pins.ancestry.original_e_sha256 &&
+      p.provenance.ancestor_profile === pins.ancestry.v4_ancestor_profile &&
+      p.provenance.ancestor_sha256 === pins.ancestry.v4_ancestor_sha256,
+    "the original ancestry (the original E and the v4 ancestor, by digest)",
+    "provenance",
+  );
+  return out;
+}
+
+/** the producer inputs and sections the successor carries key-set-only: present, never typed or interpreted here (HOLD, never QV-1) */
+const P5_UNTYPED_PRODUCER_INPUTS = [
+  "chalk_source",
+  "expected_workforce_case",
+  "demand",
+  "demand_terms",
+  "reserve",
+  "institution",
+  "institution_original_source_binding",
+  "offices",
+  "scopes",
+  "card_locator",
+  "example_player_posture",
+  "actual_actor_source",
+  "expected_actor_job",
+] as const;
+const P5_UNTYPED_SECTIONS = [
+  "expected_scenario",
+  "build_prerequisites",
+  "signer_and_original_receipt_requirements",
+] as const;
 
 const TEMPLATE = /\{[A-Z0-9_]+\}/u;
 
@@ -374,9 +609,7 @@ function crossChecks(p: P5WorkshopOpeningProfile): P5LoadRefusal[] {
       );
     if (t.floor.value > t.D.value)
       out.push(R("TIMING_INVALID", "D is below the diegetic floor", "static_exact[3].floor"));
-    const chronology = p.producer_original_inputs.chronology as
-      { time?: { unit?: unknown } } | undefined;
-    if (chronology?.time?.unit !== t.clock_unit)
+    if (p.producer_original_inputs.chronology.time.unit !== t.clock_unit)
       out.push(
         R(
           "TIMING_INVALID",
@@ -395,40 +628,30 @@ function crossChecks(p: P5WorkshopOpeningProfile): P5LoadRefusal[] {
       ),
     );
 
-  // the bounded ledger: the authored ledger input is the one the Q13 input bounds
-  const ledger = EstablishLedgerInputSchema.safeParse(p.producer_original_inputs.population_ledger);
-  if (!ledger.success)
+  // the bounded ledger: the authored ledger input (typed natively by the schema) is the one the Q13 input bounds
+  const ledger = p.producer_original_inputs.population_ledger;
+  const unitIds = ledger.units.map((u) => u.unit_id).sort();
+  if (
+    populationLedgerKey(ledger.ledger_id) !== q.ledger_slot ||
+    ledger.world_id !== id.world ||
+    ledger.locus_id !== id.locus ||
+    JSON.stringify(unitIds) !== JSON.stringify(q.bounded_unit_ids)
+  )
     out.push(
       R(
         "LEDGER_DISAGREES",
-        "the authored population ledger is not a native ledger establishment",
+        "the authored ledger is not the exact ledger slot, locality and unit identities the Q13 input bounds",
+        "q13_adoption_input",
+      ),
+    );
+  if (unitIds.includes(id.pc_slot))
+    out.push(
+      R(
+        "LEDGER_DISAGREES",
+        "the PC is a counted unit of the bounded ledger",
         "producer_original_inputs.population_ledger",
       ),
     );
-  else {
-    const unitIds = ledger.data.units.map((u) => u.unit_id).sort();
-    if (
-      populationLedgerKey(ledger.data.ledger_id) !== q.ledger_slot ||
-      ledger.data.world_id !== id.world ||
-      ledger.data.locus_id !== id.locus ||
-      JSON.stringify(unitIds) !== JSON.stringify(q.bounded_unit_ids)
-    )
-      out.push(
-        R(
-          "LEDGER_DISAGREES",
-          "the authored ledger is not the exact ledger slot, locality and unit identities the Q13 input bounds",
-          "q13_adoption_input",
-        ),
-      );
-    if (unitIds.includes(id.pc_slot))
-      out.push(
-        R(
-          "LEDGER_DISAGREES",
-          "the PC is a counted unit of the bounded ledger",
-          "producer_original_inputs.population_ledger",
-        ),
-      );
-  }
   return out;
 }
 
@@ -483,6 +706,101 @@ function recipeChecks(p: P5WorkshopOpeningProfile): P5LoadRefusal[] {
         );
     }
   }
+  // Package A's typed recipe contracts (each is the exact write set and predecessor ids, never prose): Q01 (the static world and locus),
+  // Q07 (the PC-source binding recipe: the original PC's binding, custody and standing ledger, all of THIS PC) and Q13 (below)
+  const byId = new Map(p.producer_original_recipes.map((r) => [r.id, r] as const));
+  const sameWrites = (
+    actual: readonly { owner: string; facet: string; kind: string; slot: string }[],
+    expected: readonly { owner: string; facet: string; kind: string; slot: string }[],
+  ) => actual.length === expected.length && expected.every((e, i) => canonicalEqual(actual[i], e));
+  const predecessors = (
+    recipe: { requires: readonly string[] } | undefined,
+    ids: readonly string[],
+  ) => recipe !== undefined && ids.every((id, i) => recipe.requires[i] === id);
+  const q01 = byId.get("Q01");
+  if (
+    !q01 ||
+    !sameWrites(q01.writes, [
+      {
+        owner: "world_state",
+        facet: "world_profile",
+        kind: "world_profile",
+        slot: p.static_exact[0].key,
+      },
+      {
+        owner: "world_state",
+        facet: "world_locus",
+        kind: "world_locus",
+        slot: p.static_exact[1].key,
+      },
+    ])
+  )
+    out.push(
+      R(
+        "RECIPE_CONTRACT_INCOMPLETE",
+        "Q01 is not exactly the publication of the two static source keys (world profile, then locus)",
+        "producer_original_recipes.Q01",
+      ),
+    );
+  const pc = p.identity.pc_slot;
+  const q07 = byId.get("Q07");
+  if (
+    !q07 ||
+    !sameWrites(q07.writes, [
+      {
+        owner: "referee_adjudication_kernel",
+        facet: "referee_provenance",
+        kind: "referee_decision",
+        slot: "referee/{IR_DECISION}/decision",
+      },
+      {
+        owner: "pc_existence",
+        facet: "standing_instruction_ledger",
+        kind: "pc_standing_instruction_ledger_version",
+        slot: pcStandingLedgerVersionKey(pc, 1),
+      },
+      {
+        owner: "pc_existence",
+        facet: "standing_instruction_ledger",
+        kind: "pc_standing_instruction_ledger_head",
+        slot: pcStandingLedgerHeadKey(pc),
+      },
+      {
+        owner: "role_registry",
+        facet: "player_character_binding",
+        kind: "player_character_binding",
+        slot: PLAYER_CHARACTER_BINDING_KEY,
+      },
+      {
+        owner: "referee_adjudication_kernel",
+        facet: "referee_provenance",
+        kind: "referee_decision",
+        slot: "referee/{PLACEMENT_DECISION}/decision",
+      },
+      {
+        owner: "world_state",
+        facet: "world_fallback_physical_entity",
+        kind: "world_pc_locus_custody",
+        slot: worldPcLocusCustodyKey(pc),
+      },
+    ]) ||
+    !predecessors(q07, ["Q04", "Q06"])
+  )
+    out.push(
+      R(
+        "PC_SOURCE_RECIPE_INVALID",
+        "the PC-source binding recipe (Q07) is missing or does not bind THIS PC's original binding, custody and standing ledger, after Q04 and Q06",
+        "producer_original_recipes.Q07",
+      ),
+    );
+  if (p.producer_original_inputs.actual_original_pc_source.pc_id !== pc)
+    out.push(
+      R(
+        "PC_SOURCE_RECIPE_INVALID",
+        "the PC-source binding recipe names another PC than the identity's",
+        "producer_original_inputs.actual_original_pc_source.pc_id",
+      ),
+    );
   // Q13: exactly the ratified pair, on exactly the two slots, under the registered rule's identity
   const q13 = p.producer_original_recipes.find((r) => r.id === "Q13");
   const scopeKey = popWorkforceScopeKey(p.identity.world, p.identity.locus);
@@ -502,7 +820,9 @@ function recipeChecks(p: P5WorkshopOpeningProfile): P5LoadRefusal[] {
     groups[1]!.facet !== "population_pc_occupancy" ||
     q13.writes.length !== 2 ||
     q13.writes[0]!.slot !== scopeKey ||
-    q13.writes[1]!.slot !== repKey
+    q13.writes[1]!.slot !== repKey ||
+    !predecessors(q13, ["Q01", "Q06", "Q07", "Q09"]) ||
+    !predecessors(groups[0], ["Q01", "Q06", "Q07", "Q09"])
   )
     out.push(
       R(
@@ -605,7 +925,6 @@ export function loadP5WorkshopProfile(bytes: Uint8Array): P5LoadResult {
   const p = parsed.data;
   // every key-set-only section must be PRESENT (an absent section is not an empty one)
   const missing = [
-    "provenance",
     "expected_scenario",
     "build_prerequisites",
     "signer_and_original_receipt_requirements",
@@ -613,12 +932,27 @@ export function loadP5WorkshopProfile(bytes: Uint8Array): P5LoadResult {
   const refusals = [
     ...missing.map((k) => R("SCHEMA_INVALID", "a required section is absent", k)),
     ...crossChecks(p),
+    ...pinChecks(p),
     ...recipeChecks(p),
   ];
   if (refusals.length > 0) return { ok: false, refusals };
+  const typed = ["Q01", "Q07", "Q13"];
   return {
     ok: true,
     value: {
+      intake: {
+        verdict: "BOUNDED_INTAKE_QV1_HOLD",
+        adoptable: false,
+        qv1: "HOLD",
+        typed_recipes: typed,
+        hold_recipes: p.producer_original_recipes
+          .map((r) => r.id)
+          .filter((id) => !typed.includes(id)),
+        unvalidated_inputs: [
+          ...P5_UNTYPED_PRODUCER_INPUTS.map((k) => `producer_original_inputs.${k}`),
+          ...P5_UNTYPED_SECTIONS,
+        ],
+      },
       profile: p,
       raw_sha256: sha256Bytes(bytes),
       timing: deriveP5HandlingDurationSource(p),
@@ -636,63 +970,12 @@ export function loadP5WorkshopProfile(bytes: Uint8Array): P5LoadResult {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Adoption: the EMPTY table, and the identity that exists only for a row.
+// Adoption: the EMPTY table lives in the commit perimeter (the one trust root); it is only named here.
 // ---------------------------------------------------------------------------------------------
 
-/**
- * One adopted P5 profile: the exact id and raw digest of the adopted bytes, the author and source of the adoption, the pinned signer
- * key and the Q13 bindings. A row exists only by a separate adoption act that is NOT part of Package A.
- */
-export interface P5AdoptionRow {
-  readonly profile_id: string;
-  readonly raw_sha256: string;
-  readonly author: string;
-  readonly source: string;
-  /** the lowercase SHA-256 of the adopted signer's SPKI DER */
-  readonly signer_key_id: string;
-  readonly pc_id: string;
-  readonly locality: { readonly world_id: string; readonly locus_id: string };
-  readonly ledger_slot: string;
-  readonly bounded_unit_ids: readonly string[];
-  readonly declaration_statement: string;
-}
-
-/** EMPTY. A profile is adopted only by an explicit, separately authorized act that adds a row here; this build adds none. */
-export const P5_ADOPTION_TABLE: readonly P5AdoptionRow[] = Object.freeze([]);
-
-/** the campaign identity an adopted row fixes: never a `fixture:` identity, and yielded only by a row */
-export const p5AdoptedCampaignId = (row: P5AdoptionRow): string =>
-  `${P5_ADOPTED_CAMPAIGN_PREFIX}${row.profile_id}:${row.raw_sha256}`;
-
-/** the row of an adopted campaign identity, or undefined: with an empty table there is none, for any identity */
-export function p5AdoptionForCampaign(
-  campaignId: string,
-  table: readonly P5AdoptionRow[] = P5_ADOPTION_TABLE,
-): P5AdoptionRow | undefined {
-  return table.find((row) => p5AdoptedCampaignId(row) === campaignId);
-}
-
-export const p5BindingOf = (row: P5AdoptionRow): P5Q13Binding => ({
-  campaign_id: p5AdoptedCampaignId(row),
-  profile_sha256: row.raw_sha256,
-  premises: {
-    locality: row.locality,
-    pc_id: row.pc_id,
-    required_ledger_key: row.ledger_slot,
-    bounded_unit_ids: row.bounded_unit_ids,
-  },
-  declaration: { statement: row.declaration_statement },
-});
-
-/**
- * The adoption-gated production composition: the admission of an adopted opening, or undefined when no adopted row names the campaign.
- * Nothing calls it, and the table is empty, so it yields nothing for every identity; a caller that gets undefined for a P5-bound
- * identity has no admission, and the commit core's perimeter refuses every group of such a campaign.
- */
-export function p5AdoptedAdmissionFor(
-  campaignId: string,
-  table: readonly P5AdoptionRow[] = P5_ADOPTION_TABLE,
-): WriteAdmission | undefined {
-  const row = p5AdoptionForCampaign(campaignId, table);
-  return row ? p5Q13AdoptedAdmission(p5BindingOf(row)) : undefined;
-}
+export {
+  P5_ADOPTION_TABLE,
+  p5AdoptedCampaignId,
+  p5AdoptionForCampaign,
+  type P5AdoptionRow,
+} from "../commit/p5-perimeter.ts";

@@ -1,10 +1,12 @@
 import type { CommitGroup } from "@immortalis/contracts";
+import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { isP5Q13OriginalPopulationRule } from "../owners/p5-q13-rule.ts";
 import { reject, type Rejection } from "../owners/rejection.ts";
 import type { AdmissionHistory, CampaignState } from "./campaign-core.ts";
 
 /**
- * P5 Package A — the mandatory campaign-binding perimeter of the original Q13 Population publications.
+ * P5 Package A — the mandatory campaign-binding perimeter of the original Q13 Population publications, and the ONE trust root of who may
+ * be bound to it.
  *
  * Why it lives in the commit core's own validation, not in the optional admission: the core calls it for a live commit AND for every
  * replayed entry, at the actual prestate, BEFORE the owner registry, the admission and any extension early return, so an absent
@@ -12,8 +14,20 @@ import type { AdmissionHistory, CampaignState } from "./campaign-core.ts";
  *  - whether a campaign is P5-bound is read from the core's own immutable campaign identity (`state.campaign_id`), never from a group;
  *  - the verifier a bound campaign needs is carried by the trusted composition (a module-private marker), never by a group or a flag.
  *
+ * Who may be bound (the trust root, all in this module so that nothing outside it can mint trust):
+ *  - an ADOPTED campaign (`p5-opening:` identity) is bound only through the frozen `P5_ADOPTION_TABLE` (exported to be read, never to be
+ *    extended: the array is frozen and no function here takes another table). No function here,
+ *    and none anywhere, takes a row, a table or a binding from a caller and returns an adopted trust: the binding of an adopted campaign
+ *    is derived from the table's own row by the campaign id alone, and the table is EMPTY in this build, so every adopted identity is
+ *    refused by the perimeter itself;
+ *  - a FIXTURE campaign (`fixture:p5-q13:` identity) is bound only through a verified, labelled, noncanonical fixture envelope; it can
+ *    never name an adopted identity and an adopted identity can never carry a fixture envelope;
+ *  - a verifier exists only if `issueP5Q13Verifier` issued it (a module-private registry), and a marker can be attached only for an issued
+ *    verifier, so a hand-built verifier, a copied marker or a verifier issued for another identity attaches nowhere.
+ *
  * Fail closed, never a generic fallback:
  *  - a P5-BOUND campaign whose admission carries no verifier for THIS campaign refuses every group;
+ *  - an ADOPTED identity with no row in the table refuses every group (the empty table denies every production case);
  *  - a group citing the P5 rule outside a bound campaign with its verifier refuses, so the citation can never be borrowed;
  *  - inside a bound campaign the two protected slots are written only by the P5 pair and only by the exact original derivation,
  *    so a foreign rule (CPAA, OPTION_A_V9, anything) on either slot is refused from genesis.
@@ -28,16 +42,158 @@ export const isP5BoundCampaignId = (campaignId: string): boolean =>
   campaignId.startsWith(P5_ADOPTED_CAMPAIGN_PREFIX) ||
   campaignId.startsWith(P5_FIXTURE_CAMPAIGN_PREFIX);
 
+// ---------------------------------------------------------------------------------------------
+// The binding, and the verified fixture envelope.
+// ---------------------------------------------------------------------------------------------
+
+/** the stamp of a noncanonical fixture envelope: never an authentication of anything, only a label that cannot be mistaken for evidence */
+export const P5_Q13_FIXTURE_ENVELOPE_KIND = "P5_Q13_FIXTURE_NONCANONICAL_ENVELOPE_V1";
+
+/**
+ * The verified FIXTURE-ONLY envelope of the original inputs. It states, for a labelled disposable campaign only, that the exact
+ * original input below is the one the fixture composition is bound to and that the only phase evidence is the CONDITIONAL vacancy of the
+ * later-phase keys at the cut. It is neither authenticated, original nor qualifying: it can never be attached to an adopted identity.
+ */
+export interface P5Q13FixtureEnvelope {
+  readonly kind: typeof P5_Q13_FIXTURE_ENVELOPE_KIND;
+  readonly campaign_id: string;
+  /** SHA-256 of the canonical original input the envelope covers (verified at issuance) */
+  readonly input_sha256: string;
+  readonly phase_evidence: "FIXTURE_CONDITIONAL_LATER_PHASE_KEYS_VACANT";
+  readonly qualifies: false;
+}
+
+/**
+ * The premises and declaration a binding fixes, in the commit core's own vocabulary (the accounting kernel is never named in this directory:
+ * these are structurally the kernel's `premises` and `declaration` arguments, and the producer hands them to it unchanged).
+ */
+export interface P5BoundPremises {
+  readonly locality: { readonly world_id: string; readonly locus_id: string };
+  readonly pc_id: string;
+  /** the one required Population ledger slot, `population/<ledger_id>/ledger` */
+  readonly required_ledger_key: string;
+  /** the exact unit identities the required ledger must hold: non-empty, sorted, unique, and never the PC's */
+  readonly bounded_unit_ids: readonly string[];
+}
+export interface P5BoundDeclaration {
+  readonly statement: string;
+}
+
+/** What a P5-bound campaign binds for the original Q13 publications. Immutable; never taken from a group. */
+export interface P5Q13Binding {
+  readonly campaign_id: string;
+  /** SHA-256 of the adopted profile's raw bytes: identity input only */
+  readonly profile_sha256: string;
+  readonly premises: P5BoundPremises;
+  readonly declaration: P5BoundDeclaration;
+  /**
+   * The keys of every LATER phase (release, acceptance, possession, occupancy, the production start) that the original opening cut
+   * requires to be still vacant. Pinned (as version 0) in every original group, so a phase that advanced is a stale read.
+   */
+  readonly later_phase_keys: readonly string[];
+  /** present ONLY on a fixture binding; verified at issuance; an adopted binding never carries one */
+  readonly fixture_envelope?: P5Q13FixtureEnvelope;
+}
+
+/** the canonical original input a binding fixes: exactly what an envelope's digest covers */
+export const p5Q13InputDigest = (binding: P5Q13Binding): string =>
+  sha256Canonical({
+    campaign_id: binding.campaign_id,
+    profile_sha256: binding.profile_sha256,
+    premises: binding.premises,
+    statement: binding.declaration.statement,
+    later_phase_keys: binding.later_phase_keys,
+  });
+
+/** the labelled envelope of a FIXTURE binding (refused at issuance for any other identity) */
+export const p5Q13FixtureEnvelopeFor = (
+  binding: Omit<P5Q13Binding, "fixture_envelope">,
+): P5Q13FixtureEnvelope => ({
+  kind: P5_Q13_FIXTURE_ENVELOPE_KIND,
+  campaign_id: binding.campaign_id,
+  input_sha256: p5Q13InputDigest(binding),
+  phase_evidence: "FIXTURE_CONDITIONAL_LATER_PHASE_KEYS_VACANT",
+  qualifies: false,
+});
+
+// ---------------------------------------------------------------------------------------------
+// Adoption: the EMPTY, module-private table and the binding a row (alone) fixes.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * One adopted P5 profile: the exact id and raw digest of the adopted bytes, the author and source of the adoption, the pinned signer
+ * key and the Q13 bindings. A row exists only by a separate adoption act that is NOT part of Package A.
+ */
+export interface P5AdoptionRow {
+  readonly profile_id: string;
+  readonly raw_sha256: string;
+  readonly author: string;
+  readonly source: string;
+  /** the lowercase SHA-256 of the adopted signer's SPKI DER */
+  readonly signer_key_id: string;
+  readonly pc_id: string;
+  readonly locality: { readonly world_id: string; readonly locus_id: string };
+  readonly ledger_slot: string;
+  readonly bounded_unit_ids: readonly string[];
+  readonly declaration_statement: string;
+  readonly later_phase_keys: readonly string[];
+}
+
+/** EMPTY. A profile is adopted only by an explicit, separately authorized act that adds a row here; this build adds none. */
+export const P5_ADOPTION_TABLE: readonly P5AdoptionRow[] = Object.freeze([]);
+
+/** the campaign identity an adopted row fixes: never a `fixture:` identity, and yielded only by a row */
+export const p5AdoptedCampaignId = (row: P5AdoptionRow): string =>
+  `${P5_ADOPTED_CAMPAIGN_PREFIX}${row.profile_id}:${row.raw_sha256}`;
+
+/** the row of an adopted campaign identity, or undefined: with an empty table there is none, for any identity. No table is ever a parameter. */
+export function p5AdoptionForCampaign(campaignId: string): P5AdoptionRow | undefined {
+  return P5_ADOPTION_TABLE.find((row) => p5AdoptedCampaignId(row) === campaignId);
+}
+
+const bindingOfRow = (row: P5AdoptionRow): P5Q13Binding => ({
+  campaign_id: p5AdoptedCampaignId(row),
+  profile_sha256: row.raw_sha256,
+  premises: {
+    locality: row.locality,
+    pc_id: row.pc_id,
+    required_ledger_key: row.ledger_slot,
+    bounded_unit_ids: row.bounded_unit_ids,
+  },
+  declaration: { statement: row.declaration_statement },
+  later_phase_keys: row.later_phase_keys,
+});
+
+/**
+ * The binding of an ADOPTED campaign, derived from the table's own row by the identity alone; undefined when no row names it (always,
+ * while the table is empty). The input is a string, which carries no trust: there is no row, table or binding parameter anywhere.
+ */
+export function p5AdoptedBindingFor(campaignId: string): P5Q13Binding | undefined {
+  const row = p5AdoptionForCampaign(campaignId);
+  return row ? bindingOfRow(row) : undefined;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Verifiers: issued only here, attached only when issued.
+// ---------------------------------------------------------------------------------------------
+
 export type P5PerimeterReason =
   | "P5_CAMPAIGN_VERIFIER_MISSING"
+  | "P5_CAMPAIGN_NOT_ADOPTED"
   | "P5_RULE_OUTSIDE_QUALIFYING_CAMPAIGN"
   | "P5_RULE_OUTSIDE_PROTECTED_SLOTS"
   | "P5_PROTECTED_SLOT_FOREIGN_WRITE"
-  | "P5_ORIGINAL_DERIVATION_REFUSED";
+  | "P5_ORIGINAL_DERIVATION_REFUSED"
+  | "P5_ORIGINAL_PHASE_EVIDENCE_UNAVAILABLE";
+
+export type P5VerifierOrigin = "ADOPTED_ROW" | "FIXTURE_NONCANONICAL";
 
 /** What a bound campaign's composition supplies: its identity, the two protected slots and the judge of an exact original publication. */
 export interface P5Q13Verifier {
   readonly campaign_id: string;
+  readonly origin: P5VerifierOrigin;
+  /** SHA-256 of the canonical original input this verifier was issued for */
+  readonly input_sha256: string;
   readonly scope_key: string;
   readonly representation_key: string;
   /** pure: judges a group that cites the P5 rule and writes a protected slot, at the exact prestate it is given */
@@ -49,11 +205,51 @@ export interface P5Q13Verifier {
 }
 
 const marker = Symbol("P5 Q13 original-population verifier");
+/** every verifier this module issued: nothing else can be attached */
+const issued = new WeakSet<object>();
 
-/** TRUSTED COMPOSITION ONLY (never exported from the package): attaches the verifier to an admission, non-enumerably and frozen. */
+/**
+ * Issues the verifier of a binding, or THROWS. An adopted identity is issued only for the table's own row, and only for the binding that
+ * row fixes (never one a caller built or altered); a fixture identity only for a binding carrying a verified, matching, labelled fixture
+ * envelope; anything else, and an adopted identity with a fixture envelope, is refused. With the table empty no adopted verifier exists.
+ */
+export function issueP5Q13Verifier(
+  binding: P5Q13Binding,
+  parts: Pick<P5Q13Verifier, "scope_key" | "representation_key" | "judge">,
+): P5Q13Verifier {
+  let origin: P5VerifierOrigin;
+  if (binding.campaign_id.startsWith(P5_ADOPTED_CAMPAIGN_PREFIX)) {
+    const fixed = p5AdoptedBindingFor(binding.campaign_id);
+    if (!fixed)
+      throw new Error("no adopted profile row names this P5 opening identity: nothing is bound");
+    if (!canonicalEqual(fixed, binding) || binding.fixture_envelope !== undefined)
+      throw new Error("the binding is not the one the adopted row fixes");
+    origin = "ADOPTED_ROW";
+  } else if (binding.campaign_id.startsWith(P5_FIXTURE_CAMPAIGN_PREFIX)) {
+    const envelope = binding.fixture_envelope;
+    if (
+      !envelope ||
+      !canonicalEqual(envelope, p5Q13FixtureEnvelopeFor(binding)) ||
+      envelope.campaign_id !== binding.campaign_id
+    )
+      throw new Error("a fixture binding needs its own verified, labelled fixture envelope");
+    origin = "FIXTURE_NONCANONICAL";
+  } else throw new Error("the campaign identity is not a P5-bound identity");
+  const verifier: P5Q13Verifier = Object.freeze({
+    campaign_id: binding.campaign_id,
+    origin,
+    input_sha256: p5Q13InputDigest(binding),
+    ...parts,
+  });
+  issued.add(verifier);
+  return verifier;
+}
+
+/** TRUSTED COMPOSITION ONLY: attaches an ISSUED verifier to an admission, non-enumerably and frozen. Anything not issued here throws. */
 export function withP5Q13Verifier<T extends object>(admission: T, verifier: P5Q13Verifier): T {
+  if (!issued.has(verifier)) throw new Error("only a verifier issued by the P5 perimeter attaches");
   Object.defineProperty(admission, marker, {
-    value: Object.freeze({ ...verifier }),
+    value: verifier,
     enumerable: false,
     writable: false,
     configurable: false,
@@ -63,10 +259,11 @@ export function withP5Q13Verifier<T extends object>(admission: T, verifier: P5Q1
 
 export function p5Q13VerifierOf(admission: unknown): P5Q13Verifier | undefined {
   if (typeof admission !== "object" || admission === null) return undefined;
-  return (admission as { readonly [marker]?: P5Q13Verifier })[marker];
+  const verifier = (admission as { readonly [marker]?: P5Q13Verifier })[marker];
+  return verifier !== undefined && issued.has(verifier) ? verifier : undefined;
 }
 
-/** carries the verifier of `from` (if any) onto a wrapper built from it, so an admission wrapper can neither drop nor invent one */
+/** carries the verifier of `from` (if any) onto a wrapper built from it: a wrapper can neither drop nor invent one */
 export function carryP5Q13Verifier<T extends object>(from: unknown, to: T): T {
   const verifier = p5Q13VerifierOf(from);
   return verifier === undefined ? to : withP5Q13Verifier(to, verifier);
@@ -88,8 +285,24 @@ export function p5PerimeterViolation(
   const cites = isP5Q13OriginalPopulationRule(group.rule);
   const bound = isP5BoundCampaignId(state.campaign_id);
   if (!bound && !cites) return null;
+  // an adopted identity is bound only by a row of the (empty) table: no verifier, marker or composition can stand in for one
+  if (
+    state.campaign_id.startsWith(P5_ADOPTED_CAMPAIGN_PREFIX) &&
+    p5AdoptionForCampaign(state.campaign_id) === undefined
+  )
+    return refuse(
+      "P5_CAMPAIGN_NOT_ADOPTED",
+      "no adopted profile row names this P5 opening identity: nothing is admitted",
+    );
   const verifier = p5Q13VerifierOf(admission);
-  const qualified = bound && verifier !== undefined && verifier.campaign_id === state.campaign_id;
+  const qualified =
+    bound &&
+    verifier !== undefined &&
+    verifier.campaign_id === state.campaign_id &&
+    verifier.origin ===
+      (state.campaign_id.startsWith(P5_ADOPTED_CAMPAIGN_PREFIX)
+        ? "ADOPTED_ROW"
+        : "FIXTURE_NONCANONICAL");
   if (bound && !qualified)
     return refuse(
       "P5_CAMPAIGN_VERIFIER_MISSING",

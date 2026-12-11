@@ -1,0 +1,1679 @@
+{
+  "packet_format": "immortalis-p5-source-candidate-exchange-v1",
+  "profile_id": "workshop-opening-p5-glassbell-v1",
+  "campaign_class": "QUALIFICATION",
+  "disposable_only": true,
+  "status": "EXECUTION_SOURCE_DRAFT_NOT_ADOPTED_NOT_QV1_PASS",
+  "encoding": "UTF-8 without BOM. Two-space JSON indentation. LF. One trailing LF. Hash exact file bytes.",
+  "provenance": {
+    "main": "1d734c68b36b64bbb3e7cbe19e7a53aa64d8b223",
+    "ancestor_profile": "workshop-opening-glassbell-v4",
+    "ancestor_blob": "559bde2291267d5d944c12949cb34b058545e8de",
+    "ancestor_sha256": "cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+    "baseline_catalogue_sha256": "1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f",
+    "authority": {
+      "C1_C2": "42c20af901e081739818c15b0e4ac435@2026-12-04T06:54:40.838Z",
+      "P5_A_B": "42c20af901e0812bae8dd26149ce0545@2026-12-04T01:21:48.455Z",
+      "RED_A_H": "42c20af901e081479e30d39815e800d6@2026-12-04T06:36:11.931Z",
+      "QV1": "42120af901e0811ca412e09374ae5c18@2026-11-23T11:42:34.802Z"
+    }
+  },
+  "identity": {
+    "world": "p5-qualification-workshop-world",
+    "locus": "p5-workshop-bay",
+    "pc_slot": "pc-p5-workshop-visitor",
+    "institution": "p5-workshop-institution",
+    "release_office": "p5-workshop-release-keeper",
+    "holder": "p5-workshop-release-holder",
+    "demand": "p5-workshop-bracket-job",
+    "operation": "request:p5-workshop-bracket-job",
+    "conserved_reference": "durable:request:p5-workshop-bracket-job",
+    "release_key": "gip/workshop-pickup-release/p5-qualification-workshop-world/request:p5-workshop-bracket-job",
+    "accepted_key": "world/p5-qualification-workshop-world/entity/durable:request:p5-workshop-bracket-job",
+    "possession_key": "world/p5-qualification-workshop-world/pickup-possession/durable:request:p5-workshop-bracket-job",
+    "occupancy_key": "population/p5-pickup-occupancy/pc-p5-workshop-visitor",
+    "adopted_profile_digest": null,
+    "actual_campaign_identity": null
+  },
+  "static_exact": [
+    {
+      "key": "world/p5-qualification-workshop-world/profile",
+      "owner": "world_state",
+      "kind": "world_profile",
+      "value": {
+        "world_id": "p5-qualification-workshop-world",
+        "premise": "One fictional workshop bay and one marked pickup bench. This is a disposable qualification opening.",
+        "reference_causal_basis": {
+          "mode": "ORIGINAL",
+          "established_canon": "Under the independently adopted opening order the Workshop controls release of possession of the single output. One original attendant works here. The visitor is not a Workshop worker. The only local workforce representation is the named staff unit. No other office holds disposal authority over this job and no other claim or corridor is established."
+        },
+        "material_world_law_departures": [],
+        "insertion_supporting_constraints": [
+          {
+            "aspect": "locus",
+            "statement": "One Workshop Bay, one fixed workbench, no corridor."
+          },
+          {
+            "aspect": "qualification",
+            "statement": "One disposable qualification campaign only."
+          }
+        ]
+      }
+    },
+    {
+      "key": "world/p5-qualification-workshop-world/locus/p5-workshop-bay",
+      "owner": "world_state",
+      "kind": "world_locus",
+      "value": {
+        "locus_id": "p5-workshop-bay",
+        "designation": "Workshop Bay",
+        "world": {
+          "entity_id": "p5-qualification-workshop-world",
+          "fact_key": "world/p5-qualification-workshop-world/profile"
+        },
+        "constraints": [
+          {
+            "aspect": "physical-locality",
+            "statement": "The cradle and upright card are adjacent at the visitor side of the fixed bench. The bay is lit. The whole card is legible from the unobstructed visitor position. The near edge of the cradle is 25 centimetres away with a clear hand path."
+          },
+          {
+            "aspect": "pickup-terms-card",
+            "statement": "For the designated visitor waiting at this bench. This cradle is the only acceptance point for this job. When the one finished bracket is accepted here, you may pick it up or leave it. There is no charge. Keep it in this bay. The Workshop may withdraw this offer, under its rules, only before your moment to choose. While that choice is open, and once you have taken the offer up, the Workshop cannot withdraw it."
+          },
+          {
+            "aspect": "placement",
+            "statement": "This job's only delivery point is the marked cradle. It begins empty. The bracket's actual acceptance and placement must still occur."
+          },
+          {
+            "aspect": "handling",
+            "statement": "The one finished rigid dry steel L-bracket has deburred edges, mass 180 grams and longest edge 10 centimetres. A single ordinary free hand can grasp its upper edge. The cradle is stable and has a clear lift path and no latch. No tool, staff assistance or locomotion is involved."
+          },
+          {
+            "aspect": "addressed-speech",
+            "statement": "The attendant's speaking position and the visitor side of the bench share this bay and ordinary air, with no acoustic screen. Source-qualified event-specific hearing, reach and displacement remain independently necessary."
+          },
+          {
+            "aspect": "other-stock",
+            "statement": "One chalk marker in a locked staff drawer is separate from the reserved blank. The visitor has no key or right to open the drawer."
+          }
+        ]
+      }
+    },
+    {
+      "key": "profile/workshop-opening-p5-glassbell-v1/pickup-release-constitution/authored-terms",
+      "owner": "ORIGINAL_SETTING_SOURCE",
+      "kind": "STATIC_PROFILE_SECTION",
+      "value": {
+        "governing_order_id": "p5-workshop-opening-order-v1",
+        "authored_source_id": "p5-workshop-original-founding-stipulations-v1",
+        "institution_id": "p5-workshop-institution",
+        "office_id": "p5-workshop-release-keeper",
+        "initial_holder_id": "p5-workshop-release-holder",
+        "purpose": "P5_WORKSHOP_PICKUP_RELEASE",
+        "scope_binding_id": "p5-bracket-pickup-scope",
+        "world_id": "p5-qualification-workshop-world",
+        "locus_id": "p5-workshop-bay",
+        "operation_id": "request:p5-workshop-bracket-job",
+        "conserved_output_reference": "durable:request:p5-workshop-bracket-job",
+        "eligible_pc_slot": "pc-p5-workshop-visitor",
+        "power": [
+          "ISSUE_ONE_OPTIONAL_UNPAID_PICKUP_PERMISSION",
+          "REVOKE_ISSUED_VERSION_ONE_ONLY_AS_RED_B_ALLOWS"
+        ],
+        "excluded": [
+          "TITLE",
+          "NOTICE_OFFICE_AUTHORITY",
+          "NEW_DISCLOSURE",
+          "TRANSFER",
+          "CARRY",
+          "SUNSET"
+        ],
+        "rule": "One lawful pre-OPEN issue. A fresh signed REVOKE names v1 and is admissible only before the durable pickup acceptance commit, outside ACTIVE and intersecting Tier A. No revocation due stage."
+      }
+    },
+    {
+      "key": "profile/workshop-opening-p5-glassbell-v1/timing/p5-one-bracket-handling-span-v1",
+      "owner": "ORIGINAL_SETTING_SOURCE",
+      "kind": "STATIC_PROFILE_SECTION",
+      "value": {
+        "id": "p5-one-bracket-handling-span-v1",
+        "grade": "AUTHORED_FICTIONAL_SOURCE_FOR_ADOPTION",
+        "clock_unit": "b3-qualification-in-world-second-v1",
+        "scale": "ONE_SI_SECOND_PER_CANONICAL_UNIT",
+        "coarse_context_band": "BRIEF_STATIONARY_ONE_OBJECT_HANDLING",
+        "reference_start": {
+          "unit": "b3-qualification-in-world-second-v1",
+          "value": 0
+        },
+        "reference_end": {
+          "unit": "b3-qualification-in-world-second-v1",
+          "value": 5
+        },
+        "D": {
+          "unit": "b3-qualification-in-world-second-v1",
+          "value": 5
+        },
+        "floor": {
+          "unit": "b3-qualification-in-world-second-v1",
+          "value": 3
+        },
+        "authored_beats": [
+          {
+            "from": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 0
+            },
+            "to": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 2
+            },
+            "motion": "Voluntary reach from rest through the clear path to first upper-edge contact."
+          },
+          {
+            "from": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 2
+            },
+            "to": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 3
+            },
+            "motion": "Seat the grip securely over the dry upper edge."
+          },
+          {
+            "from": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 3
+            },
+            "to": {
+              "unit": "b3-qualification-in-world-second-v1",
+              "value": 5
+            },
+            "motion": "Lift the bracket clear of the cradle and stabilize it with one hand."
+          }
+        ],
+        "floor_basis": "For this fictional band the combined approach, secure grip and clear-and-stabilize require at least one canonical second each. The five-second authored reference allows two seconds each for approach and stable clearance. The bounds are independent setting choices for this configuration, not measured performance, a universal human timing constant or a Temporal §11 exemption.",
+        "physical_pins": {
+          "reach_cm": 25,
+          "mass_g": 180,
+          "longest_edge_cm": 10,
+          "free_hands_used": 1,
+          "stationary": true,
+          "latch_or_tool": false,
+          "material_counterparty": false
+        },
+        "rule": "D = reference_end - reference_start in the same unit. Require positive D at least the floor and exact current matching premises. J = S + D where S is the actual canonical reconciled discharge time. The reference clock is not campaign time."
+      }
+    }
+  ],
+  "constitution_bindings_pending": {
+    "admitted_signer_public_key": null,
+    "founding_original_source_custody_and_adoption_receipt": null,
+    "exact_completed_constitution_digest": null,
+    "express_gm_host_permission_if_any": null
+  },
+  "producer_original_inputs": {
+    "chronology": {
+      "format": "immortalis-starting-chronology",
+      "format_version": 2,
+      "time": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 0
+      },
+      "statement": "The original Workshop Bay qualification clock starts at zero.",
+      "scale": "ONE_SI_SECOND_PER_CANONICAL_UNIT"
+    },
+    "chalk_source": {
+      "source_key": "p5-workbench-maintenance-chalk",
+      "world_id": "p5-qualification-workshop-world",
+      "locus_id": "p5-workshop-bay",
+      "dimension": "COUNT",
+      "material_class": "chalk",
+      "quantity": {
+        "amount": 1,
+        "unit": "unit"
+      },
+      "access_facts": [
+        {
+          "aspect": "enclosure",
+          "statement": "Locked staff drawer; the visitor lacks key and permission."
+        }
+      ],
+      "statement": "One chalk marker independent of the bracket reserve."
+    },
+    "population_ledger": {
+      "ledger_id": "p5-workshop-local-demand-ledger",
+      "world_id": "p5-qualification-workshop-world",
+      "locus_id": "p5-workshop-bay",
+      "unit_class": "HUMAN_WORKSHOP_STAFF",
+      "point": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 0
+      },
+      "units": [
+        {
+          "unit_id": "p5-workshop-local-demand-carrier",
+          "residence": "p5-workshop-bay",
+          "presence": "p5-workshop-bay",
+          "burden_allocation": null
+        }
+      ]
+    },
+    "workforce_scope": {
+      "world_id": "p5-qualification-workshop-world",
+      "locus_id": "p5-workshop-bay",
+      "scope": {
+        "statement": "The single Workshop staff unit in the named ledger is the complete effective aggregate workforce bearing on this bay. The visitor is not a worker. No additional attached ledger, present or burdened unit or other applicable representation exists."
+      }
+    },
+    "expected_workforce_case": {
+      "ledger_id": "p5-workshop-local-demand-ledger",
+      "unit_ids": [
+        "p5-workshop-local-demand-carrier"
+      ],
+      "excluded_pc": "pc-p5-workshop-visitor",
+      "notes": "Conditions to test using actual owner result, not a supplied or static OUTSIDE answer."
+    },
+    "demand": {
+      "demand_envelope_id": "p5-workshop-bracket-job",
+      "carrier": {
+        "kind": "POPULATION_UNIT",
+        "ledger_id": "p5-workshop-local-demand-ledger",
+        "unit_id": "p5-workshop-local-demand-carrier"
+      },
+      "demand_entry": {
+        "output_class": "bracket",
+        "quantity": {
+          "amount": 1,
+          "unit": "unit"
+        }
+      }
+    },
+    "demand_terms": "Distinct staff unit represents local availability only. No personal pickup right, title, reservation, beneficiary promise, priority or competing disposition follows.",
+    "reserve": {
+      "reserve_id": "p5-workshop-bracket-stock",
+      "world_id": "p5-qualification-workshop-world",
+      "locus_id": "p5-workshop-bay",
+      "material_class": "bracket-stock",
+      "quantity": {
+        "amount": 1,
+        "unit": "unit"
+      },
+      "condition": "raw-local-stock"
+    },
+    "production_start": {
+      "request_key": "economy/request/request:p5-workshop-bracket-job",
+      "reserve_id": "p5-workshop-bracket-stock",
+      "completion_at": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 600
+      },
+      "transformation": {
+        "input_quantity": {
+          "amount": 1,
+          "unit": "unit"
+        },
+        "output_class": "bracket",
+        "output_condition": "finished",
+        "output_quantity": {
+          "amount": 1,
+          "unit": "unit"
+        }
+      }
+    },
+    "institution": {
+      "institution_id": "p5-workshop-institution",
+      "identity_label": "Workshop Qualification Institution",
+      "continuity_status": "continuing"
+    },
+    "institution_original_source_binding": "Populate constitutive_source_ref from actual adopted profile ID and raw digest after adoption.",
+    "offices": [
+      {
+        "office_id": "p5-workshop-notice-supervisor",
+        "institution_id": "p5-workshop-institution",
+        "holder_ref": "p5-workshop-notice-supervisor-holder",
+        "competence_scope": "Only monitor or disclose under the separate original notice charter.",
+        "powers": [],
+        "duties": [
+          "One accepted completion notice"
+        ],
+        "selection_rule": "Original authenticated establishment for this exact opening.",
+        "removal_rule": "Existing original office and duty rules govern.",
+        "succession_rule": "No succession operation admitted in this profile."
+      },
+      {
+        "office_id": "p5-workshop-attendant-post",
+        "institution_id": "p5-workshop-institution",
+        "competence_scope": "One accepted named attendant duty.",
+        "powers": [],
+        "duties": [
+          "One separately adopted notice duty"
+        ],
+        "selection_rule": "Original authenticated establishment for this exact opening.",
+        "removal_rule": "Existing original office and duty rules govern.",
+        "succession_rule": "No succession operation admitted in this profile."
+      },
+      {
+        "office_id": "p5-workshop-release-keeper",
+        "institution_id": "p5-workshop-institution",
+        "holder_ref": "p5-workshop-release-holder",
+        "competence_scope": "Scope only the released output of request:p5-workshop-bracket-job.",
+        "powers": [
+          "Issue or revoke the one release as adopted."
+        ],
+        "duties": [],
+        "selection_rule": "Original authenticated establishment for this exact opening.",
+        "removal_rule": "Existing original office and duty rules govern.",
+        "succession_rule": "No succession operation admitted in this profile."
+      }
+    ],
+    "scopes": [
+      {
+        "scope_binding_id": "p5-workshop-notice-scope",
+        "institution_id": "p5-workshop-institution",
+        "office_id": "p5-workshop-notice-supervisor",
+        "scope_ref": "p5-workshop-bay",
+        "scope_type": "QUALIFICATION_ONLY_SINGLE_WORKSHOP",
+        "target_condition": "One original job and designated recipient in this exact profile."
+      },
+      {
+        "scope_binding_id": "p5-bracket-pickup-scope",
+        "institution_id": "p5-workshop-institution",
+        "office_id": "p5-workshop-release-keeper",
+        "scope_ref": "request:p5-workshop-bracket-job",
+        "scope_type": "P5_ONE_WORKSHOP_OUTPUT",
+        "target_condition": "One contained release at the cradle for the designated operative PC."
+      }
+    ],
+    "card_locator": {
+      "owner": "world_state",
+      "key": "world/p5-qualification-workshop-world/locus/p5-workshop-bay",
+      "version": 1,
+      "aspect": "pickup-terms-card",
+      "text": "For the designated visitor waiting at this bench. This cradle is the only acceptance point for this job. When the one finished bracket is accepted here, you may pick it up or leave it. There is no charge. Keep it in this bay. The Workshop may withdraw this offer, under its rules, only before your moment to choose. While that choice is open, and once you have taken the offer up, the Workshop cannot withdraw it.",
+      "actual_fact_digest": null
+    },
+    "actual_original_pc_source": null,
+    "example_player_posture": "I was already in the bay. I stand on the visitor side of the bench facing the card and cradle with a hand free.",
+    "actual_actor_source": null,
+    "expected_actor_job": "One independently sourced local attendant with the established notice duty, through the original M-S route."
+  },
+  "producer_original_recipes": [
+    {
+      "id": "Q01",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "CanonicalCampaign.establishWorld then establishLocus",
+      "epoch": "opening",
+      "availability": "EXISTING_PATTERN",
+      "writes": [
+        {
+          "owner": "world_state",
+          "facet": "world_profile",
+          "kind": "world_profile",
+          "slot": "world/p5-qualification-workshop-world/profile"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_locus",
+          "kind": "world_locus",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay"
+        }
+      ],
+      "requires": [
+        "full authored static values"
+      ],
+      "proof": "Separate create-only original-group receipts, exact values and fixed world/locus."
+    },
+    {
+      "id": "Q02",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "CanonicalCampaign.establishSourceCondition",
+      "epoch": "opening",
+      "availability": "EXISTING_PATTERN",
+      "writes": [
+        {
+          "owner": "world_state",
+          "facet": "world_source_condition",
+          "kind": "world_source_condition",
+          "slot": "world/p5-qualification-workshop-world/source/p5-workbench-maintenance-chalk"
+        }
+      ],
+      "requires": [
+        "Q01",
+        "chalk_source input"
+      ],
+      "proof": "Independent staff-drawer source. No drawdown operation."
+    },
+    {
+      "id": "Q03",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "CORE_V9 canonical original initial locality setup capture, scope/scene reserve and response, grant, completion",
+      "epoch": "opening",
+      "availability": "VERIFY_EXACT_BRANCH_GROUPS",
+      "writes": [
+        {
+          "owner": "world_state",
+          "facet": "world_initial_setup",
+          "kind": "initial_setup_input",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/initial-setup/{INPUT_DIGEST}/input"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_initial_setup",
+          "kind": "initial_setup_invocation",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/initial-setup/{INPUT_DIGEST}/scope-reservation"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_initial_setup",
+          "kind": "initial_setup_invocation",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/initial-setup/scene-reservation"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_initial_setup",
+          "kind": "initial_setup_response",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/initial-setup/{INPUT_DIGEST}/response/SCOPE"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_initial_setup",
+          "kind": "initial_setup_response",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/initial-setup/{INPUT_DIGEST}/response/SCENE"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_initial_setup",
+          "kind": "initial_setup_grant",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/initial-setup/{INPUT_DIGEST}/grant"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_initial_setup",
+          "kind": "initial_locality_completion",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/initial-setup/completion"
+        }
+      ],
+      "requires": [
+        "Q01",
+        "actual setup source and authenticated original host"
+      ],
+      "proof": "Bind only this valid native branch. Expand suboperations to exact whole groups and prove membership, no generic scope selector."
+    },
+    {
+      "id": "Q04",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "Referee I-002 classification then CanonicalCampaign.releasePlayerCharacter",
+      "epoch": "opening",
+      "availability": "ORIGINALS_REQUIRED",
+      "writes": [
+        {
+          "owner": "referee_adjudication_kernel",
+          "facet": "referee_provenance",
+          "kind": "referee_decision",
+          "slot": "referee/{I002_DECISION}/decision"
+        },
+        {
+          "owner": "pc_existence",
+          "facet": "existence_contract",
+          "kind": "pc_existence_contract",
+          "slot": "pc/pc-p5-workshop-visitor/existence-contract"
+        }
+      ],
+      "requires": [
+        "actual player PC authorship and referee answer"
+      ],
+      "proof": "Original keyed decisions and bound accepted PC, no fixture or prescribed player response."
+    },
+    {
+      "id": "Q05",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "M-S original issue and response, Named Actor existence, B1 placement and setup closure",
+      "epoch": "opening",
+      "availability": "ORIGINALS_REQUIRED",
+      "writes": [
+        {
+          "owner": "world_state",
+          "facet": "world_initial_actor_setup",
+          "kind": "initial_actor_setup_issue",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/initial-actor/{MS_ID}/issue"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_initial_actor_setup",
+          "kind": "initial_actor_setup_response",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/initial-actor/{MS_ID}/response"
+        },
+        {
+          "owner": "named_actor",
+          "facet": "actor_existence",
+          "kind": "named_actor_existence_basis",
+          "slot": "named-actor/{ATTENDANT}/existence-basis"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_fallback_physical_entity",
+          "kind": "actor_setup_placement",
+          "slot": "world-state/actor/{ATTENDANT}/setup-placement"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_fallback_physical_entity",
+          "kind": "world_setup_closure",
+          "slot": "world/p5-qualification-workshop-world/setup-closure"
+        }
+      ],
+      "requires": [
+        "Q03",
+        "one originally sourced attendant"
+      ],
+      "proof": "Bind derived actor identity to exact office and post, complete setup inventory."
+    },
+    {
+      "id": "Q06",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "Authenticated original chronology and genesis, then B2 attendant presence",
+      "epoch": "0",
+      "availability": "ORIGINALS_REQUIRED",
+      "writes": [
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_origin",
+          "slot": "temporal/origin"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_state",
+          "slot": "temporal/state"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_boundary_index",
+          "slot": "temporal/boundary-index"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_fallback_physical_entity",
+          "kind": "actor_physical_presence",
+          "slot": "world-state/actor/{ATTENDANT}/presence"
+        }
+      ],
+      "requires": [
+        "Q03",
+        "Q05",
+        "ORIGINAL_MESSAGE_VERIFIED chronology"
+      ],
+      "proof": "Origin zero, actual co-location at genesis, no implied carry to I."
+    },
+    {
+      "id": "Q07",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "IR native qualification, initial standing ledger, bind PC, physical decision and original custody",
+      "epoch": "opening",
+      "availability": "ORIGINALS_REQUIRED",
+      "writes": [
+        {
+          "owner": "referee_adjudication_kernel",
+          "facet": "referee_provenance",
+          "kind": "referee_decision",
+          "slot": "referee/{IR_DECISION}/decision"
+        },
+        {
+          "owner": "pc_existence",
+          "facet": "standing_instruction_ledger",
+          "kind": "pc_standing_instruction_ledger_version",
+          "slot": "pc/pc-p5-workshop-visitor/standing-instruction-ledger/version/1"
+        },
+        {
+          "owner": "pc_existence",
+          "facet": "standing_instruction_ledger",
+          "kind": "pc_standing_instruction_ledger_head",
+          "slot": "pc/pc-p5-workshop-visitor/standing-instruction-ledger/head"
+        },
+        {
+          "owner": "role_registry",
+          "facet": "player_character_binding",
+          "kind": "player_character_binding",
+          "slot": "role-registry/binding/role.player_character"
+        },
+        {
+          "owner": "referee_adjudication_kernel",
+          "facet": "referee_provenance",
+          "kind": "referee_decision",
+          "slot": "referee/{PLACEMENT_DECISION}/decision"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_fallback_physical_entity",
+          "kind": "world_pc_locus_custody",
+          "slot": "world-state/pc/pc-p5-workshop-visitor/locus-custody"
+        }
+      ],
+      "requires": [
+        "Q04",
+        "Q06",
+        "authentic player native presence and exact referee decisions"
+      ],
+      "proof": "One active stationary operative PC with original placement and standing ledger."
+    },
+    {
+      "id": "Q08",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "GipAdapter establishInstitution, establishOffice and establishScopeBinding",
+      "epoch": "opening",
+      "availability": "PENDING_CONSTITUTION_BINDINGS",
+      "writes": [
+        {
+          "owner": "gip",
+          "facet": "gip_institution_identity",
+          "kind": "gip_institution_identity",
+          "slot": "gip/institution/p5-workshop-institution/identity"
+        },
+        {
+          "owner": "gip",
+          "facet": "gip_institution_identity",
+          "kind": "gip_office_authority_locus",
+          "slot": "gip/institution/p5-workshop-institution/office/p5-workshop-notice-supervisor"
+        },
+        {
+          "owner": "gip",
+          "facet": "gip_institution_identity",
+          "kind": "gip_office_authority_locus",
+          "slot": "gip/institution/p5-workshop-institution/office/p5-workshop-attendant-post"
+        },
+        {
+          "owner": "gip",
+          "facet": "gip_institution_identity",
+          "kind": "gip_office_authority_locus",
+          "slot": "gip/institution/p5-workshop-institution/office/p5-workshop-release-keeper"
+        },
+        {
+          "owner": "gip",
+          "facet": "gip_institution_identity",
+          "kind": "gip_scope_binding",
+          "slot": "gip/institution/p5-workshop-institution/office/p5-workshop-notice-supervisor/scope-binding/p5-workshop-notice-scope"
+        },
+        {
+          "owner": "gip",
+          "facet": "gip_institution_identity",
+          "kind": "gip_scope_binding",
+          "slot": "gip/institution/p5-workshop-institution/office/p5-workshop-release-keeper/scope-binding/p5-bracket-pickup-scope"
+        }
+      ],
+      "requires": [
+        "Q01",
+        "Q05",
+        "adopted founding authority and actual holder scope"
+      ],
+      "proof": "Constitutive identity uses the actual adopted profile pin. Same scope text does not create release power."
+    },
+    {
+      "id": "Q09",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "PopulationAdapter.establishLedger and EconomyAdapter.issueDemand",
+      "epoch": "opening",
+      "availability": "EXISTING_PATTERN",
+      "writes": [
+        {
+          "owner": "population",
+          "facet": "population_state",
+          "kind": "population_ledger",
+          "slot": "population/p5-workshop-local-demand-ledger/ledger"
+        },
+        {
+          "owner": "economy",
+          "facet": "economy_state",
+          "kind": "economy_demand",
+          "slot": "economy/demand/p5-workshop-bracket-job"
+        },
+        {
+          "owner": "economy",
+          "facet": "economy_state",
+          "kind": "economy_request",
+          "slot": "economy/request/request:p5-workshop-bracket-job"
+        }
+      ],
+      "requires": [
+        "Q01",
+        "Q06",
+        "exact distinct original carrier and no pickup entitlement"
+      ],
+      "proof": "Use one ledger and exact Economy request output; no synthetic PC identity."
+    },
+    {
+      "id": "Q10",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "ProductionAdapter.establishReserve/startOperation, TemporalCoordinator.registerObject",
+      "epoch": "opening, due 600",
+      "availability": "EXISTING_PATTERN",
+      "writes": [
+        {
+          "owner": "production",
+          "facet": "production_state",
+          "kind": "production_reserve",
+          "slot": "production/reserve/p5-workshop-bracket-stock"
+        },
+        {
+          "owner": "production",
+          "facet": "production_state",
+          "kind": "production_claim",
+          "slot": "production/claim/claim:request:p5-workshop-bracket-job"
+        },
+        {
+          "owner": "production",
+          "facet": "production_state",
+          "kind": "production_operation",
+          "slot": "production/operation/request:p5-workshop-bracket-job"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_object",
+          "slot": "temporal/object/obj-production-request:p5-workshop-bracket-job"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_boundary_index",
+          "slot": "temporal/boundary-index"
+        }
+      ],
+      "requires": [
+        "Q09",
+        "one exact reserved unit/transformation"
+      ],
+      "proof": "One original operation, claim and object declaration. No prewritten completion."
+    },
+    {
+      "id": "Q11",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "WorkshopGipAdapter.adoptCharter/issueInstruction and WorkshopNamedActorAdapter.seedDuty",
+      "epoch": "pre-OPEN",
+      "availability": "ORIGINAL_B3_AUTHORITY_REQUIRED",
+      "writes": [
+        {
+          "owner": "gip",
+          "facet": "gip_local_completion_direction",
+          "kind": "gip_local_completion_notice_charter",
+          "slot": "gip/local-completion-notice/campaign/{CAMPAIGN}/charter"
+        },
+        {
+          "owner": "gip",
+          "facet": "gip_local_completion_direction",
+          "kind": "gip_local_completion_notice_instruction",
+          "slot": "gip/local-completion-notice/campaign/{CAMPAIGN}/instruction/{INSTRUCTION}"
+        },
+        {
+          "owner": "named_actor",
+          "facet": "actor_profile",
+          "kind": "named_actor_local_notice_duty",
+          "slot": "actor/{ATTENDANT}/local-notice-duty/{INSTRUCTION}"
+        }
+      ],
+      "requires": [
+        "Q05",
+        "Q07",
+        "Q08",
+        "Q10",
+        "original notice-only competent actors"
+      ],
+      "proof": "Prove original signed or owner-sourced act, named acceptance, duty scope and original strict recipe."
+    },
+    {
+      "id": "Q12",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "Glassbell exposure, Health condition, recovery enrolment and coverage anchor",
+      "epoch": "origin 0, Health boundary 300",
+      "availability": "B3_P6_AUTHORITY_AND_ORIGINALS_REQUIRED",
+      "writes": [
+        {
+          "owner": "world_state",
+          "facet": "world_locus",
+          "kind": "world_opening_glassbell_exposure",
+          "slot": "world/p5-qualification-workshop-world/opening-glassbell-exposure/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "health",
+          "facet": "health_condition_process",
+          "kind": "health_pc_relevant_condition",
+          "slot": "health/pc/pc-p5-workshop-visitor/condition/{CONDITION}"
+        },
+        {
+          "owner": "health",
+          "facet": "health_condition_process",
+          "kind": "health_pc_sensory_coverage_anchor",
+          "slot": "health/pc/pc-p5-workshop-visitor/auditory/coverage/{ANCHOR}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_object",
+          "slot": "temporal/object/{HEALTH_RECOVERY_OBJECT}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_boundary_index",
+          "slot": "temporal/boundary-index"
+        }
+      ],
+      "requires": [
+        "Q06",
+        "Q07",
+        "source-qualified original C54 and continuous physical/Health inputs"
+      ],
+      "proof": "No sparse-ledger safe default. Match actual exposure and bound recovery."
+    },
+    {
+      "id": "Q13",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "Population scope and PC representation under existing current completeness rule",
+      "epoch": "pre-OPEN; pin and revalidate at issue, I, admission and J",
+      "availability": "BLOCKED_EXACT_PROFILE_PRODUCER_AUTHORITY",
+      "writes": [
+        {
+          "owner": "population",
+          "facet": "population_workforce_scope",
+          "kind": "population_workforce_scope",
+          "slot": "population-scope/p5-qualification-workshop-world/p5-workshop-bay/workforce"
+        },
+        {
+          "owner": "population",
+          "facet": "population_pc_occupancy",
+          "kind": "population_pc_representation",
+          "slot": "population-pc/pc-p5-workshop-visitor/representation"
+        }
+      ],
+      "requires": [
+        "Q07",
+        "Q09",
+        "authenticated original declaration and expressly named lawful Population producer for profile"
+      ],
+      "proof": "Existing collection helpers show mechanism. Actual current complete OUTSIDE_AGGREGATE is required. INCLUDED/UNKNOWN withhold."
+    },
+    {
+      "id": "Q14",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "C1 release ISSUE; terminal REVOKE v1 only",
+      "epoch": "issue before OPEN, revoke under lawful pre-acceptance cut",
+      "availability": "RATIFIED_UNLOWERED",
+      "writes": [
+        {
+          "owner": "gip",
+          "facet": "gip_workshop_pickup_release",
+          "kind": "gip_workshop_pickup_release",
+          "slot": "gip/workshop-pickup-release/p5-qualification-workshop-world/request:p5-workshop-bracket-job"
+        }
+      ],
+      "requires": [
+        "Q08",
+        "Q09",
+        "Q10",
+        "Q13",
+        "actual adopted signer and purpose, exact original card"
+      ],
+      "proof": "Original verified signature and scope. One v1 and at most one terminal v2. No ACTIVE/Tier A or post-acceptance revocation; no due revocation stage."
+    },
+    {
+      "id": "Q15",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "Existing direct observation, now-only formation, F-014D PC comprehension",
+      "epoch": "pre-OPEN present cut",
+      "availability": "NATIVE_ROUTE_PROFILE_PROOF_REQUIRED",
+      "writes": [
+        {
+          "owner": "referee_adjudication_kernel",
+          "facet": "referee_provenance",
+          "kind": "referee_decision",
+          "slot": "referee/{CARD_OBSERVATION_DECISION}/decision"
+        },
+        {
+          "owner": "epistemic_access",
+          "facet": "epistemic_access",
+          "kind": "epistemic_access_event",
+          "slot": "access/{CARD_EVENT}/event"
+        },
+        {
+          "owner": "epistemic_access",
+          "facet": "epistemic_access",
+          "kind": "epistemic_accessible_packet",
+          "slot": "access/{CARD_EVENT}/packet/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "epistemic_access",
+          "facet": "epistemic_access",
+          "kind": "epistemic_sealed_provenance",
+          "slot": "access/{CARD_EVENT}/provenance/{DERIVED_PROVENANCE_ID}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_transaction_authority",
+          "slot": "temporal/transaction-authority/{EXACT_TX}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "resolution_transaction",
+          "slot": "temporal/transaction/{EXACT_TX}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_state",
+          "slot": "temporal/state"
+        }
+      ],
+      "requires": [
+        "Q01",
+        "Q07",
+        "Q14",
+        "genuine voluntary look and owner-qualified interpretation"
+      ],
+      "proof": "Only native receipt/group shapes matching actual card. Failure disqualifies P5 positive and leaves existing ordinary wait law intact."
+    },
+    {
+      "id": "Q16",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "World-State owner notice enrolment/reservation, Temporal marker/OPEN",
+      "epoch": "T0, original X",
+      "availability": "B3_W2_QUALIFICATION_REQUIRED",
+      "writes": [
+        {
+          "owner": "world_state",
+          "facet": "world_locus",
+          "kind": "world_addressed_notice_enrolment",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/addressed-notice/enrolment/{X}"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_locus",
+          "kind": "world_addressed_notice_pc_reservation",
+          "slot": "world-state/addressed-notice/campaign/{CAMPAIGN}/by-pc/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_gm_wait_marker",
+          "slot": "temporal/gm-wait/marker/{X}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_gm_wait_pc_index",
+          "slot": "temporal/gm-wait/by-pc/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_transaction_authority",
+          "slot": "temporal/transaction-authority/{EXACT_TX}"
+        }
+      ],
+      "requires": [
+        "Q10",
+        "Q11",
+        "Q12",
+        "Q13",
+        "Q14",
+        "Q15 for P5 positive",
+        "actual eligible wait and accepted guard"
+      ],
+      "proof": "Exact original qualified same-X group membership. No successful post-seal shortcut."
+    },
+    {
+      "id": "Q17",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "Health recovery; production-complete-operation; world-state-accept-fallback-durable; economy-record-realized-access",
+      "epoch": "300 and 600 when earned",
+      "availability": "SOURCE_BOUND_STAGE_QUALIFICATION_REQUIRED",
+      "writes": [
+        {
+          "owner": "health",
+          "facet": "health_condition_process",
+          "kind": "health_pc_relevant_condition",
+          "slot": "health/pc/pc-p5-workshop-visitor/condition/{CONDITION}"
+        },
+        {
+          "owner": "production",
+          "facet": "production_state",
+          "kind": "production_reserve",
+          "slot": "production/reserve/p5-workshop-bracket-stock"
+        },
+        {
+          "owner": "production",
+          "facet": "production_state",
+          "kind": "production_claim",
+          "slot": "production/claim/claim:request:p5-workshop-bracket-job"
+        },
+        {
+          "owner": "production",
+          "facet": "production_state",
+          "kind": "production_operation",
+          "slot": "production/operation/request:p5-workshop-bracket-job"
+        },
+        {
+          "owner": "production",
+          "facet": "production_state",
+          "kind": "production_completion",
+          "slot": "production/completion/request:p5-workshop-bracket-job"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_fallback_physical_entity",
+          "kind": "world_fallback_entity",
+          "slot": "world/p5-qualification-workshop-world/entity/durable:request:p5-workshop-bracket-job"
+        },
+        {
+          "owner": "economy",
+          "facet": "economy_state",
+          "kind": "economy_realization",
+          "slot": "economy/realization/p5-workshop-bracket-job"
+        }
+      ],
+      "requires": [
+        "Q10",
+        "Q12",
+        "Q16",
+        "original authorities and stage proofs"
+      ],
+      "proof": "Each separate original owner's exact stage group. One conserved v1 accepted entity and qualified Economy result."
+    },
+    {
+      "id": "Q18",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "Original occurrence or authorized contrary, event-specific Health Close",
+      "epoch": "earned actual cut",
+      "availability": "B3_ORIGINAL_RECEIPTS_HEALTH_COVERAGE_REQUIRED",
+      "writes": [
+        {
+          "owner": "world_state",
+          "facet": "world_locus",
+          "kind": "world_addressed_notice_occurrence",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/addressed-notice/occurrence/{NOTICE}"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_locus",
+          "kind": "world_addressed_notice_enrolment",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/addressed-notice/enrolment/{X}"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_locus",
+          "kind": "world_addressed_notice_pc_reservation",
+          "slot": "world-state/addressed-notice/campaign/{CAMPAIGN}/by-pc/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "health",
+          "facet": "health_condition_process",
+          "kind": "health_pc_sensory_function_close",
+          "slot": "health/pc/pc-p5-workshop-visitor/auditory/sensory-close/{CLOSE}"
+        }
+      ],
+      "requires": [
+        "Q11",
+        "Q12",
+        "Q16",
+        "Q17",
+        "qualified original event and physical/Health evidence"
+      ],
+      "proof": "Scope original occurrence/reservations and actual event-specific reception eligibility. No fake K from receipt after seal."
+    },
+    {
+      "id": "Q19",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "R-E.1 epistemic-receive-addressed-notice",
+      "epoch": "actual preseal earned cut for X",
+      "availability": "RATIFIED_DORMANT_UNLOWERED",
+      "writes": [
+        {
+          "owner": "epistemic_access",
+          "facet": "epistemic_access",
+          "kind": "epistemic_access_event",
+          "slot": "access/workshop-notice:{NOTICE}/event"
+        },
+        {
+          "owner": "epistemic_access",
+          "facet": "epistemic_access",
+          "kind": "epistemic_accessible_packet",
+          "slot": "access/workshop-notice:{NOTICE}/packet/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "epistemic_access",
+          "facet": "epistemic_access",
+          "kind": "epistemic_sealed_provenance",
+          "slot": "access/workshop-notice:{NOTICE}/provenance/{DERIVED_PROVENANCE_ID}"
+        }
+      ],
+      "requires": [
+        "Q16 exact enrolled stage",
+        "Q18",
+        "authenticated addressed original recipient source",
+        "accepted all-enrolled §10"
+      ],
+      "proof": "Unchanged notice text and attribution, individual K, one packet and original provenance. AM-3 only allows lawful closure clamped to I."
+    },
+    {
+      "id": "Q20",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "AM-3 PAUSED, GM verdict, Temporal disposition, source-qualified explicit continuation/finalisation",
+      "epoch": "I and lawful reentry cuts",
+      "availability": "RATIFIED_UNLOWERED",
+      "writes": [
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_gm_wait_pc_index",
+          "slot": "temporal/gm-wait/by-pc/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_transaction_authority",
+          "slot": "temporal/transaction-authority/{EXACT_TX}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "resolution_transaction",
+          "slot": "temporal/transaction/{EXACT_TX}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_state",
+          "slot": "temporal/state"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_boundary_index",
+          "slot": "temporal/boundary-index"
+        }
+      ],
+      "requires": [
+        "Q16–Q19",
+        "all-enrolled §10 and lawful source-backed option read"
+      ],
+      "proof": "Exact strict owner group/variant recipes for PAUSED, GM verdict storage and disposition are required. A future unregistered write remains denied; no generic Temporal permission."
+    },
+    {
+      "id": "Q21",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "W2 reconciliation, original terminal reservation cleanup, source-qualified R-5/R-8 recovery",
+      "epoch": "proper original recovery cut",
+      "availability": "EXACT_GROUPS_AND_POLICY_STILL_REQUIRED",
+      "writes": [
+        {
+          "owner": "world_state",
+          "facet": "world_locus",
+          "kind": "world_addressed_notice_enrolment",
+          "slot": "world/p5-qualification-workshop-world/locus/p5-workshop-bay/addressed-notice/enrolment/{X}"
+        },
+        {
+          "owner": "world_state",
+          "facet": "world_locus",
+          "kind": "world_addressed_notice_pc_reservation",
+          "slot": "world-state/addressed-notice/campaign/{CAMPAIGN}/by-pc/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_gm_wait_pc_index",
+          "slot": "temporal/gm-wait/by-pc/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_transaction_authority",
+          "slot": "temporal/transaction-authority/{EXACT_TX}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "resolution_transaction",
+          "slot": "temporal/transaction/{EXACT_TX}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_state",
+          "slot": "temporal/state"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_boundary_index",
+          "slot": "temporal/boundary-index"
+        }
+      ],
+      "requires": [
+        "same X marker/index and original receipts",
+        "existing exact reentry/recovery authority"
+      ],
+      "proof": "Allow only source-known no-OPEN, terminal settlement or exact held-lineage choices. Unknown stays held. No manual clear/reset and no new recovery operation."
+    },
+    {
+      "id": "Q22",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "P5-A authentic player alternative and reconciled discharge",
+      "epoch": "after actual INTERRUPTED",
+      "availability": "RATIFIED_UNLOWERED",
+      "writes": [
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_transaction_authority",
+          "slot": "temporal/transaction-authority/{EXACT_TX}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "resolution_transaction",
+          "slot": "temporal/transaction/{EXACT_TX}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_gm_wait_pc_index",
+          "slot": "temporal/gm-wait/by-pc/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_state",
+          "slot": "temporal/state"
+        }
+      ],
+      "requires": [
+        "Q13",
+        "Q14",
+        "Q19",
+        "Q20",
+        "actual player-origin election"
+      ],
+      "proof": "Use exact original prior remainder or link null-remainder PAUSED and disposition, no reoffer on bare refusal."
+    },
+    {
+      "id": "Q23",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "C2 Population registration and ordinary Temporal action enrolment",
+      "epoch": "S is actual canonical reconciled discharge",
+      "availability": "RATIFIED_UNLOWERED",
+      "writes": [
+        {
+          "owner": "population",
+          "facet": "population_workshop_pickup_occupancy",
+          "kind": "population_workshop_pickup_occupancy",
+          "slot": "population/p5-pickup-occupancy/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_object",
+          "slot": "temporal/object/{P5_ACTION_OBJECT}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_boundary_index",
+          "slot": "temporal/boundary-index"
+        }
+      ],
+      "requires": [
+        "Q13",
+        "Q14",
+        "Q22",
+        "adopted D/floor",
+        "actual current premises and inactive/absent competing occupancy"
+      ],
+      "proof": "One OPEN, one ordinary declared action/boundary, safe retry and per-consumer exclusions."
+    },
+    {
+      "id": "Q24",
+      "classification": "PRODUCER_ORIGINAL",
+      "operation": "C2 earned result, World-State possession when eligible, then Population close and Temporal retirement",
+      "epoch": "J=S+5 in this proposed source when earned",
+      "availability": "RATIFIED_UNLOWERED",
+      "writes": [
+        {
+          "owner": "world_state",
+          "facet": "world_workshop_pickup_possession",
+          "kind": "world_workshop_pickup_possession",
+          "slot": "world/p5-qualification-workshop-world/pickup-possession/durable:request:p5-workshop-bracket-job"
+        },
+        {
+          "owner": "population",
+          "facet": "population_workshop_pickup_occupancy",
+          "kind": "population_workshop_pickup_occupancy",
+          "slot": "population/p5-pickup-occupancy/pc-p5-workshop-visitor"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_object",
+          "slot": "temporal/object/{P5_ACTION_OBJECT}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_boundary_index",
+          "slot": "temporal/boundary-index"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_transaction_authority",
+          "slot": "temporal/transaction-authority/{EXACT_TX}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "resolution_transaction",
+          "slot": "temporal/transaction/{EXACT_TX}"
+        },
+        {
+          "owner": "temporal_kernel",
+          "facet": "temporal_coordination",
+          "kind": "temporal_state",
+          "slot": "temporal/state"
+        }
+      ],
+      "requires": [
+        "Q23",
+        "actual matching original owner evidence",
+        "ordinary §10/§15 ordered interval and same-J closure"
+      ],
+      "proof": "World-State writes one possession or none. Separate Population closure and terminal receipts. Proved failed original premise only for unstarted close, for refused-at-J reproduce actual prestate. No refusal fact, extra debit or abandonment."
+    }
+  ],
+  "closed_roster_proposal": {
+    "mode": "DEFAULT_DENY_C1_RED_D",
+    "exact_recipe_rule": "For the exact adopted generation only, match every owner/facet/kind/operation/slot, original receipts and whole-group membership under one source-qualified operation. Grouped output candidates in Q01-Q24 are a finite upper limit across named component operations, not broad group permission. Derive each placeholder from its actual original inputs/identity via the exact accepted operation. Unbound, unknown, unlowered or unadopted entries grant zero admission. Refuse every unlisted write.",
+    "enforcement": [
+      "live typed owner admission",
+      "raw canonical publication before extension early return",
+      "original-history incremental prestate before extension early return",
+      "additive checkpoint and history identity"
+    ],
+    "extensions_allowed": false,
+    "ooc_allowed": false,
+    "denied_conflict_slots_to_recheck": [
+      {
+        "owner": "pc_existence",
+        "facet": "pc_voluntary_commitment",
+        "kind": "pc_movement_commitment",
+        "slot": "pc/pc-p5-workshop-visitor/movement/commitment"
+      },
+      {
+        "owner": "pc_existence",
+        "facet": "pc_voluntary_commitment",
+        "kind": "pc_movement_request",
+        "slot": "pc/pc-p5-workshop-visitor/movement/request"
+      },
+      {
+        "owner": "population",
+        "facet": "population_pc_occupancy",
+        "kind": "population_pc_occupancy",
+        "slot": "population-pc/pc-p5-workshop-visitor/occupancy"
+      },
+      {
+        "owner": "world_state",
+        "facet": "world_fallback_physical_entity",
+        "kind": "world_entity_transition",
+        "slot": "world/p5-qualification-workshop-world/entity/durable:request:p5-workshop-bracket-job/transition"
+      },
+      {
+        "owner": "logistics",
+        "facet": "logistics_state",
+        "kind": "logistics_commitment",
+        "slot": "logistics/commitment/p5-qualification-workshop-world/durable:request:p5-workshop-bracket-job"
+      },
+      {
+        "owner": "logistics",
+        "facet": "logistics_state",
+        "kind": "logistics_transfer",
+        "slot": "logistics/transfer/p5-qualification-workshop-world/durable:request:p5-workshop-bracket-job"
+      },
+      {
+        "owner": "logistics",
+        "facet": "logistics_state",
+        "kind": "logistics_delivery",
+        "slot": "logistics/delivery/p5-qualification-workshop-world/durable:request:p5-workshop-bracket-job"
+      },
+      {
+        "owner": "economy",
+        "facet": "economy_state",
+        "kind": "economy_accepted_output_holding",
+        "slot": "economy/accepted-output-holding/p5-qualification-workshop-world/durable:request:p5-workshop-bracket-job"
+      },
+      {
+        "owner": "economy",
+        "facet": "economy_state",
+        "kind": "economy_freight_cargo_slot",
+        "slot": "economy/freight-slot/cargo/p5-qualification-workshop-world/durable:request:p5-workshop-bracket-job"
+      }
+    ],
+    "admitted_conflict_sensitive_consumers": [
+      "Q13 Population scope/currentness",
+      "Q14 release and limited revocation",
+      "Q16 Q18 Q21 original notice reservation and custody lifecycle",
+      "Q17 exclusive original Production claim and exact Economy result",
+      "Q20 ordered protection and remaining decision",
+      "Q22 alternative admission",
+      "Q23 pending occupancy and ordinary action enrollment",
+      "Q24 actual result, closure and retirement"
+    ],
+    "absent_writer_families": [
+      "PC relocation and handover",
+      "all Logistics and freight",
+      "World-State object movement",
+      "CPAA collection/extraction/stock drawdown",
+      "generic legal instrument or separate title claim",
+      "all economic holdings, transfers or reallocation",
+      "foreign/extension/OOC ingress",
+      "extra Regional Population ledger writer scope"
+    ],
+    "boundary": "Recheck current original demand, Population scope/determination, release and object-bearing slots and deny unknown. Presence, stay, reentry, result, input exchange and recovery are bounded to the same PC/item. Any consumer admitted that can occupy/move/transfer either checks the current occupancy and then possession in both directions, or does not enter roster. No scan across opaque holding IDs and no declaration-only absence."
+  },
+  "signer_and_original_receipt_requirements": {
+    "C1_release": {
+      "domain_candidate": "IMMORTALIS:WORKSHOP:P5:RELEASE:1",
+      "purpose": "P5_WORKSHOP_PICKUP_RELEASE",
+      "acts": [
+        "ISSUE",
+        "REVOKE"
+      ],
+      "identity_fields": [
+        "campaign",
+        "adopted_profile_id",
+        "adopted_raw_profile_sha256",
+        "pickup_release_constitution_sha256",
+        "original_history_policy_id",
+        "catalogue_identity",
+        "original_source_ref",
+        "office and current holder with original receipts",
+        "scope binding and exact operation/conserved output/locus/PC binding",
+        "release key and expected version",
+        "card world fact key/version/digest",
+        "own effect/canonical basis",
+        "unique original authenticated act identity"
+      ],
+      "additional_revoke_fields": [
+        "exact version-one original issue/receipt",
+        "actual current chosen-acceptance and AM-3/W2 witnesses"
+      ],
+      "verification": "Authenticate the retained immutable original bytes under the exact adopted purpose, public key, holder and profile. Compare typed payload, authority rule, original timing and actual owner receipt. Notice authority and configured GM status do not authenticate C1 without the express adopted binding. Refuse duplicate mismatches, unresolved keys, cross-profile/purpose or late acts.",
+      "actual_original_message_bytes": null,
+      "actual_signature": null,
+      "actual_trust_root": null,
+      "actual_owner_receipt": null
+    },
+    "original_W2_and_Epistemic": {
+      "existing_purpose_names": [
+        "GM_INITIAL",
+        "C54_COVERAGE",
+        "NOTICE_RECIPIENT"
+      ],
+      "completion_text": "The workshop job's output has been accepted into custody here.",
+      "presented_attribution": null,
+      "qualification": "Adopt exact source role, trust, profile and purpose. Bind original X, duty/enrolment, event/occurrence, actual PC, applicable Health and coverage witnesses and source authority. Retain original event, recipient-effective access and original owner receipt lineage from legal preseal R-E.1. Copying occurrence time into a post-seal record proves no time K.",
+      "actual_witnesses": null
+    },
+    "player": {
+      "authority": "actual player-origin native purpose/decision bound to original P5-A alternative",
+      "installed_continue_only_is_not_pickup": true,
+      "notice_role_may_not_authorize": true,
+      "actual_choice_and_receipt": null
+    },
+    "evidence_rule": "No imported fixture result, synthetic signature or profile-local expected ID is proof of role authority. Adopt the exact sources, recipes and raw bytes before testing originals. This exchange file records requirements and examples only."
+  },
+  "expected_scenario": {
+    "origin": {
+      "unit": "b3-qualification-in-world-second-v1",
+      "value": 0
+    },
+    "expect_before_OPEN": "Only if lawful player read and comprehension actually earned at present cut. No assumption of a willing action at opening.",
+    "original_Health_recovery_candidate_due": {
+      "unit": "b3-qualification-in-world-second-v1",
+      "value": 300
+    },
+    "original_Production_due": {
+      "unit": "b3-qualification-in-world-second-v1",
+      "value": 600
+    },
+    "main_witness": {
+      "player_wait_example": "I will wait here until the workshop clock reaches fifteen minutes.",
+      "T": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 900
+      },
+      "I_if_lawfully_earned": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 600
+      },
+      "S_if_reconciled_at_I": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 600
+      },
+      "J_if_S_600": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 605
+      },
+      "D": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 5
+      },
+      "floor": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 3
+      },
+      "actual_player_response_example": "I take the bracket.",
+      "operational_checks": [
+        "exact original distinct receipts through preseal access and option proof",
+        "PAUSED then original verdict and independent INTERRUPTED",
+        "dispose of original 300-unit remainder only after authentic alternative and verified reconciliation",
+        "one handling debit of five; possession only at J; no resumed original wait",
+        "preserve original v1 accepted entity and Economy/owner receipts"
+      ]
+    },
+    "exact_target_twin": {
+      "T": {
+        "unit": "b3-qualification-in-world-second-v1",
+        "value": 600
+      },
+      "checks": "If I actually equals T, PAUSED and linked disposition with null remainder; same real later handling interval only if separately elected."
+    },
+    "negative_cases": [
+      [
+        "E01",
+        "Card absent from original receipt, unreadable or not understood",
+        "No positive P5 qualification. Existing ordinary wait law governs."
+      ],
+      [
+        "E02",
+        "Earlier owner-proved available known material choice, offered or not",
+        "Earlier choice wins; missing completeness holds."
+      ],
+      [
+        "E03",
+        "Genuinely late or unreceived notice, wrong PC, broadcast, projection or only after-seal packet",
+        "No earlier positive K/I; withhold when timing unknown."
+      ],
+      [
+        "E04",
+        "Quiet/contrary on otherwise matched original permitted refutation path",
+        "Cleared only by complete negative §10 evidence, no receipt/choice by assertion."
+      ],
+      [
+        "E05",
+        "C1 revoke lawfully before OPEN",
+        "No pickup, restoring by retry impossible."
+      ],
+      [
+        "E06",
+        "C1 attempted in ACTIVE, intersecting Tier A or after acceptance commit; same-I legal revoke stage",
+        "Denied without queue/backdate; actual competing stage NOT_EXERCISABLE in closed profile."
+      ],
+      [
+        "E07",
+        "Actual object conflict admitted by an independently qualified variant; blocked unlisted group injected into live/raw/history",
+        "Real conflict makes positive unavailable. Forbidden group refused; never simulate as real production."
+      ],
+      [
+        "E08",
+        "Roster mutator or receipt mismatch, earlier cut and same-I invalidators",
+        "Stop/hold according to exact owner and original policy."
+      ],
+      [
+        "E09",
+        "Missing, stale or incomplete workforce; included PC",
+        "No C2 registration. Provide exact owner proof, absence of PC alone does not qualify."
+      ],
+      [
+        "E10",
+        "Floor or D missing/nonrepresentable, mismatch in premises, unsettled ordinary same-J work",
+        "Withhold; no invented timing or credit."
+      ],
+      [
+        "E11",
+        "Proved invalidating original premise at J or unstarted failure",
+        "Refuse effect with source-qualified closure; UNKNOWN keeps OPEN/held. No World-State refusal fact or old wait revival."
+      ],
+      [
+        "E12",
+        "Lost acknowledgement or crash after possession before Population CLOSED",
+        "One possession, original receipt drives closure, exclusion remains in effect until closure."
+      ],
+      [
+        "E13",
+        "Player says only no, or actually elects earlier continuation/finalisation",
+        "Bare no holds custody. Only actual separately lawful discharge consumes the decision. No reoffer from original occurrence."
+      ],
+      [
+        "E14",
+        "Second release reference for same object, PC/object movement, carry, transfer, handover or legacy replay tamper",
+        "One slot, strict fail closed, old facts and history remain stable."
+      ]
+    ]
+  },
+  "build_prerequisites": {
+    "S0": "Separate already-ratified inert possession foundation after #182 terminal disposition/integration, refresh exact shared owner/admission/history/catalogue/checkpoint files. No new writer or positive replay in S0.",
+    "A0_QV1": "Adoptable generation requires exact raw source provenance, constitution with actual trust key, exact signer and authored-source purposes, final duration/floor adoption, whole-group strict roster and separate exact profile adoption. Draft exchange identity is not an installed or adopted Workshop schema.",
+    "workforce": "The existing administrative CPAA scope/determination adapters are candidate producers mechanically only. No demonstrated lawful P5 producer with original complete locality scope, retained adoption evidence and original-history verification. Before PASS, qualify narrow application of existing completeness under ratified C2-H, prove original Population custody, retained signatures/authority where applicable, current scope and exact determination at actual cuts. Do not widen CPAA or use OOC.",
+    "lowering_and_verification": [
+      "C1 typed release/live-raw-history gate",
+      "same-identity registration, GIP lock and role-purpose checks",
+      "exact C2 action, no-carry protection and Population exclusion/terminal verification",
+      "RE.1 and B3/P6 original guards, complete all-enrolled §10, W2, AM-3 PAUSED/GM verdict and genuine alternative",
+      "strict same-policy reopen, exact runtime case and existing client/release gates"
+    ],
+    "no_qv1_pass": true,
+    "no_construction_authorization": true,
+    "no_adopted_identity": true
+  }
+}

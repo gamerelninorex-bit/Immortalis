@@ -1,9 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the tests build and tamper with an authored source document */
 import { createHash } from "node:crypto";
 import {
+  PLAYER_CHARACTER_BINDING_KEY,
+  pcStandingLedgerHeadKey,
+  pcStandingLedgerVersionKey,
   populationLedgerKey,
   popPcRepresentationKey,
   popWorkforceScopeKey,
+  worldPcLocusCustodyKey,
 } from "@immortalis/contracts";
 import { sha256Canonical } from "../../packages/engine/src/hash.ts";
 import { P5_Q13_ORIGINAL_POPULATION_RULE } from "../../packages/engine/src/owners/p5-q13-rule.ts";
@@ -15,10 +19,13 @@ import {
 import { p5SignerKeyId } from "../../packages/engine/src/owners/p5-profile.ts";
 
 /**
- * P5 Package A SYNTHETIC TEST SUPPORT. A complete, wholly SYNTHETIC successor-format document: every prose value is a labelled fixture,
- * every identity is the profile's own technical identifier, and the one public key is the published RFC 8032 test vector (a public key
- * only: no key is generated, held or used to sign anywhere in this repository). It is NOT the Glassbell source, NOT adopted, and a pass
- * proves only that the loader's rules hold for a well-shaped document. Real-source validation (F10) is HOLD.
+ * P5 Package A SYNTHETIC TEST SUPPORT. A complete SYNTHETIC successor-format document: every prose value is a labelled fixture, and the
+ * one public key is the published RFC 8032 test vector (a public key only: no key is generated, held or used to sign anywhere in this
+ * repository). It carries the profile's PINNED ORIGINAL values (identities, clock origin, timing and physical premises, the authored
+ * workforce declaration, the author, source and act, the ancestry digests) because the loader refuses any source that changes them; those
+ * values are the ones BLUE verified in the original E and the amended draft, and `p5-source-custody.test.ts` ties them to those very bytes.
+ * It is NOT the Glassbell source, NOT adopted, and a pass proves only that the loader's rules hold for a well-shaped document. The
+ * successor source itself (F10) is HOLD.
  */
 export const W = "p5-qualification-workshop-world";
 export const L = "p5-workshop-bay";
@@ -27,6 +34,11 @@ export const UNIT = "b3-qualification-in-world-second-v1";
 export const LEDGER_ID = "p5-workshop-local-demand-ledger";
 export const CARRIER = "p5-workshop-local-demand-carrier";
 export const CARD_TEXT = "SYNTHETIC FIXTURE: the card text for the designated visitor.";
+/** the authored workforce declaration, byte for byte as the original E and the amended draft state it (digest 30dbf748...) */
+export const WORKFORCE_STATEMENT =
+  "The single Workshop staff unit in the named ledger is the complete effective aggregate workforce bearing on this bay. The visitor is not a worker. No additional attached ledger, present or burdened unit or other applicable representation exists.";
+export const PROFILE_ID = "workshop-opening-p5-glassbell-v1";
+export const ORIGINAL_E_SHA256 = "39b1dd897a7be2f19cd97507a4705750f645a5c78af1a46159a4b3de154c27ac";
 
 /** RFC 8032 section 7.1 test vector 1: a PUBLISHED public key, used here only as bytes to be parsed */
 const RFC8032_PUBLIC_KEY_HEX = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
@@ -52,6 +64,63 @@ const recipe = (id: string, writes: object[], extra: object = {}) => ({
   proof: "SYNTHETIC FIXTURE proof",
   ...extra,
 });
+/** the typed Q07 write set (the PC-source binding recipe): THIS PC's decision template, standing ledger, role binding, placement and custody */
+const q07Writes = () => [
+  {
+    owner: "referee_adjudication_kernel",
+    facet: "referee_provenance",
+    kind: "referee_decision",
+    slot: "referee/{IR_DECISION}/decision",
+  },
+  {
+    owner: "pc_existence",
+    facet: "standing_instruction_ledger",
+    kind: "pc_standing_instruction_ledger_version",
+    slot: pcStandingLedgerVersionKey(PCID, 1),
+  },
+  {
+    owner: "pc_existence",
+    facet: "standing_instruction_ledger",
+    kind: "pc_standing_instruction_ledger_head",
+    slot: pcStandingLedgerHeadKey(PCID),
+  },
+  {
+    owner: "role_registry",
+    facet: "player_character_binding",
+    kind: "player_character_binding",
+    slot: PLAYER_CHARACTER_BINDING_KEY,
+  },
+  {
+    owner: "referee_adjudication_kernel",
+    facet: "referee_provenance",
+    kind: "referee_decision",
+    slot: "referee/{PLACEMENT_DECISION}/decision",
+  },
+  {
+    owner: "world_state",
+    facet: "world_fallback_physical_entity",
+    kind: "world_pc_locus_custody",
+    slot: worldPcLocusCustodyKey(PCID),
+  },
+];
+const Q13_PREDECESSORS = ["Q01", "Q06", "Q07", "Q09", "SYNTHETIC FIXTURE requirement"];
+
+/** the typed PC-source binding recipe (a validator contract: no PC source, acceptance or receipt appears in it) */
+export const pcSourceRecipe = (): any => ({
+  recipe: "P5_PC_SOURCE_BINDING_RECIPE_V1",
+  pc_id: PCID,
+  source: "ORIGINAL_PLAYER_AUTHORED_CONTRACT_NOT_SUPPLIED_BY_THIS_SOURCE",
+  must_agree: [
+    "contract.pc_id",
+    "constitution.scope.pc_id",
+    "identity.pc_slot",
+    "role_registry_binding.pc_id",
+    "world_state_custody.pc_id",
+  ],
+  acceptance: "AUTHENTIC_ACCEPTANCE_REQUIRED_AT_ORIGINAL_OPENING",
+  receipt: "ORIGINAL_RECEIPT_REQUIRED_AT_OPENING_NOT_IN_SOURCE",
+  expected_slot_substitutes_actual_binding: false,
+});
 
 export function syntheticSuccessor(): any {
   const scopeKey = popWorkforceScopeKey(W, L);
@@ -61,15 +130,20 @@ export function syntheticSuccessor(): any {
   const recipes = Array.from({ length: 24 }, (_, i) => {
     const id = `Q${String(i + 1).padStart(2, "0")}`;
     if (id === "Q01") return recipe(id, [write(worldKey), write(locusKey)]);
+    if (id === "Q07")
+      return recipe(id, q07Writes(), {
+        requires: ["Q04", "Q06", "SYNTHETIC FIXTURE requirement"],
+      });
     if (id === "Q13")
       return recipe(id, [write(scopeKey), write(repKey)], {
+        requires: Q13_PREDECESSORS,
         publication_groups: [
           {
             operation: P5_Q13_SCOPE_OPERATION,
             owner: "population",
             facet: "population_workforce_scope",
             writes: [{ ...write(scopeKey), expected_version: 0 }],
-            requires: ["SYNTHETIC FIXTURE requirement"],
+            requires: Q13_PREDECESSORS,
             acceptance: "SYNTHETIC FIXTURE acceptance",
           },
           {
@@ -93,10 +167,37 @@ export function syntheticSuccessor(): any {
   });
   return {
     schema: "immortalis-p5-workshop-opening-v1",
-    profile_id: "workshop-opening-p5-synthetic-v1",
+    profile_id: PROFILE_ID,
     campaign_class: "QUALIFICATION",
     disposable_only: true,
-    provenance: { note: "SYNTHETIC FIXTURE" },
+    provenance: {
+      main: "1319e37a68560b3fcdabf45929704f9515d0fb02",
+      ancestor_profile: "workshop-opening-glassbell-v4",
+      ancestor_blob: "559bde2291267d5d944c12949cb34b058545e8de",
+      ancestor_sha256: "cb39da2c4099526954ae182e4a206a627ad62cbb47f760b1c14c2d4612a4007b",
+      baseline_catalogue_sha256: "31d9f579a510e630e0dd1e3c47e3cc896741c74ad57592d17ca60b04a63b0a42",
+      authority: {
+        C1_C2: "SYNTHETIC FIXTURE",
+        P5_A_B: "SYNTHETIC FIXTURE",
+        RED_A_H: "SYNTHETIC FIXTURE",
+        QV1: "SYNTHETIC FIXTURE",
+        Q13: "SYNTHETIC FIXTURE",
+        Q13_exact: "SYNTHETIC FIXTURE",
+        author_act: "SYNTHETIC FIXTURE",
+        technical_report: "SYNTHETIC FIXTURE",
+        blue_adjudication: "SYNTHETIC FIXTURE",
+      },
+      original_E: {
+        file: "workshop-opening-p5-glassbell-v1-candidate.json",
+        bytes: 67668,
+        sha256: ORIGINAL_E_SHA256,
+        original_main: "1d734c68b36b64bbb3e7cbe19e7a53aa64d8b223",
+        original_catalogue_sha256:
+          "1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f",
+        source: "SYNTHETIC FIXTURE",
+      },
+      baseline_note: "SYNTHETIC FIXTURE",
+    },
     identity: {
       world: W,
       locus: L,
@@ -142,7 +243,7 @@ export function syntheticSuccessor(): any {
         },
       },
       {
-        key: "profile/workshop-opening-p5-synthetic-v1/pickup-release-constitution/authored-terms",
+        key: "profile/workshop-opening-p5-glassbell-v1/pickup-release-constitution/authored-terms",
         owner: "ORIGINAL_SETTING_SOURCE",
         kind: "STATIC_PROFILE_SECTION",
         value: {
@@ -164,7 +265,7 @@ export function syntheticSuccessor(): any {
         },
       },
       {
-        key: "profile/workshop-opening-p5-synthetic-v1/timing/p5-one-bracket-handling-span-v1",
+        key: "profile/workshop-opening-p5-glassbell-v1/timing/p5-one-bracket-handling-span-v1",
         owner: "ORIGINAL_SETTING_SOURCE",
         kind: "STATIC_PROFILE_SECTION",
         value: {
@@ -254,7 +355,7 @@ export function syntheticSuccessor(): any {
         format: "immortalis-starting-chronology",
         format_version: 2,
         time: time(0),
-        statement: "SYNTHETIC FIXTURE.",
+        statement: "SYNTHETIC FIXTURE: the clock starts at zero.",
         scale: "ONE_SI_SECOND_PER_CANONICAL_UNIT",
       },
       chalk_source: {},
@@ -269,7 +370,7 @@ export function syntheticSuccessor(): any {
       workforce_scope: {
         world_id: W,
         locus_id: L,
-        scope: { statement: "SYNTHETIC FIXTURE: the one staff unit is the whole workforce." },
+        scope: { statement: WORKFORCE_STATEMENT },
       },
       expected_workforce_case: {},
       demand: {},
@@ -291,7 +392,7 @@ export function syntheticSuccessor(): any {
       offices: {},
       scopes: {},
       card_locator: {},
-      actual_original_pc_source: {},
+      actual_original_pc_source: pcSourceRecipe(),
       example_player_posture: {},
       actual_actor_source: {},
       expected_actor_job: {},
@@ -318,12 +419,14 @@ export function syntheticSuccessor(): any {
       exact_whole_group_verification_status: "HOLD",
     },
     q13_adoption_input: {
-      author: "SYNTHETIC FIXTURE author",
+      author: "Sovereign, creator of Immortalis",
       original_source_id: "p5-workshop-original-founding-stipulations-v1",
       governing_order_id: "p5-workshop-opening-order-v1",
-      author_act: "SYNTHETIC FIXTURE act",
-      author_act_form: "SYNTHETIC FIXTURE form",
-      source_ancestor_sha256: "0".repeat(64),
+      author_act:
+        "https://github.com/gamerelninorex-bit/Immortalis/issues/124#issuecomment-7600332001",
+      author_act_form:
+        "BLUE transcription of affirmative Sovereign chat approval, not a signed digital message",
+      source_ancestor_sha256: ORIGINAL_E_SHA256,
       declaration_field: "producer_original_inputs.workforce_scope.scope.statement",
       world: W,
       locus: L,

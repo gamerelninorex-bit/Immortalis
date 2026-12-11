@@ -9,40 +9,68 @@ import {
   type AdmissionHistory,
   type CampaignState,
 } from "../commit/campaign-core.ts";
-import type { P5Q13Verifier } from "../commit/p5-perimeter.ts";
+import {
+  P5_ADOPTED_CAMPAIGN_PREFIX,
+  issueP5Q13Verifier,
+  type P5Q13Binding,
+  type P5Q13Verifier,
+} from "../commit/p5-perimeter.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import {
-  P5_Q13_SCOPE_PUBLICATION,
   buildQ13RepresentationGroup,
   buildQ13ScopeGroup,
+  q13OriginalPinsUnchanged,
+  q13Publication,
+  type Q13OriginalInput,
 } from "./p5-q13-producer.ts";
-import type { Q13Declaration, Q13Premises } from "../population/p5-q13-accounting.ts";
 import { checkQ13SameInstant } from "./p5-same-instant.ts";
 import { isP5Q13OriginalPopulationRule } from "./p5-q13-rule.ts";
 import { reject, type Rejection } from "./rejection.ts";
 
 /**
- * P5 Package A — the exact original-publication judge of the two Q13 first writes, composed from the unchanged S3, S5 and S6 mechanisms.
+ * P5 Package A — the exact original-publication judge of the two Q13 first writes, composed from the unchanged S3 accounting kernel (through
+ * the producer's own builders) and the unchanged S6 same-instant check, with the commit core's own addressed accessors for the stored scope.
+ * The S5 receipt-lineage predicate is NOT called here: this judge applies its own exact-request comparison (the stored scope must be the
+ * original committed group of THIS request's first publication), and S5 stays a separate, conditional predicate with no caller.
  *
  * It judges only a group that already cites the P5 rule and writes a protected slot of a campaign bound to this adoption (the commit
  * core's perimeter decides that, ahead of every owner, admission and extension rule). A group is admitted only if it IS the producer's
  * own group at the exact prestate it is judged at: nothing a group carries is trusted, each field is re-derived and compared whole.
  *  - the scope (first write): the S3 derivation over the full enumerable prestate yields a group, and the proposed group equals it;
- *  - the representation (second write): the stored scope is the original committed group of the first publication (S5), both were
- *    determined at the one current canonical instant with the exact clock, ledger and dependency evidence (S6), and the proposed group
- *    equals the producer's own.
- * Anything that cannot be re-derived, linked or witnessed is refused; there is no UNAVAILABLE-as-permission. Full original-opening
- * phase clearance is not established here (S6 states it UNAVAILABLE) and is NOT claimed: it belongs to the later authenticated opening.
+ *  - the representation (second write): the stored scope is the original committed group of THIS request's first publication, both
+ *    were determined at the one current canonical instant with the exact clock, ledger and dependency evidence (S6), every operative pin
+ *    of the first group (world, locus, custody, operative binding, ledgers, the later phases vacant) is at the very version it had, and
+ *    the proposed group equals the producer's own.
+ *
+ * The phase. Whether the opening had passed the producer's cut (release, reservation, OPEN) is evidenced only by an authenticated
+ * original opening, which does not exist at this scope (S6 states `phase_clearance: "UNAVAILABLE"` in every positive and nothing here
+ * claims otherwise; "same time" is not proof of an original opening). So:
+ *  - an ADOPTED binding is refused EVERY write, with the reason that the phase evidence is unavailable: production writes stay refused
+ *    until the later authenticated opening supplies it, and nothing here treats UNAVAILABLE, a group, a host flag or a synthetic
+ *    proof as permission;
+ *  - a FIXTURE binding (a labelled, noncanonical, verified fixture envelope) is judged CONDITIONALLY: the later-phase keys must be vacant
+ *    at the cut. That is a fixture statement about a disposable test campaign, never a claim about any original opening.
+ * Anything that cannot be re-derived, linked or witnessed is refused.
+ *
+ * Cost, stated plainly (a full enumeration of the cut, not a constant-time lookup). Judging a P5 group re-derives it, and each derivation makes ONE full enumeration of the facts
+ * of the cut's view inside the S3 kernel (O(facts in the view)), examining in depth only the Population candidates. That is paid for each P5
+ * group judged live and for each P5 group replayed (only groups that cite the P5 rule on a P5-bound campaign; every other group of every
+ * other campaign returns at the perimeter before any of it). Nothing beyond the view (no journal, no history walk) is enumerated by this
+ * module or the producer.
  */
 
-/** What an adopted profile binds for the original Q13 publications. Immutable; never taken from a group. */
-export interface P5Q13Binding {
-  readonly campaign_id: string;
-  /** SHA-256 of the adopted profile's raw bytes: identity input only */
-  readonly profile_sha256: string;
-  readonly premises: Q13Premises;
-  readonly declaration: Q13Declaration;
-}
+export type { P5Q13Binding } from "../commit/p5-perimeter.ts";
+
+/** the exact original input a binding fixes (origin by the campaign identity only; the publications' identities derive from it) */
+export const q13InputOfBinding = (binding: P5Q13Binding): Q13OriginalInput => ({
+  origin: binding.campaign_id.startsWith(P5_ADOPTED_CAMPAIGN_PREFIX)
+    ? "ADOPTED"
+    : "FIXTURE_NONCANONICAL",
+  profile_sha256: binding.profile_sha256,
+  premises: binding.premises,
+  declaration: binding.declaration,
+  later_phase_keys: binding.later_phase_keys,
+});
 
 /** The additive history identity of a P5-bound campaign: nothing before it is rewritten, and no non-P5 composition carries it. */
 export const P5_Q13_HISTORY_SEGMENT = "+P5-Q13-ORIGINAL-POPULATION-V1";
@@ -54,6 +82,8 @@ export const p5Q13HistorySegment = (binding: P5Q13Binding): string =>
     profile_sha256: binding.profile_sha256,
     premises: binding.premises,
     statement: binding.declaration.statement,
+    later_phase_keys: binding.later_phase_keys,
+    fixture_envelope: binding.fixture_envelope ?? null,
   })}`;
 export const p5Q13CheckpointSegment = (binding: P5Q13Binding): string =>
   `${P5_Q13_CHECKPOINT_SEGMENT}:${sha256Canonical({
@@ -63,22 +93,48 @@ export const p5Q13CheckpointSegment = (binding: P5Q13Binding): string =>
 const refuse = (message: string, details: Record<string, unknown> = {}): Rejection =>
   reject("REFERENCE_INVALID", message, { reason: "P5_ORIGINAL_DERIVATION_REFUSED", ...details });
 
+/**
+ * The phase gate, ahead of every derivation. An adopted binding has no authenticated original-phase evidence at this scope, so it is
+ * refused outright: this is not a verdict on the group but the absence of the evidence that could admit it. A fixture binding is judged
+ * CONDITIONALLY, on the vacancy of the later-phase keys at the cut (a noncanonical, fixture-only statement).
+ */
+function phaseRefusal(
+  state: CampaignState,
+  binding: P5Q13Binding,
+  input: Q13OriginalInput,
+): Rejection | null {
+  if (input.origin === "ADOPTED")
+    return reject(
+      "REFERENCE_INVALID",
+      "the original opening's phase evidence (before any release, reservation or OPEN) is unavailable at this scope: production writes stay refused until the authenticated opening supplies it, and nothing here treats a group, a flag or UNAVAILABLE as permission",
+      { reason: "P5_ORIGINAL_PHASE_EVIDENCE_UNAVAILABLE" },
+    );
+  const advanced = binding.later_phase_keys.filter((k) => state.facts.has(k));
+  if (advanced.length > 0)
+    return refuse(
+      "a later phase of the opening is already present at this cut: the original opening phase has passed",
+      { keys: advanced },
+    );
+  return null;
+}
+
 function judgeScope(
   group: CommitGroup,
   state: CampaignState,
   binding: P5Q13Binding,
+  input: Q13OriginalInput,
 ): Rejection | null {
-  const built = buildQ13ScopeGroup(state, binding.premises, binding.declaration);
+  const phase = phaseRefusal(state, binding, input);
+  if (phase) return phase;
+  const built = buildQ13ScopeGroup(state, input);
   if (built.verdict !== "GROUP")
     return refuse("the original workforce scope cannot be derived at this cut: it writes nothing", {
       cause: built.refusals.map((r) => r.code),
     });
   if (!canonicalEqual(group, built.group))
     return refuse(
-      "the group is not the original workforce scope the unchanged derivation yields at this cut",
-      {
-        key: group.writes[0]!.key,
-      },
+      "the group is not the original workforce scope the unchanged derivation yields at this cut for this exact request",
+      { key: group.writes[0]!.key },
     );
   return null;
 }
@@ -88,7 +144,10 @@ function judgeRepresentation(
   state: CampaignState,
   history: AdmissionHistory | undefined,
   binding: P5Q13Binding,
+  input: Q13OriginalInput,
 ): Rejection | null {
+  const phase = phaseRefusal(state, binding, input);
+  if (phase) return phase;
   const scopeKey = popWorkforceScopeKey(
     binding.premises.locality.world_id,
     binding.premises.locality.locus_id,
@@ -97,21 +156,24 @@ function judgeRepresentation(
   if (!stored)
     return refuse(
       "no original workforce scope is stored: the determination has no first write to follow",
-      {
-        key: scopeKey,
-      },
+      { key: scopeKey },
     );
   const original = admissionCommittedGroup(history, state, stored.provenance.group_id);
+  const first = q13Publication("scope", state.campaign_id, input);
   if (
     !original ||
-    original.group.group_id !== P5_Q13_SCOPE_PUBLICATION.group_id ||
-    original.group.intent_id !== P5_Q13_SCOPE_PUBLICATION.intent_id ||
+    original.group.group_id !== first.group_id ||
+    original.group.intent_id !== first.intent_id ||
     !isP5Q13OriginalPopulationRule(original.group.rule)
   )
     return refuse(
-      "the stored scope is not the P5 original first write, as the core's own evidence addresses it",
+      "the stored scope is not this exact request's original first write, as the core's own evidence addresses it",
       { key: scopeKey },
     );
+  // the operative pins of the first group must be unchanged versions: an input that changed and returned to an equal value is still a
+  // changed input, and an opening that advanced past the producer's cut cannot be completed over
+  const drift = q13OriginalPinsUnchanged(original.group, group, input);
+  if (drift) return refuse(drift, { key: group.writes[0]!.key });
   const same = checkQ13SameInstant({
     history,
     state,
@@ -130,33 +192,42 @@ function judgeRepresentation(
         ...(same.verdict === "WITHHELD" ? { cause: same.refusals.map((r) => r.code) } : {}),
       },
     );
-  const built = buildQ13RepresentationGroup(state, binding.premises);
+  const built = buildQ13RepresentationGroup(state, input);
   if (built.verdict !== "GROUP")
     return refuse(
       "the original PC determination cannot be derived at this cut: it writes nothing",
-      {
-        cause: built.refusals.map((r) => r.code),
-      },
+      { cause: built.refusals.map((r) => r.code) },
     );
   if (!canonicalEqual(group, built.group))
     return refuse(
-      "the group is not the original PC determination the unchanged derivation yields at this cut",
-      {
-        key: group.writes[0]!.key,
-      },
+      "the group is not the original PC determination the unchanged derivation yields at this cut for this exact request",
+      { key: group.writes[0]!.key },
     );
   return null;
 }
 
-/** the verifier a bound campaign's composition carries: judge only; the perimeter decides when it applies */
-export function p5Q13Verifier(binding: P5Q13Binding): P5Q13Verifier {
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    for (const v of Object.values(value)) deepFreeze(v);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/**
+ * The verifier a bound campaign's composition carries: judge only; the perimeter decides when it applies. It is ISSUED by the perimeter
+ * (which refuses an adopted binding the table's row does not fix, and a fixture binding with no verified envelope), over a deep-frozen
+ * private copy of the binding, so a caller's later change to its own binding changes nothing.
+ */
+export function p5Q13Verifier(given: P5Q13Binding): P5Q13Verifier {
+  const binding = deepFreeze(structuredClone(given));
+  const input = q13InputOfBinding(binding);
   const scope_key = popWorkforceScopeKey(
     binding.premises.locality.world_id,
     binding.premises.locality.locus_id,
   );
   const representation_key = popPcRepresentationKey(binding.premises.pc_id);
-  return {
-    campaign_id: binding.campaign_id,
+  return issueP5Q13Verifier(binding, {
     scope_key,
     representation_key,
     judge(group, state, history) {
@@ -165,9 +236,9 @@ export function p5Q13Verifier(binding: P5Q13Binding): P5Q13Verifier {
         return refuse("a P5 original publication is exactly one write");
       const g = parsed.data;
       const key = g.writes[0]!.key;
-      if (key === scope_key) return judgeScope(g, state, binding);
-      if (key === representation_key) return judgeRepresentation(g, state, history, binding);
+      if (key === scope_key) return judgeScope(g, state, binding, input);
+      if (key === representation_key) return judgeRepresentation(g, state, history, binding, input);
       return refuse("the group writes no protected slot", { key });
     },
-  };
+  });
 }

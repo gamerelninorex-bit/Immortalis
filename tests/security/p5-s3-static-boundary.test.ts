@@ -73,8 +73,9 @@ describe("P5 S3 static boundary of the dormant Q13 kernel", () => {
   });
 
   it("no production file other than the kernel names it: no caller, writer, host, endpoint, stage, provider, allowlist, profile or capability", () => {
-    // the one declared composer (P5 S6: tests/support/p5-s6-scoped-deltas.ts) and Package A's three declared readers (the producer, the P5
-    // admission segment and the loader: tests/support/p5-a-scoped-deltas.ts) are the only other files that may name it
+    // the one declared composer (P5 S6: tests/support/p5-s6-scoped-deltas.ts) and Package A's two declared readers (the producer and the
+    // loader: tests/support/p5-a-scoped-deltas.ts; tests/security/p5-a-static-boundary.test.ts pins both to the files that really name it)
+    // are the only other files that may name it
     expect(
       files.filter(
         (f) =>

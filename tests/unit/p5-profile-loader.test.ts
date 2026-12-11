@@ -1,17 +1,20 @@
 // P5 Package A — the strict successor-source loader and the EMPTY adoption table, MECHANISM ONLY (T1, bounded, pre-adoption).
 //
-// Every document here is a wholly SYNTHETIC, labelled fixture in the successor format (never the Glassbell source, never adopted). A pass
-// proves that the loader refuses what it must and derives what it must for a well-shaped document. It validates NO real source: F10
-// (the real successor with a real key) is HOLD, as are adoption and every opening. The adoption table is empty and stays empty.
+// Every document here is a SYNTHETIC, labelled fixture in the successor format (never the Glassbell source, never adopted); it carries the
+// profile's PINNED original values only because the loader refuses a source that changes them. A pass proves that the loader refuses what
+// it must and derives what it must for a well-shaped document, and that what it returns is a bounded intake verdict that is never
+// adoptable and never QV-1. It validates NO real successor: F10 (the real successor with a real key) is HOLD, as are adoption and every
+// opening. The adoption table is empty and stays empty. The real original E and the amended draft are tested as bytes in
+// `p5-source-custody.test.ts`.
 /* eslint-disable @typescript-eslint/no-explicit-any -- the tests tamper with an authored source document */
 import { describe, expect, it } from "vitest";
 import { PickupHandlingDurationSourceSchema } from "@immortalis/contracts";
+import { p5AdoptedBindingFor } from "../../packages/engine/src/commit/p5-perimeter.ts";
 import { WORKSHOP_PRODUCTION_PROFILES } from "../../packages/engine/src/owners/workshop/source.ts";
 import {
   P5_ADOPTION_TABLE,
   P5_TIMING_ORDINARY_MEANS,
   loadP5WorkshopProfile,
-  p5AdoptedAdmissionFor,
   p5AdoptionForCampaign,
   p5SignerKeyId,
   type P5LoadCode,
@@ -19,7 +22,9 @@ import {
 import {
   LEDGER_ID,
   PCID,
+  PROFILE_ID,
   SYNTHETIC_SPKI_BASE64,
+  WORKFORCE_STATEMENT,
   bytesOf,
   syntheticSuccessor,
 } from "../support/p5-profile-fixture.ts";
@@ -49,7 +54,7 @@ describe("[controls] a well-shaped synthetic successor loads, and what is derive
     expect(r.value.timing.premises.conditions).toEqual(
       [...r.value.timing.premises.conditions].sort(),
     );
-    expect(r.value.timing.premises.scenario_id).toBe("workshop-opening-p5-synthetic-v1");
+    expect(r.value.timing.premises.scenario_id).toBe(PROFILE_ID);
     expect(r.value.timing.basis).toBe(
       "0-2: SYNTHETIC FIXTURE reach. | 2-3: SYNTHETIC FIXTURE grip. | 3-5: SYNTHETIC FIXTURE lift.",
     );
@@ -294,7 +299,7 @@ describe("F9 — the adoption table is empty and no route exists", () => {
     for (const id of ["p5-opening:x:y", "fixture:p5-q13:x", "campaign-1", ""])
       expect(p5AdoptionForCampaign(id)).toBeUndefined();
     expect(
-      p5AdoptedAdmissionFor("p5-opening:workshop-opening-p5-glassbell-v1:" + "a".repeat(64)),
+      p5AdoptedBindingFor("p5-opening:workshop-opening-p5-glassbell-v1:" + "a".repeat(64)),
     ).toBeUndefined();
     expect(WORKSHOP_PRODUCTION_PROFILES).toHaveLength(0);
   });
@@ -303,9 +308,258 @@ describe("F9 — the adoption table is empty and no route exists", () => {
     expect(r.ok).toBe(true);
     expect(P5_ADOPTION_TABLE).toHaveLength(0);
     expect(
-      p5AdoptionForCampaign(
-        `p5-opening:workshop-opening-p5-synthetic-v1:${r.ok ? r.value.raw_sha256 : ""}`,
-      ),
+      p5AdoptionForCampaign(`p5-opening:${PROFILE_ID}:${r.ok ? r.value.raw_sha256 : ""}`),
     ).toBeUndefined();
+  });
+});
+
+describe("A3 — typed contracts: nothing a `{}`, a placeholder or free prose carries can earn QV-1", () => {
+  const recipe = (d: any, id: string) =>
+    d.producer_original_recipes.find((r: { id: string }) => r.id === id);
+
+  it("a successful load is a BOUNDED INTAKE verdict: never adoptable, never QV-1, the other recipes and inputs listed as HOLD", () => {
+    const r = load(syntheticSuccessor());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const v = r.value.intake;
+    expect(v.verdict).toBe("BOUNDED_INTAKE_QV1_HOLD");
+    expect(v.adoptable).toBe(false);
+    expect(v.qv1).toBe("HOLD");
+    expect(v.typed_recipes).toEqual(["Q01", "Q07", "Q13"]);
+    expect(v.hold_recipes).toHaveLength(21);
+    for (const id of v.typed_recipes) expect(v.hold_recipes).not.toContain(id);
+    expect(v.hold_recipes[0]).toBe("Q02");
+    expect(v.hold_recipes.at(-1)).toBe("Q24");
+    for (const k of ["actual_actor_source", "demand", "reserve", "institution", "card_locator"])
+      expect(v.unvalidated_inputs).toContain(`producer_original_inputs.${k}`);
+    for (const k of ["expected_scenario", "build_prerequisites"])
+      expect(v.unvalidated_inputs).toContain(k);
+    // no field of the result is an adopted digest, a campaign id or a verdict of success
+    expect(Object.keys(r.value).sort()).toEqual([
+      "intake",
+      "profile",
+      "q13",
+      "raw_sha256",
+      "timing",
+    ]);
+  });
+
+  it("the PC-source binding recipe is typed: `{}`, null, prose, an extra key or any changed literal cannot parse", () => {
+    for (const bad of [
+      {},
+      null,
+      "SYNTHETIC FIXTURE prose",
+      [],
+      (x: any) => ({ ...x, extra: 1 }),
+      (x: any) => ({ ...x, recipe: "P5_PC_SOURCE_BINDING_RECIPE_V2" }),
+      (x: any) => ({ ...x, pc_id: "pc-another" }),
+      (x: any) => ({ ...x, source: "AN_ACTUAL_PLAYER_CONTRACT_IS_SUPPLIED_HERE" }),
+      (x: any) => ({ ...x, must_agree: [...x.must_agree].reverse() }),
+      (x: any) => ({ ...x, must_agree: x.must_agree.slice(1) }),
+      (x: any) => ({ ...x, acceptance: "ACCEPTED" }),
+      (x: any) => ({ ...x, receipt: "RECEIPT_SUPPLIED" }),
+      (x: any) => ({ ...x, expected_slot_substitutes_actual_binding: true }),
+    ]) {
+      const doc = mutate((d) => {
+        const cur = d.producer_original_inputs.actual_original_pc_source;
+        d.producer_original_inputs.actual_original_pc_source =
+          typeof bad === "function" ? bad(cur) : bad;
+      });
+      expect(codes(doc), JSON.stringify(bad)).toEqual(["SCHEMA_INVALID"]);
+    }
+    // absent entirely
+    expect(
+      codes(mutate((d) => delete d.producer_original_inputs.actual_original_pc_source)),
+    ).toEqual(["SCHEMA_INVALID"]);
+  });
+
+  it("the Q07 recipe must bind THIS PC's binding, custody and standing ledger after Q04 and Q06: a missing, wrong or prose recipe is refused", () => {
+    for (const change of [
+      (d: any) => (recipe(d, "Q07").writes = recipe(d, "Q07").writes.slice(0, 5)),
+      (d: any) => (recipe(d, "Q07").writes[5].slot = "world-state/pc/pc-another/locus-custody"),
+      (d: any) =>
+        (recipe(d, "Q07").writes[3].slot = "role-registry/binding/role.some_other_character"),
+      (d: any) => recipe(d, "Q07").writes.reverse(),
+      (d: any) => (recipe(d, "Q07").requires = ["Q06", "Q04", "SYNTHETIC FIXTURE requirement"]),
+      (d: any) => (recipe(d, "Q07").requires = ["authentic player native presence"]),
+      (d: any) => (recipe(d, "Q07").requires = []),
+    ])
+      expect(codes(mutate(change)), String(change)).toContain("PC_SOURCE_RECIPE_INVALID");
+  });
+
+  it("Q01 must be exactly the two static source keys, and Q13 must follow Q01, Q06, Q07 and Q09 (never prose)", () => {
+    expect(
+      codes(mutate((d) => (recipe(d, "Q01").writes = [recipe(d, "Q01").writes[0]]))),
+    ).toContain("RECIPE_CONTRACT_INCOMPLETE");
+    expect(codes(mutate((d) => recipe(d, "Q01").writes.reverse()))).toContain(
+      "RECIPE_CONTRACT_INCOMPLETE",
+    );
+    expect(
+      codes(mutate((d) => (recipe(d, "Q13").requires = ["SYNTHETIC FIXTURE requirement"]))),
+    ).toContain("Q13_RECIPE_INVALID");
+    expect(
+      codes(
+        mutate(
+          (d) =>
+            (recipe(d, "Q13").publication_groups[0].requires = ["SYNTHETIC FIXTURE requirement"]),
+        ),
+      ),
+    ).toContain("Q13_RECIPE_INVALID");
+    expect(
+      codes(mutate((d) => (recipe(d, "Q13").requires = ["Q01", "Q07", "Q06", "Q09"]))),
+    ).toContain("Q13_RECIPE_INVALID");
+  });
+
+  it("the chronology, the ledger and the provenance are typed too: `{}`, prose and a malformed ledger cannot parse", () => {
+    for (const key of ["chronology", "population_ledger"]) {
+      expect(codes(mutate((d) => (d.producer_original_inputs[key] = {}))), key).toEqual([
+        "SCHEMA_INVALID",
+      ]);
+      expect(codes(mutate((d) => (d.producer_original_inputs[key] = "prose"))), key).toEqual([
+        "SCHEMA_INVALID",
+      ]);
+    }
+    expect(codes(mutate((d) => (d.provenance = {})))).toEqual(["SCHEMA_INVALID"]);
+    expect(codes(mutate((d) => (d.provenance = { note: "SYNTHETIC FIXTURE" })))).toEqual([
+      "SCHEMA_INVALID",
+    ]);
+    expect(codes(mutate((d) => delete d.provenance.original_E.sha256))).toEqual(["SCHEMA_INVALID"]);
+    expect(
+      codes(mutate((d) => (d.producer_original_inputs.population_ledger.units = "none"))),
+    ).toEqual(["SCHEMA_INVALID"]);
+  });
+
+  it("a placeholder in a recipe that has no typed contract earns nothing: it loads only as HOLD, never as a strict success", () => {
+    const doc = mutate((d) => {
+      recipe(d, "Q05").requires = ["{ANY_PLACEHOLDER}"];
+      recipe(d, "Q05").proof = "TBD";
+    });
+    const r = load(doc);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.intake.hold_recipes).toContain("Q05");
+    expect(r.value.intake.adoptable).toBe(false);
+    expect(r.value.intake.qv1).toBe("HOLD");
+  });
+});
+
+describe("A3 — the original pins: a source that changes an original premise is another source and cannot be offered as this identity", () => {
+  const pinned = (change: (d: any) => void) => codes(mutate(change));
+
+  it("the unchanged pins load; the profile identity and every identity id are pinned", () => {
+    expect(load(syntheticSuccessor()).ok).toBe(true);
+    expect(pinned((d) => (d.profile_id = "workshop-opening-p5-synthetic-v1"))).toContain(
+      "ORIGINAL_PIN_CHANGED",
+    );
+    for (const k of ["world", "locus", "institution", "release_office", "holder", "demand"])
+      expect(
+        pinned((d) => (d.identity[k] = `${d.identity[k]}-changed`)),
+        k,
+      ).toContain("ORIGINAL_PIN_CHANGED");
+  });
+
+  it("the original timing is pinned: the reference span, D, the floor, the beat boundaries, the clock unit and the context band", () => {
+    const t = (d: any) => d.static_exact[3].value;
+    expect(pinned((d) => (t(d).floor.value = 4))).toContain("ORIGINAL_PIN_CHANGED");
+    expect(
+      pinned((d) => {
+        t(d).reference_end.value = 6;
+        t(d).D.value = 6;
+        t(d).authored_beats[2].to.value = 6;
+      }),
+    ).toContain("ORIGINAL_PIN_CHANGED");
+    expect(
+      pinned((d) => {
+        t(d).authored_beats[0].to.value = 1;
+        t(d).authored_beats[1].from.value = 1;
+      }),
+    ).toContain("ORIGINAL_PIN_CHANGED");
+    expect(pinned((d) => (t(d).coarse_context_band = "LONG_MOVEMENT"))).toContain(
+      "ORIGINAL_PIN_CHANGED",
+    );
+    expect(pinned((d) => (t(d).id = "another-span"))).toContain("ORIGINAL_PIN_CHANGED");
+  });
+
+  it("the original physical premises are pinned, each one", () => {
+    const pins = (d: any) => d.static_exact[3].value.physical_pins;
+    for (const [k, v] of [
+      ["reach_cm", 26],
+      ["mass_g", 181],
+      ["longest_edge_cm", 11],
+      ["free_hands_used", 2],
+      ["stationary", false],
+      ["latch_or_tool", true],
+      ["material_counterparty", true],
+    ] as const)
+      expect(
+        pinned((d) => (pins(d)[k] = v)),
+        k,
+      ).toContain("ORIGINAL_PIN_CHANGED");
+  });
+
+  it("the starting chronology, the production start and the bounded ledger are pinned", () => {
+    expect(pinned((d) => (d.producer_original_inputs.chronology.time.value = 1))).toContain(
+      "ORIGINAL_PIN_CHANGED",
+    );
+    expect(
+      pinned((d) => (d.producer_original_inputs.production_start.completion_at.value = 601)),
+    ).toContain("ORIGINAL_PIN_CHANGED");
+    expect(
+      pinned((d) => (d.producer_original_inputs.production_start.reserve_id = "another-stock")),
+    ).toContain("ORIGINAL_PIN_CHANGED");
+    expect(pinned((d) => (d.producer_original_inputs.population_ledger.point.value = 1))).toContain(
+      "ORIGINAL_PIN_CHANGED",
+    );
+    expect(
+      pinned((d) => (d.producer_original_inputs.population_ledger.unit_class = "ANOTHER_CLASS")),
+    ).toContain("ORIGINAL_PIN_CHANGED");
+  });
+
+  it("the Q13 declaration is pinned by author, source, act, form, ancestor and the digest of its exact statement", () => {
+    for (const k of ["author", "author_act", "author_act_form"])
+      expect(
+        pinned((d) => (d.q13_adoption_input[k] = `${d.q13_adoption_input[k]} (changed)`)),
+        k,
+      ).toContain("ORIGINAL_PIN_CHANGED");
+    expect(pinned((d) => (d.q13_adoption_input.source_ancestor_sha256 = "0".repeat(64)))).toContain(
+      "ORIGINAL_PIN_CHANGED",
+    );
+    // trailing whitespace is refused outright (by the strict Text shape, before any pin)
+    expect(
+      codes(
+        mutate(
+          (d) =>
+            (d.producer_original_inputs.workforce_scope.scope.statement = `${WORKFORCE_STATEMENT} `),
+        ),
+      ),
+    ).not.toEqual([]);
+    // one character of the authored statement is another statement
+    for (const statement of [
+      WORKFORCE_STATEMENT.replace("exists.", "exists!"),
+      WORKFORCE_STATEMENT.replace("single", "only"),
+      "SYNTHETIC FIXTURE: the one staff unit is the whole workforce.",
+    ])
+      expect(
+        pinned((d) => (d.producer_original_inputs.workforce_scope.scope.statement = statement)),
+        statement,
+      ).toContain("ORIGINAL_PIN_CHANGED");
+  });
+
+  it("the ancestry is pinned: the original E and the v4 ancestor, by digest and bytes", () => {
+    expect(pinned((d) => (d.provenance.original_E.sha256 = "0".repeat(64)))).toContain(
+      "ORIGINAL_PIN_CHANGED",
+    );
+    expect(pinned((d) => (d.provenance.original_E.bytes = 67669))).toContain(
+      "ORIGINAL_PIN_CHANGED",
+    );
+    expect(pinned((d) => (d.provenance.original_E.file = "another.json"))).toContain(
+      "ORIGINAL_PIN_CHANGED",
+    );
+    expect(pinned((d) => (d.provenance.ancestor_sha256 = "0".repeat(64)))).toContain(
+      "ORIGINAL_PIN_CHANGED",
+    );
+    expect(
+      pinned((d) => (d.provenance.ancestor_profile = "workshop-opening-glassbell-v5")),
+    ).toContain("ORIGINAL_PIN_CHANGED");
   });
 });

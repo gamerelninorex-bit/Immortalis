@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Id, Sha256 } from "./ids.ts";
+import { EstablishLedgerInputSchema } from "./population.ts";
 import { CanonicalTimeSchema } from "./temporal.ts";
 import { PickupReleaseConstitutionSchema } from "./workshop-pickup-release.ts";
 import { EntityId, Text, WorldLocusSchema, WorldProfileSchema } from "./world-foundation.ts";
@@ -234,11 +235,77 @@ const ProductionStartSchema = z.strictObject({
 });
 export type P5ProductionStart = z.infer<typeof ProductionStartSchema>;
 
+/** the one fixed authored PC identity of this profile: contract, constitution scope, identity and the Q13 input must all name it */
+export const P5_WORKSHOP_PC_ID = "pc-p5-workshop-visitor";
+
+/** the starting chronology: the one origin of the original canonical clock, typed (never a free object) */
+export const P5ChronologySchema = z.strictObject({
+  format: z.literal("immortalis-starting-chronology"),
+  format_version: z.literal(2),
+  time: Time,
+  statement: Text,
+  scale: z.literal("ONE_SI_SECOND_PER_CANONICAL_UNIT"),
+});
+export type P5Chronology = z.infer<typeof P5ChronologySchema>;
+
+/**
+ * The PC-SOURCE BINDING RECIPE: a typed VALIDATOR CONTRACT, not a source and not a receipt. It states which identities the actual original
+ * player-authored contract, its authentic acceptance, the operative role-registry binding and the World-State custody must independently
+ * agree on at the original cut, and that none of them is supplied here, invented here or replaced by an expected slot. The actual
+ * contract, acceptance and receipts are earned later at an original opening and can never be written into this section.
+ */
+export const P5PcSourceBindingRecipeSchema = z.strictObject({
+  recipe: z.literal("P5_PC_SOURCE_BINDING_RECIPE_V1"),
+  pc_id: z.literal(P5_WORKSHOP_PC_ID),
+  source: z.literal("ORIGINAL_PLAYER_AUTHORED_CONTRACT_NOT_SUPPLIED_BY_THIS_SOURCE"),
+  must_agree: z.tuple([
+    z.literal("contract.pc_id"),
+    z.literal("constitution.scope.pc_id"),
+    z.literal("identity.pc_slot"),
+    z.literal("role_registry_binding.pc_id"),
+    z.literal("world_state_custody.pc_id"),
+  ]),
+  acceptance: z.literal("AUTHENTIC_ACCEPTANCE_REQUIRED_AT_ORIGINAL_OPENING"),
+  receipt: z.literal("ORIGINAL_RECEIPT_REQUIRED_AT_OPENING_NOT_IN_SOURCE"),
+  expected_slot_substitutes_actual_binding: z.literal(false),
+});
+export type P5PcSourceBindingRecipe = z.infer<typeof P5PcSourceBindingRecipeSchema>;
+
+/** the typed provenance: the exact ancestry of this source (the original E and the v4 ancestor are pinned by digest, never described) */
+export const P5ProvenanceSchema = z.strictObject({
+  main: z.string().regex(/^[0-9a-f]{40}$/u),
+  ancestor_profile: EntityId,
+  ancestor_blob: z.string().regex(/^[0-9a-f]{40}$/u),
+  ancestor_sha256: Sha256,
+  baseline_catalogue_sha256: Sha256,
+  authority: z.strictObject({
+    C1_C2: Text,
+    P5_A_B: Text,
+    RED_A_H: Text,
+    QV1: Text,
+    Q13: Text,
+    Q13_exact: Text,
+    author_act: Text,
+    technical_report: Text,
+    blue_adjudication: Text,
+  }),
+  original_E: z.strictObject({
+    file: Text,
+    bytes: z.number().int().positive(),
+    sha256: Sha256,
+    original_main: z.string().regex(/^[0-9a-f]{40}$/u),
+    original_catalogue_sha256: Sha256,
+    source: Text,
+  }),
+  baseline_note: Text,
+});
+export type P5Provenance = z.infer<typeof P5ProvenanceSchema>;
+
 /** Every authored producer input: the keys Package A does not depend on are present (key-set-only), never interpreted here. */
 const ProducerOriginalInputsSchema = z.strictObject({
-  chronology: z.unknown(),
+  chronology: P5ChronologySchema,
   chalk_source: z.unknown(),
-  population_ledger: z.unknown(),
+  population_ledger: EstablishLedgerInputSchema,
   workforce_scope: WorkforceScopeInputSchema,
   expected_workforce_case: z.unknown(),
   demand: z.unknown(),
@@ -250,7 +317,7 @@ const ProducerOriginalInputsSchema = z.strictObject({
   offices: z.unknown(),
   scopes: z.unknown(),
   card_locator: z.unknown(),
-  actual_original_pc_source: z.unknown(),
+  actual_original_pc_source: P5PcSourceBindingRecipeSchema,
   example_player_posture: z.unknown(),
   actual_actor_source: z.unknown(),
   expected_actor_job: z.unknown(),
@@ -283,7 +350,7 @@ export const P5WorkshopOpeningProfileSchema = z.strictObject({
   profile_id: EntityId,
   campaign_class: z.literal("QUALIFICATION"),
   disposable_only: z.literal(true),
-  provenance: z.unknown(),
+  provenance: P5ProvenanceSchema,
   identity: P5IdentitySchema,
   static_exact: P5StaticExactSchema,
   /** the strict native constitution section: the signer key id and the PC are required and non-null (no null survives parsing) */
