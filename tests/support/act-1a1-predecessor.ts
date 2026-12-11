@@ -29,6 +29,10 @@ import { P5_S4_PACKAGE_PATHS } from "./p5-s4-scoped-deltas.ts";
 import { P5_S5_PACKAGE_PATHS } from "./p5-s5-scoped-deltas.ts";
 import { P5_S6_PACKAGE_PATHS } from "./p5-s6-scoped-deltas.ts";
 import {
+  beforeStrictSetupS2,
+  SET_1_STRICT_S2_PACKAGE_PATHS,
+} from "./set-1-strict-s2-scoped-deltas.ts";
+import {
   beforeStrictSetupS1,
   SET_1_STRICT_S1_PACKAGE_PATHS,
 } from "./set-1-strict-s1-scoped-deltas.ts";
@@ -132,6 +136,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...P5_S5_PACKAGE_PATHS,
     ...P5_S6_PACKAGE_PATHS,
     ...SET_1_STRICT_S1_PACKAGE_PATHS,
+    ...SET_1_STRICT_S2_PACKAGE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -158,7 +163,9 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
           ? P5_S0_BASE
           : null;
   return commit === null
-    ? beforeStrictSetupS1(path)
+    ? SET_1_STRICT_S1_PACKAGE_PATHS.includes(path)
+      ? beforeStrictSetupS1(path)
+      : (beforeStrictSetupS2(path) ?? beforeStrictSetupS1(path))
     : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
 }
 

@@ -1,0 +1,109 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
+import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { P5_S6_CATALOGUE } from "../support/p5-s6-scoped-deltas.ts";
+import {
+  SET_1_STRICT_S2_BASE,
+  SET_1_STRICT_S2_CATALOGUE,
+  SET_1_STRICT_S2_CHANGED_SOURCE_PATHS,
+  SET_1_STRICT_S2_MANIFEST,
+  SET_1_STRICT_S2_NEW_SOURCE_PATHS,
+  SET_1_STRICT_S2_PACKAGE_PATHS,
+  SET_1_STRICT_S2_TEST_PATHS,
+} from "../support/set-1-strict-s2-scoped-deltas.ts";
+
+const roots = [
+  "apps",
+  "packages",
+  "spec",
+  "tools",
+  ".github",
+  ".dockerignore",
+  "package.json",
+  "pnpm-lock.yaml",
+];
+const directory = "packages/engine/gm-wait-catalogue/manifests";
+const git = (...args: string[]) => execFileSync("git", args);
+const lines = (bytes: Buffer) => bytes.toString("utf8").split("\n").filter(Boolean);
+const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+function changed(scope: string[]) {
+  return [
+    ...new Set([
+      ...lines(
+        git(
+          "-c",
+          "core.fileMode=false",
+          "diff",
+          "--name-only",
+          SET_1_STRICT_S2_BASE,
+          "--",
+          ...scope,
+        ),
+      ),
+      ...lines(git("ls-files", "--others", "--exclude-standard", "--", ...scope)),
+    ]),
+  ].sort();
+}
+
+describe("SET-1 strict setup S2 source custody", () => {
+  it("allows exactly the declared production and test paths in the live tree", () => {
+    expect(changed(roots)).toEqual([...SET_1_STRICT_S2_PACKAGE_PATHS].sort());
+    expect(changed(["tests"])).toEqual([...SET_1_STRICT_S2_TEST_PATHS].sort());
+    for (const unchanged of [
+      "packages/engine/src/persistence/fs-ops.ts",
+      "packages/operator/src/chronology-capture.ts",
+      "packages/operator/src/protected-store.ts",
+      "spec/f027/spec-lock.json",
+      "tools/gen-gm-wait-catalogue.ts",
+    ])
+      expect(readFileSync(unchanged), unchanged).toEqual(
+        git("show", `${SET_1_STRICT_S2_BASE}:${unchanged}`),
+      );
+  });
+
+  it("retains every predecessor byte and pins the exact current pointer", () => {
+    const prior = lines(git("ls-tree", "-r", "--name-only", SET_1_STRICT_S2_BASE, "--", directory));
+    expect(
+      readdirSync(directory)
+        .map((file) => `${directory}/${file}`)
+        .sort(),
+    ).toEqual([...prior, SET_1_STRICT_S2_MANIFEST].sort());
+    for (const path of prior) {
+      const predecessor = git("show", `${SET_1_STRICT_S2_BASE}:${path}`);
+      expect(readFileSync(path).equals(predecessor), path).toBe(true);
+    }
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
+    expect(sha256(readFileSync(SET_1_STRICT_S2_MANIFEST))).toBe(SET_1_STRICT_S2_CATALOGUE);
+  });
+
+  it("changes only the fingerprints of the declared runtime files", () => {
+    const manifest = (path: string) =>
+      GmWaitCatalogueManifestV2Schema.parse(JSON.parse(readFileSync(path, "utf8")));
+    const before = manifest(`${directory}/${P5_S6_CATALOGUE}.json`);
+    const after = manifest(SET_1_STRICT_S2_MANIFEST);
+    const left = before.policy.source_policy.files;
+    const right = after.policy.source_policy.files;
+    expect({
+      ...after,
+      policy: { ...after.policy, source_policy: { ...after.policy.source_policy, files: [] } },
+    }).toEqual({
+      ...before,
+      policy: { ...before.policy, source_policy: { ...before.policy.source_policy, files: [] } },
+    });
+    const previous = new Map(left.map(({ path, sha256 }) => [path, sha256]));
+    const current = new Map(right.map(({ path, sha256 }) => [path, sha256]));
+    expect([...previous.keys()].filter((path) => !current.has(path))).toEqual([]);
+    expect(
+      [...current]
+        .filter(([path, hash]) => previous.get(path) !== hash)
+        .map(([path]) => path)
+        .sort(),
+    ).toEqual(
+      [...SET_1_STRICT_S2_CHANGED_SOURCE_PATHS, ...SET_1_STRICT_S2_NEW_SOURCE_PATHS].sort(),
+    );
+  });
+});

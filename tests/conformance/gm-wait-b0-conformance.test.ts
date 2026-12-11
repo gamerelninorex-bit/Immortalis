@@ -16,6 +16,11 @@
 // Each scanner is first run on a specimen that it must flag and a specimen that it must not, so a scanner that matched nothing could not pass.
 import { SET_1_STRICT_S1_NEW_SOURCE_PATHS } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import {
+  SET_1_STRICT_S2_BASE,
+  SET_1_STRICT_S2_CHANGED_SOURCE_PATHS,
+  SET_1_STRICT_S2_NEW_SOURCE_PATHS,
+} from "../support/set-1-strict-s2-scoped-deltas.ts";
+import {
   ACT_1A1_BASE,
   ACT_1A1_PACKAGE_PATHS,
   predecessorBytes,
@@ -292,16 +297,20 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         // The cumulative ACT-1A.1 declaration also includes the SET-1 strict setup S1 successor.
         // DECLARED A1-1 TRANSITION (F-014B A1-1, built on a base whose operator tree is this contract's): the two existing operator files in
         // tests/support/a1-1-scoped-deltas.ts, checked by length and diff scope in the next test. No other file of either tree changes.
-        const declared = [...A1_1_PACKAGE_PATHS, ...A1_2A_PACKAGE_PATHS, ...ACT_1A1_PACKAGE_PATHS]
+        const declared = [
+          ...new Set([...A1_1_PACKAGE_PATHS, ...A1_2A_PACKAGE_PATHS, ...ACT_1A1_PACKAGE_PATHS]),
+        ]
           .filter((p) => p.startsWith(`${tree}/`))
           .sort();
         expect(atBase.length, `${tree} is not empty at the base`).toBeGreaterThan(0);
         expect(changed, `${tree} changed`).toEqual(declared);
         expect(untracked, `${tree} untracked`).toEqual([]);
         // the file list is the base's, plus exactly the new files F-014B A1-2a declares inside this tree
-        const added = [...A1_2A_NEW_PRODUCTION_PATHS, ...SET_1_STRICT_S1_NEW_SOURCE_PATHS].filter(
-          (p) => p.startsWith(`${tree}/`),
-        );
+        const added = [
+          ...A1_2A_NEW_PRODUCTION_PATHS,
+          ...SET_1_STRICT_S1_NEW_SOURCE_PATHS,
+          ...SET_1_STRICT_S2_NEW_SOURCE_PATHS,
+        ].filter((p) => p.startsWith(`${tree}/`));
         expect(tracked, `${tree} file list`).toEqual([...atBase, ...added].sort());
       }
       // the declared set lies wholly inside the operator tree: the protocol tree has no declared change
@@ -321,7 +330,12 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         expect(now.length, `${path} A1-1 length`).toBe(t.a1Bytes);
         expect(sameBytes(original, now), `${path} really did change`).toBe(false);
         // diff scope: lines added and deleted against the base, nothing renamed, nothing binary
-        const stat = lines(git("diff", "--numstat", BASE, "--", path)).map((l) => l.split("\t"));
+        const successor = SET_1_STRICT_S2_CHANGED_SOURCE_PATHS.includes(path)
+          ? [SET_1_STRICT_S2_BASE]
+          : [];
+        const stat = lines(git("diff", "--numstat", BASE, ...successor, "--", path)).map((l) =>
+          l.split("\t"),
+        );
         expect(stat, `${path} numstat`).toEqual([[String(t.added), String(t.deleted), path]]);
       }
       // the scanner is not vacuous: a path outside the declared set has no transition, and a changed length is told apart

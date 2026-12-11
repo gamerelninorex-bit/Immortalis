@@ -63,7 +63,10 @@ describe("the active-PC target commands cannot author a world fact, a time, an a
 
   it("reaches the Temporal kernel only through the one gateway, over an empty registry for reads: it never advances", () => {
     const src = files.map((f) => identifiers(f)).join("\n");
-    expect(src).not.toMatch(/\.advance\(|\.continueRemainder\(/);
+    expect(src).not.toMatch(/\.continueRemainder\(/);
+    // SET-1 S2 advances only its two setup services (strict-setup-s2-security.test.ts).
+    const other = files.filter((x) => !x.endsWith("/strict-setup-conductor.ts"));
+    expect(other.map((f) => identifiers(f)).join("\n")).not.toMatch(/\.advance\(/);
     expect(src.match(/advanceActivePcToTarget\(/g)).toHaveLength(1);
   });
 });

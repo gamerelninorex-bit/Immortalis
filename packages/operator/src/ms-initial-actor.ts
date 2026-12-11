@@ -14,6 +14,7 @@ import {
   type CampaignStore,
 } from "@immortalis/engine";
 import { MsActorRunner } from "./ms-actor-runner.ts";
+import type { SetupSendGate } from "./strict-setup-continuity.ts";
 
 export type MsAdvanceResult = {
   status: "COMPLETED" | "NON_PRODUCING" | "PARKED_UNKNOWN" | "REFUSED";
@@ -26,10 +27,17 @@ export class MsInitialActorService {
   readonly store: CampaignStore;
   readonly runner: MsActorRunner;
   readonly policy: InitialSetupPolicy | undefined;
-  constructor(store: CampaignStore, runner: MsActorRunner, policy?: InitialSetupPolicy) {
+  readonly #beforeSend: SetupSendGate | undefined;
+  constructor(
+    store: CampaignStore,
+    runner: MsActorRunner,
+    policy?: InitialSetupPolicy,
+    beforeSend?: SetupSendGate,
+  ) {
     this.store = store;
     this.runner = runner;
     this.policy = policy;
+    this.#beforeSend = beforeSend;
     this.#publisher = new MsSetupPublisher(store);
   }
   advance(): Promise<MsAdvanceResult> {
@@ -59,7 +67,12 @@ export class MsInitialActorService {
         if (!p.ok) return { status: "REFUSED", reason: p.error.code };
         const cap = this.runner.authorize(this.store, { fact_key: qkey, version: 1 });
         if (!cap) return { status: "REFUSED", reason: "MS_ACTOR_PROFILE" };
-        const answer = await this.runner.dispatch(cap, p.value.instructions, p.value.bytes);
+        const answer = await this.runner.dispatch(
+          cap,
+          p.value.instructions,
+          p.value.bytes,
+          this.#beforeSend,
+        );
         if (answer.status !== "RESPONDED")
           return {
             status: answer.status === "UNKNOWN" ? "PARKED_UNKNOWN" : "REFUSED",

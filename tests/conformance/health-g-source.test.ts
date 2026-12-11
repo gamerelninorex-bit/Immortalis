@@ -1,4 +1,8 @@
 import {
+  SET_1_STRICT_S2_CATALOGUE,
+  SET_1_STRICT_S2_PACKAGE_PATHS,
+} from "../support/set-1-strict-s2-scoped-deltas.ts";
+import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUES,
   SET_1_STRICT_S1_PACKAGE_PATHS,
@@ -47,6 +51,7 @@ describe("R4-G3a scoped source custody", () => {
           ...P5_S5_PACKAGE_PATHS,
           ...P5_S6_PACKAGE_PATHS,
           ...SET_1_STRICT_S1_PACKAGE_PATHS,
+          ...SET_1_STRICT_S2_PACKAGE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),
@@ -87,10 +92,11 @@ describe("R4-G3a scoped source custody", () => {
         `${P5_S4_CATALOGUE}.json`,
         `${P5_S5_CATALOGUE}.json`,
         `${P5_S6_CATALOGUE}.json`,
+        `${SET_1_STRICT_S2_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S6_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");

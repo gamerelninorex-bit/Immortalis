@@ -75,6 +75,17 @@ export function freshDirs(): LocalityDirs {
   return { campaignDir: join(root, "campaign"), operatorDir: join(root, "operator-state") };
 }
 
+/** Strict selection precedes package creation. Locality still writes the entire prefix into this empty package. */
+export async function seedEmptyLocalityPackage(campaignDir: string, campaignId: string) {
+  mkdirSync(campaignDir, { recursive: true, mode: 0o700 });
+  const created = await CanonicalCampaign.create(campaignDir, {
+    campaignId,
+    buildId: "immortalis-operator",
+  });
+  if (!created.ok) throw new Error(`could not seed empty locality: ${created.error.code}`);
+  await created.value.close();
+}
+
 export const establishArgs = (
   dirs: LocalityDirs,
   setupFile: string,

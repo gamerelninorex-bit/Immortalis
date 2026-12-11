@@ -280,10 +280,10 @@ describe("the package composes only the existing gateways and canonical reads", 
       ].sort(),
     );
     expect(
-      walk(SRC).filter((file) =>
-        importedNames(file, "@immortalis/engine").includes("inspectMsFenceView"),
-      ),
-    ).toEqual([`${SRC}/strict-setup-selection.ts`]);
+      walk(SRC)
+        .filter((file) => importedNames(file, "@immortalis/engine").includes("inspectMsFenceView"))
+        .sort(),
+    ).toEqual([`${SRC}/strict-setup-conductor.ts`, `${SRC}/strict-setup-selection.ts`]);
   });
 
   it("exposes exactly the local operator surface and nothing that names a host operation, a role or a confirmation flag", () => {

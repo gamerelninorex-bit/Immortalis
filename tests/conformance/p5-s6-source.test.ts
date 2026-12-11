@@ -31,6 +31,12 @@ import {
   P5_S6_PREVIOUS_CATALOGUE,
   P5_S6_RETAINED_TEST_PATHS,
 } from "../support/p5-s6-scoped-deltas.ts";
+import {
+  SET_1_STRICT_S2_CATALOGUE,
+  SET_1_STRICT_S2_MANIFEST,
+  SET_1_STRICT_S2_PACKAGE_PATHS,
+  SET_1_STRICT_S2_TEST_PATHS,
+} from "../support/set-1-strict-s2-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const source = () => readFileSync(join(ROOT, P5_S6_MODULE_PATH), "utf8");
@@ -255,7 +261,9 @@ describe("P5 S6 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_S6_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    expect([...actual].sort()).toEqual([...P5_S6_PACKAGE_PATHS].sort());
+    expect([...actual].sort()).toEqual(
+      [...new Set([...P5_S6_PACKAGE_PATHS, ...SET_1_STRICT_S2_PACKAGE_PATHS])].sort(),
+    );
     expect(actual.has(P5_S6_MODULE_PATH)).toBe(true);
   });
 
@@ -266,7 +274,13 @@ describe("P5 S6 scoped source custody", () => {
     ]);
     // any other edited or untracked test path fails here
     expect([...actual].sort()).toEqual(
-      [...new Set([...P5_S6_RETAINED_TEST_PATHS, ...P5_S6_NEW_TEST_PATHS])].sort(),
+      [
+        ...new Set([
+          ...P5_S6_RETAINED_TEST_PATHS,
+          ...P5_S6_NEW_TEST_PATHS,
+          ...SET_1_STRICT_S2_TEST_PATHS,
+        ]),
+      ].sort(),
     );
     // every declared retained path exists at the base: S6 edits them, it does not introduce them
     for (const path of P5_S6_RETAINED_TEST_PATHS)
@@ -329,7 +343,7 @@ describe("P5 S6 scoped source custody", () => {
       expect(readFileSync(file), file).toEqual(git("show", `${P5_S6_BASE}:${file}`));
   });
 
-  it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added", () => {
+  it("rotates the census once: every manifest the base retained is byte-identical, and both declared rotations are retained", () => {
     const archived = paths(git("ls-tree", "-r", "--name-only", P5_S6_BASE, "--", directory));
     expect(
       paths(git("diff", "--name-only", "--diff-filter=DMRT", P5_S6_BASE, "--", directory)),
@@ -338,9 +352,9 @@ describe("P5 S6 scoped source custody", () => {
       readdirSync(directory)
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path)),
-    ).toEqual([`${directory}/${P5_S6_CATALOGUE}.json`]);
+    ).toEqual([`${directory}/${P5_S6_CATALOGUE}.json`, SET_1_STRICT_S2_MANIFEST].sort());
     expect(archived).toContain(`${directory}/${P5_S6_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S6_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
 });
 

@@ -252,6 +252,7 @@ describe("A1-C03 [mechanism only] no shipped host reaches the captured route (cl
       "packages/operator/src/initial-setup.ts",
       "packages/operator/src/ms-actor-runner.ts",
       "packages/operator/src/ms-initial-actor.ts",
+      "packages/operator/src/strict-setup-conductor.ts",
       "tools/a0-ob030-benchmark.ts",
     ]);
     // the scanner is not vacuous: it flags a synthetic host wiring (mutation) and finds the real definer (control)

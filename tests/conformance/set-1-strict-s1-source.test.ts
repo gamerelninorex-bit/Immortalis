@@ -9,6 +9,11 @@ import { P5_S4_CATALOGUE, P5_S4_NEW_SOURCE_PATHS } from "../support/p5-s4-scoped
 import { P5_S5_CATALOGUE, P5_S5_NEW_SOURCE_PATHS } from "../support/p5-s5-scoped-deltas.ts";
 import { P5_S6_CATALOGUE, P5_S6_NEW_SOURCE_PATHS } from "../support/p5-s6-scoped-deltas.ts";
 import {
+  SET_1_STRICT_S2_CATALOGUE,
+  SET_1_STRICT_S2_CHANGED_SOURCE_PATHS,
+  SET_1_STRICT_S2_NEW_SOURCE_PATHS,
+} from "../support/set-1-strict-s2-scoped-deltas.ts";
+import {
   SET_1_STRICT_S1_BASE,
   SET_1_STRICT_S1_CATALOGUE,
   SET_1_STRICT_S1_CATALOGUES,
@@ -60,10 +65,17 @@ describe("SET-1 strict setup S1 source custody", () => {
       ),
     );
     const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
+    const alreadyAdded = new Set(SET_1_STRICT_S1_NEW_SOURCE_PATHS);
     const expected = [
-      ...SET_1_STRICT_S1_CHANGED_SOURCE_PATHS.map((path) => `M\t${path}`),
+      ...new Set(
+        [...SET_1_STRICT_S1_CHANGED_SOURCE_PATHS, ...SET_1_STRICT_S2_CHANGED_SOURCE_PATHS]
+          .filter((path) => !alreadyAdded.has(path))
+          .map((path) => `M\t${path}`),
+      ),
       ...SET_1_STRICT_S1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...SET_1_STRICT_S2_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...SET_1_STRICT_S1_CATALOGUES.map((digest) => `A\t${manifestPath(digest)}`),
+      `A\t${manifestPath(SET_1_STRICT_S2_CATALOGUE)}`,
       // P5 S3's later successor (tests/support/p5-s3-scoped-deltas.ts) adds its kernel and its own manifest; the catalogue pointer is
       // already declared above as modified. Any other live change still fails here.
       ...P5_S3_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
@@ -95,10 +107,11 @@ describe("SET-1 strict setup S1 source custody", () => {
         ...SET_1_STRICT_S1_CATALOGUES.map(manifestPath),
         // P5 S3's one later rotation; SET-1's two manifests stay retained and byte-identical alongside it
         manifestPath(P5_S3_CATALOGUE),
-        // and P5 S4's, then P5 S5's and P5 S6's, the latest
+        // and P5 S4's, then P5 S5's and P5 S6's
         manifestPath(P5_S4_CATALOGUE),
         manifestPath(P5_S5_CATALOGUE),
         manifestPath(P5_S6_CATALOGUE),
+        manifestPath(SET_1_STRICT_S2_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -108,8 +121,8 @@ describe("SET-1 strict setup S1 source custody", () => {
       readFileSync(reviewed).equals(reviewedBytes),
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
-    // the current pointer is the latest rotation's (P5 S6's, onward from S5's: tests/conformance/p5-s6-source.test.ts)
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_S6_CATALOGUE);
+    // SET-1 strict setup S2 carries the current pointer after P5 S6.
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S2_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });

@@ -56,7 +56,10 @@ describe("the NULL-PC commands cannot author a world fact, a time, or an authori
 
   it("reaches the Temporal kernel only through the two NULL-PC gateways: it reads state, never advances", () => {
     const src = files.map((f) => identifiers(f)).join("\n");
-    expect(src).not.toMatch(/\.advance\(|\.continueRemainder\(|(?<!Promise)\.resolve\(/);
+    expect(src).not.toMatch(/\.continueRemainder\(|(?<!Promise)\.resolve\(/);
+    // SET-1 S2 advances only its two setup services (strict-setup-s2-security.test.ts).
+    const other = files.filter((x) => !x.endsWith("/strict-setup-conductor.ts"));
+    expect(other.map((f) => identifiers(f)).join("\n")).not.toMatch(/\.advance\(/);
     const cmd = identifiers(`${SRC}/commands.ts`);
     expect(cmd.match(/new TemporalCoordinator\(/g)).toHaveLength(2);
     expect(cmd.match(/new TemporalCoordinator\([^;]*?\)\s*\.(?:state|object)\(/gs)).toHaveLength(2);
