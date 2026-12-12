@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 
 export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
-    "d45302ed63340e1fe249b3e5188de6d576c6448eacb5ac232a4d78f934aa31e4",
+    "5ed68761497dfdae6f87d2b1f123e7735e05aacfa716fdbeb7a08abf52167986",
   "packages/contracts/src/referee.ts":
     "dd4a8a062d31e17ef5879edf8edf6be5ea625209910a70368a5d5a99fcf176f9",
   "packages/engine/src/epistemic/observation.ts":
@@ -53,7 +53,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "6ec2d8413006cc72e4f1e40d610602e7e07f4b04a4ae2298e753c84a9b5d53f0",
   "packages/engine/src/referee": "fe497e9047e5477e2dfbe4787a8742c961028dc25e8f5a554ea60bf6e5589c8c",
-  "packages/operator/src": "acc93d82dff0e97e203b43cbd99d9444182cc2bbf972d7265c0ca9a370fbc14b",
+  "packages/operator/src": "c87c825ae26ca1593776fb96c86a6bce7f91479d01e31256da930fa63df6ed56",
   "packages/protocol/src": "077f30be43335217e97655b69d48997530e933a016d61993532a1421044d25d5",
 };
 

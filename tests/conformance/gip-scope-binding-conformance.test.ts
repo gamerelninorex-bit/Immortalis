@@ -207,6 +207,8 @@ describe("IA-03 owner exclusivity: one more kind of the one GIP owner, ADVANCING
       // Initial Locality Bootstrap v0.9 (OPTION_A_V9): the reviewed 90-row sunset policy has one row per registered kind
       "packages/engine/src/initial-setup/sunset-policy.ts",
       "packages/engine/src/owners/admission.ts",
+      // P5 Package B1 (dormant): the default-deny release authenticator derives the one release constitution's scope-binding key (read only; it writes no GIP key)
+      "packages/engine/src/owners/p5-release-auth.ts",
       "packages/engine/src/owners/registry.ts",
       "packages/engine/src/owners/workshop/gip-direction.ts",
       "packages/engine/src/owners/workshop/source.ts",
