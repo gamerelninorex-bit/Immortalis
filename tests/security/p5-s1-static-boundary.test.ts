@@ -14,6 +14,7 @@ import {
 import { P5_S1_KIND_ID } from "../support/p5-s1-scoped-deltas.ts";
 import { withoutP5S2Kind } from "../support/p5-s2-scoped-deltas.ts";
 import { P5_A_PROFILE_READERS } from "../support/p5-a-scoped-deltas.ts";
+import { P5_B1_RELEASE_READERS } from "../support/p5-b1-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const PRODUCTION_ROOTS = [
@@ -48,6 +49,9 @@ const DECLARES_OR_REFUSES = new Set([
   // P5 Package A: the strict successor schema reuses the release constitution unchanged and the loader names the release key space it
   // cross-checks. Readers only: they never construct, write, register or admit one (tests/security/p5-a-static-boundary.test.ts holds that).
   ...P5_A_PROFILE_READERS,
+  // P5 Package B1: the strict original release message reuses the native contract types, and the default-deny authenticator reuses the
+  // release constitution and key. Readers only: neither writes, registers, admits or publishes one (tests/security/p5-b1-static-boundary.test.ts holds that).
+  ...P5_B1_RELEASE_READERS,
 ]);
 
 /** the last segment of any call (or `new`) a pure, nonwriting, deterministic check must never make */

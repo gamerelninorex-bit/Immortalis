@@ -1,4 +1,9 @@
-import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS, beforeP5A } from "../support/p5-a-scoped-deltas.ts";
+import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS } from "../support/p5-a-scoped-deltas.ts";
+import {
+  P5_B1_CATALOGUE,
+  P5_B1_PACKAGE_PATHS,
+  beforeP5B1,
+} from "../support/p5-b1-scoped-deltas.ts";
 import {
   SET_1_STRICT_S2_CATALOGUE,
   SET_1_STRICT_S2_PACKAGE_PATHS,
@@ -58,6 +63,7 @@ describe("P5 S1 scoped source custody", () => {
           ...SET_1_STRICT_S2_PACKAGE_PATHS,
           ...SET_1_STRICT_S3_PACKAGE_PATHS,
           ...P5_A_PACKAGE_PATHS,
+          ...P5_B1_PACKAGE_PATHS,
         ]),
       ].sort(),
     );
@@ -70,7 +76,7 @@ describe("P5 S1 scoped source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "tools/check-spec.ts",
     ])
-      expect(beforeP5A(file), file).toEqual(git("show", `${P5_S1_BASE}:${file}`));
+      expect(beforeP5B1(file), file).toEqual(git("show", `${P5_S1_BASE}:${file}`));
     // the lock gains no entry, no hash and no byte: its git blob is the base's own (no value is restated here, so no second copy of today's identity exists)
     expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
       git("rev-parse", `${P5_S1_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
@@ -104,11 +110,12 @@ describe("P5 S1 scoped source custody", () => {
         `${directory}/${SET_1_STRICT_S2_CATALOGUE}.json`,
         SET_1_STRICT_S3_MANIFEST,
         `${directory}/${P5_A_CATALOGUE}.json`,
+        `${directory}/${P5_B1_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S1_PREVIOUS_CATALOGUE}.json`);
     // S1's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_B1_CATALOGUE);
   });
 });
 

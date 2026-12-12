@@ -49,6 +49,7 @@ const V1_ARCHIVE_SHA256 = "f3393ad446efcd3915ecf081c5ce35fd041a5952a1a38848f9da1
 export const AST_ROOTS = [
   "apps",
   "packages/contracts/src",
+  "packages/engine/host-storage",
   "packages/engine/src",
   "packages/operator/src",
   "packages/protocol/src",

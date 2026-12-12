@@ -1,11 +1,17 @@
 import {
-  P5_A_CATALOGUE,
   P5_A_MANIFEST,
   P5_A_NEW_TEST_PATHS,
   P5_A_PACKAGE_PATHS,
   P5_A_RETAINED_TEST_PATHS,
-  beforeP5A,
 } from "../support/p5-a-scoped-deltas.ts";
+import {
+  P5_B1_CATALOGUE,
+  P5_B1_MANIFEST,
+  P5_B1_NEW_TEST_PATHS,
+  P5_B1_PACKAGE_PATHS,
+  P5_B1_RETAINED_TEST_PATHS,
+  beforeP5B1,
+} from "../support/p5-b1-scoped-deltas.ts";
 // P5 S6 (conformance half) — the dormant conditional Q13 same-instant premise comparison adds no surface, claims no authority, relies only
 // on contracts that S6 leaves unchanged, and its source custody is exactly its declared scope. Behaviour is judged in
 // tests/integration/p5-s6-same-instant.test.ts; the static perimeter in tests/security/p5-s6-static-boundary.test.ts. Nothing here reads a
@@ -280,6 +286,7 @@ describe("P5 S6 scoped source custody", () => {
           ...SET_1_STRICT_S2_PACKAGE_PATHS,
           ...SET_1_STRICT_S3_PACKAGE_PATHS,
           ...P5_A_PACKAGE_PATHS,
+          ...P5_B1_PACKAGE_PATHS,
         ]),
       ].sort(),
     );
@@ -301,6 +308,8 @@ describe("P5 S6 scoped source custody", () => {
           ...SET_1_STRICT_S3_TEST_PATHS,
           ...P5_A_RETAINED_TEST_PATHS,
           ...P5_A_NEW_TEST_PATHS,
+          ...P5_B1_RETAINED_TEST_PATHS,
+          ...P5_B1_NEW_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -318,7 +327,7 @@ describe("P5 S6 scoped source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "tools/check-spec.ts",
     ])
-      expect(beforeP5A(file), file).toEqual(git("show", `${P5_S6_BASE}:${file}`));
+      expect(beforeP5B1(file), file).toEqual(git("show", `${P5_S6_BASE}:${file}`));
     expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
       git("rev-parse", `${P5_S6_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
     );
@@ -362,7 +371,7 @@ describe("P5 S6 scoped source custody", () => {
       "packages/engine/src/owners/pickup-release.ts",
       "packages/engine/src/owners/pickup-occupancy.ts",
     ])
-      expect(beforeP5A(file), file).toEqual(git("show", `${P5_S6_BASE}:${file}`));
+      expect(beforeP5B1(file), file).toEqual(git("show", `${P5_S6_BASE}:${file}`));
   });
 
   it("rotates the census once: every manifest the base retained is byte-identical, and both declared rotations are retained", () => {
@@ -380,10 +389,11 @@ describe("P5 S6 scoped source custody", () => {
         SET_1_STRICT_S2_MANIFEST,
         SET_1_STRICT_S3_MANIFEST,
         P5_A_MANIFEST,
+        P5_B1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S6_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_B1_CATALOGUE);
   });
 });
 

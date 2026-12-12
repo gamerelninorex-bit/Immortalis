@@ -148,6 +148,9 @@ describe("existing owners, the gateway, the referee surface and the specificatio
         "original-pc-keep.ts",
         "original-pc-locus.ts",
         "original-pc.ts",
+        // P5 Package B1: the isolated, manual-only release-key initializer and its explicit-confirmation command (no package.json entry, no import by any module)
+        "p5-release-key-init-bin.ts",
+        "p5-release-key-initializer.ts",
         "production-reserve.ts",
         "referee-bin.ts",
         "referee-console-bin.ts",

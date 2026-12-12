@@ -1,10 +1,17 @@
 import {
-  P5_A_CATALOGUE,
   P5_A_MANIFEST,
   P5_A_NEW_TEST_PATHS,
   P5_A_PACKAGE_PATHS,
   P5_A_RETAINED_TEST_PATHS,
 } from "../support/p5-a-scoped-deltas.ts";
+import {
+  beforeP5B1,
+  P5_B1_CATALOGUE,
+  P5_B1_MANIFEST,
+  P5_B1_NEW_TEST_PATHS,
+  P5_B1_PACKAGE_PATHS,
+  P5_B1_RETAINED_TEST_PATHS,
+} from "../support/p5-b1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -70,6 +77,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...SET_1_STRICT_S2_PACKAGE_PATHS,
           ...SET_1_STRICT_S3_PACKAGE_PATHS,
           ...P5_A_PACKAGE_PATHS,
+          ...P5_B1_PACKAGE_PATHS,
         ]),
       ].sort(),
     );
@@ -80,6 +88,8 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...SET_1_STRICT_S3_TEST_PATHS,
           ...P5_A_RETAINED_TEST_PATHS,
           ...P5_A_NEW_TEST_PATHS,
+          ...P5_B1_RETAINED_TEST_PATHS,
+          ...P5_B1_NEW_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -90,7 +100,7 @@ describe("SET-1 strict setup S2 source custody", () => {
       "spec/f027/spec-lock.json",
       "tools/gen-gm-wait-catalogue.ts",
     ])
-      expect(readFileSync(unchanged), unchanged).toEqual(
+      expect(beforeP5B1(unchanged), unchanged).toEqual(
         git("show", `${SET_1_STRICT_S2_BASE}:${unchanged}`),
       );
   });
@@ -101,12 +111,20 @@ describe("SET-1 strict setup S2 source custody", () => {
       readdirSync(directory)
         .map((file) => `${directory}/${file}`)
         .sort(),
-    ).toEqual([...prior, SET_1_STRICT_S2_MANIFEST, SET_1_STRICT_S3_MANIFEST, P5_A_MANIFEST].sort());
+    ).toEqual(
+      [
+        ...prior,
+        SET_1_STRICT_S2_MANIFEST,
+        SET_1_STRICT_S3_MANIFEST,
+        P5_A_MANIFEST,
+        P5_B1_MANIFEST,
+      ].sort(),
+    );
     for (const path of prior) {
       const predecessor = git("show", `${SET_1_STRICT_S2_BASE}:${path}`);
       expect(readFileSync(path).equals(predecessor), path).toBe(true);
     }
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_B1_CATALOGUE);
     expect(sha256(readFileSync(SET_1_STRICT_S2_MANIFEST))).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
 

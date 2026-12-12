@@ -52,6 +52,14 @@ import {
   beforeP5A,
   p5AS3KernelSuccessor,
 } from "../support/p5-a-scoped-deltas.ts";
+import {
+  P5_B1_CATALOGUE,
+  P5_B1_MANIFEST,
+  P5_B1_NEW_TEST_PATHS,
+  P5_B1_PACKAGE_PATHS,
+  P5_B1_RETAINED_TEST_PATHS,
+  beforeP5B1,
+} from "../support/p5-b1-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -445,7 +453,10 @@ describe("P5 Package A scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_A_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    expect([...actual].sort()).toEqual([...P5_A_PACKAGE_PATHS].sort());
+    // Package A's own scope, plus the later P5 Package B1's declared paths (tests/support/p5-b1-scoped-deltas.ts): any other path still fails
+    expect([...actual].sort()).toEqual(
+      [...new Set([...P5_A_PACKAGE_PATHS, ...P5_B1_PACKAGE_PATHS])].sort(),
+    );
     for (const path of [
       P5_A_PERIMETER_PATH,
       P5_A_ADMISSION_PATH,
@@ -460,9 +471,12 @@ describe("P5 Package A scoped source custody", () => {
       expect(() => git("cat-file", "-e", `${P5_A_BASE}:${path}`), path).not.toThrow();
     for (const path of P5_A_NEW_SOURCE_PATHS)
       expect(() => git("cat-file", "-e", `${P5_A_BASE}:${path}`), path).toThrow();
-    // nothing under apps/, the operator or the protocol moved
+    // nothing under apps/, the operator or the protocol moved (the later P5 Package B1 adds exactly its two declared operator files, the
+    // manual key initializer and its command: tests/support/p5-b1-scoped-deltas.ts, judged in tests/conformance/p5-b1-source.test.ts)
     expect(
-      [...actual].filter((p) => /^(?:apps\/|packages\/(?:operator|protocol|testkit)\/)/.test(p)),
+      [...actual]
+        .filter((p) => /^(?:apps\/|packages\/(?:operator|protocol|testkit)\/)/.test(p))
+        .filter((p) => !P5_B1_PACKAGE_PATHS.includes(p)),
     ).toEqual([]);
   });
 
@@ -472,7 +486,14 @@ describe("P5 Package A scoped source custody", () => {
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", "tests")),
     ]);
     expect([...actual].sort()).toEqual(
-      [...new Set([...P5_A_RETAINED_TEST_PATHS, ...P5_A_NEW_TEST_PATHS])].sort(),
+      [
+        ...new Set([
+          ...P5_A_RETAINED_TEST_PATHS,
+          ...P5_A_NEW_TEST_PATHS,
+          ...P5_B1_RETAINED_TEST_PATHS,
+          ...P5_B1_NEW_TEST_PATHS,
+        ]),
+      ].sort(),
     );
     for (const path of P5_A_RETAINED_TEST_PATHS)
       expect(git("cat-file", "-e", `${P5_A_BASE}:${path}`), path).toBeDefined();
@@ -487,7 +508,7 @@ describe("P5 Package A scoped source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "tools/check-spec.ts",
     ])
-      expect(readFileSync(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
+      expect(beforeP5B1(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
     expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
       git("rev-parse", `${P5_A_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
     );
@@ -517,7 +538,7 @@ describe("P5 Package A scoped source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "spec/f027/spec-lock.json",
     ])
-      expect(readFileSync(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
+      expect(beforeP5B1(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
   });
 
   it("S3 kernel successor: the kernel is EXACTLY its base with the one declared initialisation change (three registry-derived constants computed at call time, nonmemoised, no module state), and every earlier slice's pin on the base is untouched", () => {
@@ -626,10 +647,13 @@ describe("P5 Package A scoped source custody", () => {
     expect(
       readdirSync(directory)
         .map((name) => `${directory}/${name}`)
-        .filter((path) => !archived.includes(path)),
-    ).toEqual([P5_A_MANIFEST]);
+        .filter((path) => !archived.includes(path))
+        .sort(),
+    ).toEqual([P5_A_MANIFEST, P5_B1_MANIFEST].sort());
     expect(archived).toContain(`${directory}/${P5_A_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
+    // Package A's rotation is current here until the later Package B1's (tests/support/p5-b1-scoped-deltas.ts), which retains it
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_B1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_A_CATALOGUE);
   });
 });
 
