@@ -12,6 +12,8 @@ import {
   P5_RELEASE_MESSAGE_MAX_BYTES,
   P5_RELEASE_MESSAGE_PURPOSE,
   WorkshopReleaseMessageSchema,
+  gipInstitutionIdentityKey,
+  gipOfficeAuthorityLocusKey,
   type WorkshopReleaseMessage,
 } from "@immortalis/contracts";
 import { p5SignerKeyId } from "../src/owners/p5-profile.ts";
@@ -278,11 +280,17 @@ const ReleaseOriginalRecordSchema = z.strictObject({
   bytes: z.string(),
   signature: z.string(),
 });
-/** The public verification material kept beside the originals: what a later verifier needs to re-check them. A record, never trust. */
+/**
+ * The public verification material kept beside the originals: what a later verifier needs to re-check them. A record, never trust.
+ * Each retained original must have exactly one record that names the same campaign, profile, source, purpose, holder, institution and
+ * office and the same signer key (see `requireAssociation`); the association is a custody check, not an adoption, and confers no trust.
+ */
 const ReleasePublicMaterialSchema = z.strictObject({
   public_key_spki_der_base64: z.string().min(1),
   signer_key_id: Sha256,
+  campaign_id: z.string().min(1),
   holder_id: z.string().min(1),
+  institution_id: z.string().min(1),
   office_id: z.string().min(1),
   purpose: z.literal(P5_RELEASE_MESSAGE_PURPOSE),
   profile_id: z.string().min(1),
@@ -331,6 +339,13 @@ function releaseMessage(original: Original): WorkshopReleaseMessage {
   return parsed.data;
 }
 
+/** The identity one public record answers for: one key, for one profile, in one campaign. A second, different record under it conflicts. */
+const materialIdentity = (item: {
+  readonly signer_key_id: string;
+  readonly profile_raw_sha256: string;
+  readonly campaign_id: string;
+}): string => canonicalJson([item.signer_key_id, item.profile_raw_sha256, item.campaign_id]);
+
 function checkedMaterial(
   material: readonly WorkshopReleasePublicMaterial[],
 ): WorkshopReleasePublicMaterial[] {
@@ -342,28 +357,75 @@ function checkedMaterial(
     // self-consistent only: the id is the SHA-256 of the strict canonical key. This proves no adoption and confers no trust.
     if (p5SignerKeyId(parsed.data.public_key_spki_der_base64) !== parsed.data.signer_key_id)
       throw new WorkshopArchiveError("workshop release public key does not match its key id");
-    const key = canonicalJson([parsed.data.signer_key_id, parsed.data.profile_raw_sha256]);
+    const key = materialIdentity(parsed.data);
     const existing = byIdentity.get(key);
     if (existing && canonicalJson(existing) !== canonicalJson(parsed.data))
       throw new WorkshopArchiveError(
-        "conflicting public verification material for one key and profile",
+        "conflicting public verification material for one key, profile and campaign",
       );
     byIdentity.set(key, parsed.data);
   }
   return [...byIdentity.keys()].sort().map((k) => byIdentity.get(k)!);
 }
 
-/** Publish explicitly supplied release originals (and their public material) in an existing owner-only local directory. */
+/** True only if the public record names exactly what the original message names: every field compared, none taken as trust. */
+function associates(message: WorkshopReleaseMessage, item: WorkshopReleasePublicMaterial): boolean {
+  return (
+    message.signer_key_id === item.signer_key_id &&
+    message.campaign_id === item.campaign_id &&
+    message.holder.holder_id === item.holder_id &&
+    message.purpose === item.purpose &&
+    message.profile.profile_id === item.profile_id &&
+    message.profile.raw_sha256 === item.profile_raw_sha256 &&
+    message.original_source_id === item.original_source_id &&
+    message.authority.institution.key === gipInstitutionIdentityKey(item.institution_id) &&
+    message.authority.office.key === gipOfficeAuthorityLocusKey(item.institution_id, item.office_id)
+  );
+}
+
+/**
+ * Every retained original must have EXACTLY ONE matching retained public record: a missing record, a record of an unrelated key, any wrong
+ * association and an ambiguous pair all refuse the whole archive. Applied at publication AND at cold reopen, so a forged or incomplete
+ * snapshot at its own correct digest is refused too. An archive with no originals needs no record. No trust or adoption derives from this.
+ * One record answers for one key, profile and campaign (a second, different one is refused as conflicting), so the record an original
+ * could match is found by that identity at a fixed cost per original, and then every field of it is compared.
+ */
+function requireAssociation(
+  messages: readonly WorkshopReleaseMessage[],
+  material: readonly WorkshopReleasePublicMaterial[],
+): void {
+  const byIdentity = new Map(material.map((item) => [materialIdentity(item), item]));
+  if (byIdentity.size !== material.length)
+    throw new WorkshopArchiveError(
+      "more than one public verification record names one key, profile and campaign",
+    );
+  for (const message of messages) {
+    const item = byIdentity.get(
+      materialIdentity({
+        signer_key_id: message.signer_key_id,
+        profile_raw_sha256: message.profile.raw_sha256,
+        campaign_id: message.campaign_id,
+      }),
+    );
+    if (item === undefined || !associates(message, item))
+      throw new WorkshopArchiveError(
+        "a retained release original has no matching retained public verification material",
+      );
+  }
+}
+
+/** Publish explicitly supplied release originals and the public material of each, in an existing owner-only local directory. */
 export async function publishWorkshopReleaseArchive(
   directory: string,
   source: readonly Original[],
-  publicMaterial: readonly WorkshopReleasePublicMaterial[] = [],
+  publicMaterial: readonly WorkshopReleasePublicMaterial[],
 ): Promise<string> {
   const records = new Map<string, { ref: string; bytes: string; signature: string }>();
+  const messages: WorkshopReleaseMessage[] = [];
   for (const original of source) {
     const bytes = Buffer.from(original.bytes);
     const signature = Buffer.from(original.signature);
-    releaseMessage({ bytes, signature });
+    messages.push(releaseMessage({ bytes, signature }));
     const ref = sha256Bytes(bytes);
     const record = {
       ref,
@@ -375,11 +437,13 @@ export async function publishWorkshopReleaseArchive(
       throw new WorkshopArchiveError("conflicting retained originals for one content digest");
     records.set(ref, record);
   }
+  const material = checkedMaterial(publicMaterial);
+  requireAssociation(messages, material);
   const manifest = canonicalJson({
     version: 2,
     family: P5_RELEASE_MESSAGE_PURPOSE,
     originals: [...records.keys()].sort().map((ref) => records.get(ref)!),
-    public_verification_material: checkedMaterial(publicMaterial),
+    public_verification_material: material,
   });
   const bytes = Buffer.from(manifest, "utf8");
   const snapshotSha256 = sha256Bytes(bytes);
@@ -429,6 +493,7 @@ export async function openWorkshopReleaseArchive(
 
   const originals = new Map<string, { original: Original; message: WorkshopReleaseMessage }>();
   const acts = new Map<string, string[]>();
+  const messages: WorkshopReleaseMessage[] = [];
   let previous = "";
   for (const record of parsed.data.originals) {
     const original = {
@@ -438,6 +503,7 @@ export async function openWorkshopReleaseArchive(
     if (record.ref <= previous || sha256Bytes(original.bytes) !== record.ref)
       throw new WorkshopArchiveError("invalid workshop archive content digest or record order");
     const message = releaseMessage(original);
+    messages.push(message);
     originals.set(record.ref, { original, message });
     const key = canonicalJson([message.campaign_id, message.profile.raw_sha256, message.act_id]);
     const refs = acts.get(key);
@@ -448,6 +514,8 @@ export async function openWorkshopReleaseArchive(
   const material = checkedMaterial(parsed.data.public_verification_material);
   if (canonicalJson(material) !== canonicalJson(parsed.data.public_verification_material))
     throw new WorkshopArchiveError("invalid workshop archive public material order");
+  // custody completeness is judged on the independently selected snapshot itself, not on what a publisher said it checked
+  requireAssociation(messages, material);
 
   const work = { lookups: 0, index_probes: 0, candidates_returned: 0, bytes_copied: 0 };
   // Lookups use only validated memory, return EVERY match (none is chosen) and return defensive copies of retained data.

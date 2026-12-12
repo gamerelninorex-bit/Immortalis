@@ -1,48 +1,71 @@
-// P5 B1 — the row-bound path of the production gate, exercised ONLY under a test-local, SYNTHETIC adoption row.
+// P5 B1 — the row-bound path and the QUALIFICATION FENCE of the production gate, exercised ONLY under a test-local, SYNTHETIC adoption row.
 //
 // The production adoption table is EMPTY and stays empty; there is no production seam to inject a row. This file replaces the single
-// lookup `p5AdoptionForCampaign` for THIS TEST FILE ONLY (the module mock does not exist outside the test process) so the gate's own
-// row-binding logic can be shown to refuse every inconsistent supply. The row, the profile and the key are SYNTHETIC and disposable:
-// nothing here adopts a profile, creates a key, or qualifies anything. The default-deny proof against the real EMPTY table is in
-// `p5-b1-release-auth.test.ts`.
+// lookup `p5AdoptionForCampaign` (and, in one test, the loader's verdict) for THIS TEST FILE ONLY (the module mock does not exist outside
+// the test process) so the gate's own logic can be shown to refuse. The row, the profile and the key are SYNTHETIC and disposable: nothing
+// here adopts a profile, creates a key or qualifies anything, and NO test here asserts a production success: the loader's verdict for
+// the source is the bounded intake HOLD (not QV-1) and the row carries no qualification evidence, so production fails closed before the
+// archive is touched even for a row and exact source bytes that are otherwise perfectly consistent. A positive cryptographic exercise
+// exists only through the fixture-only origin (`p5-b1-release-auth.test.ts`, which also holds the default-deny proof against the real
+// EMPTY table).
 /* eslint-disable @typescript-eslint/no-explicit-any -- the tests tamper with a synthetic authored document */
 import { sha256Bytes } from "../../packages/engine/src/initial-setup/identity.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { P5AdoptionRow } from "../../packages/engine/src/commit/p5-perimeter.ts";
 
-const state: { row: P5AdoptionRow | undefined; id: string | undefined } = {
-  row: undefined,
-  id: undefined,
-};
+const state: { row: P5AdoptionRow | undefined; id: string | undefined; qualifiedVerdict: boolean } =
+  {
+    row: undefined,
+    id: undefined,
+    qualifiedVerdict: false,
+  };
 vi.mock("../../packages/engine/src/owners/p5-profile.ts", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../../packages/engine/src/owners/p5-profile.ts")>();
   return {
     ...actual,
     p5AdoptionForCampaign: (id: string) => (id === state.id ? state.row : undefined),
+    // a HYPOTHETICAL qualified verdict, for the one test that shows even that mints no production verifier; off by default
+    loadP5WorkshopProfile: (bytes: Uint8Array) => {
+      const loaded = actual.loadP5WorkshopProfile(bytes);
+      if (!state.qualifiedVerdict || !loaded.ok) return loaded;
+      return {
+        ok: true as const,
+        value: {
+          ...loaded.value,
+          intake: {
+            ...loaded.value.intake,
+            verdict: "HYPOTHETICAL_QUALIFIED",
+            adoptable: true,
+            qv1: "PASS",
+            hold_recipes: [],
+            unvalidated_inputs: [],
+            held_fields: [],
+          },
+        },
+      };
+    },
   };
 });
 
 const { loadP5WorkshopProfile, p5SignerKeyId, p5AdoptedCampaignId } =
   await import("../../packages/engine/src/owners/p5-profile.ts");
+// the unmocked loader, to read the verdict the real loader gives for the synthetic source
+const realLoader = (
+  await vi.importActual<typeof import("../../packages/engine/src/owners/p5-profile.ts")>(
+    "../../packages/engine/src/owners/p5-profile.ts",
+  )
+).loadP5WorkshopProfile;
 const { productionReleaseAuthentication } =
   await import("../../packages/engine/src/owners/p5-release-auth.ts");
-const { openWorkshopReleaseArchive, publishWorkshopReleaseArchive } =
-  await import("../../packages/engine/host-storage/workshop-retained-originals.ts");
-const { sha256Canonical } = await import("../../packages/engine/src/hash.ts");
 const { PROFILE_ID, bytesOf, syntheticSuccessor } =
   await import("../support/p5-profile-fixture.ts");
-const { disposableKey, rawIssue, signRaw, witnessesFor } =
-  await import("../support/p5-b1-release-fixture.ts");
-const { mkdtemp, realpath, rm } = await import("node:fs/promises");
-const { tmpdir } = await import("node:os");
-const { join } = await import("node:path");
+const { disposableKey, rawIssue } = await import("../support/p5-b1-release-fixture.ts");
 
-const dirs: string[] = [];
-afterEach(async () => {
+afterEach(() => {
   state.row = undefined;
   state.id = undefined;
-  await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+  state.qualifiedVerdict = false;
 });
 
 /** A synthetic adopted document under a DISPOSABLE key, and the row a (hypothetical) adoption would hold for it. */
@@ -78,77 +101,71 @@ const retained = (calls: string[]) => ({
   releaseByAct: (_s: unknown, a: string) => (calls.push(`act:${a}`), [] as string[]),
 });
 
-describe("[controls] a synthetic row and its exact synthetic profile bytes build an ADOPTED_ROW verifier (and nothing more)", () => {
-  it("the disposable-key synthetic document loads under the strict loader, which is not QV-1", () => {
+/** What each refusal says: a consistency refusal names the mismatch; the fence names the verdict or the missing qualification evidence. */
+const FENCE = /bounded intake|complete-qualification evidence/;
+const CONSISTENCY =
+  /does not match its adoption row|not the adopted profile bytes|does not reparse/;
+
+describe("[controls] a consistent synthetic row and its exact source bytes still reach the QUALIFICATION FENCE: no production verifier exists", () => {
+  it("the disposable-key synthetic document loads under the strict loader, whose verdict is the bounded intake HOLD, not QV-1", () => {
     const a = adopted();
     expect(a.loaded.ok, JSON.stringify(a.loaded)).toBe(true);
     if (!a.loaded.ok) return;
     expect(p5SignerKeyId(a.doc.signer.public_key_spki_der_base64)).toBe(a.k.keyId);
+    // the real loader's verdict for this source: held, never adoptable, never QV-1, with held fields named
+    const real = realLoader(a.bytes);
+    expect(real.ok).toBe(true);
+    if (!real.ok) return;
+    expect(real.value.intake).toMatchObject({
+      verdict: "BOUNDED_INTAKE_QV1_HOLD",
+      adoptable: false,
+      qv1: "HOLD",
+    });
+    expect(real.value.intake.held_fields.length).toBeGreaterThan(0);
   });
 
-  it("with the row, the exact bytes and a real round trip it authenticates, branded ADOPTED_ROW yet never qualified", async () => {
+  it("a row, the exact held source bytes and every consistency check passing are REFUSED before the archive is touched: no verifier, no origin", () => {
     const a = adopted();
     state.row = a.row;
     state.id = a.id;
-    // the signed message is bound to THIS campaign, THIS profile, THIS constitution and key, from the synthetic profile itself
-    const raw = rawIssue(a.k);
-    raw.campaign_id = a.id;
-    raw.profile = { profile_id: a.row.profile_id, raw_sha256: a.row.raw_sha256 };
-    raw.constitution_sha256 = sha256Canonical(a.doc.constitution);
-    raw.original_source_id = a.doc.constitution.founding_source_id;
-    raw.scope.locality.world = {
-      fact_key: `world/${a.doc.constitution.scope.world_id}/profile`,
-      entity_id: a.doc.constitution.scope.world_id,
-    };
-    raw.scope.locality.locus = {
-      fact_key: `world/${a.doc.constitution.scope.world_id}/locus/${a.doc.constitution.scope.locus_id}`,
-      entity_id: a.doc.constitution.scope.locus_id,
-    };
-    const c = a.doc.constitution;
-    raw.scope.job = {
-      demand_id: c.scope.demand_id,
-      request_id: c.scope.request_id,
-      operation_id: c.scope.operation_id,
-      conserved_reference: c.scope.conserved_reference,
-    };
-    raw.scope.pc.pc_id = c.scope.pc_id;
-    raw.scope.output = c.scope.output;
-    raw.scope.acceptance.key = `world/${c.scope.world_id}/entity/${c.scope.conserved_reference}`;
-    const {
-      gipWorkshopPickupReleaseKey,
-      gipInstitutionIdentityKey,
-      gipOfficeAuthorityLocusKey,
-      gipScopeBindingKey,
-    } = await import("@immortalis/contracts");
-    raw.release.key = gipWorkshopPickupReleaseKey(c.scope.world_id, c.scope.operation_id);
-    raw.holder.holder_id = c.initial_holder_id;
-    raw.terms = c.terms;
-    raw.card.text_sha256 = c.card.text_sha256;
-    raw.authority.order.key = c.governing_order_key;
-    raw.authority.institution.key = gipInstitutionIdentityKey(c.institution_id);
-    raw.authority.office.key = gipOfficeAuthorityLocusKey(c.institution_id, c.office_id);
-    raw.authority.scope_binding.key = gipScopeBindingKey(
-      c.institution_id,
-      c.office_id,
-      c.scope_binding_id,
-    );
-    const issue = signRaw(a.k, raw);
-    const dir = await mkdtemp(join(await realpath(tmpdir()), "p5-b1-adopt-"));
-    dirs.push(dir);
-    const snap = await publishWorkshopReleaseArchive(dir, [
-      { bytes: issue.bytes, signature: issue.signature },
-    ]);
-    const archive = await openWorkshopReleaseArchive(dir, snap);
-    const made = productionReleaseAuthentication(a.id, a.bytes, archive, policy as never);
-    expect(made.ok, JSON.stringify(made)).toBe(true);
-    if (!made.ok) return;
-    expect(made.authenticator.origin).toBe("ADOPTED_ROW");
-    const r = made.authenticator.authenticate("ISSUE", issue.sha256, witnessesFor(issue.raw));
-    expect(r.ok, JSON.stringify(r)).toBe(true);
-    if (!r.ok) return;
-    expect(r.match.origin).toBe("ADOPTED_ROW");
-    expect(r.match.qualifies).toBe(false);
-    expect(r.match.claims).toBe("CRYPTOGRAPHIC_AND_TYPED_SCOPE_MATCH_ONLY");
+    const calls: string[] = [];
+    const made = productionReleaseAuthentication(a.id, a.bytes, retained(calls), policy as never);
+    expect(made.ok).toBe(false);
+    if (made.ok) return;
+    expect(made.code).toBe("ADOPTED_SOURCE_UNQUALIFIED");
+    expect(made.detail).toMatch(/bounded intake/);
+    expect(made.detail).toMatch(/BOUNDED_INTAKE_QV1_HOLD/);
+    expect(made).not.toHaveProperty("authenticator");
+    // the archive was never asked anything: not a lookup, not a read
+    expect(calls).toEqual([]);
+  });
+
+  it("even a HYPOTHETICAL qualified loader verdict mints no production verifier: the row carries no qualification evidence, and nothing here supplies one", () => {
+    const a = adopted();
+    state.row = a.row;
+    state.id = a.id;
+    state.qualifiedVerdict = true;
+    const calls: string[] = [];
+    const made = productionReleaseAuthentication(a.id, a.bytes, retained(calls), policy as never);
+    expect(made.ok).toBe(false);
+    if (made.ok) return;
+    expect(made.code).toBe("ADOPTED_SOURCE_UNQUALIFIED");
+    expect(made.detail).toMatch(/complete-qualification evidence/);
+    expect(calls).toEqual([]);
+  });
+
+  it("a fixture-only exercise is the only origin a verifier can have: no production call returns an authenticator for any supply here", () => {
+    const calls: string[] = [];
+    for (const mutate of [undefined, (d: any) => (d.signer.gm_host_use_authorized = true)]) {
+      const a = adopted(mutate);
+      state.row = a.row;
+      state.id = a.id;
+      for (const bytes of [a.bytes, undefined, Buffer.from("{}")]) {
+        const made = productionReleaseAuthentication(a.id, bytes, retained(calls), policy as never);
+        expect(made.ok).toBe(false);
+      }
+    }
+    expect(calls).toEqual([]);
   });
 });
 
@@ -189,6 +206,7 @@ describe("a row is necessary but never sufficient: every inconsistent supply is 
       ).toMatchObject({
         ok: false,
         code: "ADOPTED_SOURCE_UNQUALIFIED",
+        detail: expect.stringMatching(/not the adopted profile bytes/),
       });
     expect(calls).toEqual([]);
   });
@@ -216,6 +234,9 @@ describe("a row is necessary but never sufficient: every inconsistent supply is 
         policy as never,
       );
       expect(r.ok, JSON.stringify(change)).toBe(false);
+      // refused by the row-consistency check itself, not merely by the fence behind it
+      expect(r.ok ? "" : r.detail, JSON.stringify(change)).toMatch(CONSISTENCY);
+      expect(r.ok ? "" : r.detail, JSON.stringify(change)).not.toMatch(FENCE);
       expect(calls).toEqual([]);
     }
   });
@@ -238,6 +259,9 @@ describe("a row is necessary but never sufficient: every inconsistent supply is 
       const r = productionReleaseAuthentication(a.id, a.bytes, retained(calls), policy as never);
       expect(r.ok).toBe(false);
       expect(r.ok ? "" : r.code).toBe("ADOPTED_SOURCE_UNQUALIFIED");
+      // refused by the profile and row consistency checks themselves, not merely by the fence behind them
+      expect(r.ok ? "" : r.detail).toMatch(CONSISTENCY);
+      expect(r.ok ? "" : r.detail).not.toMatch(FENCE);
       expect(calls).toEqual([]);
     }
   });
@@ -254,6 +278,7 @@ describe("a row is necessary but never sufficient: every inconsistent supply is 
     ).toMatchObject({
       ok: false,
       code: "ADOPTED_SOURCE_UNQUALIFIED",
+      detail: expect.stringMatching(CONSISTENCY),
     });
   });
 });

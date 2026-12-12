@@ -7,6 +7,7 @@ import {
 } from "@immortalis/contracts";
 import { sha256Canonical } from "../../packages/engine/src/hash.ts";
 import { sha256Bytes } from "../../packages/engine/src/initial-setup/identity.ts";
+import type { WorkshopReleasePublicMaterial } from "../../packages/engine/host-storage/workshop-retained-originals.ts";
 import type {
   ReleaseFixtureTrust,
   ReleaseWitnesses,
@@ -134,6 +135,8 @@ export interface SignedOriginal {
   readonly signature: Buffer;
   readonly sha256: string;
   readonly raw: Raw;
+  /** the public record that matches THIS message as signed (a test that wants a wrong association builds its own record) */
+  readonly material: WorkshopReleasePublicMaterial;
 }
 /** Canonical bytes and a real detached Ed25519 signature over exactly those bytes. */
 export function signRaw(k: DisposableKey, raw: Raw): SignedOriginal {
@@ -143,33 +146,80 @@ export function signRaw(k: DisposableKey, raw: Raw): SignedOriginal {
     signature: sign(null, bytes, k.privateKey),
     sha256: sha256Bytes(bytes),
     raw,
+    // derived from the message as signed, so a test that mutates a field still gets a record that associates with its message
+    material: releaseMaterial(k, {
+      campaign_id: raw.campaign_id,
+      holder_id: raw.holder?.holder_id,
+      profile_id: raw.profile?.profile_id,
+      profile_raw_sha256: raw.profile?.raw_sha256,
+      original_source_id: raw.original_source_id,
+    }),
   };
 }
 
-/** The independently witnessed originals that exactly equal the pins a pair of messages assert. */
-export function witnessesFor(issue: Raw, revoke?: Raw): ReleaseWitnesses {
-  const w: ReleaseWitnesses = {
-    authority: structuredClone(issue.authority),
-    office_receipt: structuredClone(issue.office_receipt),
+/** The distinct public records of a set of originals, in the form the archive takes them. */
+export function materialOf(
+  originals: readonly { readonly material?: WorkshopReleasePublicMaterial }[],
+): WorkshopReleasePublicMaterial[] {
+  const seen = new Map<string, WorkshopReleasePublicMaterial>();
+  for (const o of originals) if (o.material) seen.set(canonicalJson(o.material), o.material);
+  return [...seen.values()];
+}
+
+/** The independently witnessed originals of ONE message's own cut: exactly the pins and the basis that message asserts. */
+export function cutWitnesses(raw: Raw): ReleaseWitnesses {
+  return {
+    authority: structuredClone(raw.authority),
+    office_receipt: structuredClone(raw.office_receipt),
     holder: {
-      proof: structuredClone(issue.holder.proof),
-      receipt: structuredClone(issue.holder.receipt),
+      proof: structuredClone(raw.holder.proof),
+      receipt: structuredClone(raw.holder.receipt),
     },
-    pc_binding: structuredClone(issue.scope.pc.binding),
-    locality: structuredClone(issue.scope.locality),
-    card: { fact: structuredClone(issue.card.fact), fact_sha256: issue.card.fact_sha256 },
+    pc_binding: structuredClone(raw.scope.pc.binding),
+    locality: structuredClone(raw.scope.locality),
+    card: { fact: structuredClone(raw.card.fact), fact_sha256: raw.card.fact_sha256 },
+    basis: structuredClone(raw.basis),
   };
+}
+
+/**
+ * The witness sets that exactly equal what a message, or a pair, asserts. For a REVOKE the top level is the REVOKE's own (current) cut and
+ * `issue.original` is the ISSUE's own original cut: the two are separate sets, as they are for a real caller.
+ */
+export function witnessesFor(issue: Raw, revoke?: Raw): ReleaseWitnesses {
   return revoke
     ? {
-        ...w,
+        ...cutWitnesses(revoke),
         issue: {
           pin: structuredClone(revoke.revoke.target),
           receipt: structuredClone(revoke.revoke.target_receipt),
           message_sha256: revoke.revoke.issue_message_sha256,
+          original: cutWitnesses(issue),
         },
         current: structuredClone(revoke.revoke.witnesses),
       }
-    : w;
+    : cutWitnesses(issue);
+}
+
+/** The public verification record that matches a fixture message in every field (key, campaign, profile, source, purpose, holder, office). */
+export function releaseMaterial(
+  k: DisposableKey,
+  over: Partial<WorkshopReleasePublicMaterial> = {},
+): WorkshopReleasePublicMaterial {
+  const c = fixtureConstitution(k);
+  return {
+    public_key_spki_der_base64: k.spkiBase64,
+    signer_key_id: k.keyId,
+    campaign_id: B1_CAMPAIGN,
+    holder_id: c.initial_holder_id,
+    institution_id: c.institution_id,
+    office_id: c.office_id,
+    purpose: P5_RELEASE_MESSAGE_PURPOSE,
+    profile_id: B1_PROFILE.profile_id,
+    profile_raw_sha256: B1_PROFILE.raw_sha256,
+    original_source_id: c.founding_source_id,
+    ...over,
+  };
 }
 
 /** A complete disposable pair: a key, the signed ISSUE, the signed REVOKE of it, and the matching witnesses. */

@@ -18,6 +18,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { createPublicKey, verify } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonicalJson } from "@immortalis/contracts";
@@ -31,12 +32,15 @@ import {
   type WorkshopReleasePublicMaterial,
 } from "../../packages/engine/host-storage/workshop-retained-originals.ts";
 import { sha256Bytes } from "../../packages/engine/src/initial-setup/identity.ts";
+import { p5SignerKeyId } from "../../packages/engine/src/owners/p5-profile.ts";
 import {
   B1_CAMPAIGN,
   B1_PROFILE,
   disposableKey,
+  materialOf,
   rawIssue,
   rawRevoke,
+  releaseMaterial,
   signRaw,
   type DisposableKey,
   type SignedOriginal,
@@ -60,20 +64,11 @@ afterEach(async () => {
 
 const SCOPE = { campaign_id: B1_CAMPAIGN, profile_raw_sha256: B1_PROFILE.raw_sha256 };
 const input = (o: SignedOriginal) => ({ bytes: o.bytes, signature: o.signature });
+/** The public record that matches a fixture message in every field; `over` makes one field wrong. */
 const material = (
   k: DisposableKey,
   over: Partial<WorkshopReleasePublicMaterial> = {},
-): WorkshopReleasePublicMaterial => ({
-  public_key_spki_der_base64: k.spkiBase64,
-  signer_key_id: k.keyId,
-  holder_id: "p5-workshop-release-holder",
-  office_id: "p5-workshop-release-keeper",
-  purpose: "P5_WORKSHOP_PICKUP_RELEASE",
-  profile_id: B1_PROFILE.profile_id,
-  profile_raw_sha256: B1_PROFILE.raw_sha256,
-  original_source_id: "p5-workshop-original-founding-stipulations-v1",
-  ...over,
-});
+): WorkshopReleasePublicMaterial => releaseMaterial(k, over);
 const without = (o: Record<string, unknown>, key: string) =>
   Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
 function pair() {
@@ -86,7 +81,7 @@ const unrelated = (k: DisposableKey, i: number) => {
   const raw = rawIssue(k);
   raw.campaign_id = `fixture:p5-q13:unrelated-${i}`;
   raw.act_id = `p5-b1-unrelated-act-${i}`;
-  return input(signRaw(k, raw));
+  return signRaw(k, raw);
 };
 
 describe("V2 is a separate, strict, canonical format; V1 and V2 never read each other", () => {
@@ -131,7 +126,7 @@ describe("V2 is a separate, strict, canonical format; V1 and V2 never read each 
 
   it("an empty V2 archive is valid and answers every lookup with nothing", async () => {
     const directory = await privateDirectory();
-    const digest = await publishWorkshopReleaseArchive(directory, []);
+    const digest = await publishWorkshopReleaseArchive(directory, [], []);
     const archive = await openWorkshopReleaseArchive(directory, digest);
     expect(archive.releaseByAct(SCOPE, "any")).toEqual([]);
     expect(archive.releaseByDigest(SCOPE, "a".repeat(64))).toEqual([]);
@@ -165,7 +160,7 @@ describe("V2 is a separate, strict, canonical format; V1 and V2 never read each 
     ]) {
       const raw = { ...rawIssue(k), purpose };
       await expect(
-        publishWorkshopReleaseArchive(await privateDirectory(), [input(signRaw(k, raw))]),
+        publishWorkshopReleaseArchive(await privateDirectory(), [input(signRaw(k, raw))], []),
         purpose,
       ).rejects.toThrow("invalid workshop release original message");
     }
@@ -257,7 +252,7 @@ describe("refusals: the whole archive is refused on any malformed, stale, partia
         }),
       ],
       [
-        "material duplicate key and profile",
+        "material duplicate key, profile and campaign",
         canonicalJson({
           ...valid,
           public_verification_material: [material(k), material(k, { holder_id: "x" })],
@@ -293,10 +288,11 @@ describe("refusals: the whole archive is refused on any malformed, stale, partia
     const other = disposableKey();
     const directory = await privateDirectory();
     await expect(
-      publishWorkshopReleaseArchive(directory, [
-        input(issue),
-        { ...input(issue), signature: Buffer.alloc(64) },
-      ]),
+      publishWorkshopReleaseArchive(
+        directory,
+        [input(issue), { ...input(issue), signature: Buffer.alloc(64) }],
+        [material(k)],
+      ),
     ).rejects.toThrow("conflicting retained originals");
     await expect(
       publishWorkshopReleaseArchive(
@@ -323,9 +319,9 @@ describe("refusals: the whole archive is refused on any malformed, stale, partia
   });
 
   it("refuses interrupted, symlinked and unsafe locations", async () => {
-    const { issue } = pair();
+    const { k, issue } = pair();
     const directory = await privateDirectory();
-    const digest = await publishWorkshopReleaseArchive(directory, [input(issue)]);
+    const digest = await publishWorkshopReleaseArchive(directory, [input(issue)], [material(k)]);
     const path = join(directory, `${digest}.json`);
     const valid = await readFile(path);
     const other = await privateDirectory();
@@ -342,12 +338,12 @@ describe("refusals: the whole archive is refused on any malformed, stale, partia
       "directory is inaccessible or unsafe",
     );
     await expect(
-      publishWorkshopReleaseArchive(join(other, "alias"), [input(issue)]),
+      publishWorkshopReleaseArchive(join(other, "alias"), [input(issue)], [material(k)]),
     ).rejects.toThrow("directory is inaccessible or unsafe");
     await chmod(other, 0o755);
-    await expect(publishWorkshopReleaseArchive(other, [input(issue)])).rejects.toThrow(
-      "directory is inaccessible or unsafe",
-    );
+    await expect(
+      publishWorkshopReleaseArchive(other, [input(issue)], [material(k)]),
+    ).rejects.toThrow("directory is inaccessible or unsafe");
     await expect(openWorkshopReleaseArchive(other, digest)).rejects.toThrow(
       "directory is inaccessible or unsafe",
     );
@@ -357,13 +353,175 @@ describe("refusals: the whole archive is refused on any malformed, stale, partia
   });
 
   it("refuses storage without the Linux descriptor filesystem and leaves nothing behind", async () => {
-    const { issue } = pair();
+    const { k, issue } = pair();
     const directory = await privateDirectory();
     vi.mocked(statfs).mockRejectedValueOnce(new Error("missing procfs"));
-    await expect(publishWorkshopReleaseArchive(directory, [input(issue)])).rejects.toThrow(
-      "directory is inaccessible or unsafe",
-    );
+    await expect(
+      publishWorkshopReleaseArchive(directory, [input(issue)], [material(k)]),
+    ).rejects.toThrow("directory is inaccessible or unsafe");
     expect(await readdir(directory)).toEqual([]);
+  });
+});
+
+/** Every way a public record can fail to be the record of an original, each as ONE wrong field of an otherwise exact record. */
+const WRONG_ASSOCIATIONS: readonly [string, Partial<WorkshopReleasePublicMaterial>][] = [
+  ["campaign_id", { campaign_id: "fixture:p5-q13:other-campaign" }],
+  ["holder_id", { holder_id: "holder:not-the-holder" }],
+  ["institution_id", { institution_id: "institution:not-the-institution" }],
+  ["office_id", { office_id: "office:not-the-office" }],
+  ["profile_id", { profile_id: "profile:not-the-profile" }],
+  ["profile_raw_sha256", { profile_raw_sha256: "c".repeat(64) }],
+  ["original_source_id", { original_source_id: "source:not-the-source" }],
+];
+const NO_RECORD = "no matching retained public verification material";
+
+describe("custody: every retained original has exactly one matching retained public record, at publication and at cold reopen", () => {
+  it("refuses publication, and writes nothing, for a missing, unrelated, wrong or conflicting record", async () => {
+    const { k, issue, revoke } = pair();
+    const other = disposableKey();
+    const directory = await privateDirectory();
+    const originals = [input(issue), input(revoke)];
+    const refused: [string, WorkshopReleasePublicMaterial[], string][] = [
+      ["no record at all", [], NO_RECORD],
+      ["only the record of an unrelated valid key", [releaseMaterial(other)], NO_RECORD],
+      ...WRONG_ASSOCIATIONS.map(
+        ([field, over]) =>
+          [`wrong ${field}`, [material(k, over)], NO_RECORD] as [
+            string,
+            WorkshopReleasePublicMaterial[],
+            string,
+          ],
+      ),
+      [
+        "a conflicting duplicate for one key, profile and campaign",
+        [material(k), material(k, { holder_id: "holder:other" })],
+        "conflicting public verification material",
+      ],
+    ];
+    for (const [name, records, message] of refused) {
+      await expect(
+        publishWorkshopReleaseArchive(directory, originals, records),
+        name,
+      ).rejects.toThrow(message);
+      expect(await readdir(directory), name).toEqual([]);
+    }
+  });
+
+  it("one original of two keys without its own record refuses the whole archive; an extra unrelated record never satisfies an original", async () => {
+    const a = pair();
+    const b = pair();
+    const directory = await privateDirectory();
+    const originals = [input(a.issue), input(a.revoke), input(b.issue), input(b.revoke)];
+    await expect(
+      publishWorkshopReleaseArchive(directory, originals, [material(a.k)]),
+    ).rejects.toThrow(NO_RECORD);
+    await expect(
+      publishWorkshopReleaseArchive(directory, originals, [material(b.k)]),
+    ).rejects.toThrow(NO_RECORD);
+    expect(await readdir(directory)).toEqual([]);
+    const digest = await publishWorkshopReleaseArchive(directory, originals, [
+      material(b.k),
+      material(a.k),
+    ]);
+    const archive = await openWorkshopReleaseArchive(directory, digest);
+    expect(archive.readPublicVerificationMaterial()).toHaveLength(2);
+    // no original needs no record, and extra unrelated material is harmless but never stands in for an original's record
+    const emptyDirectory = await privateDirectory();
+    const empty = await publishWorkshopReleaseArchive(emptyDirectory, [], [material(a.k)]);
+    expect(
+      (await openWorkshopReleaseArchive(emptyDirectory, empty)).readPublicVerificationMaterial(),
+    ).toEqual([material(a.k)]);
+    await expect(
+      publishWorkshopReleaseArchive(await privateDirectory(), [input(b.issue)], [material(a.k)]),
+    ).rejects.toThrow(NO_RECORD);
+  });
+
+  it("refuses a forged or incomplete snapshot at its own correct digest on cold reopen", async () => {
+    const a = pair();
+    const b = pair();
+    const directory = await privateDirectory();
+    const digest = await publishWorkshopReleaseArchive(
+      directory,
+      [input(a.issue), input(a.revoke), input(b.issue)],
+      [material(a.k), material(b.k)],
+    );
+    const valid = JSON.parse((await readFile(join(directory, `${digest}.json`))).toString("utf8"));
+    // the control: the untouched snapshot serves
+    await expect(openWorkshopReleaseArchive(directory, digest)).resolves.toBeDefined();
+    const order = (records: WorkshopReleasePublicMaterial[]) =>
+      [...records].sort((x, y) =>
+        canonicalJson([x.signer_key_id, x.profile_raw_sha256, x.campaign_id]) <
+        canonicalJson([y.signer_key_id, y.profile_raw_sha256, y.campaign_id])
+          ? -1
+          : 1,
+      );
+    const other = disposableKey();
+    const forged: [string, WorkshopReleasePublicMaterial[]][] = [
+      ["no records", []],
+      ["one of two keys has no record", [material(a.k)]],
+      ["the other key has no record", [material(b.k)]],
+      ["only an unrelated valid key", [releaseMaterial(other)]],
+      ...WRONG_ASSOCIATIONS.map(
+        ([field, over]) =>
+          [`wrong ${field}`, order([material(a.k, over), material(b.k)])] as [
+            string,
+            WorkshopReleasePublicMaterial[],
+          ],
+      ),
+    ];
+    for (const [name, records] of forged) {
+      const text = canonicalJson({ ...valid, public_verification_material: records });
+      const exact = sha256Bytes(Buffer.from(text));
+      await writeFile(join(directory, `${exact}.json`), text);
+      await expect(openWorkshopReleaseArchive(directory, exact), name).rejects.toThrow(NO_RECORD);
+    }
+    // a repeated record is refused as malformed material, never counted twice
+    const duplicated = canonicalJson({
+      ...valid,
+      public_verification_material: [
+        ...valid.public_verification_material,
+        valid.public_verification_material[0],
+      ],
+    });
+    const exactDuplicate = sha256Bytes(Buffer.from(duplicated));
+    await writeFile(join(directory, `${exactDuplicate}.json`), duplicated);
+    await expect(openWorkshopReleaseArchive(directory, exactDuplicate)).rejects.toBeInstanceOf(
+      WorkshopArchiveError,
+    );
+  });
+
+  it("serves a cold reopen whose signatures verify independently under the retained public key, and an exact retry changes nothing", async () => {
+    const { k, issue, revoke } = pair();
+    const directory = await privateDirectory();
+    const originals = [input(revoke), input(issue)];
+    const digest = await publishWorkshopReleaseArchive(directory, originals, [material(k)]);
+    const address = join(directory, `${digest}.json`);
+    const before = await readFile(address);
+    const archive = await openWorkshopReleaseArchive(directory, digest);
+    const [record] = archive.readPublicVerificationMaterial();
+    expect(record).toEqual(material(k));
+    // the verifier holds only retained public data: no private key is touched after publication
+    const publicKey = createPublicKey({
+      key: Buffer.from(record!.public_key_spki_der_base64, "base64"),
+      format: "der",
+      type: "spki",
+    });
+    expect(p5SignerKeyId(record!.public_key_spki_der_base64)).toBe(record!.signer_key_id);
+    for (const original of [issue, revoke]) {
+      const read = archive.readRelease(original.sha256)!;
+      expect(JSON.parse(Buffer.from(read.bytes).toString("utf8")).signer_key_id).toBe(
+        record!.signer_key_id,
+      );
+      expect(verify(null, read.bytes, publicKey, read.signature)).toBe(true);
+      // one flipped bit and the retained record no longer verifies the original
+      const flipped = Buffer.from(read.bytes);
+      flipped[0] = (flipped[0] ?? 0) ^ 0x01;
+      expect(verify(null, flipped, publicKey, read.signature)).toBe(false);
+    }
+    // an exact retry is the same address and leaves the file untouched
+    expect(await publishWorkshopReleaseArchive(directory, originals, [material(k)])).toBe(digest);
+    expect(await readdir(directory)).toEqual([`${digest}.json`]);
+    expect((await readFile(address)).equals(before)).toBe(true);
   });
 });
 
@@ -396,7 +554,7 @@ describe("fault injection: publication is atomic, never overwrites, and a retry 
   });
 
   it("an interrupted write leaves no published address and no readable partial snapshot", async () => {
-    const { issue } = pair();
+    const { k, issue } = pair();
     const directory = await privateDirectory();
     vi.mocked(open).mockImplementation(async (...args: any[]) => {
       const handle = await (realFs.open as any)(...args);
@@ -407,18 +565,18 @@ describe("fault injection: publication is atomic, never overwrites, and a retry 
         };
       return handle;
     });
-    await expect(publishWorkshopReleaseArchive(directory, [input(issue)])).rejects.toBeInstanceOf(
-      WorkshopArchiveError,
-    );
+    await expect(
+      publishWorkshopReleaseArchive(directory, [input(issue)], [material(k)]),
+    ).rejects.toBeInstanceOf(WorkshopArchiveError);
     expect(await readdir(directory)).toEqual([]);
     vi.mocked(open).mockImplementation(realFs.open as any);
     // a clean retry then publishes the one complete snapshot
-    const digest = await publishWorkshopReleaseArchive(directory, [input(issue)]);
+    const digest = await publishWorkshopReleaseArchive(directory, [input(issue)], [material(k)]);
     expect(await readdir(directory)).toEqual([`${digest}.json`]);
   });
 
   it("a replaced directory name cannot redirect a held publication", async () => {
-    const { issue } = pair();
+    const { k, issue } = pair();
     const parent = await privateDirectory();
     const target = join(parent, "archive");
     const moved = join(parent, "moved");
@@ -429,7 +587,7 @@ describe("fault injection: publication is atomic, never overwrites, and a retry 
       await realFs.mkdir(target, { mode: 0o700 });
       return realFs.link(from, to);
     });
-    const digest = await publishWorkshopReleaseArchive(target, [input(issue)]);
+    const digest = await publishWorkshopReleaseArchive(target, [input(issue)], [material(k)]);
     expect(await readdir(target)).toEqual([]);
     expect((await readdir(moved)).filter((n) => n.endsWith(".json"))).toEqual([`${digest}.json`]);
     expect((await readdir(moved)).filter((n) => n.endsWith(".tmp"))).toEqual([]);
@@ -450,7 +608,11 @@ describe("lookups return ALL matches and cost a fixed amount however many unrela
     otherProfile.profile.raw_sha256 = "b".repeat(64);
     const d = signRaw(k, otherProfile);
     const directory = await privateDirectory();
-    const digest = await publishWorkshopReleaseArchive(directory, [a, b, c, d].map(input));
+    const digest = await publishWorkshopReleaseArchive(
+      directory,
+      [a, b, c, d].map(input),
+      materialOf([a, b, c, d]),
+    );
     const archive = await openWorkshopReleaseArchive(directory, digest);
     expect([...archive.releaseByAct(SCOPE, "p5-b1-act-issue-1")].sort()).toEqual(
       [a.sha256, b.sha256].sort(),
@@ -501,18 +663,26 @@ describe("lookups return ALL matches and cost a fixed amount however many unrela
       };
     };
     for (const grown of [0, 128, 512]) {
-      const records = [
-        input(issue),
-        input(revoke),
-        ...Array.from({ length: grown }, (_, i) => unrelated(k, i)),
-      ];
+      const signed = [issue, revoke, ...Array.from({ length: grown }, (_, i) => unrelated(k, i))];
+      const records = signed.map(input);
       const start = performance.now();
-      const digest = await publishWorkshopReleaseArchive(directory, records, [material(k)]);
+      const digest = await publishWorkshopReleaseArchive(directory, records, materialOf(signed));
       const published = performance.now();
       const archive = await openWorkshopReleaseArchive(directory, digest);
       const opened = performance.now();
       const work = counterSample(archive);
       const lookupMs = performance.now() - opened;
+      // the V1 evidence shape (1,000 scoped candidate lookups + 1,000 direct reads), so the two formats are compared like for like
+      const shaped = performance.now();
+      let found = 0;
+      let directBytes = 0;
+      for (let i = 0; i < 1_000; i++) {
+        found += archive.releaseByAct(SCOPE, "p5-b1-act-revoke-1").length;
+        directBytes += archive.readRelease(issue.sha256)!.bytes.length;
+      }
+      const v1ShapedMs = performance.now() - shaped;
+      expect(found).toBe(1_000);
+      expect(directBytes).toBe(1_000 * issue.bytes.length);
       baseline ??= work;
       // the counters are EXACT and independent of the number of unrelated records
       expect(work).toEqual(baseline);
@@ -529,11 +699,12 @@ describe("lookups return ALL matches and cost a fixed amount however many unrela
         publishMs: Number((published - start).toFixed(2)),
         reopenMs: Number((opened - published).toFixed(2)),
         lookupMs: Number(lookupMs.toFixed(2)),
+        v1ShapedMs: Number(v1ShapedMs.toFixed(2)),
         ...work,
       });
     }
     console.info(
-      "P5-B1 local release-archive evidence (100 digest + 100 act + 100 read calls per row)",
+      "P5-B1 local release-archive evidence (counters: 100 digest + 100 act + 100 read calls per row; v1ShapedMs: 1,000 act + 1,000 read calls, the shape of the V1 evidence)",
       JSON.stringify(measurements),
     );
   });

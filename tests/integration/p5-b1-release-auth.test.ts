@@ -38,7 +38,9 @@ import {
   disposableKey,
   fixtureConstitution,
   fixtureTrust,
+  materialOf,
   rawIssue,
+  releaseMaterial,
   rawRevoke,
   signRaw,
   witnessesFor,
@@ -62,12 +64,15 @@ const stable = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
 /** The real round trip: publish through the archive, reopen COLD from disk by the independently held snapshot digest. */
 async function reopened(
-  originals: readonly SignedOriginal[],
+  originals: readonly (Pick<SignedOriginal, "bytes" | "signature"> & {
+    readonly material?: SignedOriginal["material"];
+  })[],
 ): Promise<{ archive: OpenWorkshopReleaseArchive; directory: string; snapshot: string }> {
   const directory = await privateDirectory();
   const snapshot = await publishWorkshopReleaseArchive(
     directory,
     originals.map((o) => ({ bytes: o.bytes, signature: o.signature })),
+    materialOf(originals),
   );
   return { archive: await openWorkshopReleaseArchive(directory, snapshot), directory, snapshot };
 }
@@ -116,10 +121,13 @@ describe("[controls] a real signed ISSUE and REVOKE survive publish → cold reo
     const issue = signRaw(k, rawIssue(k));
     const revoke = signRaw(k, rawRevoke(k, issue.sha256));
     const { archive } = await reopened([issue, revoke]);
+    // two witness sets: the ISSUE at its own original cut, the REVOKE at its own (current) cut, carrying the ISSUE's original cut inside
+    const wi = witnessesFor(issue.raw);
     const w = witnessesFor(issue.raw, revoke.raw);
+    expect(wi.basis).not.toEqual(w.basis);
     const auth = verifier(k, archive);
 
-    const a = auth.authenticate("ISSUE", issue.sha256, w);
+    const a = auth.authenticate("ISSUE", issue.sha256, wi);
     expect(a.ok, JSON.stringify(a)).toBe(true);
     if (!a.ok) return;
     expect(a.match).toMatchObject({
@@ -176,12 +184,24 @@ describe("[controls] a real signed ISSUE and REVOKE survive publish → cold reo
     const revoke = signRaw(k, rawRevoke(k, issue.sha256));
     const directory = await privateDirectory();
     const input = [issue, revoke].map((o) => ({ bytes: o.bytes, signature: o.signature }));
-    const first = await publishWorkshopReleaseArchive(directory, input);
+    const first = await publishWorkshopReleaseArchive(
+      directory,
+      input,
+      materialOf([issue, revoke]),
+    );
     const filesBefore = await readdir(directory);
     const bytesBefore = await readFile(join(directory, `${first}.json`));
     // retry, and the same set in the other order: one content address
-    const second = await publishWorkshopReleaseArchive(directory, input);
-    const third = await publishWorkshopReleaseArchive(directory, [...input].reverse());
+    const second = await publishWorkshopReleaseArchive(
+      directory,
+      input,
+      materialOf([issue, revoke]),
+    );
+    const third = await publishWorkshopReleaseArchive(
+      directory,
+      [...input].reverse(),
+      materialOf([issue, revoke]),
+    );
     expect(second).toBe(first);
     expect(third).toBe(first);
     expect(await readdir(directory)).toEqual(filesBefore);
@@ -366,9 +386,11 @@ describe("a retained original that is not exactly the signed message the key adm
     // the archive itself refuses a signature that is not 64 bytes
     for (const signature of [Buffer.alloc(63), Buffer.alloc(65), Buffer.alloc(0)])
       await expect(
-        publishWorkshopReleaseArchive(await privateDirectory(), [
-          { bytes: issue.bytes, signature },
-        ]),
+        publishWorkshopReleaseArchive(
+          await privateDirectory(),
+          [{ bytes: issue.bytes, signature }],
+          materialOf([issue]),
+        ),
       ).rejects.toBeInstanceOf(WorkshopArchiveError);
   });
 
@@ -446,7 +468,7 @@ describe("a retained original that is not exactly the signed message the key adm
       );
       // and the real archive will not retain any of them
       await expect(
-        publishWorkshopReleaseArchive(await privateDirectory(), [o]),
+        publishWorkshopReleaseArchive(await privateDirectory(), [o], []),
         name,
       ).rejects.toBeInstanceOf(WorkshopArchiveError);
     }
@@ -464,7 +486,7 @@ describe("a retained original that is not exactly the signed message the key adm
       code(verifier(k, stubStore([big])).authenticate("ISSUE", sha256Bytes(big.bytes), {})),
     ).toBe("ORIGINAL_MALFORMED");
     await expect(
-      publishWorkshopReleaseArchive(await privateDirectory(), [big]),
+      publishWorkshopReleaseArchive(await privateDirectory(), [big], []),
     ).rejects.toBeInstanceOf(WorkshopArchiveError);
   });
 
@@ -553,6 +575,10 @@ describe("cross-binding: each independent expectation refuses a message that nam
     ["PC binding version", (r) => (r.scope.pc.binding.version = 5), "WITNESS_MISMATCH"],
     ["card fact digest", (r) => (r.card.fact_sha256 = "2".repeat(64)), "WITNESS_MISMATCH"],
     ["card fact version", (r) => (r.card.fact.version = 3), "WITNESS_MISMATCH"],
+    // the asserted canonical basis is a claim: each part of it is compared with the independently witnessed basis of this act's own cut
+    ["basis time value", (r) => (r.basis.at.value += 1), "WITNESS_MISMATCH"],
+    ["basis time unit", (r) => (r.basis.at.unit = "another-time-unit"), "WITNESS_MISMATCH"],
+    ["basis journal revision", (r) => (r.basis.journal_revision += 1), "WITNESS_MISMATCH"],
   ];
   it.each(cases)("refuses %s as %s", async (name, mutate, expected) => {
     const k = disposableKey();
@@ -560,8 +586,21 @@ describe("cross-binding: each independent expectation refuses a message that nam
     const honest = witnessesFor(clone(raw));
     mutate(raw);
     const issue = signRaw(k, raw);
-    const { archive } = await reopened([issue]);
-    const r = verifier(k, archive).authenticate("ISSUE", issue.sha256, honest);
+    let store: WorkshopReleaseRetainedOriginals;
+    if (raw.signer_key_id === k.keyId) store = (await reopened([issue])).archive;
+    else {
+      // custody: the real archive will not retain an original that names a key no retained public record carries; the authenticator's
+      // own signer check is still judged here, against a stub that retains whatever it is given
+      await expect(
+        publishWorkshopReleaseArchive(
+          await privateDirectory(),
+          [{ bytes: issue.bytes, signature: issue.signature }],
+          materialOf([issue]),
+        ),
+      ).rejects.toThrow("no matching retained public verification material");
+      store = stubStore([issue]);
+    }
+    const r = verifier(k, store).authenticate("ISSUE", issue.sha256, honest);
     expect(code(r), `${name}: ${JSON.stringify(r)}`).toBe(expected);
     // a refusal is not partial: nothing is returned that could be mistaken for a match
     expect(r.ok).toBe(false);
@@ -607,7 +646,8 @@ describe("cross-binding: each independent expectation refuses a message that nam
     // even claiming the admitted key id in the payload, the signature of another key refuses
     const forged = rawIssue(k);
     const f = signRaw(intruder, forged);
-    const second = await reopened([f]);
+    // the claimed key's own public record associates with the message (the archive checks no signature); the signature still refuses
+    const second = await reopened([{ ...f, material: releaseMaterial(k) }]);
     expect(
       code(verifier(k, second.archive).authenticate("ISSUE", f.sha256, witnessesFor(forged))),
     ).toBe("SIGNATURE_INVALID");
@@ -626,6 +666,101 @@ describe("cross-binding: each independent expectation refuses a message that nam
     ).toBe("BINDING_MISMATCH");
     // digest of the constitution is its canonical digest
     expect(sha256Canonical(fixtureConstitution(k))).toBe(issue.raw.constitution_sha256);
+  });
+});
+
+describe("canonical basis: each act's asserted time and journal revision is compared with an independently witnessed basis of its OWN cut", () => {
+  it("refuses a missing basis witness, and a changed time value, unit or journal revision, with a valid signature and an isolated unique act", async () => {
+    const k = disposableKey();
+    const honestRaw = rawIssue(k);
+    const mutations: [string, (r: Raw) => void][] = [
+      ["time value", (r) => (r.basis.at.value = 4001)],
+      ["time unit", (r) => (r.basis.at.unit = "p5-other-time")],
+      ["journal revision", (r) => (r.basis.journal_revision = 41)],
+    ];
+    for (const [name, mutate] of mutations) {
+      const raw = clone(honestRaw);
+      mutate(raw);
+      const issue = signRaw(k, raw);
+      const { archive } = await reopened([issue]);
+      // the signature is valid, the act is the one original of its identity, and every other binding and pin matches: only the basis differs
+      const auth = verifier(k, archive);
+      expect(auth.authenticate("ISSUE", issue.sha256, witnessesFor(issue.raw)).ok, name).toBe(true);
+      const r = auth.authenticate("ISSUE", issue.sha256, witnessesFor(honestRaw));
+      expect(code(r), `${name}: ${JSON.stringify(r)}`).toBe("WITNESS_MISMATCH");
+      expect(r.ok ? "" : r.detail, name).toContain("basis");
+    }
+    const issue = signRaw(k, clone(honestRaw));
+    const { archive } = await reopened([issue]);
+    const missing: ReleaseWitnesses = { ...witnessesFor(issue.raw) };
+    delete (missing as { basis?: unknown }).basis;
+    const r = verifier(k, archive).authenticate("ISSUE", issue.sha256, missing);
+    expect(code(r)).toBe("WITNESS_MISSING");
+    expect(r.ok ? "" : r.detail).toContain("basis");
+  });
+
+  it("judges the ISSUE's basis at its own cut and the REVOKE's at its own: they are distinct and neither lends itself to the other", async () => {
+    const k = disposableKey();
+    const issue = signRaw(k, rawIssue(k));
+    const revoke = signRaw(k, rawRevoke(k, issue.sha256));
+    expect(issue.raw.basis).not.toEqual(revoke.raw.basis);
+    const { archive } = await reopened([issue, revoke]);
+    const auth = verifier(k, archive);
+    const honest = witnessesFor(issue.raw, revoke.raw);
+    expect(auth.authenticate("REVOKE", revoke.sha256, honest).ok).toBe(true);
+    // the REVOKE's cut can never authenticate the ISSUE, nor the ISSUE's cut the REVOKE
+    expect(code(auth.authenticate("ISSUE", issue.sha256, honest))).toBe("WITNESS_MISMATCH");
+    expect(
+      code(
+        auth.authenticate("REVOKE", revoke.sha256, {
+          ...clone(honest),
+          basis: clone(issue.raw.basis),
+        }),
+      ),
+    ).toBe("WITNESS_MISMATCH");
+    // the historical ISSUE's own basis is compared when a REVOKE is authenticated: a changed, a REVOKE-cut or a missing original basis
+    // refuses the ISSUE, and so the REVOKE, however well the REVOKE's own current basis matches
+    for (const [name, change] of [
+      ["changed", (w: any) => (w.issue.original.basis.at.value += 1)],
+      [
+        "the REVOKE's cut lent to the ISSUE",
+        (w: any) => (w.issue.original.basis = clone(revoke.raw.basis)),
+      ],
+      ["missing", (w: any) => delete w.issue.original.basis],
+      ["no original cut at all", (w: any) => delete w.issue.original],
+    ] as [string, (w: any) => void][]) {
+      const w: any = clone(honest);
+      change(w);
+      const r = auth.authenticate("REVOKE", revoke.sha256, w);
+      expect(code(r), `${name}: ${JSON.stringify(r)}`).toBe("ISSUE_ORIGINAL_REFUSED");
+    }
+  });
+
+  it("is a typed comparison only: the result claims no phase, currentness, admission or time, and none is inferred", async () => {
+    const k = disposableKey();
+    const issue = signRaw(k, rawIssue(k));
+    const revoke = signRaw(k, rawRevoke(k, issue.sha256));
+    const { archive } = await reopened([issue, revoke]);
+    const r = verifier(k, archive).authenticate(
+      "REVOKE",
+      revoke.sha256,
+      witnessesFor(issue.raw, revoke.raw),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(Object.keys(r.match).sort()).toEqual(
+      ["act", "claims", "issue", "message", "message_sha256", "origin", "qualifies"].sort(),
+    );
+    expect(r.match).toMatchObject({
+      claims: "CRYPTOGRAPHIC_AND_TYPED_SCOPE_MATCH_ONLY",
+      qualifies: false,
+    });
+    // the basis is returned exactly as signed and witnessed; the match adds no clock, ordering or phase of its own
+    expect(r.match.message.basis).toEqual(revoke.raw.basis);
+    expect(r.match.issue?.message.basis).toEqual(issue.raw.basis);
+    expect(JSON.stringify(r.match)).not.toMatch(
+      /current_phase|admitted|currentness_proof|inferred/,
+    );
   });
 });
 
@@ -766,10 +901,14 @@ describe("act identity: one act identity is carried by exactly one retained orig
     const issue = signRaw(k, rawIssue(k));
     const other = sign(null, issue.bytes, disposableKey().privateKey);
     await expect(
-      publishWorkshopReleaseArchive(await privateDirectory(), [
-        { bytes: issue.bytes, signature: issue.signature },
-        { bytes: issue.bytes, signature: other },
-      ]),
+      publishWorkshopReleaseArchive(
+        await privateDirectory(),
+        [
+          { bytes: issue.bytes, signature: issue.signature },
+          { bytes: issue.bytes, signature: other },
+        ],
+        materialOf([issue]),
+      ),
     ).rejects.toBeInstanceOf(WorkshopArchiveError);
   });
 });
@@ -846,6 +985,15 @@ describe("REVOKE: the original ISSUE it names is itself authenticated, unchanged
       ["issue.pin", (w) => delete w.issue.pin, "WITNESS_MISSING"],
       ["issue.receipt", (w) => delete w.issue.receipt, "WITNESS_MISSING"],
       ["issue.message_sha256", (w) => delete w.issue.message_sha256, "WITNESS_MISSING"],
+      // the ISSUE is judged at its OWN original cut: without that witness set (or without any member of it) the ISSUE is refused
+      ["issue.original (all)", (w) => delete w.issue.original, "ISSUE_ORIGINAL_REFUSED"],
+      ["issue.original.basis", (w) => delete w.issue.original.basis, "ISSUE_ORIGINAL_REFUSED"],
+      [
+        "issue.original.holder.proof",
+        (w) => delete w.issue.original.holder.proof,
+        "ISSUE_ORIGINAL_REFUSED",
+      ],
+      ["basis (the REVOKE's own cut)", (w) => delete w.basis, "WITNESS_MISSING"],
       ["current (all)", (w) => delete w.current, "WITNESS_MISSING"],
       ["current.acceptance", (w) => delete w.current.acceptance, "WITNESS_MISSING"],
       ["current.fence", (w) => delete w.current.fence, "WITNESS_MISSING"],
@@ -863,38 +1011,90 @@ describe("REVOKE: the original ISSUE it names is itself authenticated, unchanged
       change(w);
       expect(code(auth.authenticate("REVOKE", t.revoke.sha256, w)), name).toBe(expected);
     }
-    // the ISSUE-only witnesses never satisfy a REVOKE
+    // the ISSUE-only witnesses never satisfy a REVOKE: even given the REVOKE's own basis they carry no target, receipt or current witness
+    expect(
+      code(
+        auth.authenticate("REVOKE", t.revoke.sha256, {
+          ...witnessesFor(t.issue.raw),
+          basis: clone(t.revoke.raw.basis),
+        }),
+      ),
+    ).toBe("WITNESS_MISSING");
+    // and as they stand they carry the ISSUE's basis, which is not the REVOKE's own cut
     expect(code(auth.authenticate("REVOKE", t.revoke.sha256, witnessesFor(t.issue.raw)))).toBe(
-      "WITNESS_MISSING",
+      "WITNESS_MISMATCH",
     );
   });
 
-  it("a REVOKE that changes any bound body field of the ISSUE it names is refused", async () => {
+  it("a REVOKE that changes any bound field of the ISSUE it names is refused; the current holder's evidence is judged at its own cut, never equated with the ISSUE's", async () => {
     const k = disposableKey();
     const issue = signRaw(k, rawIssue(k));
-    for (const mutate of [
-      (r: Raw) => (r.authority.order.version = 2),
-      (r: Raw) => (r.holder.receipt.revision = 99),
-      (r: Raw) => (r.card.fact_sha256 = "5".repeat(64)),
-      (r: Raw) => (r.profile.profile_id = "changed"),
-      (r: Raw) => (r.policy.catalogue_sha256 = "d".repeat(64)),
-    ]) {
+    const authenticate = async (mutate: (r: Raw) => void, witness: "own" | "issue-cut") => {
       const raw = rawRevoke(k, issue.sha256);
       mutate(raw);
       const revoke = signRaw(k, raw);
-      const { archive } = await reopened([issue, revoke]);
-      const r = verifier(k, archive).authenticate(
-        "REVOKE",
-        revoke.sha256,
-        witnessesFor(issue.raw, raw),
-      );
-      expect(r.ok).toBe(false);
+      // a stub that retains whatever it is given: the real archive refuses some of these (one key and campaign cannot carry two public
+      // records), which is judged in the archive tests; here the AUTHENTICATOR's comparisons are the subject
+      const archive = stubStore([issue, revoke]);
+      // "own": the witnesses of the REVOKE's own cut, which equal what the mutated REVOKE asserts. "issue-cut": the unchanged (old) evidence only.
+      const w =
+        witness === "own"
+          ? witnessesFor(issue.raw, raw)
+          : witnessesFor(issue.raw, rawRevoke(k, issue.sha256));
+      return verifier(k, archive).authenticate("REVOKE", revoke.sha256, w);
+    };
+    // fields of the immutable body: each is independently witnessed at each cut, so a change that both cuts accept is caught by the
+    // comparison of the two bodies (ISSUE_BODY_CHANGED is reachable; nothing silently equates the historical and the current pin)
+    for (const [name, mutate] of [
+      ["card fact digest", (r: Raw) => (r.card.fact_sha256 = "5".repeat(64))],
+      ["card fact version", (r: Raw) => (r.card.fact.version = 3)],
+      ["PC binding version", (r: Raw) => (r.scope.pc.binding.version = 5)],
+    ] as [string, (r: Raw) => void][]) {
+      const r = await authenticate(mutate, "own");
+      expect(code(r), `${name}: ${JSON.stringify(r)}`).toBe("ISSUE_BODY_CHANGED");
+    }
+    // fields the constitution or the policy pins: refused before the bodies are even compared
+    for (const mutate of [
+      (r: Raw) => (r.profile.profile_id = "changed"),
+      (r: Raw) => (r.policy.catalogue_sha256 = "d".repeat(64)),
+    ])
+      expect(code(await authenticate(mutate, "own"))).toBe("BINDING_MISMATCH");
+    // a REVOKE by another holder is no succession: the constitution names the one holder and key (and the real archive would not even
+    // retain it beside the ISSUE's public record, since one key and campaign cannot carry two holders)
+    const rawSuccessor = rawRevoke(k, issue.sha256);
+    rawSuccessor.holder.holder_id = "a-successor";
+    const successor = signRaw(k, rawSuccessor);
+    expect(
+      code(
+        verifier(k, stubStore([issue, successor])).authenticate(
+          "REVOKE",
+          successor.sha256,
+          witnessesFor(issue.raw, rawSuccessor),
+        ),
+      ),
+    ).toBe("BINDING_MISMATCH");
+    await expect(reopened([issue, successor])).rejects.toThrow(
+      "conflicting public verification material",
+    );
+    // the CURRENT holder's evidence at the REVOKE's own cut may differ from the ISSUE's (C1: the current competent holder): each is
+    // compared with the REVOKE's own witnessed original and the holder identity and key stay the constitution's. No succession is built.
+    for (const mutate of [
+      (r: Raw) => (r.authority.order.version = 2),
+      (r: Raw) => (r.holder.receipt.revision = 99),
+      (r: Raw) => (r.holder.proof.version = 5),
+      (r: Raw) => (r.office_receipt.revision += 4),
+    ]) {
+      const ok = await authenticate(mutate, "own");
+      expect(ok.ok, JSON.stringify(ok)).toBe(true);
+      // but never inferred from the old proof: witnessed only at the ISSUE's cut, the same current evidence is refused
+      expect(code(await authenticate(mutate, "issue-cut"))).toBe("WITNESS_MISMATCH");
     }
   });
 
   it("the one body field neither the constitution nor a witness pins (the expected acceptance's version) is closed by the shape itself", async () => {
-    // ISSUE_BODY_CHANGED is a retained defence in depth: with every shared field pinned by the constitution, a witness or the closed shape,
-    // no schema-valid REVOKE can reach it today. The test records WHY, so a later loosening of the shape fails here, not silently.
+    // ISSUE_BODY_CHANGED is reached when the independently witnessed historical and current cuts differ in an immutable body field (see the
+    // test above). This field is the exception: neither the constitution nor a witness pins it, and the closed shape does, so a
+    // schema-valid REVOKE cannot carry another value. The test records WHY, so a later loosening of the shape fails here, not silently.
     const k = disposableKey();
     const raw = rawRevoke(k, "c".repeat(64));
     raw.scope.acceptance.version = 2;

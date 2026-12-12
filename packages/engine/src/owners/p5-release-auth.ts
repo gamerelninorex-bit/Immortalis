@@ -39,14 +39,20 @@ import { P5_FIXTURE_CAMPAIGN_PREFIX } from "../commit/p5-perimeter.ts";
  *  - production: ONLY the adoption lookup `p5AdoptionForCampaign(campaignId)`, a function of a campaign-identity string over the frozen,
  *    EMPTY table. No row, table, key, binding or trust is a parameter. A campaign with no row is refused BEFORE the archive is touched.
  *    A row alone is not enough: the exact adopted profile bytes must be supplied, must hash to the row's raw digest, must reparse under
- *    the strict loader, and their constitution, signer, holder, office, purpose, source, author, PC and locality must equal the row. The
- *    loader's own bounded-intake verdict (`adoptable: false`, `held_fields`) is not read as a QV-1 pass or fail and no QV-1 is claimed.
+ *    the strict loader, and their constitution, signer, holder, office, purpose, source, author, PC and locality must equal the row.
+ *    And a row plus matching bytes is still not a qualified source: the loader's own verdict is the bounded intake `adoptable: false`,
+ *    `qv1: HOLD` with `held_fields`, which is NOT a QV-1 pass, and the adoption row carries no independent complete-qualification
+ *    evidence. So in this build production FAILS CLOSED, before the archive is touched, whenever the verdict is unqualified (always),
+ *    and no QV-1 is claimed or fabricated. Any later qualification and adoption wiring is separately held; nothing here is a path to it.
  *  - fixture: a disposable key under a `fixture:p5-q13:` campaign, for plumbing only. Its result is branded FIXTURE_NONCANONICAL and
  *    `qualifies: false`. It can never carry the adopted origin, and an adopted identity can never be given to it.
  *  - never from the payload: every claim in the message is compared with an independent expectation; none is taken as trust. The
  *    notice, GM, C54, revocation, player and referee keys are never consulted and no key is inferred.
- *  - the asserted signed pins are compared with ORIGINALS the caller independently witnessed. A missing witness refuses. Where the
- *    witness comes from (an owner's live or replay read) is later construction; none is simulated here.
+ *  - the asserted signed pins and the asserted canonical basis (time and journal revision) are compared with ORIGINALS the caller
+ *    independently witnessed, each act at its OWN cut: the historical ISSUE against the witness set of its original cut, and a REVOKE
+ *    against the witness set of its own (current) cut. A missing witness refuses. Where a witness comes from (an owner's live or replay
+ *    read) is later construction; none is simulated here, and no time is inferred.
+ *  - a typed comparison of a basis is NOT proof of a current phase, of currentness or of an owner's admission: those are held.
  */
 
 export type ReleaseOrigin = "ADOPTED_ROW" | "FIXTURE_NONCANONICAL";
@@ -83,11 +89,18 @@ export interface ReleaseWitnesses {
     readonly locus?: WorkshopReleaseMessage["scope"]["locality"]["locus"];
   };
   readonly card?: { readonly fact?: FactRef; readonly fact_sha256?: string };
-  /** REVOKE only: exactly version one, its committing receipt and the digest of the original signed ISSUE */
+  /** The independently witnessed canonical basis (time and journal revision) of THIS act's own cut; never taken from the message. */
+  readonly basis?: WorkshopReleaseMessage["basis"];
+  /**
+   * REVOKE only: exactly version one, its committing receipt and the digest of the original signed ISSUE, and `original`: the witness
+   * set of the ISSUE's OWN original cut (its authority, holder proof and receipt, pins and basis as they were when it was issued). The
+   * ISSUE is judged against `original`, never against the REVOKE's current witnesses, and a missing `original` refuses.
+   */
   readonly issue?: {
     readonly pin?: FactRef;
     readonly receipt?: OriginalReceiptPin;
     readonly message_sha256?: string;
+    readonly original?: ReleaseWitnesses;
   };
   /** REVOKE only: the current chosen-acceptance witness and the current AM-3 / W2 fence witness */
   readonly current?: { readonly acceptance?: FactRef; readonly fence?: FactRef };
@@ -248,6 +261,7 @@ function witnessViolation(
     ["scope.locality.locus", m.scope.locality.locus, w.locality?.locus],
     ["card.fact", m.card.fact, w.card?.fact],
     ["card.fact_sha256", m.card.fact_sha256, w.card?.fact_sha256],
+    ["basis", m.basis, w.basis],
   ];
   if (m.act === "REVOKE") {
     const r = m.revoke;
@@ -271,21 +285,24 @@ function witnessViolation(
   return null;
 }
 
-/** The immutable body a REVOKE shares with the ISSUE it revokes: every one of these must be exactly the issue's. */
-const ISSUE_BODY_FIELDS = [
-  "campaign_id",
-  "profile",
-  "constitution_sha256",
-  "policy",
-  "original_source_id",
-  "authority",
-  "office_receipt",
-  "holder",
-  "signer_key_id",
-  "scope",
-  "card",
-  "terms",
-] as const;
+/**
+ * The immutable body a REVOKE shares with the ISSUE it revokes, each judged against the independently witnessed original of its own cut.
+ * Deliberately NOT here: the authority pins, the office receipt and the holder's proof and receipt, which are the CURRENT competent
+ * holder's evidence at the REVOKE's own cut and are compared with that cut's witnesses; the holder IDENTITY is here and is also pinned by
+ * the constitution. Identical historical and current proof is not required and no succession is constructed.
+ */
+const ISSUE_BODY: readonly [string, (m: WorkshopReleaseMessage) => unknown][] = [
+  ["campaign_id", (m) => m.campaign_id],
+  ["profile", (m) => m.profile],
+  ["constitution_sha256", (m) => m.constitution_sha256],
+  ["policy", (m) => m.policy],
+  ["original_source_id", (m) => m.original_source_id],
+  ["signer_key_id", (m) => m.signer_key_id],
+  ["holder identity", (m) => m.holder.holder_id],
+  ["scope", (m) => m.scope],
+  ["card", (m) => m.card],
+  ["terms", (m) => m.terms],
+];
 
 function makeAuthenticator(
   trust: Trust,
@@ -379,14 +396,19 @@ function makeAuthenticator(
 
     let issue: ReleaseMatch | undefined;
     if (message.act === "REVOKE") {
-      const inner = one("ISSUE", message.revoke.issue_message_sha256, witnesses);
+      // the ISSUE is judged at its OWN original cut: a REVOKE's current witnesses are never lent to it
+      const inner = one(
+        "ISSUE",
+        message.revoke.issue_message_sha256,
+        witnesses.issue?.original ?? {},
+      );
       if (!inner.ok)
         return refuse(
           "ISSUE_ORIGINAL_REFUSED",
           `the revoked original ISSUE is refused: ${inner.code}`,
         );
-      for (const field of ISSUE_BODY_FIELDS)
-        if (!canonicalEqual(message[field], inner.match.message[field]))
+      for (const [field, read] of ISSUE_BODY)
+        if (!canonicalEqual(read(message), read(inner.match.message)))
           return refuse("ISSUE_BODY_CHANGED", `the revocation changes the issue's ${field}`);
       if (message.act_id === inner.match.message.act_id || digest === inner.match.message_sha256)
         return refuse("ISSUE_BODY_CHANGED", "the revocation is a fresh act, not the issue's");
@@ -420,8 +442,10 @@ function makeAuthenticator(
 export function productionReleaseAuthentication(
   campaignId: string,
   adoptedProfileBytes: Uint8Array | undefined,
+  /* eslint-disable @typescript-eslint/no-unused-vars -- the qualification fence refuses BEFORE the archive or the policy is read, so this build never uses them; the signature is the brief's and stays whole */
   retained: WorkshopReleaseRetainedOriginals,
   policy: Policy,
+  /* eslint-enable @typescript-eslint/no-unused-vars */
 ): ReleaseFactoryResult {
   if (campaignId.startsWith(P5_FIXTURE_CAMPAIGN_PREFIX))
     return refuseFactory(
@@ -475,22 +499,34 @@ export function productionReleaseAuthentication(
       "ADOPTED_SOURCE_UNQUALIFIED",
       "the adopted source does not match its adoption row",
     );
-  return {
-    ok: true,
-    authenticator: makeAuthenticator(
-      {
-        origin: "ADOPTED_ROW",
-        campaign_id: campaignId,
-        profile: { profile_id: row.profile_id, raw_sha256: row.raw_sha256 },
-        constitution: structuredClone(c),
-        constitution_sha256: sha256Canonical(c),
-        public_key_spki_base64: p.signer.public_key_spki_der_base64,
-        key_id: keyId,
-        policy: structuredClone(policy),
-      },
-      retained,
-    ),
-  };
+  // THE QUALIFICATION FENCE. The loader's own verdict for any source it can load today is the bounded intake: `adoptable: false`,
+  // `qv1: HOLD`, with `hold_recipes`, `unvalidated_inputs` and `held_fields`. That is NOT a QV-1 pass, and an adoption row carries no
+  // independent complete-qualification evidence. So no production authenticator exists in this build: the refusal below comes BEFORE the
+  // archive is touched, nothing is fabricated to satisfy it, and a positive cryptographic exercise is possible only through the
+  // fixture-only origin. (A later qualification and adoption is separately held; nothing here wires or prepares it.)
+  const intake: {
+    readonly verdict: string;
+    readonly adoptable: boolean;
+    readonly qv1: string;
+    readonly hold_recipes: readonly string[];
+    readonly unvalidated_inputs: readonly string[];
+    readonly held_fields: readonly string[];
+  } = loaded.value.intake;
+  if (
+    intake.adoptable !== true ||
+    intake.qv1 === "HOLD" ||
+    intake.hold_recipes.length > 0 ||
+    intake.unvalidated_inputs.length > 0 ||
+    intake.held_fields.length > 0
+  )
+    return refuseFactory(
+      "ADOPTED_SOURCE_UNQUALIFIED",
+      `the adopted source is the loader's bounded intake (${intake.verdict}, qv1 ${intake.qv1}), not a qualified source`,
+    );
+  return refuseFactory(
+    "ADOPTED_SOURCE_UNQUALIFIED",
+    "no independent complete-qualification evidence exists for an adopted source: production authentication is held",
+  );
 }
 
 /** The FIXTURE-ONLY trust of a disposable release exercise: labelled, noncanonical, and never convertible into adopted trust. */

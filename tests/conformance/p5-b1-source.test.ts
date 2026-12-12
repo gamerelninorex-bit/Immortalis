@@ -170,7 +170,7 @@ describe("P5 Package B1 scoped source custody", () => {
       "packages/engine/src/hash.ts",
     ])
       expect(readFileSync(join(ROOT, file)), file).toEqual(git("show", `${P5_B1_BASE}:${file}`));
-  });
+  }, 60_000); // one `git show` per file: a loaded runner must not turn the default 5 s into a false failure
 
   it("the adoption table is still EMPTY and frozen, and adds no allowlist entry", () => {
     expect(P5_ADOPTION_TABLE).toEqual([]);
