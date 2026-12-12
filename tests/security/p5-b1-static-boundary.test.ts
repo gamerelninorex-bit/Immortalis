@@ -131,7 +131,10 @@ describe("P5 B1 static boundary: the new modules are reached by nothing and reac
   });
 
   it("the declared readers of the dormant S1 release surface are exactly the B1 files that really name it (a declared reader that does not name it fails)", () => {
-    for (const f of P5_B1_RELEASE_READERS) expect(text(f), f).toMatch(SURFACE);
+    // the retained S1 guard scans only the roots the earlier slices inspect, so it declares the message and the authenticator; the archive
+    // (packages/engine/host-storage, outside those roots) names the surface too and is judged here
+    for (const f of [...P5_B1_RELEASE_READERS, P5_B1_ARCHIVE_PATH])
+      expect(text(f), f).toMatch(SURFACE);
     // the initializer and its command name the dedicated purpose only through the contracts constant: they never name the S1 surface
     for (const f of [P5_B1_INITIALIZER_PATH, P5_B1_INIT_BIN_PATH]) {
       expect(P5_B1_RELEASE_READERS).not.toContain(f);
@@ -145,10 +148,10 @@ describe("P5 B1 static boundary: the new modules are reached by nothing and reac
     // the message is reached through the contracts package: its own file by the contracts index, the archive and the authenticator by name
     expect(importers(/workshop-release-message/)).toEqual(["packages/contracts/src/index.ts"]);
     // the authenticator: imported only (type-only) by the archive, which it implements the lookup contract of
-    expect(importers(/release-auth/)).toEqual([P5_B1_ARCHIVE_PATH]);
+    expect(importers(/p5-release-auth/)).toEqual([P5_B1_ARCHIVE_PATH]);
     expect(
       anatomy(P5_B1_ARCHIVE_PATH)
-        .imports.filter((i) => /release-auth/.test(i.specifier))
+        .imports.filter((i) => /p5-release-auth/.test(i.specifier))
         .every((i) => i.typeOnly),
     ).toBe(true);
     // the archive and the initializer: reached by no production module (the archive's V1 sibling is reached by none either)

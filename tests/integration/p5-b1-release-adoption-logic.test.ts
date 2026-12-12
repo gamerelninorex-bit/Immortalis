@@ -26,7 +26,7 @@ vi.mock("../../packages/engine/src/owners/p5-profile.ts", async (importOriginal)
 const { loadP5WorkshopProfile, p5SignerKeyId, p5AdoptedCampaignId } =
   await import("../../packages/engine/src/owners/p5-profile.ts");
 const { productionReleaseAuthentication } =
-  await import("../../packages/engine/src/owners/workshop/release-auth.ts");
+  await import("../../packages/engine/src/owners/p5-release-auth.ts");
 const { openWorkshopReleaseArchive, publishWorkshopReleaseArchive } =
   await import("../../packages/engine/host-storage/workshop-retained-originals.ts");
 const { sha256Canonical } = await import("../../packages/engine/src/hash.ts");

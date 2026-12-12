@@ -30,6 +30,11 @@ import { P5_S5_PACKAGE_PATHS } from "./p5-s5-scoped-deltas.ts";
 import { P5_S6_PACKAGE_PATHS } from "./p5-s6-scoped-deltas.ts";
 import { beforeP5A, P5_A_CHANGED_SOURCE_PATHS, P5_A_PACKAGE_PATHS } from "./p5-a-scoped-deltas.ts";
 import {
+  P5_B1_CHANGED_SOURCE_PATHS,
+  P5_B1_PACKAGE_PATHS,
+  beforeP5B1,
+} from "./p5-b1-scoped-deltas.ts";
+import {
   beforeStrictSetupS2,
   SET_1_STRICT_S2_PACKAGE_PATHS,
 } from "./set-1-strict-s2-scoped-deltas.ts";
@@ -141,6 +146,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...SET_1_STRICT_S2_PACKAGE_PATHS,
     ...SET_1_STRICT_S3_PACKAGE_PATHS,
     ...P5_A_PACKAGE_PATHS,
+    ...P5_B1_PACKAGE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -171,7 +177,12 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
       ? beforeStrictSetupS1(path)
       : (beforeStrictSetupS2(path) ??
         // P5 Package A: a shared file it edits is read as it was before Package A (the base it was dispatched from)
-        (P5_A_CHANGED_SOURCE_PATHS.includes(path) ? beforeP5A(path) : beforeStrictSetupS1(path)))
+        (P5_A_CHANGED_SOURCE_PATHS.includes(path)
+          ? beforeP5A(path)
+          : // P5 Package B1: a shared file it edits (and Package A did not) is read as it was before Package B1
+            P5_B1_CHANGED_SOURCE_PATHS.includes(path)
+            ? beforeP5B1(path)
+            : beforeStrictSetupS1(path)))
     : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
 }
 

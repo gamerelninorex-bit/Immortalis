@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
+import { P5_B1_POSSESSION_READERS } from "../support/p5-b1-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const PRODUCTION_ROOTS = [
@@ -40,6 +41,9 @@ const DECLARES_OR_REFUSES = new Set([
   "packages/engine/src/owners/registry.ts",
   "packages/engine/src/persistence/checkpoint-package.ts",
   "packages/engine/src/world/integrity.ts",
+  // P5 Package B1 (dormant, inert): the strict original release message reuses S0's original-receipt pin type, a pure structural join
+  // (S0's meaning unchanged; tests/security/p5-b1-static-boundary.test.ts holds that it only reads it).
+  ...P5_B1_POSSESSION_READERS,
 ]);
 
 /** the last segment of any call (or `new`) a pure, nonwriting, deterministic shape check must never make */

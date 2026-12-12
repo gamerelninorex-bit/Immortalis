@@ -18,7 +18,7 @@ import { p5SignerKeyId } from "../src/owners/p5-profile.ts";
 import type {
   ReleaseScope,
   WorkshopReleaseRetainedOriginals,
-} from "../src/owners/workshop/release-auth.ts";
+} from "../src/owners/p5-release-auth.ts";
 
 const ArchiveV1Schema = z.strictObject({
   version: z.literal(1),

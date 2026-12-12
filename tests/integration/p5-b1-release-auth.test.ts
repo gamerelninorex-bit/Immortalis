@@ -30,7 +30,7 @@ import {
   type ReleaseAuthResult,
   type ReleaseWitnesses,
   type WorkshopReleaseRetainedOriginals,
-} from "../../packages/engine/src/owners/workshop/release-auth.ts";
+} from "../../packages/engine/src/owners/p5-release-auth.ts";
 import {
   B1_CAMPAIGN,
   B1_POLICY,

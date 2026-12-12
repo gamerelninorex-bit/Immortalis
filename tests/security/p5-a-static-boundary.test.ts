@@ -21,6 +21,7 @@ import {
   P5_A_S6_READERS,
   P5_A_SCHEMA_PATH,
 } from "../support/p5-a-scoped-deltas.ts";
+import { P5_B1_ADOPTION_READERS } from "../support/p5-b1-scoped-deltas.ts";
 import { P5_S6_COMPOSERS } from "../support/p5-s6-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
@@ -98,6 +99,8 @@ describe("P5 Package A static boundary", () => {
         EXTENSION,
         P5_A_LOADER_PATH,
         P5_A_ADMISSION_PATH,
+        // P5 Package B1: the authenticator names only the fixture-identity prefix (it refuses a fixture identity on the production path)
+        ...P5_B1_ADOPTION_READERS,
       ].sort(),
     );
   });
@@ -132,8 +135,9 @@ describe("P5 Package A static boundary", () => {
     expect(code(P5_A_PERIMETER_PATH)).toMatch(
       /export function p5AdoptionForCampaign\(campaignId: string\): P5AdoptionRow \| undefined/,
     );
+    // P5 Package B1: the one declared extra reader is the release authenticator, which calls the lookup (never the table) and refuses a miss
     expect(naming(/p5AdoptionForCampaign|P5_ADOPTION_TABLE|p5AdoptedCampaignId/)).toEqual(
-      [P5_A_PERIMETER_PATH, P5_A_LOADER_PATH].sort(),
+      [P5_A_PERIMETER_PATH, P5_A_LOADER_PATH, ...P5_B1_ADOPTION_READERS].sort(),
     );
     // the table is defined once, in the perimeter, as the frozen EMPTY literal; the loader only re-exports it and never defines one
     expect(code(P5_A_PERIMETER_PATH)).toMatch(
@@ -141,9 +145,11 @@ describe("P5 Package A static boundary", () => {
     );
     expect(code(P5_A_LOADER_PATH)).not.toMatch(/P5_ADOPTION_TABLE\s*[:=]/);
     // no caller, host, operator or protocol uses the adoption path: the loader's and the admission's entries are named by nothing else
-    expect(naming(/loadP5WorkshopProfile|deriveP5HandlingDurationSource|p5SignerKeyId/)).toEqual([
-      P5_A_LOADER_PATH,
-    ]);
+    // (P5 Package B1: the release authenticator is the one declared extra reader of the loader; it derives the adopted profile only from
+    // the bytes the adoption row's own digest binds, and never takes a profile, key or row from a caller)
+    expect(naming(/loadP5WorkshopProfile|deriveP5HandlingDurationSource|p5SignerKeyId/)).toEqual(
+      [P5_A_LOADER_PATH, ...P5_B1_ADOPTION_READERS].sort(),
+    );
   });
 
   it("A1: trust is minted, attached and carried only where declared: issuance in the perimeter and the P5 admission segment, attachment in the perimeter and admission.ts, carrying in the extension wrapper", () => {

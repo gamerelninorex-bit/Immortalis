@@ -14,16 +14,16 @@ import {
   type PickupReleaseConstitution,
   type WorkshopReleaseMessage,
 } from "@immortalis/contracts";
-import { canonicalEqual, sha256Canonical } from "../../hash.ts";
-import { sha256Bytes } from "../../initial-setup/identity.ts";
+import { canonicalEqual, sha256Canonical } from "../hash.ts";
+import { sha256Bytes } from "../initial-setup/identity.ts";
 // the loader first: it carries the registry-first import order the P5 modules depend on (see p5-q13-producer.ts)
 import {
   loadP5WorkshopProfile,
   p5AdoptedCampaignId,
   p5AdoptionForCampaign,
   p5SignerKeyId,
-} from "../p5-profile.ts";
-import { P5_FIXTURE_CAMPAIGN_PREFIX } from "../../commit/p5-perimeter.ts";
+} from "./p5-profile.ts";
+import { P5_FIXTURE_CAMPAIGN_PREFIX } from "../commit/p5-perimeter.ts";
 
 /**
  * P5 Package B1 — the DEFAULT-DENY authenticator of the original signed C1 release message (ISSUE and REVOKE). T1 MECHANISM ONLY.

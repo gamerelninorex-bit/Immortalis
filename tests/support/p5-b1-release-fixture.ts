@@ -10,7 +10,7 @@ import { sha256Bytes } from "../../packages/engine/src/initial-setup/identity.ts
 import type {
   ReleaseFixtureTrust,
   ReleaseWitnesses,
-} from "../../packages/engine/src/owners/workshop/release-auth.ts";
+} from "../../packages/engine/src/owners/p5-release-auth.ts";
 import {
   S1_KEY,
   S1_V1_GROUP,
