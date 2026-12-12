@@ -4,6 +4,13 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
+import {
+  P5_A_CATALOGUE,
+  P5_A_MANIFEST,
+  P5_A_NEW_TEST_PATHS,
+  P5_A_PACKAGE_PATHS,
+  P5_A_RETAINED_TEST_PATHS,
+} from "../support/p5-a-scoped-deltas.ts";
 import { SET_1_STRICT_S2_MANIFEST } from "../support/set-1-strict-s2-scoped-deltas.ts";
 import {
   SET_1_STRICT_S3_BASE,
@@ -48,8 +55,17 @@ describe("SET-1 strict setup S3 source custody", () => {
         "package.json",
         "pnpm-lock.yaml",
       ]),
-    ).toEqual([...SET_1_STRICT_S3_PACKAGE_PATHS].sort());
-    expect(changed(["tests"])).toEqual([...SET_1_STRICT_S3_TEST_PATHS].sort());
+    ).toEqual([...new Set([...SET_1_STRICT_S3_PACKAGE_PATHS, ...P5_A_PACKAGE_PATHS])].sort());
+    // the later P5 Package A slice's declared paths (tests/support/p5-a-scoped-deltas.ts): any other path still fails
+    expect(changed(["tests"])).toEqual(
+      [
+        ...new Set([
+          ...SET_1_STRICT_S3_TEST_PATHS,
+          ...P5_A_RETAINED_TEST_PATHS,
+          ...P5_A_NEW_TEST_PATHS,
+        ]),
+      ].sort(),
+    );
     for (const path of [
       "packages/engine/src/persistence/fs-ops.ts",
       "packages/operator/src/chronology-capture.ts",
@@ -68,12 +84,13 @@ describe("SET-1 strict setup S3 source custody", () => {
       readdirSync(directory)
         .map((path) => `${directory}/${path}`)
         .sort(),
-    ).toEqual([...prior, SET_1_STRICT_S3_MANIFEST].sort());
+    ).toEqual([...prior, SET_1_STRICT_S3_MANIFEST, P5_A_MANIFEST].sort());
     for (const path of prior)
       expect(readFileSync(path).equals(git("show", `${SET_1_STRICT_S3_BASE}:${path}`)), path).toBe(
         true,
       );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S3_CATALOGUE);
+    // SET-1 strict setup S3's catalogue stays retained and byte-exact below; the current pointer is P5 Package A's, the later slice
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
     expect(createHash("sha256").update(readFileSync(SET_1_STRICT_S3_MANIFEST)).digest("hex")).toBe(
       SET_1_STRICT_S3_CATALOGUE,
     );

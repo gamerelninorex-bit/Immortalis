@@ -7,6 +7,7 @@ import {
 } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
 import { resolveKey } from "./registry.ts";
+import { isP5Q13OriginalPopulationRule } from "./p5-q13-rule.ts";
 
 /**
  * P5-S5 / WAIT-6 — the DORMANT, nonwriting, CONDITIONAL receipt-lineage predicate for a Q13 second first write.
@@ -30,6 +31,16 @@ import { resolveKey } from "./registry.ts";
  *    publisher's and the Option A completion's), so a value that merely matches, copied provenance, a status or receipt-shaped data never
  *    links. Missing, fabricated, stale, detached, cross-core or cross-campaign history, a group or receipt that differs in any field, a
  *    future receipt, a second group that reuses an identity, and every other defect WITHHOLD, naming why;
+ *  - the P5 Package A exception, and the FORMER scope kept apart from the CURRENT role: as shipped at S5 the Q13 citation did not exist,
+ *    so the predicate could only be exercised with a hypothetical first group. Since Package A the ratified Q13 citation is registered
+ *    on the scope kind (an additive alternate), so it ALONE is exempt from the refusal just described, recognised only by the exact
+ *    field-for-field identity of the registered rule constant (`isP5Q13OriginalPopulationRule`), never by name, URL, prefix or shape: a
+ *    counterfeit citation is not that rule and is still refused. The predicate stays CONDITIONAL exactly as before, but it is NO LONGER
+ *    UNCALLED: it is called by exactly one production module, S6 (the same-instant check), and the Q13 original-publication judge calls
+ *    S6 when it judges a representation write, so S5 is reached INDIRECTLY, through S6, by that judge only (the judge itself applies its own
+ *    exact original request and names no S5 symbol; the sentence further below that S5 "is called by no admission ... path" is the S5-era
+ *    statement, kept as history, and is superseded in exactly this way). LINKED is still only a statement about the addressed committed
+ *    group and receipt, never a qualification or a permission;
  *  - not a general receipt API, a checkpoint trust extension, a history policy or an activation: it is deliberately NOT exported from the
  *    engine index, is called by no admission, extension, commit, persistence, replay or history path, and adds no operation, kind or registry rule;
  *  - not a writer: it holds no store, makes no commit, mints no identity and persists nothing. S3 (accounting and currentness) and S4
@@ -304,6 +315,11 @@ export function checkQ13ReceiptLineage(input: LineageInput): LineageResult {
   ];
   for (const rule of nativeRules) {
     if (rule === undefined) continue;
+    // P5 Package A: the ratified Q13 citation is registered on the kind as an additive alternate (otherwise no group could carry it
+    // through the registry), so it appears in this list. It is the one distinct source rule this predicate exists to link, never the
+    // existing publishers' origin: it alone is exempt. Every other registered citation (CPAA, OPTION_A_V9, the legacy rules) still refuses.
+    // Exemption by exact identity only: a counterfeit citation of any shape is not the registered rule and falls through to the refusal below.
+    if (isP5Q13OriginalPopulationRule(rule)) continue;
     work.canonical_comparisons += 1;
     if (canonicalEqual(rule, first.rule))
       return withheld({

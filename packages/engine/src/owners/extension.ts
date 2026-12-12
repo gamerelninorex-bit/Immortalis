@@ -12,6 +12,7 @@ import { CANONICAL_OWNER_REGISTRY, resolveKey } from "./registry.ts";
 import { reject } from "./rejection.ts";
 import { msFenceCheck } from "../ms-setup/fence.ts";
 import { gmWaitFenceOf, gmWaitFenceViolation } from "../gm-wait-custody.ts";
+import { carryP5Q13Verifier } from "../commit/p5-perimeter.ts";
 
 /**
  * Additional owner/facet pairs a build registers beside the canonical and IM-02 kernel ones — the
@@ -128,5 +129,8 @@ export function storeBindings(
       return base.verifyHistorical?.(group, state, history, receipt) ?? null;
     },
   };
-  return ok({ owners, admission, admissionFor: forContract(admission) });
+  // P5 Package A: a wrapper can neither drop the base admission's original-publication verifier nor add one. The commit core's perimeter
+  // reads it from the admission it was given, ahead of this wrapper's early returns.
+  const wrapped = carryP5Q13Verifier(base, admission);
+  return ok({ owners, admission: wrapped, admissionFor: forContract(wrapped) });
 }

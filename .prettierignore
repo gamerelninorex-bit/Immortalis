@@ -37,3 +37,6 @@ tests/fixtures/soc-1a-predecessor/**/*.json
 
 # WAIT-4B.2a: SHA-256 and byte lengths pin the exact accepted-main predecessor fixtures.
 tests/fixtures/wait-4b2a-predecessor/**/*.json
+
+# P5 Package A source custody: the files ARE the hashed bytes (custody is by length and SHA-256): never reformat.
+tests/fixtures/p5-source-custody/*.json

@@ -286,6 +286,12 @@ describe("IA-03 owner exclusivity: no new owner, facet, key space, fact kind, ad
       "admission.ts",
       "extension.ts",
       "governing-rule.ts",
+      // P5 Package A: the strict successor profile loader (pure; the adoption table it holds is EMPTY), the P5 admission segment (history
+      // and checkpoint identity and the original-publication verifier), the original Q13 producer pair and the one named original rule
+      "p5-profile.ts",
+      "p5-q13-admission.ts",
+      "p5-q13-producer.ts",
+      "p5-q13-rule.ts",
       // P5 S5 (dormant, unexported): the pure, nonwriting conditional Q13 receipt-lineage predicate
       "p5-receipt-lineage.ts",
       // P5 S4 (dormant, unexported): the pure, nonwriting closed whole-group roster comparison

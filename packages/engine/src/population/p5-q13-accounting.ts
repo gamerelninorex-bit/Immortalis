@@ -363,9 +363,13 @@ interface Census {
   readonly ledgerByKey: ReadonlyMap<string, LedgerRecord>;
 }
 
-const DEFAULT_POPULATION_KINDS = ALL_FACT_KINDS.filter((k) => k.owner === OWNER_POPULATION);
-const REGISTERED_KINDS: ReadonlySet<FactKind> = new Set(ALL_FACT_KINDS);
-const REGISTERED_KIND_IDS: ReadonlySet<string> = new Set(ALL_FACT_KINDS.map((k) => k.id));
+/**
+ * The build's registered Population kinds, in registry order. Computed at CALL time and never held: this module is evaluated while the owner
+ * registry may still be initialising (the registry reaches the commit core, and the core reaches this kernel through the P5 perimeter's
+ * judge), so no module-level constant may read the registry. Nothing is memoised: there is no module state.
+ */
+const defaultPopulationKinds = (): readonly FactKind[] =>
+  ALL_FACT_KINDS.filter((k) => k.owner === OWNER_POPULATION);
 
 interface Resolved {
   readonly kind: FactKind;
@@ -381,7 +385,7 @@ interface KindSet {
 const kindSetOf = (options: Q13Options): KindSet | string => {
   const injected = options.kinds;
   if (injected === undefined)
-    return { populationKinds: DEFAULT_POPULATION_KINDS, resolve: resolveKey };
+    return { populationKinds: defaultPopulationKinds(), resolve: resolveKey };
   if (!Array.isArray(injected)) return "the injected kinds are not a list";
   const present = new Set<unknown>(injected);
   if (present.size !== injected.length)
@@ -389,10 +393,12 @@ const kindSetOf = (options: Q13Options): KindSet | string => {
   for (const k of ALL_FACT_KINDS)
     if (!present.has(k))
       return `the injected kinds omit or replace the registered kind ${k.id}: the seam may only extend the registry`;
+  const registeredKinds: ReadonlySet<FactKind> = new Set(ALL_FACT_KINDS);
+  const registeredKindIds: ReadonlySet<string> = new Set(ALL_FACT_KINDS.map((k) => k.id));
   const additive: FactKind[] = [];
   const additiveIds = new Set<string>();
   for (const k of injected) {
-    if (REGISTERED_KINDS.has(k)) continue;
+    if (registeredKinds.has(k)) continue;
     const wellFormed =
       k !== null &&
       typeof k === "object" &&
@@ -404,7 +410,7 @@ const kindSetOf = (options: Q13Options): KindSet | string => {
       !k.keyPattern.sticky &&
       typeof k.valueSchema?.safeParse === "function";
     if (!wellFormed) return "an injected kind is not a well-formed fact kind";
-    if (REGISTERED_KIND_IDS.has(k.id))
+    if (registeredKindIds.has(k.id))
       return `an injected kind re-declares the registered kind identifier ${k.id}: the seam may only add kinds`;
     if (additiveIds.has(k.id)) return `two injected kinds share the identifier ${k.id}`;
     additiveIds.add(k.id);
@@ -412,7 +418,7 @@ const kindSetOf = (options: Q13Options): KindSet | string => {
   }
   return {
     populationKinds: [
-      ...DEFAULT_POPULATION_KINDS,
+      ...defaultPopulationKinds(),
       ...additive.filter((k) => k.owner === OWNER_POPULATION),
     ],
     resolve: (key) => {

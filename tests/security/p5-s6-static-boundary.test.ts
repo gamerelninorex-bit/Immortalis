@@ -8,6 +8,8 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
 
+import { P5_A_S6_READERS } from "../support/p5-a-scoped-deltas.ts";
+
 const ROOT = join(import.meta.dirname, "..", "..");
 const PRODUCTION_ROOTS = [
   "apps",
@@ -85,7 +87,12 @@ describe("P5 S6 static boundary of the dormant same-instant check", () => {
   });
 
   it("no production file other than the check names it: no caller, writer, host, endpoint, stage, provider, allowlist, profile or capability", () => {
-    expect(files.filter((f) => f !== MODULE && REACHES_MODULE.test(text(f)))).toEqual([]);
+    // Package A's one declared reader (the P5 admission segment's verifier: tests/support/p5-a-scoped-deltas.ts) is the only other file that may name it
+    expect(
+      files.filter(
+        (f) => f !== MODULE && !P5_A_S6_READERS.includes(f) && REACHES_MODULE.test(text(f)),
+      ),
+    ).toEqual([]);
   });
 
   it("the shipped hosts, the operator, the protocol, admission, extension, commit, persistence, replay and history do not mention it", () => {
@@ -102,7 +109,8 @@ describe("P5 S6 static boundary of the dormant same-instant check", () => {
         f.startsWith("packages/engine/src/persistence/") ||
         f.startsWith("packages/engine/src/world/"),
     ))
-      if (f !== MODULE) expect(text(f), f).not.toMatch(REACHES_MODULE);
+      if (f !== MODULE && !P5_A_S6_READERS.includes(f))
+        expect(text(f), f).not.toMatch(REACHES_MODULE);
   });
 
   it("is not exported from the engine package, the extension bindings or any barrel", () => {

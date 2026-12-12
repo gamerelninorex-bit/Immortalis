@@ -13,6 +13,7 @@ import {
 } from "../../packages/engine/src/owners/registry.ts";
 import { P5_S1_KIND_ID } from "../support/p5-s1-scoped-deltas.ts";
 import { withoutP5S2Kind } from "../support/p5-s2-scoped-deltas.ts";
+import { P5_A_PROFILE_READERS } from "../support/p5-a-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const PRODUCTION_ROOTS = [
@@ -44,6 +45,9 @@ const DECLARES_OR_REFUSES = new Set([
   "packages/engine/src/owners/registry.ts",
   "packages/engine/src/persistence/checkpoint-package.ts",
   "packages/engine/src/world/integrity.ts",
+  // P5 Package A: the strict successor schema reuses the release constitution unchanged and the loader names the release key space it
+  // cross-checks. Readers only: they never construct, write, register or admit one (tests/security/p5-a-static-boundary.test.ts holds that).
+  ...P5_A_PROFILE_READERS,
 ]);
 
 /** the last segment of any call (or `new`) a pure, nonwriting, deterministic check must never make */

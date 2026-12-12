@@ -2,6 +2,15 @@ import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../pc-collection/rules.ts";
 import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "./pickup-possession.ts";
 import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "./pickup-occupancy.ts";
+import {
+  P5_FIXTURE_CAMPAIGN_PREFIX,
+  p5AdoptedBindingFor,
+  p5PerimeterViolation,
+  issueP5Q13Verifier,
+  withP5Q13Verifier,
+  type P5Q13Binding,
+} from "../commit/p5-perimeter.ts";
+import { p5Q13CheckpointSegment, p5Q13HistorySegment } from "./p5-q13-admission.ts";
 import { PICKUP_RELEASE_CHECKPOINT_SEGMENT } from "./pickup-release.ts";
 import {
   B3_ECONOMY_FORWARD_HISTORY_SEGMENT,
@@ -660,11 +669,15 @@ function buildCanonicalAdmission(
   noticeSource?: WorkshopNoticeSource,
   laneX?: WorkshopLaneXFixture,
   currentGeneration?: WorkshopGeneration,
+  p5?: P5Q13Binding,
 ): WriteAdmission {
   // Compose the merged S-4 policy first, then A01, then CAL-TIME T-1 and the MS clock-origin segments, then F-014B B2: the GM-wait
   // custody / W2 verifier. Each is a new historical validator, so each is a separately distinguishable appended segment, and any
   // checkpoint earned before one is replayed strictly once.
-  const historyVerificationId = `R1-stage-one-v1.1@2026-10-23T09:27:39.157Z+S1-P1@2026-10-23T12:26:49.599Z+GM-INITIAL-BOOTSTRAP-V9@2026-11-01T12:13:53.634Z+C1C2-V0.4@2026-11-03T00:51:23.053Z+INITIAL_LOCALITY_PARSER_V2+INITIAL_LOCALITY_PROVENANCE_V1${idSuffix}${MS_HISTORY_POLICY_SUFFIX}${FREIGHT_HISTORY_POLICY_SUFFIX}${PC_LEDGER_HISTORY_POLICY_SUFFIX}+POPULATION-STAGE-AUTHORITY-V2${CAL_TIME_T1_HISTORY_POLICY_SEGMENT}${MS_V3_CLOCK_ORIGIN_HISTORY_POLICY_SEGMENT}${GM_WAIT_W2_HISTORY_POLICY_SEGMENT}`;
+  const historyVerificationId =
+    `R1-stage-one-v1.1@2026-10-23T09:27:39.157Z+S1-P1@2026-10-23T12:26:49.599Z+GM-INITIAL-BOOTSTRAP-V9@2026-11-01T12:13:53.634Z+C1C2-V0.4@2026-11-03T00:51:23.053Z+INITIAL_LOCALITY_PARSER_V2+INITIAL_LOCALITY_PROVENANCE_V1${idSuffix}${MS_HISTORY_POLICY_SUFFIX}${FREIGHT_HISTORY_POLICY_SUFFIX}${PC_LEDGER_HISTORY_POLICY_SUFFIX}+POPULATION-STAGE-AUTHORITY-V2${CAL_TIME_T1_HISTORY_POLICY_SEGMENT}${MS_V3_CLOCK_ORIGIN_HISTORY_POLICY_SEGMENT}${GM_WAIT_W2_HISTORY_POLICY_SEGMENT}` +
+    // P5 Package A: appended AFTER the composed identity, absent (and so byte-identical) for every non-P5 composition
+    (p5 ? p5Q13HistorySegment(p5) : "");
   // F-014B replay prerequisite: the workshop segment of the identity is spelled by a generation recipe (owners/workshop/generation.ts).
   // CURRENT is the generation this build writes new history under and it supplies the checkpoint-cache identity below; the
   // historical set is frozen. A recorded lineage is judged under the generation its committed charter recomputes to.
@@ -767,7 +780,10 @@ function buildCanonicalAdmission(
       HEALTH_GUARD_CHECKPOINT_SEGMENT +
       PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
       PICKUP_RELEASE_CHECKPOINT_SEGMENT +
-      PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT,
+      PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
+      // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
+      // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
+      (p5 ? p5Q13CheckpointSegment(p5) : ""),
     historicalFenceAdmission(group, state) {
       return judgedFor(group, state).view;
     },
@@ -782,6 +798,10 @@ function buildCanonicalAdmission(
       // P5 S2: and for the dormant Population pickup occupancy surface, at the same point.
       const dormantOccupancy = dormantOccupancyViolation(group);
       if (dormantOccupancy) return dormantOccupancy;
+      // P5 Package A: the original Q13 publication perimeter, judged at the ACTUAL incremental prestate before any lineage or owner rule.
+      // The commit core applies the same function first; this is the same rule held at the admission's own seam, not a second one.
+      const p5Replay = p5PerimeterViolation(group, state, admission, () => history);
+      if (p5Replay) return p5Replay;
       // F-014B replay prerequisite: a workshop lineage is judged under the ORIGINAL generation its committed charter recomputes to.
       const lineage = workshop ? bindWorkshopLineage(candidates, group, state) : undefined;
       if (lineage?.status === "UNKNOWN" && touchesWorkshop(group))
@@ -838,6 +858,10 @@ function buildCanonicalAdmission(
       if (dormantRelease) return dormantRelease;
       const dormantOccupancy = dormantOccupancyViolation(group);
       if (dormantOccupancy) return dormantOccupancy;
+      // P5 Package A: the original Q13 publication perimeter, ahead of every fence, lineage, key, value and owner rule (and so of any
+      // extension early return that wraps this admission).
+      const p5Live = p5PerimeterViolation(group, state, admission, () => history);
+      if (p5Live) return p5Live;
       const fence = msFenceCheck(group, state);
       if (fence) return fence;
       // F-014B B2 W2: the common fence runs before every key, value and owner rule, for every owner including the extension owners.
@@ -1026,7 +1050,9 @@ function buildCanonicalAdmission(
       return null;
     },
   };
-  return if6b ? installIf6b(admission, if6b) : admission;
+  const built = if6b ? installIf6b(admission, if6b) : admission;
+  // P5 Package A: the verifier the commit core's perimeter looks for. Absent for every composition without an adopted P5 binding.
+  return p5 ? withP5Q13Verifier(built, issueP5Q13Verifier(p5)) : built;
 }
 
 /**
@@ -1169,6 +1195,49 @@ export const fixtureCanonicalAdmission: WriteAdmission = buildCanonicalAdmission
   { syntheticEvidence: "REQUIRE" },
   "+fixture-evidence-t1",
 );
+
+/**
+ * TESTKIT ONLY: the disposable, noncanonical composition of the P5 original Q13 publications. Its campaign identity is the reserved
+ * `fixture:p5-q13:` form (which the production admission refuses at admission, startup, load and replay), it carries a verified, labelled
+ * fixture envelope (a fixture binding without one, or an adopted identity, is refused at issuance), it requires the same wholly
+ * synthetic evidence as every fixture admission, and it carries a distinct history identity, so nothing it earns can be mistaken for real
+ * evidence. Production code never imports it; a static security test enforces that. It can never yield an adopted identity.
+ */
+export function fixtureP5Q13Admission(binding: P5Q13Binding): WriteAdmission {
+  if (!binding.campaign_id.startsWith(P5_FIXTURE_CAMPAIGN_PREFIX))
+    throw new Error("a fixture P5 composition is bound only to a fixture: campaign identity");
+  return buildCanonicalAdmission(
+    { syntheticEvidence: "REQUIRE" },
+    "+fixture-evidence-t1",
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    binding,
+  );
+}
+
+/**
+ * The adoption-gated production composition. Its ONLY input is a campaign identity (a string, which carries no trust): the binding is
+ * derived from the adoption table's own row for that identity, and from nothing a caller supplies. The table is EMPTY in this build, so
+ * this yields nothing for every identity; an adopted opening with no admission is refused by the commit core's perimeter, group by group.
+ * Even with a row, its composition would be refused every original write until an authenticated original opening supplies the phase
+ * evidence (see `owners/p5-q13-admission.ts`).
+ */
+export function p5AdoptedAdmissionFor(campaignId: string): WriteAdmission | undefined {
+  const binding = p5AdoptedBindingFor(campaignId);
+  return binding
+    ? buildCanonicalAdmission(
+        PRODUCTION_INITIAL_SETUP_POLICY,
+        "",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        binding,
+      )
+    : undefined;
+}
 
 /**
  * The v0.9 surfaces a campaign created under a PRE-v0.9 Runtime Contract must never accept: the six bootstrap record kinds (by key

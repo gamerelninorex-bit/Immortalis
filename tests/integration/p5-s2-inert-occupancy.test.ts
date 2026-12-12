@@ -1,4 +1,4 @@
-import { SET_1_STRICT_S3_CATALOGUE } from "../support/set-1-strict-s3-scoped-deltas.ts";
+import { P5_A_CATALOGUE } from "../support/p5-a-scoped-deltas.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- the witnesses poke at raw groups, manifests, snapshots and journal bytes */
 // P5 S2 WITNESSES. Everything here is a refusal or an identity witness of the DORMANT typed Population workshop pickup occupancy surface.
 // Nothing writes the kind, nothing here is a positive registration, and the values used (tests/support/p5-s2-occupancy-fixture.ts) are
@@ -837,7 +837,7 @@ describe("S2 catalogue rotation: histories recorded under every previous catalog
   it("keeps S2's catalogue and every predecessor while later rotations advance the current pointer (SET-1's, then S3's, then S4's, then S5's, then S6's, then SET-1 strict setup S2's)", () => {
     expect(P5_S2_PREVIOUS_CATALOGUE).not.toBe(P5_S2_CATALOGUE);
     // S2's and SET-1 strict setup S1's catalogues are retained and byte-identical; the latest slice's rotation (SET-1 strict setup S2's) is the current one
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_STRICT_S3_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_A_CATALOGUE);
     const retained = readdirSync("packages/engine/gm-wait-catalogue/manifests");
     for (const sha of [
       P5_S0_PREVIOUS_CATALOGUE,

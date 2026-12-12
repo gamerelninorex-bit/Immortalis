@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 
 export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
-    "0af075d709ca2e1f1c124870fe30cb3a302bc7abc213733b7aad401d1444c94e",
+    "d45302ed63340e1fe249b3e5188de6d576c6448eacb5ac232a4d78f934aa31e4",
   "packages/contracts/src/referee.ts":
     "dd4a8a062d31e17ef5879edf8edf6be5ea625209910a70368a5d5a99fcf176f9",
   "packages/engine/src/epistemic/observation.ts":
@@ -16,7 +16,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/index.ts":
     "eceef22d0045ce18c13e3ff29ea8b1fc0330e06c28d8becb1e278612b94d9973",
   "packages/engine/src/owners/admission.ts":
-    "e00548472f57a0749f192302aadff86d71927103b1d246b9b1c2603459c27ef9",
+    "ce3a0432185d996bda4ee378f5d83e339159dccd3f2c65d5223d92cec768e261",
   "packages/engine/src/referee/adapter.ts":
     "366444215f6558c8a407407b86a8a2332560e5093640ab30830d116e39a74314",
   "packages/engine/src/referee/admission.ts":
