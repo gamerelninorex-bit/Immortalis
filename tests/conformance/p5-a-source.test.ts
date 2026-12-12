@@ -471,9 +471,12 @@ describe("P5 Package A scoped source custody", () => {
       expect(() => git("cat-file", "-e", `${P5_A_BASE}:${path}`), path).not.toThrow();
     for (const path of P5_A_NEW_SOURCE_PATHS)
       expect(() => git("cat-file", "-e", `${P5_A_BASE}:${path}`), path).toThrow();
-    // nothing under apps/, the operator or the protocol moved
+    // nothing under apps/, the operator or the protocol moved (the later P5 Package B1 adds exactly its two declared operator files, the
+    // manual key initializer and its command: tests/support/p5-b1-scoped-deltas.ts, judged in tests/conformance/p5-b1-source.test.ts)
     expect(
-      [...actual].filter((p) => /^(?:apps\/|packages\/(?:operator|protocol|testkit)\/)/.test(p)),
+      [...actual]
+        .filter((p) => /^(?:apps\/|packages\/(?:operator|protocol|testkit)\/)/.test(p))
+        .filter((p) => !P5_B1_PACKAGE_PATHS.includes(p)),
     ).toEqual([]);
   });
 

@@ -12,6 +12,7 @@ import {
   P5_A_RETAINED_TEST_PATHS,
 } from "../support/p5-a-scoped-deltas.ts";
 import {
+  beforeP5B1,
   P5_B1_CATALOGUE,
   P5_B1_MANIFEST,
   P5_B1_NEW_TEST_PATHS,
@@ -92,7 +93,7 @@ describe("SET-1 strict setup S3 source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "tests/integration/strict-setup-s2-conductor.test.ts",
     ])
-      expect(readFileSync(path), path).toEqual(git("show", `${SET_1_STRICT_S3_BASE}:${path}`));
+      expect(beforeP5B1(path), path).toEqual(git("show", `${SET_1_STRICT_S3_BASE}:${path}`));
   });
 
   it("retains every prior manifest byte and checks the exact current digest", () => {

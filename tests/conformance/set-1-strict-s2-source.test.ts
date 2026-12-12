@@ -6,6 +6,7 @@ import {
   P5_A_RETAINED_TEST_PATHS,
 } from "../support/p5-a-scoped-deltas.ts";
 import {
+  beforeP5B1,
   P5_B1_CATALOGUE,
   P5_B1_MANIFEST,
   P5_B1_NEW_TEST_PATHS,
@@ -100,7 +101,7 @@ describe("SET-1 strict setup S2 source custody", () => {
       "spec/f027/spec-lock.json",
       "tools/gen-gm-wait-catalogue.ts",
     ])
-      expect(readFileSync(unchanged), unchanged).toEqual(
+      expect(beforeP5B1(unchanged), unchanged).toEqual(
         git("show", `${SET_1_STRICT_S2_BASE}:${unchanged}`),
       );
   });

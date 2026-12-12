@@ -232,10 +232,10 @@ describe("P5 B1 static boundary: what each module may import and call", () => {
     const allowed = new Set([
       "node:crypto",
       "@immortalis/contracts",
-      "../../hash.ts",
-      "../../initial-setup/identity.ts",
-      "../p5-profile.ts",
-      "../../commit/p5-perimeter.ts",
+      "../hash.ts",
+      "../initial-setup/identity.ts",
+      "./p5-profile.ts",
+      "../commit/p5-perimeter.ts",
     ]);
     for (const i of a.imports) expect(allowed.has(i.specifier), i.specifier).toBe(true);
     // no GM, C54, notice, revocation, player or referee key path: the five-purpose authenticator and its source are never imported

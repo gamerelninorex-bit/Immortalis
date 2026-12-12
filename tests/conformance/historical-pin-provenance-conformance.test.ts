@@ -1,5 +1,9 @@
 import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS } from "../support/p5-a-scoped-deltas.ts";
-import { P5_B1_CATALOGUE, P5_B1_PACKAGE_PATHS } from "../support/p5-b1-scoped-deltas.ts";
+import {
+  P5_B1_APPS_PACKAGES_PATHS,
+  P5_B1_CATALOGUE,
+  P5_B1_PACKAGE_PATHS,
+} from "../support/p5-b1-scoped-deltas.ts";
 import {
   SET_1_STRICT_S2_CATALOGUE,
   SET_1_STRICT_S2_PACKAGE_PATHS,
@@ -869,7 +873,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       SET_1_STRICT_S2_PACKAGE_PATHS,
       SET_1_STRICT_S3_PACKAGE_PATHS,
       P5_A_PACKAGE_PATHS,
-      P5_B1_PACKAGE_PATHS,
+      P5_B1_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -934,7 +938,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       SET_1_STRICT_S2_PACKAGE_PATHS,
       SET_1_STRICT_S3_PACKAGE_PATHS,
       P5_A_PACKAGE_PATHS,
-      P5_B1_PACKAGE_PATHS,
+      P5_B1_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -994,7 +998,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       SET_1_STRICT_S2_PACKAGE_PATHS,
       SET_1_STRICT_S3_PACKAGE_PATHS,
       P5_A_PACKAGE_PATHS,
-      P5_B1_PACKAGE_PATHS,
+      P5_B1_APPS_PACKAGES_PATHS,
     ),
   );
 

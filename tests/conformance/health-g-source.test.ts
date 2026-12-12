@@ -104,6 +104,7 @@ describe("R4-G3a scoped source custody", () => {
         `${SET_1_STRICT_S2_CATALOGUE}.json`,
         `${SET_1_STRICT_S3_CATALOGUE}.json`,
         `${P5_A_CATALOGUE}.json`,
+        `${P5_B1_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);

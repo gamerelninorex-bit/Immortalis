@@ -294,6 +294,8 @@ describe("IA-03 owner exclusivity: no new owner, facet, key space, fact kind, ad
       "p5-q13-rule.ts",
       // P5 S5 (dormant, unexported): the pure, nonwriting conditional Q13 receipt-lineage predicate
       "p5-receipt-lineage.ts",
+      // P5 Package B1 (dormant, unexported): the default-deny authenticator of the original signed release message (verifies only; no writer)
+      "p5-release-auth.ts",
       // P5 S4 (dormant, unexported): the pure, nonwriting closed whole-group roster comparison
       "p5-roster-comparison.ts",
       // P5 S6 (dormant, unexported): the pure, nonwriting conditional Q13 same-instant premise comparison

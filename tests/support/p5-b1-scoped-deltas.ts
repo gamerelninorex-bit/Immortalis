@@ -67,6 +67,11 @@ export const P5_B1_PACKAGE_PATHS: readonly string[] = [
   ...P5_B1_NEW_SOURCE_PATHS,
 ];
 
+/** The part of the scope under apps/ and packages/ (the diff roots of the historical-pin guards, which do not look at tools/). */
+export const P5_B1_APPS_PACKAGES_PATHS: readonly string[] = P5_B1_PACKAGE_PATHS.filter(
+  (p) => p.startsWith("apps/") || p.startsWith("packages/"),
+);
+
 /**
  * The retained tests and test-support files Package B1 edits, and nothing else of the existing test tree: each only carries Package B1's
  * declared production paths or its rotated catalogue pointer through a cumulative guard, or compares an edited shared file to the last
@@ -74,8 +79,12 @@ export const P5_B1_PACKAGE_PATHS: readonly string[] = [
  * skipped, loosened or made conditional. tests/conformance/p5-b1-source.test.ts fails on any other edited or untracked test path.
  */
 export const P5_B1_RETAINED_TEST_PATHS: readonly string[] = [
+  "tests/conformance/existing-actor-compilation-conformance.test.ts",
+  "tests/conformance/gip-scope-binding-conformance.test.ts",
+  "tests/conformance/gm-wait-b0-conformance.test.ts",
   "tests/conformance/health-g-source.test.ts",
   "tests/conformance/historical-pin-provenance-conformance.test.ts",
+  "tests/conformance/observe-request-conformance.test.ts",
   "tests/conformance/p5-a-source.test.ts",
   "tests/conformance/p5-s0-source.test.ts",
   "tests/conformance/p5-s1-source.test.ts",
@@ -84,6 +93,7 @@ export const P5_B1_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/p5-s4-source.test.ts",
   "tests/conformance/p5-s5-source.test.ts",
   "tests/conformance/p5-s6-source.test.ts",
+  "tests/conformance/player-view-mcp-conformance.test.ts",
   "tests/conformance/set-1-strict-s1-source.test.ts",
   "tests/conformance/set-1-strict-s2-source.test.ts",
   "tests/conformance/set-1-strict-s3-source.test.ts",
