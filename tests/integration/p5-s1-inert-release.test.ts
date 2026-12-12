@@ -1,4 +1,3 @@
-import { P5_A_CATALOGUE } from "../support/p5-a-scoped-deltas.ts";
 import { P5_B1_CATALOGUE } from "../support/p5-b1-scoped-deltas.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- the witnesses poke at raw groups, manifests, snapshots and journal bytes */
 // P5 S1 WITNESSES. Everything here is a refusal or an identity witness of the DORMANT typed GIP workshop pickup release surface. Nothing

@@ -1,4 +1,4 @@
-import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS, beforeP5A } from "../support/p5-a-scoped-deltas.ts";
+import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS } from "../support/p5-a-scoped-deltas.ts";
 import {
   P5_B1_CATALOGUE,
   P5_B1_PACKAGE_PATHS,

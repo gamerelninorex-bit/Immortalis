@@ -1,10 +1,8 @@
 import {
-  P5_A_CATALOGUE,
   P5_A_MANIFEST,
   P5_A_NEW_TEST_PATHS,
   P5_A_PACKAGE_PATHS,
   P5_A_RETAINED_TEST_PATHS,
-  beforeP5A,
 } from "../support/p5-a-scoped-deltas.ts";
 import {
   P5_B1_CATALOGUE,
