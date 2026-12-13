@@ -4,6 +4,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import ts from "typescript";
 import { advance, relocate } from "@immortalis/operator";
 import { code } from "../support/f027.ts";
 import {
@@ -63,6 +64,97 @@ describe("the mechanism cannot reach authority it was not given", () => {
         expect(text, f).not.toMatch(/SYNTH|FIXTURE|testkit|fixture/);
       }
     }
+  });
+
+  it("limits relay fixture construction to the declared T1 call sites", () => {
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const path = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) return entry.name === "node_modules" ? [] : walk(path);
+        return /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path) ? [path] : [];
+      });
+    const capture = `${SRC}/chronology-capture.ts`;
+    const setup = `${SRC}/initial-setup.ts`;
+    const conductor = `${SRC}/strict-setup-conductor.ts`;
+    const guard = "tests/integration/set-1-relay-guard.test.ts";
+    const opening = "tests/integration/strict-setup-s3-opening.test.ts";
+    const fixture = `${SRC}/relay-evidence.ts`;
+    const imports = new Map<string, string[]>();
+    const factoryUses = new Map<string, [number, number]>();
+    const admissionEnrollments = new Map<string, number>();
+    const targetsModule = /[\s"'`/]relay-evidence(?:\.[cm]?[jt]s)?["'`]/;
+    const factoryName = /\bfixtureRelayEvidenceVerifier\b/g;
+    for (const path of ["apps", "packages", "tools", "tests"].flatMap(walk)) {
+      if (path === "tests/security/operator-security.test.ts") continue;
+      const content = code(path);
+      const names = content.match(factoryName)?.length ?? 0;
+      if (names)
+        factoryUses.set(path, [
+          names,
+          content.match(/\bfixtureRelayEvidenceVerifier\s*\(/g)?.length ?? 0,
+        ]);
+      const enrollments = content.match(/\benrollFixtureRelayAdmission\b/g)?.length ?? 0;
+      if (enrollments) admissionEnrollments.set(path, enrollments);
+      if (path.startsWith("tests/") && !path.startsWith("tests/integration/")) continue;
+      if (!targetsModule.test(content)) continue;
+      const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
+      const declarations = source.statements.filter(
+        (node) => ts.isImportDeclaration(node) && targetsModule.test(node.getText(source)),
+      );
+      expect(declarations.length, path).toBe(
+        content.split(/relay-evidence(?:\.[cm]?[jt]s)?["'`]/).length - 1,
+      );
+      imports.set(
+        path,
+        declarations.map((node) => node.getText(source).replace(/\s/g, "")),
+      );
+    }
+    const declaration = (names: string, target = "./relay-evidence.ts") =>
+      `import{${names}}from"${target}";`;
+    const testTarget = "../../packages/operator/src/relay-evidence.ts";
+    expect(imports).toEqual(
+      new Map([
+        [
+          capture,
+          [declaration("verifySourceProof,typeRelayRequestBinding,typeRelayVerification,")],
+        ],
+        [
+          setup,
+          [declaration("authorClaim,relayPairMatches,relayRequestBinding,verifySourceProof,")],
+        ],
+        [
+          conductor,
+          [declaration("authorClaim,relayPairMatches,relayRequestBinding,verifySourceProof,")],
+        ],
+        [guard, [declaration("fixtureRelayEvidenceVerifier", testTarget)]],
+        [
+          opening,
+          [
+            declaration("fixtureRelayEvidenceVerifier", testTarget),
+            declaration("relayRequestBinding", testTarget),
+          ],
+        ],
+      ]),
+    );
+    expect(factoryUses).toEqual(
+      new Map([
+        [fixture, [1, 1]],
+        [guard, [4, 3]],
+        [opening, [2, 1]],
+      ]),
+    );
+    expect(admissionEnrollments).toEqual(
+      new Map([
+        ["packages/engine/src/initial-setup/relay-receipt.ts", 1],
+        ["packages/engine/src/owners/admission.ts", 2],
+        ["packages/engine/src/owners/extension.ts", 2],
+        [guard, 4],
+      ]),
+    );
+    const operator = JSON.parse(readFileSync("packages/operator/package.json", "utf8"));
+    expect(operator.exports).toEqual({ ".": "./src/index.ts" });
+    expect(operator.bin).toBeDefined();
+    expect(JSON.stringify(operator.bin)).not.toContain("relay-evidence");
   });
 
   it("opens no network, process, dynamic-code or environment surface", () => {

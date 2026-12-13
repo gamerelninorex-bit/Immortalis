@@ -43,6 +43,28 @@ const editCandidate = (edit: (lock: Lock) => void) => {
   return JSON.stringify(lock, null, 2) + "\n";
 };
 
+describePredecessorMutations("R1-STAGE-ONE-V1.1-LOWERING");
+describePredecessorMutations("S1-P1-WG-LOWERING");
+
+function describePredecessorMutations(id: string) {
+  const edits: Record<string, (exclusions: string[]) => unknown> = {
+    pop: (exclusions) => exclusions.pop(),
+    reverse: (exclusions) => exclusions.reverse(),
+    push: (exclusions) => exclusions.push("added"),
+  };
+  for (const [editName, edit] of Object.entries(edits)) {
+    it(`rejects the historical ${id} does_not ${editName} edit in the successor`, () => {
+      const modified = editCandidate((lock) => {
+        const row = lock.executable_lowerings.find((candidate) => candidate["id"] === id)!;
+        edit(row["does_not"] as string[]);
+      });
+      expect(checkSet1RelayLock(original, modified)).toContainEqual(
+        expect.stringContaining("append exactly"),
+      );
+    });
+  }
+}
+
 it("rejects top-level edits, prefix drift and every unauthorized append or precedence change", () => {
   for (const edit of [
     (l: Lock) => {

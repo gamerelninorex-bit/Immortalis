@@ -1,4 +1,4 @@
-import { bindRelayReceiptView, relayViewOf } from "../initial-setup/relay-receipt.ts";
+import { enrollFixtureRelayAdmission, relayViewOf } from "../initial-setup/relay-receipt.ts";
 import {
   resolveWorkshopKey,
   withWorkshopOwners,
@@ -134,6 +134,6 @@ export function storeBindings(
   // reads it from the admission it was given, ahead of this wrapper's early returns.
   const wrapped = carryP5Q13Verifier(base, admission);
   const relay = relayViewOf(base);
-  if (relay) bindRelayReceiptView(wrapped, relay);
-  return ok({ owners, admission: wrapped, admissionFor: forContract(wrapped) });
+  const composed = relay ? enrollFixtureRelayAdmission(wrapped, relay) : wrapped;
+  return ok({ owners, admission: composed, admissionFor: forContract(composed) });
 }

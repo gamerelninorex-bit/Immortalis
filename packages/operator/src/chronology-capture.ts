@@ -313,6 +313,7 @@ export async function captureStartingChronology(
     relay &&
     (req.grade !== "ORIGINAL_MESSAGE_VERIFIED" ||
       !relayContext ||
+      relayContext.campaign_id !== ctx.campaignId ||
       !(await verifySourceProof(
         ctx.verifier,
         { ...req.source, message_hash: relayContext.original_message_hash },

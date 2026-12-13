@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 /** Accepted main at SET-1-R1 dispatch. Earlier guards keep their own subjects and anchors. */
 export const SET_1_RELAY_BASE = "410e8ce167c4caaf265af1620d6e13e48ce11a09";
 export const SET_1_RELAY_CATALOGUE =
-  "e63d89b93b009b67481c44cc92fd145a76c1f010ef01c4199d8ba81d4ff43981";
+  "43cb6d5abe2e43c0c15ea1bdc9e432e7fa3b02bd3ce4ab854903fe8aeee7900a";
 export const SET_1_RELAY_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${SET_1_RELAY_CATALOGUE}.json`;
 export const SET_1_RELAY_CHANGED_SOURCE_PATHS: readonly string[] = [
   "packages/contracts/src/spec-identity.ts",

@@ -16,7 +16,7 @@ import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { canonicalBase64, strictEd25519Key } from "../ms-setup/protocol.ts";
 import { reject, type Rejection } from "../owners/rejection.ts";
 import { chronologyDocumentHash, setupIdOf, setupMessageHash } from "./identity.ts";
-import { INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE } from "./rules.ts";
+import { INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE, SET_1_RELAY_HISTORY_SEGMENT } from "./rules.ts";
 
 export const RELAY_METHOD = "chat-relay-trusted-v1";
 export const FIXTURE_RELAY_METHOD = "fixture:chat-relay-trusted-v1";
@@ -147,11 +147,28 @@ export function fixtureRelayReceiptView(
 }
 
 const policies = new WeakMap<WriteAdmission, RelayReceiptView>();
-export function bindRelayReceiptView(
-  admission: WriteAdmission,
+export const relayReceiptCheckpointSegment = (view: RelayReceiptView): string =>
+  "+SET-1-R1-RECEIPT-VIEW-V1:" + view.verifierFingerprint;
+
+/** Enrol a new T1 composition or its extension with its exact policy and checkpoint identity. */
+export function enrollFixtureRelayAdmission(
+  definition: WriteAdmission,
   view: RelayReceiptView,
 ): WriteAdmission {
   if (!verifiedViews.has(view)) throw new Error("unverified relay receipt view");
+  if (policies.has(definition)) throw new Error("relay admission is already enrolled");
+  if (
+    !definition.historyVerificationId?.endsWith(SET_1_RELAY_HISTORY_SEGMENT) ||
+    !definition.checkpointVerifierId?.endsWith(relayReceiptCheckpointSegment(view))
+  )
+    throw new Error("relay admission does not name the enrolled fixture policy and receipt view");
+  // Do not assign authority to a caller's existing admission, even when identities match.
+  const admission = Object.freeze(
+    Object.create(
+      Object.getPrototypeOf(definition),
+      Object.getOwnPropertyDescriptors(definition),
+    ) as WriteAdmission,
+  );
   policies.set(admission, view);
   return admission;
 }

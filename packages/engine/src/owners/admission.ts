@@ -1,4 +1,8 @@
-import { bindRelayReceiptView, type RelayReceiptView } from "../initial-setup/relay-receipt.ts";
+import {
+  enrollFixtureRelayAdmission,
+  relayReceiptCheckpointSegment,
+  type RelayReceiptView,
+} from "../initial-setup/relay-receipt.ts";
 import { SET_1_RELAY_HISTORY_SEGMENT } from "../initial-setup/rules.ts";
 import {
   ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT,
@@ -791,9 +795,7 @@ function buildCanonicalAdmission(
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +
-      (policy.relayReceipts
-        ? "+SET-1-R1-RECEIPT-VIEW-V1:" + policy.relayReceipts.verifierFingerprint
-        : ""),
+      (policy.relayReceipts ? relayReceiptCheckpointSegment(policy.relayReceipts) : ""),
     historicalFenceAdmission(group, state) {
       return judgedFor(group, state).view;
     },
@@ -1163,7 +1165,7 @@ export function fixtureMsRelayAdmission(
   binding: NonNullable<InitialSetupPolicy["msActorBinding"]>,
   view: RelayReceiptView,
 ): WriteAdmission {
-  return bindRelayReceiptView(
+  return enrollFixtureRelayAdmission(
     buildCanonicalAdmission(
       {
         syntheticEvidence: "REQUIRE",

@@ -17,8 +17,10 @@ import {
 } from "@immortalis/contracts";
 import {
   InitialSetupPublisher,
+  INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
   PRODUCTION_INITIAL_SETUP_POLICY,
   buildProducerInput,
+  canonicalEqual,
   chronologyDocumentHash,
   relayMethod,
   completionViolation,
@@ -219,15 +221,45 @@ export class InitialSetupService {
         chronology_document_hash: req.chronology.document_hash,
       });
       const index = scanInitialSetup(facts);
-      // repetition returns the existing result or terminal barrier and NEVER invokes classification again
+      const setupId = setupIdOf({
+        campaign_id: campaignId,
+        client: req.client,
+        oauth_grant: req.oauth_grant,
+        authenticated_setup_request_id: req.authenticated_setup_request_id,
+      });
+      // An exact relay recovery must match the original signed authority as well as the content.
       for (const s of index.sessions.values()) {
-        if (InitialSetupInputSchema.parse(s.input.value).scope_fingerprint === fingerprint)
+        const accepted = InitialSetupInputSchema.parse(s.input.value);
+        if (accepted.scope_fingerprint === fingerprint) {
+          const relayCitation = canonicalEqual(
+            s.input.provenance.rule,
+            INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
+          );
+          const acceptedRelay =
+            relayCitation ||
+            relayMethod(accepted.author.method_id) ||
+            relayMethod(accepted.chronology.source.method_id);
+          if (
+            (relay || acceptedRelay) &&
+            (!relayContext ||
+              !relayCitation ||
+              s.setup_id !== setupId ||
+              accepted.setup_id !== setupId ||
+              !canonicalEqual(accepted.author, req.author) ||
+              !canonicalEqual(accepted.chronology, capture.value))
+          )
+            return {
+              status: "REFUSED",
+              reason: "RELAY_RECOVERY_MISMATCH",
+              message: "the request does not match an acceptable relay recovery",
+            };
           return {
             status: "REPEATED",
             setup_id: s.setup_id,
             message:
               "the same message, genesis and chronology were already accepted: the original result or barrier stands",
           };
+        }
       }
       const head = store.head();
       const input: InitialSetupInput = {
@@ -237,12 +269,7 @@ export class InitialSetupService {
         locus_id: p.locus_id,
         source: p.source,
         pc: p.pc,
-        setup_id: setupIdOf({
-          campaign_id: campaignId,
-          client: req.client,
-          oauth_grant: req.oauth_grant,
-          authenticated_setup_request_id: req.authenticated_setup_request_id,
-        }),
+        setup_id: setupId,
         scope_fingerprint: fingerprint,
         setup_message: req.message,
         author: req.author,
