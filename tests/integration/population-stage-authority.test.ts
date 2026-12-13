@@ -602,7 +602,7 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
   // The retained pre-S-4 packages above are old journals and keep their original goldens.
   // The ACT-1A.1 lock changes the journal chain of new seeds again. The A0 heads are
   // retained at 5d52b82 in this test, and the Population state hashes remain identical.
-  const currentGolden = {
+  const act1a1Golden = {
     ordinary: [
       "ed7f4c62d0e4958b89cce8800d46125fc06eed81110636dd1ef3c8ed5f93db8e",
       "c81cf5f93c32569de399226d0c64809f428e3ebc2b573116c5fbef1bdd6329bf",
@@ -614,6 +614,19 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
     interrupted: [
       "b863a5e1945c9ae735cc30daa88580b0edd8aa3d067f7f0b945f90acc5b22507",
       "debdcd1a2e0b3150840fb75aa297db4c12a0b83494ea67cb6495588369347688",
+    ],
+  };
+  // SET-1-R1's additive lock changes the genesis digest and the chain of new seeds. These
+  // journal heads were measured on the SET-1-R1 build. The ACT-1A.1 state pins still apply.
+  const currentGolden = {
+    ordinary: [
+      act1a1Golden.ordinary[0],
+      "e4aa7cace6abc3dcd47fcdec84c6348ed85ff18a84d2e812e132e8c6dcbc01e9",
+    ],
+    pcb: [act1a1Golden.pcb[0], "c67eb446f2ef9fe90c295d5dcdbca27a09aebb99b4b552e1f7bd0fe628f12991"],
+    interrupted: [
+      act1a1Golden.interrupted[0],
+      "e25c9d537c302f1d94bb4781dc41556521bfe5a316b0dbbb842453b431f04407",
     ],
   };
   for (const mode of ["ordinary", "pcb", "interrupted"] as const) {
@@ -649,6 +662,7 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
         );
       const head = s.campaign.store.head();
       expect([head.state_sha256, head.journal_head_sha256]).toEqual(currentGolden[mode]);
+      expect(head.journal_head_sha256).not.toBe(act1a1Golden[mode][1]);
       expect(s.campaign.verify()).toEqual([]);
       const entries = entriesOf(dir),
         journal = readFileSync(join(dir, "journal.jsonl"));

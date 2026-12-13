@@ -80,6 +80,8 @@ export const SET_1_RELAY_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/set-1-strict-s2-source.test.ts",
   "tests/conformance/set-1-strict-s3-source.test.ts",
   "tests/integration/health-1a-1-g.test.ts",
+  "tests/integration/operator-capture-existing-law.test.ts",
+  "tests/integration/population-stage-authority.test.ts",
   "tests/integration/p5-s0-inert-possession.test.ts",
   "tests/integration/p5-s1-inert-release.test.ts",
   "tests/integration/p5-s2-inert-occupancy.test.ts",
