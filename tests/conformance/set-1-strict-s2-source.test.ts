@@ -1,12 +1,17 @@
 import {
+  SET_1_RELAY_CATALOGUE,
+  SET_1_RELAY_MANIFEST,
+  SET_1_RELAY_SOURCE_PATHS,
+  SET_1_RELAY_TEST_PATHS,
+  beforeSet1RelayOrP5B1,
+} from "../support/set-1-relay-scoped-deltas.ts";
+import {
   P5_A_MANIFEST,
   P5_A_NEW_TEST_PATHS,
   P5_A_PACKAGE_PATHS,
   P5_A_RETAINED_TEST_PATHS,
 } from "../support/p5-a-scoped-deltas.ts";
 import {
-  beforeP5B1,
-  P5_B1_CATALOGUE,
   P5_B1_MANIFEST,
   P5_B1_NEW_TEST_PATHS,
   P5_B1_PACKAGE_PATHS,
@@ -78,6 +83,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...SET_1_STRICT_S3_PACKAGE_PATHS,
           ...P5_A_PACKAGE_PATHS,
           ...P5_B1_PACKAGE_PATHS,
+          ...SET_1_RELAY_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -90,6 +96,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...P5_A_NEW_TEST_PATHS,
           ...P5_B1_RETAINED_TEST_PATHS,
           ...P5_B1_NEW_TEST_PATHS,
+          ...SET_1_RELAY_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -100,7 +107,7 @@ describe("SET-1 strict setup S2 source custody", () => {
       "spec/f027/spec-lock.json",
       "tools/gen-gm-wait-catalogue.ts",
     ])
-      expect(beforeP5B1(unchanged), unchanged).toEqual(
+      expect(beforeSet1RelayOrP5B1(unchanged), unchanged).toEqual(
         git("show", `${SET_1_STRICT_S2_BASE}:${unchanged}`),
       );
   });
@@ -118,13 +125,14 @@ describe("SET-1 strict setup S2 source custody", () => {
         SET_1_STRICT_S3_MANIFEST,
         P5_A_MANIFEST,
         P5_B1_MANIFEST,
+        SET_1_RELAY_MANIFEST,
       ].sort(),
     );
     for (const path of prior) {
       const predecessor = git("show", `${SET_1_STRICT_S2_BASE}:${path}`);
       expect(readFileSync(path).equals(predecessor), path).toBe(true);
     }
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_B1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
     expect(sha256(readFileSync(SET_1_STRICT_S2_MANIFEST))).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
 

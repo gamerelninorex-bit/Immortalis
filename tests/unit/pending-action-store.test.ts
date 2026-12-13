@@ -1,3 +1,4 @@
+import { FIXTURE_RELAY_METHOD } from "@immortalis/engine";
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests corrupt raw protected records */
 // Initial Locality Bootstrap v0.9 ("Delayed Action Contract"): the campaign-private PendingActionGrantStore and the recovery table as a pure
 // function of durable facts. MECHANISM ONLY - the original-message evidence here is a labelled T1 fixture; nothing is a genuine proof.
@@ -740,4 +741,16 @@ describe("planDelayedRecovery: the companion's recovery table", () => {
       ).action,
     ).toBe("NO_LAUNCH");
   });
+});
+
+it("later phone exact-word intake refuses a SET-1-R1 fixture evidence reference", async () => {
+  const { store } = rig({ policy: { syntheticEvidence: "REJECT" } });
+  const request = intake({
+    original_message: {
+      ...intake().original_message,
+      source_ref: FIXTURE_RELAY_METHOD,
+    },
+  });
+  expect(await code(store.intake(request))).toBe("PENDING_AUTHORITY");
+  expect(await store.list()).toEqual({ ok: true, value: [] });
 });

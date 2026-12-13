@@ -1,0 +1,96 @@
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { expect, it } from "vitest";
+import { BUILD_SPEC_IDENTITY } from "@immortalis/contracts";
+import { canonicalAdmission } from "@immortalis/engine";
+import {
+  ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
+  ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT,
+  ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256,
+  isAct1A1AdmissionSpecLock,
+} from "../../packages/engine/src/pc-collection/rules.ts";
+import { ACT_ORIGINAL_LOCK_PATH, checkSet1RelayLock } from "../../tools/check-set-1-relay-lock.ts";
+
+const original = readFileSync(ACT_ORIGINAL_LOCK_PATH, "utf8");
+const candidate = readFileSync("spec/f027/spec-lock.json", "utf8");
+
+it("retains the first authorizing bytes and admits the exact closed pair", () => {
+  expect(original).toBe(
+    execFileSync(
+      "git",
+      ["show", "2d564b33a559f0e766ebfafdde902ed1aa3adf96:spec/f027/spec-lock.json"],
+      { encoding: "utf8" },
+    ),
+  );
+  expect(checkSet1RelayLock(original, candidate)).toEqual([]);
+  expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256);
+  expect(isAct1A1AdmissionSpecLock(ACT_1A1_ADMISSION_SPEC_LOCK_SHA256)).toBe(true);
+  expect(isAct1A1AdmissionSpecLock(ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256)).toBe(true);
+  expect(isAct1A1AdmissionSpecLock("0".repeat(64))).toBe(false);
+  expect(canonicalAdmission.historyVerificationId).not.toContain(
+    ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT,
+  );
+  expect(canonicalAdmission.checkpointVerifierId).toContain(ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT);
+});
+
+type Lock = Record<string, unknown> & {
+  design_lineage_successors: Record<string, unknown>[];
+  executable_lowerings: Record<string, unknown>[];
+};
+const editCandidate = (edit: (lock: Lock) => void) => {
+  const lock: Lock = JSON.parse(candidate);
+  edit(lock);
+  return JSON.stringify(lock, null, 2) + "\n";
+};
+
+it("rejects top-level edits, prefix drift and every unauthorized append or precedence change", () => {
+  for (const edit of [
+    (l: Lock) => {
+      l["extra"] = true;
+    },
+    (l: Lock) => {
+      delete l["frozen_sources"];
+    },
+    (l: Lock) => {
+      l["snapshot_files"] = {};
+    },
+    (l: Lock) => {
+      l.design_lineage_successors.shift();
+    },
+    (l: Lock) => {
+      l.executable_lowerings.reverse();
+    },
+    (l: Lock) => {
+      l.executable_lowerings.at(-2)!["superseded_by"] = "SET-1-RELAY-LOWERING";
+    },
+    (l: Lock) => {
+      l.design_lineage_successors.push(l.design_lineage_successors.at(-1)!);
+    },
+    (l: Lock) => {
+      l.executable_lowerings.pop();
+    },
+    (l: Lock) => {
+      l.design_lineage_successors.at(-1)!["native_pin"] = "2026-12-12";
+    },
+    (l: Lock) => {
+      l.executable_lowerings.at(-1)!["precedence"] = "all original-message routes";
+    },
+    (l: Lock) => {
+      l.executable_lowerings.at(-1)!["fact_kinds"] = ["initial_setup_input", "temporal_origin"];
+    },
+    (l: Lock) => {
+      l.executable_lowerings.at(-1)!["extra"] = false;
+    },
+  ]) {
+    expect(checkSet1RelayLock(original, editCandidate(edit))).toEqual([
+      expect.stringContaining("successor lock digest"),
+      expect.stringContaining("append exactly"),
+    ]);
+  }
+  expect(checkSet1RelayLock(original + "\n", candidate)).toEqual([
+    expect.stringContaining("first-authorizing ACT-1A.1 lock digest"),
+  ]);
+  expect(checkSet1RelayLock(original, candidate + "\n")).toEqual([
+    expect.stringContaining("successor lock digest"),
+  ]);
+});

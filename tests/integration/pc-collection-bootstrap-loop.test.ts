@@ -1,3 +1,8 @@
+import * as fileCampaign from "../../packages/engine/src/persistence/file-package.ts";
+import {
+  ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
+  ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256,
+} from "../../packages/engine/src/pc-collection/rules.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests read raw facts and scripted-host documents */
 // The ORIGINAL-CAMPAIGN BOOTSTRAP and the first consequential loop, driven by the shipped operator commands only — NO testkit owner
 // setup, no direct adapter call to establish anything: initialize-time (the author's starting chronology) → prepare-collection (an
@@ -358,6 +363,12 @@ it.each([
     race: null,
   },
   {
+    name: "ACT closed lock pair across a cold reopen and authenticated successor publication",
+    develops: true,
+    lostAcknowledgment: null,
+    race: null,
+  },
+  {
     name: "ordinary timber with an unvouched classification",
     develops: false,
     lostAcknowledgment: null,
@@ -412,6 +423,24 @@ it.each([
           "I am a person who used to keep an extra support under rough pieces of timber because I could not hold a steady grip on them alone.",
       },
     });
+    const mixedLock = name.startsWith("ACT closed lock pair");
+    const readFileCampaign = fileCampaign.openFileCampaign;
+    const predecessor = mixedLock
+      ? vi.spyOn(fileCampaign, "openFileCampaign").mockImplementation((dir, options) =>
+          readFileCampaign(
+            dir,
+            dir === dirs.campaignDir
+              ? {
+                  ...options,
+                  specIdentity: {
+                    ...BUILD_SPEC_IDENTITY,
+                    spec_lock_sha256: ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
+                  },
+                }
+              : options,
+          ),
+        )
+      : undefined;
     let s = await open(dirs);
     let store = s.campaign.store;
     let earlierObservation: string | undefined;
@@ -1006,6 +1035,22 @@ it.each([
       expect(observed.ok, JSON.stringify(observed)).toBe(true);
       expect(capability()?.fact.version).toBe(1);
       if (!observed.ok) return;
+      if (mixedLock) {
+        expect(observed.value.receipt.basis.spec_lock_sha256).toBe(
+          ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
+        );
+        await s.close();
+        predecessor?.mockRestore();
+        const checked = await CanonicalCampaign.open(dirs.campaignDir, { audit: true });
+        expect(checked.ok).toBe(true);
+        if (!checked.ok) throw new Error(checked.error.message);
+        await checked.value.close();
+        s = await open(dirs);
+        store = s.campaign.store;
+        expect(store.lookupReceipt(observed.value.receipt.intent_id)).toEqual(
+          observed.value.receipt,
+        );
+      }
       const retained = store.committedGroup(observed.value.receipt.intent_id);
       expect((await store.commit(retained)).ok).toBe(false);
       expect(
@@ -1130,6 +1175,20 @@ it.each([
             error: { message: "entry fails historical verification: REFERENCE_INVALID" },
           });
         }
+        const { entry_sha256: _originalHash, ...body } = record;
+        const wrongBasis = {
+          ...body,
+          receipt: {
+            ...body.receipt,
+            basis: { ...body.receipt.basis, spec_lock_sha256: "0".repeat(64) },
+          },
+        };
+        expect(replay.replay({ ...wrongBasis, entry_sha256: entryHash(wrongBasis) })).toMatchObject(
+          {
+            ok: false,
+            error: { message: "entry fails historical verification: REFERENCE_INVALID" },
+          },
+        );
         expect(replay.replay(record).ok).toBe(true);
       }
       const judgmentHost = { id: hostId, keyDigest: refereeHostKeyDigest(secret) };
@@ -1215,7 +1274,12 @@ it.each([
       expect(capability()?.value.marker).toBe(amendmentExpected ? "C" : null);
       expect(capability()?.fact.version).toBe(amendmentExpected ? 2 : 1);
       expect(reserveOf(s.campaign)).toBe(15);
+      if (mixedLock) {
+        const receipt = store.lookupReceipt(capability()!.fact.provenance.intent_id);
+        expect(receipt?.basis.spec_lock_sha256).toBe(ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256);
+      }
     } finally {
+      predecessor?.mockRestore();
       await s.close();
     }
     const reopened = await openOrdinary(dirs.campaignDir);

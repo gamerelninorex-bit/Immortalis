@@ -1,3 +1,9 @@
+import {
+  SET_1_RELAY_APPS_PACKAGES_PATHS,
+  SET_1_RELAY_CATALOGUE,
+  SET_1_RELAY_SOURCE_PATHS,
+  beforeSet1Relay,
+} from "../support/set-1-relay-scoped-deltas.ts";
 import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS } from "../support/p5-a-scoped-deltas.ts";
 import {
   P5_B1_APPS_PACKAGES_PATHS,
@@ -414,7 +420,7 @@ describe("A24-CB1 pins the bounded Diplomacy adapter correction", () => {
 describe("RP-1 A05 pins the protected-store delta", () => {
   it("pins the exact current private-store source and filesystem seam", () => {
     for (const [path, d] of Object.entries(A05_SOURCE_DELTAS))
-      expect(identityOf(path), path).toBe(d.head);
+      expect(createHash("sha256").update(beforeSet1Relay(path)).digest("hex"), path).toBe(d.head);
   });
 
   it.skipIf(!reachable(A05_BASE_COMMIT))(
@@ -625,7 +631,7 @@ describe("ACT-1A.1 source custody", () => {
     expect(git("rev-parse", `${ACT_1A1_BASE}:${path}`)?.toString().trim()).toBe(
       "ecdf06fffa647ee9165940d7de2b2487de1ba41c",
     );
-    const source = readFileSync(path, "utf8");
+    const source = beforeSet1Relay(path).toString("utf8");
     expect(sha256(source)).toBe(ACT_1A1_ADMISSION_SPEC_LOCK_SHA256);
     const current = JSON.parse(source);
     expect(current.design_lineage_successors.pop().id).toBe(ACT_1A1_LINEAGE);
@@ -704,6 +710,7 @@ describe("ACT-1A.1 source custody", () => {
         SET_1_STRICT_S3_PACKAGE_PATHS,
         P5_A_PACKAGE_PATHS,
         P5_B1_PACKAGE_PATHS,
+        SET_1_RELAY_SOURCE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -730,6 +737,7 @@ describe("ACT-1A.1 source custody", () => {
         SET_1_STRICT_S3_PACKAGE_PATHS,
         P5_A_PACKAGE_PATHS,
         P5_B1_PACKAGE_PATHS,
+        SET_1_RELAY_SOURCE_PATHS,
       ),
     );
   });
@@ -874,6 +882,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       SET_1_STRICT_S3_PACKAGE_PATHS,
       P5_A_PACKAGE_PATHS,
       P5_B1_APPS_PACKAGES_PATHS,
+      SET_1_RELAY_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -939,6 +948,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       SET_1_STRICT_S3_PACKAGE_PATHS,
       P5_A_PACKAGE_PATHS,
       P5_B1_APPS_PACKAGES_PATHS,
+      SET_1_RELAY_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -999,6 +1009,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       SET_1_STRICT_S3_PACKAGE_PATHS,
       P5_A_PACKAGE_PATHS,
       P5_B1_APPS_PACKAGES_PATHS,
+      SET_1_RELAY_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -1029,6 +1040,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       SET_1_STRICT_S3_CATALOGUE,
       P5_A_CATALOGUE,
       P5_B1_CATALOGUE,
+      SET_1_RELAY_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

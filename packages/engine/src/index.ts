@@ -63,6 +63,18 @@ export * from "./initial-setup/projection.ts";
 export * from "./initial-setup/publish.ts";
 export * from "./initial-setup/publisher.ts";
 export * from "./initial-setup/rules.ts";
+export {
+  FIXTURE_RELAY_METHOD,
+  RELAY_METHOD,
+  fixtureRelayReceiptView,
+  relayMethod,
+  verifyRelayReceipt,
+  type RelayContext,
+  type RelayReceipt,
+  type RelayReceiptView,
+  type RelayRole,
+  type RelayTrust,
+} from "./initial-setup/relay-receipt.ts";
 export * from "./initial-setup/sunset-guard.ts";
 export * from "./initial-setup/sunset-policy.ts";
 export * from "./temporal/bootstrap.ts";

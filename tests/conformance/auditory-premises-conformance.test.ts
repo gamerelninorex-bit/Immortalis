@@ -312,7 +312,8 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
     // + the two Initial Locality Bootstrap v0.9 lineage rows (core and the adopted OPTION_A_V9 row), appended after it, and the additive C-1/C-2 row
     // + the ROADBED R3-T25 freight lineage row, appended after it
     // + the F-014B A0 CAL-TIME T-1 lineage row (CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE), appended last
-    expect(lock["design_lineage_successors"]).toHaveLength(12);
+    expect(lock["design_lineage_successors"]).toHaveLength(13);
+    expect(lock["design_lineage_successors"][12].id).toBe("SET-1-RELAY-LINEAGE");
     expect(lock["design_lineage_successors"][11].id).toBe(ACT_1A1_LINEAGE);
     expect(lock["design_lineage_successors"][4].id).toBe("PC-CURRENT-LOOK-PREMISE-LINEAGE");
   });
@@ -333,6 +334,7 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
       // F-014B A0 (20 November 2026): appended last
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
       ACT_1A1_LOWERING,
+      "SET-1-RELAY-LOWERING",
     ]);
     expect(Object.keys(REQUIRED_EXECUTABLE_LOWERINGS)).toEqual([
       ...rows.slice(0, 5).map((r) => r.id),
@@ -340,6 +342,7 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
       "ROADBED-FREIGHT-FI-LOWERING",
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
       ACT_1A1_LOWERING,
+      "SET-1-RELAY-LOWERING",
     ]);
   });
 

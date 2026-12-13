@@ -1,3 +1,12 @@
+import {
+  SET_1_RELAY_BASE,
+  SET_1_RELAY_CATALOGUE,
+  SET_1_RELAY_MANIFEST,
+  SET_1_RELAY_SOURCE_PATHS,
+  SET_1_RELAY_TEST_PATHS,
+  beforeSet1Relay,
+  set1RelayPredecessorSpecDigest,
+} from "../support/set-1-relay-scoped-deltas.ts";
 // P5 Package B1 (conformance half) — the original release message, its default-deny authenticator, the additive V2 retained archive and the
 // manual key initializer add no adoption, no activation, no key and no host surface, and their source custody is exactly their declared
 // scope. Behaviour is judged in tests/unit/p5-b1-release-message.test.ts and tests/integration/p5-b1-*.test.ts; the static perimeter in
@@ -8,7 +17,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  BUILD_SPEC_IDENTITY,
   WorkshopReleaseIssueMessageSchema,
   WorkshopReleaseRevokeMessageSchema,
 } from "@immortalis/contracts";
@@ -68,17 +76,21 @@ describe("P5 Package B1 scoped source custody", () => {
       ...paths(git("-c", "core.fileMode=false", "diff", "--name-only", P5_B1_BASE, "--", ...roots)),
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
-    expect([...actual].sort()).toEqual([...P5_B1_PACKAGE_PATHS].sort());
+    expect([...actual].sort()).toEqual(
+      [...new Set([...P5_B1_PACKAGE_PATHS, ...SET_1_RELAY_SOURCE_PATHS])].sort(),
+    );
+    const b1Paths = paths(git("diff", "--name-only", P5_B1_BASE, SET_1_RELAY_BASE, "--", ...roots));
+    expect(b1Paths.sort()).toEqual([...P5_B1_PACKAGE_PATHS].sort());
     // every declared changed path exists at the base; every declared new path is absent there
     for (const path of P5_B1_CHANGED_SOURCE_PATHS)
       expect(() => git("cat-file", "-e", `${P5_B1_BASE}:${path}`), path).not.toThrow();
     for (const path of P5_B1_NEW_SOURCE_PATHS)
       expect(() => git("cat-file", "-e", `${P5_B1_BASE}:${path}`), path).toThrow();
     // nothing under apps/ or the protocol moved; the operator gained exactly the two isolated initializer files and no manifest edit
-    expect(
-      [...actual].filter((p) => /^(?:apps\/|packages\/(?:protocol|testkit)\/)/.test(p)),
-    ).toEqual([]);
-    expect([...actual].filter((p) => p.startsWith("packages/operator/")).sort()).toEqual(
+    expect(b1Paths.filter((p) => /^(?:apps\/|packages\/(?:protocol|testkit)\/)/.test(p))).toEqual(
+      [],
+    );
+    expect(b1Paths.filter((p) => p.startsWith("packages/operator/")).sort()).toEqual(
       [P5_B1_INITIALIZER_PATH, P5_B1_INIT_BIN_PATH].sort(),
     );
     expect([...actual].filter((p) => p.endsWith("package.json"))).toEqual([]);
@@ -108,7 +120,13 @@ describe("P5 Package B1 scoped source custody", () => {
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", "tests")),
     ]);
     expect([...actual].sort()).toEqual(
-      [...new Set([...P5_B1_RETAINED_TEST_PATHS, ...P5_B1_NEW_TEST_PATHS])].sort(),
+      [
+        ...new Set([
+          ...P5_B1_RETAINED_TEST_PATHS,
+          ...P5_B1_NEW_TEST_PATHS,
+          ...SET_1_RELAY_TEST_PATHS,
+        ]),
+      ].sort(),
     );
     for (const path of P5_B1_RETAINED_TEST_PATHS)
       expect(git("cat-file", "-e", `${P5_B1_BASE}:${path}`), path).toBeDefined();
@@ -122,14 +140,12 @@ describe("P5 Package B1 scoped source custody", () => {
       "packages/contracts/src/spec-identity.ts",
       "tools/check-spec.ts",
     ])
-      expect(readFileSync(join(ROOT, file)), file).toEqual(git("show", `${P5_B1_BASE}:${file}`));
-    expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
-      git("rev-parse", `${P5_B1_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
-    );
-    expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(
-      createHash("sha256")
-        .update(readFileSync(join(ROOT, "spec/f027/spec-lock.json")))
-        .digest("hex"),
+      expect(beforeSet1Relay(file), file).toEqual(git("show", `${P5_B1_BASE}:${file}`));
+    expect(
+      git("rev-parse", `${SET_1_RELAY_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
+    ).toBe(git("rev-parse", `${P5_B1_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim());
+    expect(set1RelayPredecessorSpecDigest()).toBe(
+      createHash("sha256").update(beforeSet1Relay("spec/f027/spec-lock.json")).digest("hex"),
     );
   });
 
@@ -169,7 +185,7 @@ describe("P5 Package B1 scoped source custody", () => {
       "packages/engine/src/world/integrity.ts",
       "packages/engine/src/hash.ts",
     ])
-      expect(readFileSync(join(ROOT, file)), file).toEqual(git("show", `${P5_B1_BASE}:${file}`));
+      expect(beforeSet1Relay(file), file).toEqual(git("show", `${P5_B1_BASE}:${file}`));
   }, 60_000); // one `git show` per file: a loaded runner must not turn the default 5 s into a false failure
 
   it("the adoption table is still EMPTY and frozen, and adds no allowlist entry", () => {
@@ -256,10 +272,11 @@ describe("P5 Package B1 catalogue chain", () => {
     expect(
       readdirSync(join(ROOT, directory))
         .map((name) => `${directory}/${name}`)
-        .filter((path) => !archived.includes(path)),
-    ).toEqual([P5_B1_MANIFEST]);
+        .filter((path) => !archived.includes(path))
+        .sort(),
+    ).toEqual([P5_B1_MANIFEST, SET_1_RELAY_MANIFEST].sort());
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_B1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

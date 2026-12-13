@@ -14,9 +14,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
-    "eceef22d0045ce18c13e3ff29ea8b1fc0330e06c28d8becb1e278612b94d9973",
+    "f843b26c9ebc37c365ffba24ad8c81684b52b76d3345574b888aa3712b5fcc2a",
   "packages/engine/src/owners/admission.ts":
-    "ce3a0432185d996bda4ee378f5d83e339159dccd3f2c65d5223d92cec768e261",
+    "02a8a387c84f257c1f6ff4d1340dd69ea945b40e5148eeab83defb36acf0bf5f",
   "packages/engine/src/referee/adapter.ts":
     "366444215f6558c8a407407b86a8a2332560e5093640ab30830d116e39a74314",
   "packages/engine/src/referee/admission.ts":
@@ -36,7 +36,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/confirmation.ts":
     "7283bae5d6144fd44f7ea6ec17a3d7e44040745339766e6b72ce274dc8ba16c7",
   "packages/operator/src/index.ts":
-    "0ec8229dea8c12312e529867850cb67d013984f699f3c623af4b970ccc620e2a",
+    "d953989c3c761f0dd4c7d0611fc1381b2d756b532b3cee8d0b3c58279fbfbe55",
   "packages/operator/src/observation.ts":
     "57f526733f7b34d0081b421a194a2828df3b60dd2f4244b22d128b118b0cef01",
   "packages/operator/src/original-pc.ts":
@@ -53,7 +53,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "6ec2d8413006cc72e4f1e40d610602e7e07f4b04a4ae2298e753c84a9b5d53f0",
   "packages/engine/src/referee": "fe497e9047e5477e2dfbe4787a8742c961028dc25e8f5a554ea60bf6e5589c8c",
-  "packages/operator/src": "c87c825ae26ca1593776fb96c86a6bce7f91479d01e31256da930fa63df6ed56",
+  "packages/operator/src": "6adc3a0b72fd76ae3dadc8ab35a902e8520c95f97375a1ee7e020d2b09f8839f",
   "packages/protocol/src": "077f30be43335217e97655b69d48997530e933a016d61993532a1421044d25d5",
 };
 

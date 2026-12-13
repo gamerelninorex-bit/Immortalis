@@ -1,3 +1,4 @@
+import { ACT_ORIGINAL_LOCK_PATH } from "../../tools/check-set-1-relay-lock.ts";
 import {
   ACT_1A1_LINEAGE,
   ACT_1A1_LOWERING,
@@ -32,7 +33,7 @@ describe("M-S exact ratified source and additive registration", () => {
   });
   it("preserves every one of the original 23 sources, seven lowerings and CD1, adding exactly one lineage/lowering", () => {
     const base = json("tests/fixtures/ms-setup-v08/base-spec-lock.json"),
-      head = json("spec/f027/spec-lock.json");
+      head = json(ACT_ORIGINAL_LOCK_PATH);
     expect(head.frozen_sources).toEqual(base.frozen_sources);
     expect(head.frozen_sources).toHaveLength(23);
     expect(head.implementation_authority_addenda).toEqual(base.implementation_authority_addenda);

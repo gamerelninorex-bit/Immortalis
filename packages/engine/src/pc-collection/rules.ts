@@ -4,6 +4,14 @@ import type { SourceRef } from "@immortalis/contracts";
 export const ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 =
   "1ec9c543a6768b20b3f539a3d24be172a94224313b7a05bf834352cbb8006c46";
 
+/** The reviewed SET-1-R1 additive-only successor. Future digests require a new source decision. */
+export const ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256 =
+  "e24054e4dc6258d66dabd35e26c2c83afe6f0f79d0ee720cd97d409a65e24929";
+export const ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT = "+ACT-1A.1-CLOSED-LOCK-PAIR-V1";
+
+export const isAct1A1AdmissionSpecLock = (hash: string | undefined): boolean =>
+  hash === ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 || hash === ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256;
+
 export const PC_COLLECTION_EXECUTION_OBSERVATION_RULE: SourceRef = {
   artifact: "https://app.notion.com/p/42720af901e08193ba4aedc3acc73986",
   native_pin: "2026-11-29T01:11:27.032Z",

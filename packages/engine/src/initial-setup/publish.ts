@@ -1,3 +1,4 @@
+import { relayMethod } from "./relay-receipt.ts";
 import {
   CANON_WRITE_AUTHORITY,
   FACET_WORLD_INITIAL_SETUP,
@@ -36,6 +37,7 @@ import {
 import { INITIAL_SETUP_BASIS, INITIAL_SETUP_SECRECY, initialSetupIdentities } from "./admission.ts";
 import {
   INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE,
+  INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
   INITIAL_SETUP_INPUT_V9_CHRONOLOGY_V2_RULE,
   INITIAL_SETUP_RULES,
   INITIAL_SETUP_SCOPE_RULE,
@@ -126,7 +128,9 @@ export const buildInputGroup = (
     // a record with no chronology at all (a structural-probe Input) is selected exactly as before: the v1 citations
     (input as { chronology?: { format_version?: number } }).chronology?.format_version === 2
       ? route === "MS"
-        ? INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE
+        ? relayMethod(input.author?.method_id) || relayMethod(input.chronology.source?.method_id)
+          ? INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE
+          : INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE
         : INITIAL_SETUP_INPUT_V9_CHRONOLOGY_V2_RULE
       : route === "MS"
         ? INITIAL_SETUP_INPUT_MS_V3_RULE

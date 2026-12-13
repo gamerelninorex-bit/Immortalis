@@ -187,6 +187,7 @@ describe("existing owners, the gateway, the read transport, the referee surface 
         ...NEW_MODULES,
         ...SET_1_STRICT_S1_NEW_OPERATOR_MODULES,
         ...SET_1_STRICT_S2_NEW_OPERATOR_MODULES,
+        "relay-evidence.ts",
         ...ADVANCE_MODULES,
       ].sort(),
     );

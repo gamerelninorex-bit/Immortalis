@@ -36,17 +36,19 @@ describe("the C-1/C-2 clarification is registered additively and bound to the co
   it("appends exactly one lineage row and one lowering row after the four v0.9 rows, leaving those rows' ids and order intact", () => {
     const ids = (k: string) => lock[k].map((r: any) => r.id);
     // the M-S v0.8, ROADBED R3-T25 freight and F-014B A0 clock-origin rows were appended after these (one each, last), so the window moves back by three
-    expect(ids("design_lineage_successors").slice(-7, -4)).toEqual([
+    expect(ids("design_lineage_successors").slice(-8, -5)).toEqual([
       "GM-INITIAL-BOOTSTRAP-V9-LINEAGE",
       "CPAA-C1-F1-INITIAL-COMPLETION-V9-LINEAGE",
       BOOTSTRAP_C1C2_LINEAGE_ID,
     ]);
-    expect(ids("executable_lowerings").slice(-7, -4)).toEqual([
+    expect(ids("executable_lowerings").slice(-8, -5)).toEqual([
       "GM-INITIAL-BOOTSTRAP-V9-LOWERING",
       "CPAA-C1-F1-INITIAL-COMPLETION-V9-LOWERING",
       BOOTSTRAP_C1C2_LOWERING_ID,
     ]);
     // the ratified core lowering still states the companion's literal parser; the amendment is a separate, citing row
+    expect(ids("design_lineage_successors").at(-1)).toBe("SET-1-RELAY-LINEAGE");
+    expect(ids("executable_lowerings").at(-1)).toBe("SET-1-RELAY-LOWERING");
     expect(row("executable_lowerings", BOOTSTRAP_CORE_LOWERING_ID).parser).toBe(
       "INITIAL_LOCALITY_PARSER_V1",
     );

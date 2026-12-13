@@ -1,3 +1,4 @@
+import { beforeSet1Relay } from "../support/set-1-relay-scoped-deltas.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests build and inspect arbitrary owner values */
 // Conformance evidence for ROADBED R3-T25 (BLUE Formal Universal Hard Preflight v6.2): the first-profile institutional freight capability
 // (Foundation F + Integration I) under R2-D18 v1.2.1 / R3-T2 / R3-T17. MECHANISM ONLY: structural and source-faithfulness checks of what was
@@ -5,7 +6,7 @@
 import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { IF6B_SHARED_DELTAS } from "../support/if6b-scoped-delta.ts";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -55,7 +56,6 @@ const FREIGHT_ALL = [
   "packages/contracts/src/freight-profile.ts",
   "packages/testkit/src/freight-fixtures.ts",
 ];
-const sha = (p: string) => createHash("sha256").update(readFileSync(p)).digest("hex");
 
 describe("IA-03 owner exclusivity: existing owners only, no new owner, no Logistics economic request, no stored eligibility", () => {
   it("registers exactly twenty-six kinds, each under an EXISTING owner; the only new facets are World-State's three isolated ones", () => {
@@ -219,7 +219,10 @@ describe("predecessor modules: exactly the recorded scoped deltas, pinned here",
         B2_SCOPED_DELTAS[path] ??
         IF6B_SHARED_DELTAS[path];
       if (later) expect(later.base, path).toBe(pin.head);
-      else expect(sha(path), path).toBe(pin.head);
+      else
+        expect(createHash("sha256").update(beforeSet1Relay(path)).digest("hex"), path).toBe(
+          pin.head,
+        );
       expect(pin.base, path).not.toBe(pin.head);
     }
     // the freight adapters live in their own directory: the predecessor owner directories gained no file

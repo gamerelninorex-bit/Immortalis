@@ -23,8 +23,16 @@ import {
   chronologyCaptureHash,
   chronologyDocumentHash,
   chronologyEvidenceViolation,
+  canonicalEqual,
+  relayMethod,
+  type RelayContext,
   type InitialSetupPolicy,
 } from "@immortalis/engine";
+import {
+  verifySourceProof,
+  type RelayRequestBinding,
+  type RelayVerification,
+} from "./relay-evidence.ts";
 import { consumeConfirmation, requestOperatorConfirmation, subjectOf } from "./confirmation.ts";
 import { ProtectedStore, type ProtectedStoreErrorCode } from "./protected-store.ts";
 import type { OperatorTerminal } from "./terminal.ts";
@@ -78,6 +86,7 @@ export interface EvidenceVerifier {
   readonly tier: "PRODUCTION" | "T1_DOUBLE";
   verifyOriginalMessage(
     claim: SourceProofClaim & { readonly message_hash: string },
+    verification?: RelayVerification,
   ): Promise<boolean>;
 }
 
@@ -164,6 +173,7 @@ export interface CaptureContext {
   readonly store: ChronologyCaptureStore;
   readonly verifier: EvidenceVerifier;
   readonly policy: InitialSetupPolicy;
+  readonly relayRequest?: RelayRequestBinding | undefined;
   /** required only for OPERATOR_CONFIRMED_RECORD_ONLY: the actual operator console */
   readonly terminal?: OperatorTerminal;
 }
@@ -229,6 +239,19 @@ function deriveDocument(
   return ok({ arm: 2, document: doc.data });
 }
 
+export function relayCaptureContext(
+  binding: RelayRequestBinding | undefined,
+  request: CaptureRequestV2,
+): RelayContext | undefined {
+  const derived = deriveDocument(request);
+  if (!binding || !derived.ok || derived.value.arm !== 2) return undefined;
+  return {
+    ...binding,
+    capture_ref: request.capture_ref,
+    chronology_document_hash: chronologyDocumentHash(derived.value.document),
+  };
+}
+
 const sealV1 = (w: Omit<ChronologyCapture, "capture_hash">): ChronologyCapture => ({
   ...w,
   capture_hash: chronologyCaptureHash(w),
@@ -277,6 +300,27 @@ export async function captureStartingChronology(
     );
 
   const document_hash = chronologyDocumentHash(document);
+  const relay = relayMethod(req.source.method_id);
+  const relayContext =
+    relay && ctx.relayRequest && derived.value.arm === 2
+      ? {
+          ...ctx.relayRequest,
+          capture_ref: req.capture_ref,
+          chronology_document_hash: document_hash,
+        }
+      : undefined;
+  if (
+    relay &&
+    (req.grade !== "ORIGINAL_MESSAGE_VERIFIED" ||
+      !relayContext ||
+      !(await verifySourceProof(
+        ctx.verifier,
+        { ...req.source, message_hash: relayContext.original_message_hash },
+        { context: relayContext, role: "CHRONOLOGY_CAPTURE" },
+      )))
+  )
+    return fail("UNRESOLVED_AUTHORITY", "the relay chronology receipt does not verify");
+
   const existing = await ctx.store.all();
   if (!existing.ok) return existing;
   const reusable = existing.value.find(
@@ -284,11 +328,17 @@ export async function captureStartingChronology(
       c.campaign_id === ctx.campaignId &&
       c.document_hash === document_hash &&
       qualifiesChronology(c.grade) &&
-      c.grade === req.grade,
+      c.grade === req.grade &&
+      (relay
+        ? c.format_version === 2 &&
+          c.capture_ref === req.capture_ref &&
+          canonicalEqual(c.source, req.source) &&
+          !chronologyEvidenceViolation(c, ctx.campaignId)
+        : !relayMethod(c.source.method_id)),
   );
   if (reusable) return ok(reusable);
 
-  if (req.grade === "ORIGINAL_MESSAGE_VERIFIED") {
+  if (!relay && req.grade === "ORIGINAL_MESSAGE_VERIFIED") {
     if (req.source.original_message_hash === null)
       return fail(
         "UNRESOLVED_AUTHORITY",
@@ -374,6 +424,7 @@ export async function captureStartingChronology(
 export async function verifyCaptureForIntake(
   ctx: Pick<CaptureContext, "campaignId" | "verifier" | "policy">,
   capture: ChronologyEvidence,
+  relayContext?: RelayContext,
 ): Promise<Result<ChronologyEvidence, ChronologyCaptureErrorCode>> {
   const parsed = ChronologyEvidenceSchema.safeParse(capture);
   if (!parsed.success) return fail("DOCUMENT_INVALID", "the capture violates its strict contract");
@@ -385,11 +436,25 @@ export async function verifyCaptureForIntake(
     );
   const bad = chronologyEvidenceViolation(capture, ctx.campaignId);
   if (bad) return fail("DOCUMENT_INVALID", bad.message);
+  if (
+    relayMethod(capture.source.method_id) &&
+    (capture.grade !== "ORIGINAL_MESSAGE_VERIFIED" ||
+      capture.format_version !== 2 ||
+      !relayContext ||
+      relayContext.campaign_id !== ctx.campaignId ||
+      relayContext.capture_ref !== capture.capture_ref ||
+      relayContext.chronology_document_hash !== capture.document_hash)
+  )
+    return fail("UNRESOLVED_AUTHORITY", "the relay chronology receipt is unbound");
   if (capture.grade === "ORIGINAL_MESSAGE_VERIFIED") {
-    const verified = await ctx.verifier.verifyOriginalMessage({
-      ...capture.source,
-      message_hash: capture.source.original_message_hash!,
-    });
+    const verified = await verifySourceProof(
+      ctx.verifier,
+      {
+        ...capture.source,
+        message_hash: capture.source.original_message_hash!,
+      },
+      relayContext && { context: relayContext, role: "CHRONOLOGY_CAPTURE" },
+    );
     if (!verified)
       return fail("UNRESOLVED_AUTHORITY", "the durable original-message proof does not verify");
   }

@@ -1,3 +1,9 @@
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+import { symlinkSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { ACT_ORIGINAL_LOCK_PATH } from "../../tools/check-set-1-relay-lock.ts";
+import { beforeSet1Relay } from "../support/set-1-relay-scoped-deltas.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests read and tamper with arbitrary lock and citation values */
 // F-027 v1.0 additive executable lowerings of the Active-PC Current-Look premise (31 October 2026, v0.8 carrier, native pin
 // 2026-10-31T06:30:53.024Z): ONE non-executable lineage row and TWO executable lowering rows in the spec lock, the checker's closed tables
@@ -80,13 +86,14 @@ const lineageRow = (): any =>
   lock["design_lineage_successors"].find((r: any) => r.id === LINEAGE_ID);
 
 /** the lock, the register, the gates, the Runtime Contract snapshot and the generated identity, copied; `edit` alters the copied lock */
-function mutate(edit: (l: any) => void): string[] {
+function mutate(edit: (l: any) => void, historical = false): string[] {
   const root = tempDir("immortalis-lock-");
   for (const rel of [
     "spec/f027/spec-lock.json",
     "spec/f027/runtime-contract.md",
     "spec/f027/acceptance-register.yaml",
     "spec/f027/open-gates.yaml",
+    ACT_ORIGINAL_LOCK_PATH,
     "packages/contracts/src/spec-identity.ts",
     "spec/f027/ms-setup-v08-manifest.json",
     // F-014B A0: the checker also holds the lowering row to the code that carries it (the segments, the rules, the single genesis alternate)
@@ -95,12 +102,33 @@ function mutate(edit: (l: any) => void): string[] {
     "packages/engine/src/owners/registry.ts",
   ]) {
     mkdirSync(join(root, rel, ".."), { recursive: true });
-    cpSync(rel, join(root, rel));
+    if (historical) writeFileSync(join(root, rel), beforeSet1Relay(rel));
+    else cpSync(rel, join(root, rel));
   }
   const l = JSON.parse(readFileSync(join(root, "spec/f027/spec-lock.json"), "utf8"));
   edit(l);
   writeFileSync(join(root, "spec/f027/spec-lock.json"), JSON.stringify(l, null, 2) + "\n");
-  return checkSpec(root);
+  if (!historical) return checkSpec(root);
+
+  // Execute the exact checker that governed the retained predecessor, including its legacy exclusions.
+  const toolPath = join(root, "check-spec.ts");
+  writeFileSync(toolPath, beforeSet1Relay("tools/check-spec.ts"));
+  cpSync("tools/gen-spec-identity.ts", join(root, "gen-spec-identity.ts"));
+  symlinkSync(resolve("node_modules"), join(root, "node_modules"), "dir");
+  return JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--experimental-strip-types",
+        "--input-type=module",
+        "-e",
+        "const { checkSpec } = await import(process.argv[1]); console.log(JSON.stringify(checkSpec(process.argv[2])));",
+        pathToFileURL(toolPath).href,
+        root,
+      ],
+      { encoding: "utf8" },
+    ),
+  );
 }
 const has = (errors: string[], text: RegExp) => expect(errors.join("\n")).toMatch(text);
 /**
@@ -147,6 +175,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
       // F-014B A0 CAL-TIME T-1 clock-origin (20 November 2026), appended last
       "CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE",
       ACT_1A1_LINEAGE,
+      "SET-1-RELAY-LINEAGE",
     ]);
     expect(sha(lock["design_lineage_successors"].slice(0, 4))).toBe(
       "194d76ee5c8c50d1475fd0de4d25b54f3e827b16bb1c21ee10a579e05a17fd9d",
@@ -225,6 +254,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "ROADBED-FREIGHT-FI-LOWERING",
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
       ACT_1A1_LOWERING,
+      "SET-1-RELAY-LOWERING",
     ]);
     // the required table lists the unconditional rows; the OPTION_A_V9 rows are checked conditionally on option_a_status
     expect(Object.keys(REQUIRED_EXECUTABLE_LOWERINGS)).toEqual([
@@ -235,6 +265,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "ROADBED-FREIGHT-FI-LOWERING",
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
       ACT_1A1_LOWERING,
+      "SET-1-RELAY-LOWERING",
     ]);
     expect(Object.keys(REQUIRED_DESIGN_LINEAGE)).toEqual([
       ...lock["design_lineage_successors"].slice(0, 6).map((r: any) => r.id),
@@ -242,6 +273,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "ROADBED-FREIGHT-FI-LINEAGE",
       "CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE",
       ACT_1A1_LINEAGE,
+      "SET-1-RELAY-LINEAGE",
     ]);
     expect(sha(rows()[0])).toBe("1ddfb7f3773145f81ef3c2f43759682c444e636c430d428302e2440937ef51f8");
     expect(sha(rows()[1])).toBe("c9b62fd9505a5699c7a763c3b9383396be16212dc831bc96bf035326f49cad1e");
@@ -563,9 +595,9 @@ describe("the checker's closed tables hold the new rows exactly, and refuse each
   it("the OLDER R1 and S1-P1 rows' own does_not is NOT newly checker-locked (RED O-2); their existing expectations are unchanged", () => {
     for (const id of ["R1-STAGE-ONE-V1.1-LOWERING", "S1-P1-WG-LOWERING"]) {
       const o = (x: any) => x.executable_lowerings.find((e: any) => e.id === id);
-      expect(real(mutate((x) => o(x).does_not.pop()))).toEqual([]);
-      expect(real(mutate((x) => o(x).does_not.reverse()))).toEqual([]);
-      expect(real(mutate((x) => o(x).does_not.push("added")))).toEqual([]);
+      expect(real(mutate((x) => o(x).does_not.pop(), true))).toEqual([]);
+      expect(real(mutate((x) => o(x).does_not.reverse(), true))).toEqual([]);
+      expect(real(mutate((x) => o(x).does_not.push("added"), true))).toEqual([]);
       // ... while the expectations they always had still bind
       has(
         mutate((x) => (o(x).native_pin = "2026-01-01T00:00:00.000Z")),
@@ -826,6 +858,8 @@ function lockWithoutV08Rows(): string {
     "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
     ACT_1A1_LINEAGE,
     ACT_1A1_LOWERING,
+    "SET-1-RELAY-LINEAGE",
+    "SET-1-RELAY-LOWERING",
   ]);
   copy["design_lineage_successors"] = copy["design_lineage_successors"].filter(
     (r: any) => r.id !== LINEAGE_ID && !v09.has(r.id),

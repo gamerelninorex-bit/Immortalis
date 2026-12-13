@@ -1,3 +1,13 @@
+import {
+  SET_1_RELAY_BASE,
+  SET_1_RELAY_CATALOGUE,
+  SET_1_RELAY_MANIFEST,
+  SET_1_RELAY_SOURCE_PATHS,
+  SET_1_RELAY_TEST_PATHS,
+  beforeSet1Relay,
+  beforeSet1RelayOrP5B1,
+  set1RelayPredecessorSpecDigest,
+} from "../support/set-1-relay-scoped-deltas.ts";
 // P5 Package A (conformance half) — the strict successor profile source and the original Q13 Population producer pair add no adoption,
 // no activation, no key and no host surface, state what they are not, and their source custody is exactly their declared scope.
 // Behaviour is judged in tests/integration/p5-q13-producer.test.ts and tests/unit/p5-profile-loader.test.ts; the static perimeter in
@@ -8,11 +18,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as engine from "@immortalis/engine";
-import {
-  BUILD_SPEC_IDENTITY,
-  popPcRepresentationKey,
-  popWorkforceScopeKey,
-} from "@immortalis/contracts";
+import { popPcRepresentationKey, popWorkforceScopeKey } from "@immortalis/contracts";
 import {
   GM_WAIT_CATALOGUE_CURRENT_SHA256,
   GM_WAIT_CATALOGUE_RETAINED_SHA256,
@@ -53,12 +59,10 @@ import {
   p5AS3KernelSuccessor,
 } from "../support/p5-a-scoped-deltas.ts";
 import {
-  P5_B1_CATALOGUE,
   P5_B1_MANIFEST,
   P5_B1_NEW_TEST_PATHS,
   P5_B1_PACKAGE_PATHS,
   P5_B1_RETAINED_TEST_PATHS,
-  beforeP5B1,
 } from "../support/p5-b1-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
@@ -455,7 +459,9 @@ describe("P5 Package A scoped source custody", () => {
     ]);
     // Package A's own scope, plus the later P5 Package B1's declared paths (tests/support/p5-b1-scoped-deltas.ts): any other path still fails
     expect([...actual].sort()).toEqual(
-      [...new Set([...P5_A_PACKAGE_PATHS, ...P5_B1_PACKAGE_PATHS])].sort(),
+      [
+        ...new Set([...P5_A_PACKAGE_PATHS, ...P5_B1_PACKAGE_PATHS, ...SET_1_RELAY_SOURCE_PATHS]),
+      ].sort(),
     );
     for (const path of [
       P5_A_PERIMETER_PATH,
@@ -476,7 +482,7 @@ describe("P5 Package A scoped source custody", () => {
     expect(
       [...actual]
         .filter((p) => /^(?:apps\/|packages\/(?:operator|protocol|testkit)\/)/.test(p))
-        .filter((p) => !P5_B1_PACKAGE_PATHS.includes(p)),
+        .filter((p) => !P5_B1_PACKAGE_PATHS.includes(p) && !SET_1_RELAY_SOURCE_PATHS.includes(p)),
     ).toEqual([]);
   });
 
@@ -492,6 +498,7 @@ describe("P5 Package A scoped source custody", () => {
           ...P5_A_NEW_TEST_PATHS,
           ...P5_B1_RETAINED_TEST_PATHS,
           ...P5_B1_NEW_TEST_PATHS,
+          ...SET_1_RELAY_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -508,12 +515,12 @@ describe("P5 Package A scoped source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "tools/check-spec.ts",
     ])
-      expect(beforeP5B1(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
-    expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
-      git("rev-parse", `${P5_A_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
-    );
-    expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(
-      createHash("sha256").update(readFileSync("spec/f027/spec-lock.json")).digest("hex"),
+      expect(beforeSet1RelayOrP5B1(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
+    expect(
+      git("rev-parse", `${SET_1_RELAY_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
+    ).toBe(git("rev-parse", `${P5_A_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim());
+    expect(set1RelayPredecessorSpecDigest()).toBe(
+      createHash("sha256").update(beforeSet1Relay("spec/f027/spec-lock.json")).digest("hex"),
     );
   });
 
@@ -538,7 +545,7 @@ describe("P5 Package A scoped source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "spec/f027/spec-lock.json",
     ])
-      expect(beforeP5B1(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
+      expect(beforeSet1RelayOrP5B1(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
   });
 
   it("S3 kernel successor: the kernel is EXACTLY its base with the one declared initialisation change (three registry-derived constants computed at call time, nonmemoised, no module state), and every earlier slice's pin on the base is untouched", () => {
@@ -601,12 +608,12 @@ describe("P5 Package A scoped source custody", () => {
       "packages/contracts/src/pc-collection.ts",
       "packages/contracts/src/temporal.ts",
     ])
-      expect(readFileSync(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
+      expect(beforeSet1Relay(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
   });
 
   it("edits the shared files only at their declared seams: each is an additive, named insertion and no existing line is removed or reworded", () => {
     const removedLines = (file: string) =>
-      git("diff", "--unified=0", P5_A_BASE, "--", file)
+      git("diff", "--unified=0", P5_A_BASE, SET_1_RELAY_BASE, "--", file)
         .toString("utf8")
         .split("\n")
         .filter((l) => l.startsWith("-") && !l.startsWith("---"));
@@ -649,10 +656,10 @@ describe("P5 Package A scoped source custody", () => {
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path))
         .sort(),
-    ).toEqual([P5_A_MANIFEST, P5_B1_MANIFEST].sort());
+    ).toEqual([P5_A_MANIFEST, P5_B1_MANIFEST, SET_1_RELAY_MANIFEST].sort());
     expect(archived).toContain(`${directory}/${P5_A_PREVIOUS_CATALOGUE}.json`);
     // Package A's rotation is current here until the later Package B1's (tests/support/p5-b1-scoped-deltas.ts), which retains it
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_B1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_A_CATALOGUE);
   });
 });

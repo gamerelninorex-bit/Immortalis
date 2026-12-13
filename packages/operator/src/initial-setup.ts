@@ -19,6 +19,8 @@ import {
   InitialSetupPublisher,
   PRODUCTION_INITIAL_SETUP_POLICY,
   buildProducerInput,
+  chronologyDocumentHash,
+  relayMethod,
   completionViolation,
   derivedScopeVerdict,
   genesisProjection,
@@ -38,6 +40,12 @@ import {
 } from "@immortalis/engine";
 import type { EvidenceVerifier } from "./chronology-capture.ts";
 import { verifyCaptureForIntake } from "./chronology-capture.ts";
+import {
+  authorClaim,
+  relayPairMatches,
+  relayRequestBinding,
+  verifySourceProof,
+} from "./relay-evidence.ts";
 import type { PrivateRunner } from "./initial-runner.ts";
 import type { SetupSendGate } from "./strict-setup-continuity.ts";
 
@@ -83,6 +91,8 @@ export interface IntakeRequest {
   readonly client: string;
   readonly oauth_grant: string;
   readonly authenticated_setup_request_id: string;
+  /** The authenticated transport request reference supplied by trusted startup for relay evidence. */
+  readonly relayRequestRef?: string;
   readonly message: string;
   readonly author: AuthoredEvidence;
   /** either strict arm of the record-only capture; the author check in `intake` is the same for both */
@@ -153,15 +163,26 @@ export class InitialSetupService {
           reason: "AUTHOR_MESSAGE_HASH",
           message: "the proof does not map to this exact message",
         };
-      const verified = await verifier.verifyOriginalMessage({
-        method_id: req.author.method_id,
-        client: req.author.client,
-        oauth_grant: req.author.oauth_grant,
-        request_ref: req.author.request_ref,
-        original_message_hash: req.author.original_message_hash,
-        attestation_hash: req.author.proof_hash,
-        message_hash: messageHash,
-      });
+      const relay =
+        relayMethod(req.author.method_id) || relayMethod(req.chronology.source.method_id);
+      const binding = relay ? relayRequestBinding(campaignId, this.#d.route, req) : undefined;
+      const relayContext =
+        binding &&
+        req.chronology.format_version === 2 &&
+        relayPairMatches(req.author, req.chronology.source)
+          ? {
+              ...binding,
+              capture_ref: req.chronology.capture_ref,
+              chronology_document_hash: chronologyDocumentHash(req.chronology.document),
+            }
+          : undefined;
+      const verified =
+        (!relay || relayContext !== undefined) &&
+        (await verifySourceProof(
+          verifier,
+          authorClaim(req.author, messageHash),
+          relayContext && { context: relayContext, role: "INPUT_AUTHOR" },
+        ));
       if (!verified)
         return {
           status: "UNRESOLVED_AUTHORITY",
@@ -171,6 +192,7 @@ export class InitialSetupService {
       const capture = await verifyCaptureForIntake(
         { campaignId, verifier, policy: this.#policy },
         req.chronology,
+        relayContext,
       );
       if (!capture.ok)
         return {

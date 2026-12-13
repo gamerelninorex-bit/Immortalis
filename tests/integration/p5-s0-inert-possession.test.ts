@@ -1,4 +1,4 @@
-import { P5_B1_CATALOGUE } from "../support/p5-b1-scoped-deltas.ts";
+import { SET_1_RELAY_CATALOGUE } from "../support/set-1-relay-scoped-deltas.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- the witnesses poke at raw groups, manifests, snapshots and journal bytes */
 // P5 S0 WITNESSES. Everything here is a refusal or an identity witness of the DORMANT workshop pickup possession surface. Nothing writes the
 // kind, nothing here is a positive possession, and the one value used (tests/support/p5-s0-possession-fixture.ts) is a NONCANONICAL shape
@@ -523,7 +523,8 @@ describe("S0 checkpoint identity: the verifier segment is additive and the selec
   // the recorded history identities of the two admissions at the S0 base: S0 appends a checkpoint-only segment and rewrites neither
   const CANONICAL_HISTORY =
     "R1-stage-one-v1.1@2026-10-23T09:27:39.157Z+S1-P1@2026-10-23T12:26:49.599Z+GM-INITIAL-BOOTSTRAP-V9@2026-11-01T12:13:53.634Z+C1C2-V0.4@2026-11-03T00:51:23.053Z+INITIAL_LOCALITY_PARSER_V2+INITIAL_LOCALITY_PROVENANCE_V1+MS-SETUP-V08@2026-11-09T00:43:08.394Z+MS_ACTOR_PARSER_V1+ROADBED-FREIGHT-FI@2026-11-13T06:14:52.876Z+S4-INITIAL-LEDGER@2026-11-15T13:54:22.606Z/2026-11-15T14:02:45.229Z+BRIEF@2026-11-17T04:59:46.616Z+POPULATION-STAGE-AUTHORITY-V2+CAL-TIME-T1-CLOCK-ORIGIN@2026-11-18T22:23:26.085Z+MS-V3-CLOCK-STEP-B2-ORIGIN+GM-WAIT-W2-CUSTODY-V1@2026-11-22T17:48:36.869Z";
-  const ACT = "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1";
+  const ACT =
+    "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1+ACT-1A.1-CLOSED-LOCK-PAIR-V1";
   const HEALTH = "+HEALTH-1A-1-G-CHECKPOINT-V1";
 
   it("appends exactly one segment after the health guard's (S1's and S2's own additive segments follow it), and leaves historyVerificationId byte-identical", () => {
@@ -596,7 +597,7 @@ describe("S0 catalogue rotation: histories recorded under the previous catalogue
   it("rotated the current catalogue once, to the one S0 names, and keeps every retained manifest (later P5 and SET-1 rotations follow)", () => {
     expect(P5_S0_PREVIOUS_CATALOGUE).not.toBe(P5_S0_CATALOGUE);
     // S0's catalogue is retained and byte-identical; the latest rotation (SET-1 strict setup S2's) is the current one, and S2's and SET-1's are retained
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_B1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
     const retained = readdirSync("packages/engine/gm-wait-catalogue/manifests");
     expect(retained).toContain(`${P5_S2_CATALOGUE}.json`);
     expect(retained).toContain(`${SET_1_STRICT_S1_CATALOGUE}.json`);

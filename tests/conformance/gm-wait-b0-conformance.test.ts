@@ -1,3 +1,8 @@
+import {
+  SET_1_RELAY_BASE,
+  SET_1_RELAY_CHANGED_SOURCE_PATHS,
+  SET_1_RELAY_NEW_SOURCE_PATHS,
+} from "../support/set-1-relay-scoped-deltas.ts";
 // B0-70..B0-72 — scope, import and labelling conformance for F-014B package B0 (docs/f014b/b0-gm-request-contract.md §5.1, §6, §7).
 //
 // T1 mechanism component (BLUE v0.3 §4): strict request/refusal contract only; no B1 positive, no T0 PASS, no production capability; F-014B LC closures unchanged.
@@ -313,6 +318,7 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
           ...SET_1_STRICT_S2_NEW_SOURCE_PATHS,
           // P5 Package B1: the isolated, manual-only release-key initializer and its explicit-confirmation command (operator package, new files only)
           ...P5_B1_NEW_SOURCE_PATHS,
+          ...SET_1_RELAY_NEW_SOURCE_PATHS,
         ].filter((p) => p.startsWith(`${tree}/`));
         expect(tracked, `${tree} file list`).toEqual([...atBase, ...added].sort());
       }
@@ -335,7 +341,9 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         // diff scope: lines added and deleted against the base, nothing renamed, nothing binary
         const successor = SET_1_STRICT_S2_CHANGED_SOURCE_PATHS.includes(path)
           ? [SET_1_STRICT_S2_BASE]
-          : [];
+          : SET_1_RELAY_CHANGED_SOURCE_PATHS.includes(path)
+            ? [SET_1_RELAY_BASE]
+            : [];
         const stat = lines(git("diff", "--numstat", BASE, ...successor, "--", path)).map((l) =>
           l.split("\t"),
         );

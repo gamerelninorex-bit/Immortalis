@@ -1,4 +1,5 @@
-import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../pc-collection/rules.ts";
+import { relayGroupViolation } from "../initial-setup/relay-receipt.ts";
+import { isAct1A1AdmissionSpecLock } from "../pc-collection/rules.ts";
 import {
   CANON_WRITE_AUTHORITY,
   CommitGroupSchema,
@@ -868,6 +869,8 @@ export class CampaignCore {
     }
     const group = parsed.data;
     const state = this.#state;
+    const relay = relayGroupViolation(group, state.campaign_id, this.#params.admission);
+    if (relay) return { ok: false, error: relay };
     const digest = groupSha256(group);
     const actsUnderDevelopmentAuthority = group.writes.some(
       (w) =>
@@ -880,7 +883,7 @@ export class CampaignCore {
           "AUTHORITY_DENIED",
           "an ACT-1A.1 publication requires its authenticated witness",
         );
-      if (this.#params.specLockSha256 !== ACT_1A1_ADMISSION_SPEC_LOCK_SHA256)
+      if (!isAct1A1AdmissionSpecLock(this.#params.specLockSha256))
         return fail("AUTHORITY_DENIED", "an ACT-1A.1 publication requires its adopted source lock");
     }
 
@@ -928,6 +931,8 @@ export class CampaignCore {
     if (this.lookupReceipt(entry.group.intent_id) || this.lookupGroupById(entry.group.group_id)) {
       return mismatch("duplicate intent or group identity");
     }
+    const relay = relayGroupViolation(entry.group, this.#state.campaign_id, this.#params.admission);
+    if (relay) return mismatch(`entry is not a valid transition: ${relay.code}`);
     const rejection = this.#validate(this.#state, entry.group, false);
     if (rejection) return mismatch(`entry is not a valid transition: ${rejection.code}`);
     const historical = this.#params.admission?.verifyHistorical;

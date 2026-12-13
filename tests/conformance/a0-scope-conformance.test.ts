@@ -1,3 +1,4 @@
+import { INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE } from "@immortalis/engine";
 // F-014B A0 (CAL-TIME T-1 clock-origin T1 mechanism) — SCOPE. This slice changed exactly the files its table records, nothing it is forbidden to
 // touch moved, the accepted source-lock artifacts are the immutable bytes BLUE passed, every pin edit corresponds to a real byte change, and
 // the registry, rules and sunset row are exactly what the lock declares. MECHANISM ONLY: no behaviour is judged here (the A0-T00..T17 tests do).
@@ -421,6 +422,7 @@ describe("the registry, rules and sunset row are exactly what the lock declares"
       INITIAL_SETUP_INPUT_MS_V3_RULE,
       INITIAL_SETUP_INPUT_V9_CHRONOLOGY_V2_RULE,
       INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE,
+      INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
     ]);
     const base = {
       format: "immortalis-initial-setup-input",
