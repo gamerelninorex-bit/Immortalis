@@ -1175,12 +1175,13 @@ it.each([
             error: { message: "entry fails historical verification: REFERENCE_INVALID" },
           });
         }
-        const { entry_sha256: _originalHash, ...body } = record;
         const wrongBasis = {
-          ...body,
+          revision: record.revision,
+          prev_sha256: record.prev_sha256,
+          group: record.group,
           receipt: {
-            ...body.receipt,
-            basis: { ...body.receipt.basis, spec_lock_sha256: "0".repeat(64) },
+            ...record.receipt,
+            basis: { ...record.receipt.basis, spec_lock_sha256: "0".repeat(64) },
           },
         };
         expect(replay.replay({ ...wrongBasis, entry_sha256: entryHash(wrongBasis) })).toMatchObject(
