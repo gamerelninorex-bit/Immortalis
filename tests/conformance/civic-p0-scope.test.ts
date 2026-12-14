@@ -30,21 +30,27 @@ const codeOf = (path: string) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 
+/**
+ * The change set is what the tracked tree holds against the base: exactly what a pull request carries, judged by content. File modes are
+ * ignored (`core.fileMode=false`, as the other scope guards do): `pnpm install` marks the operator `*-bin.ts` entry shims executable in a CI
+ * work tree, which `git diff` would otherwise report as twelve changed files that this change did not touch. Untracked files are not part of a
+ * pull request and are not read.
+ */
+const changeSet = () =>
+  git("-c", "core.fileMode=false", "diff", "--name-only", "--no-renames", CIVIC_P0_BASE)
+    .split("\n")
+    .filter(Boolean)
+    .sort();
+
 describe("the changed set", () => {
   it("is exactly the declared production and test scope", () => {
-    const changed = git("diff", "--name-only", CIVIC_P0_BASE).split("\n").filter(Boolean);
-    const untracked = git("ls-files", "--others", "--exclude-standard").split("\n").filter(Boolean);
-    const present = [...new Set([...changed, ...untracked])].sort();
     // the retained and new tests include this file itself
     expect(CIVIC_P0_TEST_PATHS).toContain("tests/conformance/civic-p0-scope.test.ts");
-    expect(present).toEqual([...CIVIC_P0_SOURCE_PATHS, ...CIVIC_P0_TEST_PATHS].sort());
+    expect(changeSet()).toEqual([...CIVIC_P0_SOURCE_PATHS, ...CIVIC_P0_TEST_PATHS].sort());
   });
 
   it("touches no operator, protocol, host, deployment, workflow, dependency or app surface", () => {
-    const present = [
-      ...git("diff", "--name-only", CIVIC_P0_BASE).split("\n"),
-      ...git("ls-files", "--others", "--exclude-standard").split("\n"),
-    ].filter(Boolean);
+    const present = changeSet();
     const forbidden =
       /^(apps\/|\.github\/|packages\/(operator|protocol|host|server|cli|shell)[^/]*\/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig|Dockerfile|deploy|infra\/|\.nvmrc$|IMPLEMENTATION_CHARTER|CONTRIBUTING)/;
     expect(present.filter((path) => forbidden.test(path))).toEqual([]);
@@ -57,7 +63,16 @@ describe("the changed set", () => {
 
   it("edits existing production files additively, with the deletions of each pinned", () => {
     const stat = Object.fromEntries(
-      git("diff", "--numstat", CIVIC_P0_BASE, "--", ...CIVIC_P0_CHANGED_SOURCE_PATHS)
+      git(
+        "-c",
+        "core.fileMode=false",
+        "diff",
+        "--numstat",
+        "--no-renames",
+        CIVIC_P0_BASE,
+        "--",
+        ...CIVIC_P0_CHANGED_SOURCE_PATHS,
+      )
         .split("\n")
         .filter(Boolean)
         .map((line) => {
@@ -105,7 +120,15 @@ describe("the Named-Actor tree", () => {
       if (!file.endsWith("/admission.ts") && !file.endsWith("/integrity.ts"))
         expect(readFileSync(file, "utf8"), file).toBe(atBase(file));
     const added = (file: string) => {
-      const diff = git("diff", "--unified=0", CIVIC_P0_BASE, "--", file)
+      const diff = git(
+        "-c",
+        "core.fileMode=false",
+        "diff",
+        "--unified=0",
+        CIVIC_P0_BASE,
+        "--",
+        file,
+      )
         .split("\n")
         .filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---)/.test(line));
       expect(
