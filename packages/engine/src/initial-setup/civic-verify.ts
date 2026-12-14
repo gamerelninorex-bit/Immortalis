@@ -21,10 +21,13 @@ import {
   CivicInitialCompetenceSchema,
   CivicInitialProfileSchema,
   InitialLocalityCompletionSchema,
+  InitialSetupInputSchema,
   NamedActorExistenceBasisSchema,
   PLAYER_CHARACTER_BINDING_KEY,
   PlayerCharacterBindingSchema,
+  TEMPORAL_ORIGIN_KEY,
   TEMPORAL_STATE_KEY,
+  TemporalOriginSchema,
   TemporalStateSchema,
   WorldProfileSchema,
   actorCapabilityBasisKey,
@@ -32,6 +35,7 @@ import {
   actorSetupPlacementKey,
   civicInitialCompetenceKey,
   civicInitialProfileKey,
+  deriveTemporalOrigin,
   gipInstitutionIdentityKey,
   gipOfficeAuthorityLocusKey,
   gipScopeBindingKey,
@@ -49,8 +53,10 @@ import {
   type CivicPin,
   type CivicSpan,
   type CommitGroup,
+  type InitialLocalityCompletion,
   type OwnerFact,
 } from "@immortalis/contracts";
+import type { CanonicalTime } from "@immortalis/contracts";
 import { actorBoundaryViolation } from "../actor/derive.ts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import type { CampaignStore } from "../persistence/store.ts";
@@ -202,6 +208,8 @@ interface Verified {
   readonly world: string;
   readonly locus: string;
   readonly keys: ReturnType<typeof baseKeys>;
+  /** The ORIGINAL cut: the committed Temporal origin witness of this very Completion and its own Input, re-derived (never trusted). */
+  readonly origin: CanonicalTime;
   readonly seedAspect: (span: CivicSpan) => string | null;
   readonly spanText: (spans: readonly CivicSpan[]) => string | null;
 }
@@ -214,11 +222,49 @@ function baseKeys(body: Body) {
     binding: PLAYER_CHARACTER_BINDING_KEY,
     locus: worldLocusKey(body.world_id, body.locus_id),
     time: TEMPORAL_STATE_KEY,
+    origin: TEMPORAL_ORIGIN_KEY,
     placement: actorSetupPlacementKey(body.actor_id),
     presence: actorPhysicalPresenceKey(body.actor_id),
     custody: worldPcLocusCustodyKey(body.active_pc_id),
     closure: worldSetupClosureKey(body.world_id),
   } as const;
+}
+
+/**
+ * The original initial cut (lowering section 4: "source/identity/cut must be exact original admitted setup"). It is the sealed Temporal
+ * origin witness the strict setup committed at genesis, and it is accepted only when it equals the origin that THIS Completion and its
+ * own Input (and that Input's v2 captured chronology) imply: the very derivation the MS B2 prefix and the historical verifiers apply, so
+ * no caller-supplied value can enter. Whether the clock is still at that cut is a separate, live-only question (the P1/P2 rules below).
+ */
+function originalCutOf(
+  state: CampaignState,
+  completion: OwnerFact,
+  done: InitialLocalityCompletion,
+): CanonicalTime | Rejection {
+  const witness = state.facts.get(TEMPORAL_ORIGIN_KEY);
+  const parsed = TemporalOriginSchema.safeParse(witness?.value);
+  if (!witness || witness.version !== 1 || !parsed.success)
+    return reject(
+      "PREREQUISITE_MISSING",
+      "the original Temporal origin witness is not committed; a civic source cannot precede a captured-chronology strict setup",
+      { key: TEMPORAL_ORIGIN_KEY },
+    );
+  const inputFact = state.facts.get(done.input.fact_key);
+  const input =
+    inputFact && inputFact.version === done.input.version
+      ? InitialSetupInputSchema.safeParse(inputFact.value)
+      : null;
+  if (!inputFact || !input?.success)
+    return ref("the Completion's own Input is not committed at its pinned version");
+  const expected = deriveTemporalOrigin(
+    state.campaign_id,
+    input.data,
+    { fact_key: completion.key, version: completion.version },
+    { fact_key: inputFact.key, version: inputFact.version },
+  );
+  if (!expected || !canonicalEqual(parsed.data, expected))
+    return ref("the Temporal origin witness is not the origin of this Completion and its Input");
+  return expected.origin;
 }
 
 function verifyBody(body: Body, state: CampaignState, slotKey: string): Verified | Rejection {
@@ -298,6 +344,8 @@ function verifyBody(body: Body, state: CampaignState, slotKey: string): Verified
   // Exactly one source leaf: the Completion selected exactly the one steward (lowering section 2).
   if (done.data.selection.actors.constraints.length !== 1)
     return ref("the original Completion does not select exactly one actor leaf");
+  const origin = originalCutOf(state, completion, done.data);
+  if ("code" in origin) return origin;
   if (sha256Canonical(body.declaration) !== body.declaration_sha256)
     return bad("the declaration hash is not the canonical declaration");
 
@@ -321,6 +369,7 @@ function verifyBody(body: Body, state: CampaignState, slotKey: string): Verified
     world: body.world_id,
     locus: body.locus_id,
     keys,
+    origin,
     seedAspect: (span) => {
       const m = ISC_PATH.exec(span.field_path);
       return m ? (aspects[Number(m[1])] ?? null) : null;
@@ -499,6 +548,12 @@ export const civicTimeOf = (state: CampaignState) => {
   return parsed.success ? parsed.data.canonical_time : null;
 };
 
+/** The origin coordinate a builder stamps as the initial cut (null: no origin witness). The verifier re-derives and compares it, never trusts it. */
+export const civicOriginCutOf = (state: CampaignState): CanonicalTime | null => {
+  const parsed = TemporalOriginSchema.safeParse(state.facts.get(TEMPORAL_ORIGIN_KEY)?.value);
+  return parsed.success ? parsed.data.origin : null;
+};
+
 // ---------------------------------------------------------------------------------------------
 // P1 and P2
 // ---------------------------------------------------------------------------------------------
@@ -514,6 +569,7 @@ const setupReadKeys = (body: Body): string[] => {
     k.binding,
     k.locus,
     k.time,
+    k.origin,
     k.placement,
     k.presence,
     k.custody,
@@ -583,10 +639,16 @@ function profileViolation(
     !canonicalEqual(p.capability_dependency, body.declaration.capability_dependency)
   )
     return bad("the civic profile does not repeat its signed source exactly");
+  if (!canonicalEqual(p.initial_cut, v.origin))
+    return ref(
+      "the civic profile's initial cut is not the original Temporal origin of the accepted setup",
+    );
   if (!retained) {
     const now = civicTimeOf(state);
-    if (!now || !canonicalEqual(p.initial_cut, now))
-      return ref("the civic profile is the original initial cut: the clock has not been advanced");
+    if (!now || !canonicalEqual(now, v.origin))
+      return ref(
+        "the clock has advanced since the original setup: the civic profile can only be initialized at the original cut",
+      );
   }
   const reads = civicProfileReadKeys(body);
   return retained
@@ -671,11 +733,15 @@ function competenceViolation(
     !canonicalEqual(pb.actor_existence, body.actor_existence)
   )
     return ref("the competence and the profile do not bind one original setup and one initial cut");
+  if (!canonicalEqual(c.initial_cut, v.origin))
+    return ref(
+      "the civic competence's initial cut is not the original Temporal origin of the accepted setup",
+    );
   if (!retained) {
     const now = civicTimeOf(state);
-    if (!now || !canonicalEqual(c.initial_cut, now))
+    if (!now || !canonicalEqual(now, v.origin))
       return ref(
-        "the civic competence is the original initial cut: the clock has not been advanced",
+        "the clock has advanced since the original setup: the civic competence can only be initialized at the original cut",
       );
   }
   const reads = civicCompetenceReadKeys(c, body);

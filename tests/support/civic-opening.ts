@@ -13,16 +13,29 @@ import {
   sha256Bytes,
   type CivicSourceView,
 } from "@immortalis/engine";
-import { bindHost, MsActorRunner, PrivateRunner } from "@immortalis/operator";
 import {
+  bindHost,
+  MsActorRunner,
+  pendingTasks,
+  PrivateRunner,
+  readTask,
+  secretPath,
+  submitDecision,
+} from "@immortalis/operator";
+import {
+  CIVIC_CAMPAIGN_ID,
+  CIVIC_LOCUS_ID,
+  CIVIC_PC_ID,
+  CIVIC_PC_WORDS,
   CIVIC_SEED_LEAF,
+  CIVIC_WORLD_ID,
   FIXTURE_SETUP_MESSAGE,
   FixtureCivicSourceCustody,
   FixtureEvidenceVerifier,
   FixtureRelayReceiptCustody,
   ScriptedIsolatedDriver,
   SYNTH_EXTENSION,
-  applyCivicSeed,
+  civicSetupDocument,
   delegatedSelection,
   delegatingScope,
   fixtureCivicSigner,
@@ -42,19 +55,56 @@ import {
   type StrictOpeningReview,
   type StrictSetupRequest,
 } from "../../packages/operator/src/strict-setup-conductor.ts";
-import {
-  freshDirs,
-  LOCALITY_CAMPAIGN,
-  LOCUS_ID,
-  setupDoc,
-  WORLD_ID,
-  writeSetup,
-} from "./locality.ts";
-import { PC_WORDS, redScene } from "./observation.ts";
-import { HOST_ID, PC_ID, startScriptedHost, WORDS } from "./original-pc.ts";
-import { observationPolicy } from "./observation.ts";
+import { freshDirs, writeSetup } from "./locality.ts";
+import { HOST_ID, plainPolicy } from "./original-pc.ts";
 import { must } from "./temporal.ts";
 import { tempDir } from "./tmp.ts";
+
+/**
+ * The scripted referee host (PLUMBING ONLY, exactly the shared helper's loop and the same ordinary answers), addressed to THIS campaign:
+ * the shared helper is fixed to the other fixture's campaign id, so a civic campaign of its own id needs its own host. It speaks the real
+ * file exchange with the real host secret and proves nothing about whether any AI understood any sentence.
+ */
+function startCivicHost(dirs: { readonly operatorDir: string }) {
+  const p = {
+    stateDir: dirs.operatorDir,
+    campaignId: CIVIC_CAMPAIGN_ID,
+    operatorUid: process.getuid!(),
+  };
+  let stopped = false;
+  const answered: string[] = [];
+  const loop = (async () => {
+    while (!stopped) {
+      try {
+        for (const t of await pendingTasks(p)) {
+          const task = await readTask(p, t.task_id);
+          if (!task.ok) continue;
+          const answer = plainPolicy(task.value.document);
+          if (answer === null) continue;
+          const secret = readFileSync(secretPath(p, HOST_ID), "utf8").trim();
+          const w = await submitDecision(p, {
+            host_id: HOST_ID,
+            secret,
+            task_id: t.task_id,
+            claimed_model: "scripted-test-policy (NOT an AI)",
+            answer,
+          });
+          if (w.ok) answered.push(t.task_id);
+        }
+      } catch {
+        // a directory that does not exist yet
+      }
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  })();
+  return {
+    answered,
+    stop: async () => {
+      stopped = true;
+      await loop;
+    },
+  };
+}
 
 /**
  * ACT-1B / CIVIC-1A P0 opening harness: the REAL strict original setup (relay-trusted T1, the authored civic seed through the actual V9
@@ -96,8 +146,8 @@ export async function civicOpening(
     };
   });
   const verifier = new FixtureEvidenceVerifier();
-  const signer = fixtureRelaySigner(LOCALITY_CAMPAIGN);
-  const civicSigner = options.civicSigner ?? fixtureCivicSigner(LOCALITY_CAMPAIGN);
+  const signer = fixtureRelaySigner(CIVIC_CAMPAIGN_ID);
+  const civicSigner = options.civicSigner ?? fixtureCivicSigner(CIVIC_CAMPAIGN_ID);
   let retained: readonly (readonly [string, string])[] = [];
   let civicRetained: readonly (readonly [string, string])[] = [];
   const enrol = () =>
@@ -125,30 +175,28 @@ export async function civicOpening(
         }),
       },
     });
-  const message = `${FIXTURE_SETUP_MESSAGE} ${PC_WORDS.presence}`;
+  const message = `${FIXTURE_SETUP_MESSAGE} ${CIVIC_PC_WORDS.presence}`;
   let author = verifier.authoredEvidence({ message, request_ref: "fixture:civic-original-source" });
   const approvals = vi.fn<StrictSetupRequest["locality"]["review"]>(async ({ verb, subject }) =>
     issueReviewEvidence(verb, subject),
   );
-  const setting = setupDoc();
-  redScene()(setting);
-  applyCivicSeed(setting);
+  const setting = civicSetupDocument();
   let request: StrictSetupRequest = {
     campaignDir: dirs.campaignDir,
-    campaignId: LOCALITY_CAMPAIGN,
+    campaignId: CIVIC_CAMPAIGN_ID,
     locality: { setupFile: writeSetup(setting), review: approvals },
     character: {
-      pcId: PC_ID,
-      worldId: WORLD_ID,
-      locusId: LOCUS_ID,
+      pcId: CIVIC_PC_ID,
+      worldId: CIVIC_WORLD_ID,
+      locusId: CIVIC_LOCUS_ID,
       draft: {
-        identity: WORDS.identityFinal,
-        contact: { kind: "CONTACT_ANCHOR", surfaces: [WORDS.contact] },
-        embodiment: PC_WORDS.embodiment,
-        continuity: WORDS.continuity,
+        identity: CIVIC_PC_WORDS.identity,
+        contact: { kind: "CONTACT_ANCHOR", surfaces: [CIVIC_PC_WORDS.contact] },
+        embodiment: CIVIC_PC_WORDS.embodiment,
+        continuity: CIVIC_PC_WORDS.continuity,
         exceptions: [],
         open: [],
-        possessions: [WORDS.possession],
+        possessions: [CIVIC_PC_WORDS.possession],
       },
       review: approvals,
     },
@@ -177,7 +225,7 @@ export async function civicOpening(
   {
     const original = { ...request.original, relayRequestRef: author.request_ref };
     const context = relayCaptureContext(
-      relayRequestBinding(LOCALITY_CAMPAIGN, "MS", original),
+      relayRequestBinding(CIVIC_CAMPAIGN_ID, "MS", original),
       original.chronology,
     );
     if (!context) throw new Error("missing fixture relay context");
@@ -206,10 +254,10 @@ export async function civicOpening(
   const source = {
     author,
     campaignId,
-    pcId: PC_ID,
-    worldId: WORLD_ID,
-    locusId: LOCUS_ID,
-    presence: PC_WORDS.presence,
+    pcId: CIVIC_PC_ID,
+    worldId: CIVIC_WORLD_ID,
+    locusId: CIVIC_LOCUS_ID,
+    presence: CIVIC_PC_WORDS.presence,
   };
   let enrolled: Parameters<typeof fixtureMsRelayAdmission>[0] | undefined;
   /** The civic receipt view of the CURRENT custody: rebuilt at every create and open, so a reopen sees newly signed sources. */
@@ -253,15 +301,10 @@ export async function civicOpening(
       campaignId,
       hostId: HOST_ID,
       operatorUid: process.getuid!(),
-      operations: [
-        "I002_CLASSIFY",
-        "IR_NATIVE_COMPATIBILITY",
-        "IR_PHYSICAL_PLACEMENT",
-        "F014D_DIRECT_PERCEPTION",
-      ],
+      operations: ["I002_CLASSIFY", "IR_NATIVE_COMPATIBILITY", "IR_PHYSICAL_PLACEMENT"],
     }),
   );
-  const host = startScriptedHost(dirs, observationPolicy());
+  const host = startCivicHost(dirs);
   let startedStatus = "";
   try {
     const started = await enrol().start(request);

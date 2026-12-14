@@ -10,6 +10,7 @@ import {
   CivicActorSourceEnvelopeSchema,
   CivicInitialCompetenceSchema,
   CivicInitialProfileSchema,
+  PLAYER_CHARACTER_BINDING_KEY,
   actorCapabilityBasisKey,
   actorCapabilityKey,
   civicInitialCompetenceKey,
@@ -17,6 +18,9 @@ import {
   gipInstitutionIdentityKey,
   gipOfficeAuthorityLocusKey,
   gipScopeBindingKey,
+  pcExistenceContractKey,
+  worldLocusKey,
+  worldPcLocusCustodyKey,
   worldProfileKey,
 } from "@immortalis/contracts";
 import {
@@ -30,6 +34,16 @@ import {
   type CivicP0Step,
 } from "@immortalis/engine";
 import {
+  CIVIC_CANON,
+  CIVIC_CAMPAIGN_ID,
+  CIVIC_LOCUS_DESIGNATION,
+  CIVIC_LOCUS_ID,
+  CIVIC_PC_ID,
+  CIVIC_PC_WORDS,
+  CIVIC_SOURCE_ACCESS,
+  CIVIC_SOURCE_KEY,
+  CIVIC_SOURCE_STATEMENT,
+  CIVIC_WORLD_ID,
   CIVIC_SEED_BIOGRAPHY,
   CIVIC_SEED_CHARTER,
   CIVIC_SEED_LEAF,
@@ -37,6 +51,9 @@ import {
   authorCivicSources,
 } from "@immortalis/testkit";
 import { civicOpening, type CivicOpening } from "../support/civic-opening.ts";
+
+/** A fact of the civic owner surfaces: the profile, the competence or any GIP foundation (the clearing's own ids are not civic facts). */
+const CIVIC_OWNER_FACT = /^(?:actor\/[^/]+\/civic-initial-profile\/v1|gip\/.*)$/;
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -102,7 +119,92 @@ describe("ACT-1B / CIVIC-1A P0: strict setup with the authored seed", () => {
       expect(authored.actorBody.active_pc_id).toBe(authored.pc);
       expect(authored.gipBody.actor_id).toBe(authored.actorBody.actor_id);
       // no civic fact exists before the conductor runs, and the capability key is absent
-      expect(campaign.store.listFacts().some((x) => x.key.includes("civic-"))).toBe(false);
+      expect(campaign.store.listFacts().some((x) => CIVIC_OWNER_FACT.test(x.key))).toBe(false);
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+
+  it("the accepted original setup reads back as ONE coherent woodlot clearing: canon, locus, finite source, visitor and steward agree, and no other fixture world remains", async () => {
+    const f = await civicOpening();
+    try {
+      const { campaign, authored } = await sourced(f);
+      const store = campaign.store;
+      const text = (value: unknown) => JSON.stringify(value);
+      expect(store.head().campaign_id).toBe(CIVIC_CAMPAIGN_ID);
+      // world: the exact canon, premise and the two ratified constraints, in order
+      const world = store.getFact(worldProfileKey(CIVIC_WORLD_ID))!.value as {
+        world_id: string;
+        premise: string;
+        reference_causal_basis: { mode: string; established_canon: string };
+        insertion_supporting_constraints: { aspect: string; statement: string }[];
+      };
+      expect(world.world_id).toBe(CIVIC_WORLD_ID);
+      expect(world.premise).toBe(CIVIC_SEED_PREMISE);
+      expect(world.reference_causal_basis).toEqual({
+        mode: "ORIGINAL",
+        established_canon: CIVIC_CANON,
+      });
+      expect(world.insertion_supporting_constraints.map((c) => c.statement)).toEqual([
+        CIVIC_SEED_CHARTER,
+        CIVIC_SEED_BIOGRAPHY,
+      ]);
+      // locus: the clearing itself, with nothing else authored into it
+      const locus = store.getFact(worldLocusKey(CIVIC_WORLD_ID, CIVIC_LOCUS_ID))!.value as {
+        designation: string;
+        constraints: unknown[];
+      };
+      expect(locus.designation).toBe(CIVIC_LOCUS_DESIGNATION);
+      expect(locus.constraints).toEqual([]);
+      // the ONE finite source: the stacked firewood at that clearing, exactly as authored, under its own source key
+      const sources = store
+        .listFacts()
+        .filter((fact) => (fact.value as { source_key?: string }).source_key === CIVIC_SOURCE_KEY);
+      expect(sources.map((fact) => fact.key)).toEqual([
+        `world/${CIVIC_WORLD_ID}/source/${CIVIC_SOURCE_KEY}`,
+      ]);
+      expect(sources[0]!.value).toMatchObject({
+        material_class: "split-firewood",
+        dimension: "ground-surface",
+        depth: "EXACT_FINITE",
+        recoverable: { amount: 40, unit: "length" },
+        access_facts: [{ ...CIVIC_SOURCE_ACCESS }],
+        establishment: {
+          kind: "INITIAL_SETTING_FACT",
+          quantity: { amount: 40, unit: "length" },
+          statement: CIVIC_SOURCE_STATEMENT,
+        },
+        locality: {
+          locus: {
+            entity_id: CIVIC_LOCUS_ID,
+            fact_key: worldLocusKey(CIVIC_WORLD_ID, CIVIC_LOCUS_ID),
+          },
+          world: { entity_id: CIVIC_WORLD_ID, fact_key: worldProfileKey(CIVIC_WORLD_ID) },
+        },
+      });
+      // the visitor B: the operative PC of the accepted original, present at THIS clearing in the player's own words
+      const binding = store.getFact(PLAYER_CHARACTER_BINDING_KEY)!.value as {
+        active_pc: { entity_id: string };
+      };
+      expect(binding.active_pc.entity_id).toBe(CIVIC_PC_ID);
+      expect(authored.pc).toBe(CIVIC_PC_ID);
+      const contract = text(store.getFact(pcExistenceContractKey(CIVIC_PC_ID))!.value);
+      expect(contract).toContain(CIVIC_PC_WORDS.identity);
+      expect(contract).toContain(CIVIC_PC_WORDS.possession);
+      expect(text(store.getFact(worldPcLocusCustodyKey(CIVIC_PC_ID))!.value)).toContain(
+        CIVIC_LOCUS_ID,
+      );
+      // the steward A: derived from the Completion that selected exactly the one steward leaf at this clearing
+      expect(authored.completion.value).toMatchObject({
+        world_id: CIVIC_WORLD_ID,
+        locus_id: CIVIC_LOCUS_ID,
+        selection: { actors: { constraints: [CIVIC_SEED_LEAF] } },
+      });
+      // nothing of the other fixtures' world (the salt marsh, its tides and pans, the stone alcove, the salt-raker) survives anywhere
+      const stray = /salt|marsh|tide|ashfall|alcove|raker|\bpans?\b|maren|voss/i;
+      for (const fact of store.listFacts()) expect(text(fact.value), fact.key).not.toMatch(stray);
+      for (const key of store.listFacts().map((fact) => fact.key)) expect(key).not.toMatch(stray);
       await campaign.close();
     } finally {
       await f.host.stop();

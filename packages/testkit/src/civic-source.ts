@@ -59,15 +59,68 @@ export const CIVIC_SEED_BIOGRAPHY =
 /** The single actor leaf, `selection.actors.constraints[0]` (lowering section 2). */
 export const CIVIC_SEED_LEAF = "One existing steward of civic-v1-steward at this clearing.";
 
-/** Replace the generic premise and append the two constraints, in order, before accepted world establishment. */
-export function applyCivicSeed(doc: {
-  world: { premise: string; insertion_supporting_constraints: unknown[] };
-}): void {
-  doc.world.premise = CIVIC_SEED_PREMISE;
-  doc.world.insertion_supporting_constraints.push(
-    { aspect: CIVIC_P0_CHARTER_ASPECT, statement: CIVIC_SEED_CHARTER },
-    { aspect: CIVIC_P0_BIOGRAPHY_ASPECT, statement: CIVIC_SEED_BIOGRAPHY },
-  );
+/** The civic fixture's own identities: an invented woodlot clearing, nothing of any other fixture world. */
+export const CIVIC_CAMPAIGN_ID = "campaign-civic-clearing";
+export const CIVIC_WORLD_ID = "world-civic-clearing";
+export const CIVIC_LOCUS_ID = "locus-civic-clearing";
+export const CIVIC_PC_ID = "pc-civic-visitor";
+export const CIVIC_SOURCE_KEY = "src-civic-firewood-1";
+export const CIVIC_LOCUS_DESIGNATION = "The woodlot clearing";
+export const CIVIC_CANON =
+  "The woodlot clearing is an invented place; its trees, deadfall and stacked firewood are as authored here.";
+export const CIVIC_SOURCE_STATEMENT =
+  "Forty lengths of split firewood are stacked at the edge of the clearing.";
+export const CIVIC_SOURCE_ACCESS = {
+  aspect: "reach",
+  statement: "Every stacked length can be reached on foot across the clearing floor.",
+} as const;
+/** The visitor B the original setup places in the clearing: what the player authors, coherent with the clearing and the one visitor question. */
+export const CIVIC_PC_WORDS = {
+  identity: "Ilsa Quill, a human wayfarer of about forty winters",
+  contact: "A weathered traveller in a rain-dark cloak who speaks the common tongue",
+  embodiment: "One ordinary human body",
+  continuity: "I remain myself for as long as I live; when my body dies I am dead.",
+  possession: "A folded canvas tarpaulin and a coil of rope",
+  presence:
+    "I am originally present in the woodlot clearing, a traveller who has just arrived at it.",
+} as const;
+
+/**
+ * The complete authored original setting document of the civic fixture (a fresh copy each call): ONE coherent invented woodlot clearing.
+ * The world canon, the premise and the two ratified constraints (exact, in order), the locus designation and the one finite source all
+ * describe that clearing, and nothing in it is inherited from another fixture world. The shipped locality admission commits it unchanged.
+ */
+export function civicSetupDocument() {
+  return {
+    format: "immortalis-original-locality-setup",
+    format_version: 1,
+    world: {
+      world_id: CIVIC_WORLD_ID,
+      premise: CIVIC_SEED_PREMISE,
+      reference_causal_basis: { mode: "ORIGINAL", established_canon: CIVIC_CANON },
+      material_world_law_departures: [] as unknown[],
+      insertion_supporting_constraints: [
+        { aspect: CIVIC_P0_CHARTER_ASPECT, statement: CIVIC_SEED_CHARTER },
+        { aspect: CIVIC_P0_BIOGRAPHY_ASPECT, statement: CIVIC_SEED_BIOGRAPHY },
+      ],
+    },
+    locus: {
+      world_id: CIVIC_WORLD_ID,
+      locus_id: CIVIC_LOCUS_ID,
+      designation: CIVIC_LOCUS_DESIGNATION,
+      constraints: [] as unknown[],
+    },
+    source: {
+      source_key: CIVIC_SOURCE_KEY,
+      world_id: CIVIC_WORLD_ID,
+      locus_id: CIVIC_LOCUS_ID,
+      dimension: "ground-surface",
+      material_class: "split-firewood",
+      quantity: { amount: 40, unit: "length" },
+      access_facts: [{ ...CIVIC_SOURCE_ACCESS }],
+      statement: CIVIC_SOURCE_STATEMENT,
+    },
+  };
 }
 
 /** Simulated custody and T1 reopen. Each instance starts from independent retained fixture bytes. */

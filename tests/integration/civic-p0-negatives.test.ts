@@ -1,10 +1,20 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   CIVIC_P0_ACTOR_SLOT_KEY,
+  CIVIC_P0_CAPABILITY_ID,
   CIVIC_P0_GIP_SLOT_KEY,
   CIVIC_P0_INSTITUTION_ID,
+  CIVIC_P0_OFFICE_ID,
   CivicActorSourceEnvelopeSchema,
+  TEMPORAL_ORIGIN_KEY,
+  TEMPORAL_STATE_KEY,
+  TemporalOriginSchema,
+  TemporalStateSchema,
+  actorCapabilityBasisKey,
+  actorCapabilityKey,
   canonicalJson,
+  civicInitialCompetenceKey,
+  civicInitialProfileKey,
   gipInstitutionIdentityKey,
   worldProfileKey,
   type CivicActorSourceEnvelope,
@@ -17,6 +27,8 @@ import {
   CivicP0Conductor,
   GipAdapter,
   NamedActorAdapter,
+  TemporalCoordinator,
+  civicCompetenceGroup,
   civicProfileGroup,
   civicStructuralViolation,
   collectSpans,
@@ -24,14 +36,18 @@ import {
   type CampaignState,
 } from "@immortalis/engine";
 import {
+  CIVIC_CAMPAIGN_ID,
   authorCivicSources,
   civicSpan,
   fixtureCivicSigner,
+  syntheticProviders,
   type CivicAuthoring,
   type SignedCivicSource,
 } from "@immortalis/testkit";
 import { civicOpening, type CivicOpening } from "../support/civic-opening.ts";
-import { LOCALITY_CAMPAIGN } from "../support/locality.ts";
+
+/** A fact of the civic owner surfaces: the profile, the competence or any GIP foundation (the clearing's own ids are not civic facts). */
+const CIVIC_OWNER_FACT = /^(?:actor\/[^/]+\/civic-initial-profile\/v1|gip\/.*)$/;
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -398,10 +414,10 @@ describe("ACT-1B / CIVIC-1A P0: refused sources (not an enrolled authentic recei
       await f.finishOpening();
       let campaign = await f.openCampaign();
       const good = authorCivicSources(campaign.store, f.civicSigner);
-      const wrong = authorCivicSources(campaign.store, fixtureCivicSigner(LOCALITY_CAMPAIGN));
+      const wrong = authorCivicSources(campaign.store, fixtureCivicSigner(CIVIC_CAMPAIGN_ID));
       const stager = authorCivicSources(
         campaign.store,
-        fixtureCivicSigner(LOCALITY_CAMPAIGN, "fixture:civic-stager-key"),
+        fixtureCivicSigner(CIVIC_CAMPAIGN_ID, "fixture:civic-stager-key"),
       );
       const otherCampaign = authorCivicSources(
         campaign.store,
@@ -598,7 +614,7 @@ describe("ACT-1B / CIVIC-1A P0: the original setup is the fence", () => {
         const campaign = await f.openCampaign();
         // no Completion, no binding, no existence basis: there is nothing a source could honestly pin
         expect(() => authorCivicSources(campaign.store, f.civicSigner), cut).toThrow();
-        expect(campaign.store.listFacts().some((x) => x.key.includes("civic-"))).toBe(false);
+        expect(campaign.store.listFacts().some((x) => CIVIC_OWNER_FACT.test(x.key))).toBe(false);
         await campaign.close();
       } finally {
         await f.host.stop();
@@ -653,6 +669,292 @@ describe("ACT-1B / CIVIC-1A P0: the original setup is the fence", () => {
       ).toEqual({ ...d.institution, identity_label: "a different charter" });
       expect(campaign.store.head().revision).toBe(head.revision + 1);
       expect(campaign.verify()).toEqual([]);
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The ORIGINAL initial cut (lowering section 4): the sealed Temporal origin witness of the accepted setup, never "whatever time it is now"
+// ---------------------------------------------------------------------------------------------
+
+/** A REAL post-setup advance: the shipped Temporal coordinator, one ordinary resolution transaction toward a later canonical time. */
+async function advanceClock(campaign: Campaign, id: string, by = 5) {
+  const coordinator = new TemporalCoordinator(campaign.store, syntheticProviders());
+  const before = coordinator.state()!.value.canonical_time;
+  const target = { unit: before.unit, value: before.value + by };
+  const advanced = await coordinator.advance({
+    transaction_id: id,
+    cause: `cause-${id}`,
+    trigger: { kind: "fixture-advance-request", ref: `ref-${id}` },
+    continues: null,
+    requested: { target, condition: null },
+    context: { role: "role.player", permission: "permission.player_choice.commit" },
+    publication: { basis: "fixture-basis", secrecy: "fixture-visibility" },
+  });
+  expect(advanced.ok).toBe(true);
+  expect(coordinator.state()!.value.canonical_time).toEqual(target);
+  return { before, target };
+}
+
+const originOf = (campaign: Campaign) =>
+  TemporalOriginSchema.parse(campaign.store.getFact(TEMPORAL_ORIGIN_KEY)!.value);
+const clockOf = (campaign: Campaign) =>
+  TemporalStateSchema.parse(campaign.store.getFact(TEMPORAL_STATE_KEY)!.value).canonical_time;
+const withCut = (group: CommitGroup, cut: { unit: string; value: number }): CommitGroup => ({
+  ...group,
+  writes: [
+    {
+      ...group.writes[0]!,
+      value: { ...(group.writes[0]!.value as Record<string, unknown>), initial_cut: cut } as never,
+    },
+  ],
+});
+
+async function sourcedCampaign(f: CivicOpening) {
+  await f.finishOpening();
+  let campaign = await f.openCampaign();
+  const authored = authorCivicSources(campaign.store, f.civicSigner);
+  await campaign.close();
+  f.retain(authored.actor, authored.gip);
+  campaign = await f.openCampaign();
+  const run = () =>
+    new CivicP0Conductor(
+      campaign.store,
+      { actor: new NamedActorAdapter(campaign.store), gip: new GipAdapter(campaign.store) },
+      f.civicView(),
+      { actor: authored.actor.envelope, gip: authored.gip.envelope },
+    );
+  return { campaign, authored, run };
+}
+
+describe("ACT-1B / CIVIC-1A P0: the initial cut is the ORIGINAL Temporal origin", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("pins the actual original origin evidence: the witness, its governing pins and the genesis clock all agree at the original cut", async () => {
+    const f = await civicOpening();
+    try {
+      const { campaign, authored } = await sourcedCampaign(f);
+      const origin = originOf(campaign);
+      const completion = authored.completion;
+      // the sealed, genesis-only witness is of THIS campaign and governs THIS Completion and its own Input at their committed versions
+      expect(origin.campaign_id).toBe(campaign.store.head().campaign_id);
+      expect(origin.governing.completion).toEqual({
+        fact_key: completion.key,
+        version: completion.version,
+      });
+      const input = (completion.value as { input: { fact_key: string; version: number } }).input;
+      expect(origin.governing.input).toEqual({ fact_key: input.fact_key, version: input.version });
+      expect(campaign.store.getFact(TEMPORAL_ORIGIN_KEY)!.version).toBe(1);
+      // before anything is advanced, the origin IS the canonical clock and the state's first version
+      expect(clockOf(campaign)).toEqual(origin.origin);
+      expect(campaign.store.getFact(TEMPORAL_STATE_KEY)!.version).toBe(1);
+      // the builder stamps exactly that origin, and the group reads it (create-only, so version one)
+      const group = civicProfileGroup(authored.actor.envelope, stateOf(campaign))!;
+      expect((group.writes[0]!.value as { initial_cut: unknown }).initial_cut).toEqual(
+        origin.origin,
+      );
+      expect(group.reads.find((r) => r.key === TEMPORAL_ORIGIN_KEY)).toMatchObject({ version: 1 });
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+
+  it("refuses a late civic profile after a real clock advance — stamped with the original cut or with the current time, raw and through the conductor", async () => {
+    const f = await civicOpening();
+    try {
+      const { campaign, authored, run } = await sourcedCampaign(f);
+      const origin = originOf(campaign).origin;
+      const { target } = await advanceClock(campaign, "tx-late-profile");
+      // the valid post-setup advance moved the clock, never the witness
+      expect(clockOf(campaign)).toEqual(target);
+      expect(originOf(campaign).origin).toEqual(origin);
+      expect(campaign.verify()).toEqual([]);
+      const head = campaign.store.head();
+      const legal = civicProfileGroup(authored.actor.envelope, stateOf(campaign))!;
+      expect((legal.writes[0]!.value as { initial_cut: unknown }).initial_cut).toEqual(origin);
+
+      // raw: the original cut, but the clock is no longer there
+      const late = await campaign.store.commit(legal);
+      expect(late.ok).toBe(false);
+      if (!late.ok) {
+        expect(late.error.code).toBe("REFERENCE_INVALID");
+        expect(late.error.message).toMatch(/clock has advanced since the original setup/);
+      }
+      // raw: re-stamped with the current time (a fresh "now" cut)
+      const stamped = await campaign.store.commit(withCut(legal, target));
+      expect(stamped.ok).toBe(false);
+      if (!stamped.ok) {
+        expect(stamped.error.code).toBe("REFERENCE_INVALID");
+        expect(stamped.error.message).toMatch(/not the original Temporal origin/);
+      }
+      // the conductor: the same refusal, with no step committed
+      const viaConductor = await run().commitProfile();
+      expect(viaConductor.ok).toBe(false);
+      if (!viaConductor.ok) {
+        expect(viaConductor.error.code).toBe("REFERENCE_INVALID");
+        expect(viaConductor.error.message).toMatch(/clock has advanced/);
+      }
+      const whole = await run().run();
+      expect(whole.ok).toBe(false);
+      expect(campaign.store.getFact(civicInitialProfileKey(authored.actorBody.actor_id))).toBe(
+        undefined,
+      );
+      expect(campaign.store.head().revision).toBe(head.revision);
+      expect(campaign.verify()).toEqual([]);
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+
+  it("refuses a competence whose cut changed, or that arrives after the clock moved; the profile and foundations stay, nothing else commits", async () => {
+    const f = await civicOpening();
+    try {
+      const { campaign, authored, run } = await sourcedCampaign(f);
+      const origin = originOf(campaign).origin;
+      expect((await run().commitProfile()).ok).toBe(true);
+      expect((await run().stageFoundations()).ok).toBe(true);
+      // at the original clock, a competence stamped with ANY other cut is not the profile's cut and not the origin
+      const group = civicCompetenceGroup(authored.gip.envelope, stateOf(campaign))!;
+      expect((group.writes[0]!.value as { initial_cut: unknown }).initial_cut).toEqual(origin);
+      const changed = await campaign.store.commit(
+        withCut(group, { unit: origin.unit, value: origin.value + 1 }),
+      );
+      expect(changed.ok).toBe(false);
+      if (!changed.ok) {
+        expect(changed.error.code).toBe("REFERENCE_INVALID");
+        expect(changed.error.message).toMatch(/one initial cut/);
+      }
+
+      // a real advance, then the competence at the original cut and at the current time
+      const { target } = await advanceClock(campaign, "tx-late-competence");
+      const head = campaign.store.head();
+      const late = civicCompetenceGroup(authored.gip.envelope, stateOf(campaign))!;
+      const lateRaw = await campaign.store.commit(late);
+      expect(lateRaw.ok).toBe(false);
+      if (!lateRaw.ok) {
+        expect(lateRaw.error.code).toBe("REFERENCE_INVALID");
+        expect(lateRaw.error.message).toMatch(/clock has advanced since the original setup/);
+      }
+      const nowStamped = await campaign.store.commit(withCut(late, target));
+      expect(nowStamped.ok).toBe(false);
+      if (!nowStamped.ok) expect(nowStamped.error.code).toBe("REFERENCE_INVALID");
+      const viaConductor = await run().commitCompetence();
+      expect(viaConductor.ok).toBe(false);
+      if (!viaConductor.ok) expect(viaConductor.error.code).toBe("REFERENCE_INVALID");
+      expect((await run().run()).ok).toBe(false);
+      expect(
+        campaign.store.getFact(
+          civicInitialCompetenceKey(CIVIC_P0_INSTITUTION_ID, CIVIC_P0_OFFICE_ID),
+        ),
+      ).toBe(undefined);
+      const actor = authored.actorBody.actor_id;
+      expect(campaign.store.getFact(actorCapabilityBasisKey(actor, CIVIC_P0_CAPABILITY_ID))).toBe(
+        undefined,
+      );
+      expect(campaign.store.getFact(actorCapabilityKey(actor, CIVIC_P0_CAPABILITY_ID))).toBe(
+        undefined,
+      );
+      expect(campaign.store.head().revision).toBe(head.revision);
+      // the profile committed at the original cut is untouched by the advance
+      const profile = campaign.store.getFact(civicInitialProfileKey(actor))!;
+      expect((profile.value as { initial_cut: unknown }).initial_cut).toEqual(origin);
+      expect(campaign.verify()).toEqual([]);
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+
+  it("a valid advance AFTER the whole P0 is not an error: strict replay and reopen still verify, the cut stays the origin, and a retry recovers the original groups", async () => {
+    const f = await civicOpening();
+    try {
+      const built = await sourcedCampaign(f);
+      let campaign = built.campaign;
+      const origin = originOf(campaign).origin;
+      const whole = await built.run().run();
+      expect(whole.ok).toBe(true);
+      const { target } = await advanceClock(campaign, "tx-after-p0");
+      await campaign.close();
+      // reopen = strict replay of the history under the trusted admission, then the integrity pass over the retained civic facts
+      campaign = await f.openCampaign();
+      expect(campaign.verify()).toEqual([]);
+      expect(clockOf(campaign)).toEqual(target);
+      const actor = built.authored.actorBody.actor_id;
+      const profile = campaign.store.getFact(civicInitialProfileKey(actor))!.value as {
+        initial_cut: unknown;
+      };
+      const competence = campaign.store.getFact(
+        civicInitialCompetenceKey(CIVIC_P0_INSTITUTION_ID, CIVIC_P0_OFFICE_ID),
+      )!.value as { initial_cut: unknown };
+      expect(profile.initial_cut).toEqual(origin);
+      expect(competence.initial_cut).toEqual(origin);
+      expect(profile.initial_cut).not.toEqual(target);
+      // an exact retry after the advance replays the original committed groups; nothing is re-initialized
+      const head = campaign.store.head();
+      const retry = await new CivicP0Conductor(
+        campaign.store,
+        { actor: new NamedActorAdapter(campaign.store), gip: new GipAdapter(campaign.store) },
+        f.civicView(),
+        { actor: built.authored.actor.envelope, gip: built.authored.gip.envelope },
+      ).run();
+      expect(retry.ok).toBe(true);
+      expect(campaign.store.head().revision).toBe(head.revision);
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+
+  it("re-derives the origin from the committed records: a missing, shifted, re-governed, foreign or re-versioned witness is refused", async () => {
+    const f = await civicOpening();
+    try {
+      const { campaign, authored } = await sourcedCampaign(f);
+      const state = stateOf(campaign);
+      const group = civicProfileGroup(authored.actor.envelope, state)!;
+      expect(civicStructuralViolation(group, state)).toBeNull();
+      const witness = state.facts.get(TEMPORAL_ORIGIN_KEY)!;
+      const origin = originOf(campaign);
+      const variant = (mutate: (v: typeof origin) => unknown, version = witness.version) => {
+        const facts = new Map(state.facts);
+        facts.set(TEMPORAL_ORIGIN_KEY, { ...witness, version, value: mutate(origin) as never });
+        return civicStructuralViolation(group, { ...state, facts });
+      };
+      const missing = new Map(state.facts);
+      missing.delete(TEMPORAL_ORIGIN_KEY);
+      expect(civicStructuralViolation(group, { ...state, facts: missing })?.code).toBe(
+        "PREREQUISITE_MISSING",
+      );
+      expect(variant(() => origin, 2)?.code).toBe("PREREQUISITE_MISSING");
+      const shifted = variant((o) => ({
+        ...o,
+        origin: { ...o.origin, value: o.origin.value + 1 },
+      }));
+      expect(shifted?.code).toBe("REFERENCE_INVALID");
+      expect(shifted?.message).toMatch(/not the origin of this Completion and its Input/);
+      expect(
+        variant((o) => ({
+          ...o,
+          governing: { ...o.governing, input: { ...o.governing.input, version: 2 } },
+        }))?.code,
+      ).toBe("REFERENCE_INVALID");
+      expect(
+        variant((o) => ({
+          ...o,
+          governing: {
+            ...o.governing,
+            completion: { ...o.governing.completion, version: o.governing.completion.version + 1 },
+          },
+        }))?.code,
+      ).toBe("REFERENCE_INVALID");
+      expect(variant((o) => ({ ...o, campaign_id: "campaign-elsewhere" }))?.code).toBe(
+        "REFERENCE_INVALID",
+      );
+      expect(variant((o) => ({ ...o, extra: true }))?.code).toBe("PREREQUISITE_MISSING");
       await campaign.close();
     } finally {
       await f.host.stop();

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
  */
 export const CIVIC_P0_BASE = "658feb948e5afb120433d4908bbf6d3867855a71";
 export const CIVIC_P0_CATALOGUE =
-  "d2c70e035a2593a5e1c422768bea9f49174a5469026c4b87a24a725cf9766f42";
+  "4cab88191da1e759d914f17ea612040c499a59eacfbb42105b5e0e0b41c68c86";
 export const CIVIC_P0_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${CIVIC_P0_CATALOGUE}.json`;
 
 /** The pre-existing production paths P0 edits. */

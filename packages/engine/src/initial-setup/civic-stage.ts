@@ -43,7 +43,7 @@ import {
   civicProfileReadKeys,
   civicSlot,
   civicSourceBodyViolation,
-  civicTimeOf,
+  civicOriginCutOf,
   pinGroup,
 } from "./civic-verify.ts";
 
@@ -112,7 +112,7 @@ export function civicProfileGroup(
   const body = envelope.body;
   const slot = civicActorSlot(state.campaign_id);
   const pins = pinGroup(state, civicProfileReadKeys(body));
-  const cut = civicTimeOf(state);
+  const cut = civicOriginCutOf(state);
   if (!pins || !cut) return null;
   const value: CivicInitialProfile = {
     actor_id: body.actor_id,
@@ -171,7 +171,7 @@ export function civicCompetenceGroup(
       d.scope_binding.scope_binding_id,
     ),
   );
-  const cut = civicTimeOf(state);
+  const cut = civicOriginCutOf(state);
   if (!institution || !office || !scope || !cut) return null;
   const ids = {
     institution_id: d.institution.institution_id,
