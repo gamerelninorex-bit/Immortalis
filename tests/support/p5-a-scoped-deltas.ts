@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { beforeCivicP0 } from "./act-civic-p0-scoped-deltas.ts";
 import { SET_1_STRICT_S3_CATALOGUE } from "./set-1-strict-s3-scoped-deltas.ts";
 
 /**
@@ -199,5 +199,5 @@ export function p5AS3KernelSuccessor(baseText: string): string {
 export function beforeP5A(path: string): Buffer {
   return P5_A_CHANGED_SOURCE_PATHS.includes(path)
     ? execFileSync("git", ["show", `${P5_A_BASE}:${path}`], { maxBuffer: 16 * 1024 * 1024 })
-    : readFileSync(path);
+    : beforeCivicP0(path);
 }

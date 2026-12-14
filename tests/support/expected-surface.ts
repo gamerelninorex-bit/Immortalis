@@ -1089,6 +1089,23 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     group: "POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KINDS",
     exampleKey: "population-p5-pickup-occupancy/pc1",
   },
+  // ACT-1B / CIVIC-1A P0: the two sealed civic initial kinds, registered last (after P5 S2's), each under an EXISTING facet of an existing owner
+  {
+    id: "named_actor_civic_initial_profile_v1",
+    owner: "named_actor",
+    facet: "actor_profile",
+    lifecycle: "SEALED",
+    group: "CIVIC_INITIAL_FACT_KINDS",
+    exampleKey: "actor/a1/civic-initial-profile/v1",
+  },
+  {
+    id: "gip_civic_initial_competence_v1",
+    owner: "gip",
+    facet: "gip_institution_identity",
+    lifecycle: "SEALED",
+    group: "CIVIC_INITIAL_FACT_KINDS",
+    exampleKey: "gip/institution/i1/office/o1/civic-competence/v1",
+  },
 ];
 
 /** The owner → facet registration, written out independently of the kind table above. */

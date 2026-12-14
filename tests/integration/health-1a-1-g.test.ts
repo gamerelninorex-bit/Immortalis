@@ -230,7 +230,7 @@ it("R4-G3 upgrades an earlier policy, then reuses its matched seed and strictly 
   await rig.campaign.close();
   expect(FIXTURE_ADMISSION.checkpointVerifierId).toBe(
     FIXTURE_ADMISSION.historyVerificationId +
-      "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1+ACT-1A.1-CLOSED-LOCK-PAIR-V1" +
+      "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1+ACT-1A.1-CLOSED-LOCK-PAIR-V1+ACT-1A.1-CLOSED-LOCK-THIRD-CIVIC-P0-V1" +
       laterSegments,
   );
   rewriteCheckpoint(rig.dir, (cp) => {

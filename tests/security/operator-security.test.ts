@@ -78,6 +78,9 @@ describe("the mechanism cannot reach authority it was not given", () => {
     const conductor = `${SRC}/strict-setup-conductor.ts`;
     const guard = "tests/integration/set-1-relay-guard.test.ts";
     const opening = "tests/integration/strict-setup-s3-opening.test.ts";
+    // ACT-1B / CIVIC-1A P0: its opening harness is a copy of the strict opening with the civic seed and the civic receipt view; it enrols the same
+    // one fixture relay verifier at the same one call, and nothing else constructs one.
+    const civicOpening = "tests/support/civic-opening.ts";
     const fixture = `${SRC}/relay-evidence.ts`;
     const imports = new Map<string, string[]>();
     const factoryUses = new Map<string, [number, number]>();
@@ -141,6 +144,7 @@ describe("the mechanism cannot reach authority it was not given", () => {
         [fixture, [1, 1]],
         [guard, [4, 3]],
         [opening, [2, 1]],
+        [civicOpening, [2, 1]],
       ]),
     );
     expect(admissionEnrollments).toEqual(

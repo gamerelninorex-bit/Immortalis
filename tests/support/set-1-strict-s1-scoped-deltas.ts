@@ -1,6 +1,6 @@
 // SET-1 strict setup S1's production delta. Retained cumulative scopes include only these successor paths.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { beforeCivicP0 } from "./act-civic-p0-scoped-deltas.ts";
 import { basename } from "node:path";
 
 export const SET_1_STRICT_S1_BASE = "e7e618391621eb42286a2582ac4f554b0c8ac5f2";
@@ -46,5 +46,5 @@ export const SET_1_STRICT_S1_NEW_OPERATOR_MODULES = SET_1_STRICT_S1_NEW_SOURCE_P
 export function beforeStrictSetupS1(path: string): Buffer {
   return SET_1_STRICT_S1_CHANGED_SOURCE_PATHS.includes(path)
     ? execFileSync("git", ["show", `${SET_1_STRICT_S1_BASE}:${path}`])
-    : readFileSync(path);
+    : beforeCivicP0(path);
 }

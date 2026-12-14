@@ -4,6 +4,11 @@ import {
   SET_1_RELAY_NEW_SOURCE_PATHS,
 } from "../support/set-1-relay-scoped-deltas.ts";
 import {
+  CIVIC_P0_CATALOGUE,
+  CIVIC_P0_CHANGED_SOURCE_PATHS,
+  CIVIC_P0_NEW_SOURCE_PATHS,
+} from "../support/act-civic-p0-scoped-deltas.ts";
+import {
   P5_A_CATALOGUE,
   P5_A_CHANGED_SOURCE_PATHS,
   P5_A_NEW_SOURCE_PATHS,
@@ -98,6 +103,8 @@ describe("SET-1 strict setup S1 source custody", () => {
           ...SET_1_RELAY_CHANGED_SOURCE_PATHS.filter(
             (path) => !SET_1_STRICT_S2_NEW_SOURCE_PATHS.includes(path),
           ),
+          // and ACT-1B / CIVIC-1A P0's edited shared files (tests/support/act-civic-p0-scoped-deltas.ts)
+          ...CIVIC_P0_CHANGED_SOURCE_PATHS,
         ]
           .filter((path) => !alreadyAdded.has(path))
           .map((path) => `M\t${path}`),
@@ -121,6 +128,8 @@ describe("SET-1 strict setup S1 source custody", () => {
       // and P5 Package B1's: its new modules and its own manifest (tests/support/p5-b1-scoped-deltas.ts)
       ...P5_B1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...SET_1_RELAY_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      // and ACT-1B / CIVIC-1A P0's: its new modules, its frozen second lock and its own manifest
+      ...CIVIC_P0_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
       [...new Set(expected)].sort(),
@@ -154,6 +163,7 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(P5_A_CATALOGUE),
         manifestPath(P5_B1_CATALOGUE),
         manifestPath(SET_1_RELAY_CATALOGUE),
+        manifestPath(CIVIC_P0_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -164,7 +174,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
     // P5 Package B1 carries the current pointer, after P5 Package A, SET-1 strict setup S3 and P5 S6.
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });

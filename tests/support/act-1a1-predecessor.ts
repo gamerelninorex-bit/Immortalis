@@ -1,4 +1,5 @@
 import { SET_1_RELAY_SOURCE_PATHS, beforeSet1Relay } from "./set-1-relay-scoped-deltas.ts";
+import { CIVIC_P0_SOURCE_PATHS, withoutCivicP0Kinds } from "./act-civic-p0-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { PEOPLE_1B_PRODUCTION_PATHS } from "./people-1b-scoped-delta.ts";
@@ -149,6 +150,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...P5_A_PACKAGE_PATHS,
     ...P5_B1_PACKAGE_PATHS,
     ...SET_1_RELAY_SOURCE_PATHS,
+    ...CIVIC_P0_SOURCE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -160,7 +162,7 @@ export const ACT_1A1_NON_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
 export const ACT_1A1_LINEAGE = "ACT-1A.1-L1-RETENTION-V0.3-LINEAGE";
 export const ACT_1A1_LOWERING = "ACT-1A.1-V1-LOWERING";
 export const ACT_1A1_CHECKPOINT_SUFFIX =
-  "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1+ACT-1A.1-CLOSED-LOCK-PAIR-V1";
+  "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1+ACT-1A.1-CLOSED-LOCK-PAIR-V1+ACT-1A.1-CLOSED-LOCK-THIRD-CIVIC-P0-V1";
 const predecessorPaths: ReadonlySet<string> = new Set(ACT_1A1_RELEASE_SOURCE_PATHS);
 
 /** Read an earlier slice's pinned bytes from before the successor that changed them. */
@@ -202,12 +204,13 @@ export function predecessorCode(path: string): string {
 }
 
 /**
- * The kinds every retained sunset-policy table was written against. Four later kinds are deliberately NOT in any table: ACT-1A.1's
- * development kind, P5 S0's one dormant possession kind, P5 S1's one dormant release kind and P5 S2's one dormant occupancy kind. None
+ * The kinds every retained sunset-policy table was written against. Six later kinds are deliberately NOT in any table: ACT-1A.1's
+ * development kind, P5 S0's one dormant possession kind, P5 S1's one dormant release kind, P5 S2's one dormant occupancy kind and the two
+ * sealed civic kinds of ACT-1B / CIVIC-1A P0 (profile and competence). None
  * has a policy row, so `sunsetPolicyOf` is undefined and the guard withholds it (fail closed); p5-s0-inert-possession.test.ts,
  * p5-s1-inert-release.test.ts and p5-s2-inert-occupancy.test.ts pin exactly that for the S0, S1 and S2 kinds.
  */
 export const preDevelopmentKinds = <T extends { readonly id: string }>(kinds: readonly T[]): T[] =>
-  withoutP5S0Kind(withoutP5S1Kind(withoutP5S2Kind(kinds))).filter(
+  withoutCivicP0Kinds(withoutP5S0Kind(withoutP5S1Kind(withoutP5S2Kind(kinds)))).filter(
     (kind) => kind.id !== "pc_intrinsic_amendment",
   );

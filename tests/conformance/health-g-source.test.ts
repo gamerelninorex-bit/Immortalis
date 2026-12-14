@@ -4,6 +4,10 @@ import {
   beforeSet1Relay,
   set1RelayPredecessorSpecDigest,
 } from "../support/set-1-relay-scoped-deltas.ts";
+import {
+  CIVIC_P0_CATALOGUE,
+  CIVIC_P0_SOURCE_PATHS,
+} from "../support/act-civic-p0-scoped-deltas.ts";
 import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS } from "../support/p5-a-scoped-deltas.ts";
 import { P5_B1_CATALOGUE, P5_B1_PACKAGE_PATHS } from "../support/p5-b1-scoped-deltas.ts";
 import {
@@ -67,6 +71,7 @@ describe("R4-G3a scoped source custody", () => {
           ...P5_A_PACKAGE_PATHS,
           ...P5_B1_PACKAGE_PATHS,
           ...SET_1_RELAY_SOURCE_PATHS,
+          ...CIVIC_P0_SOURCE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),
@@ -112,10 +117,11 @@ describe("R4-G3a scoped source custody", () => {
         `${P5_A_CATALOGUE}.json`,
         `${P5_B1_CATALOGUE}.json`,
         `${SET_1_RELAY_CATALOGUE}.json`,
+        `${CIVIC_P0_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");

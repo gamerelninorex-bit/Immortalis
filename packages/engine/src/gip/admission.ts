@@ -27,6 +27,7 @@ import {
   type CommitGroup,
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
+import { civicStructuralViolation } from "../initial-setup/civic-verify.ts";
 import { canonicalEqual } from "../hash.ts";
 import {
   GIP_INSTRUMENT_RULE,
@@ -120,6 +121,10 @@ export function gipGroupCheck(group: CommitGroup, state: CampaignState): Rejecti
     const w = group.writes[0]!;
     if (w.expected_version === 0 && kindOf(w.key) === "gip_institution_identity") {
       return checkIdentity(group, w);
+    }
+    // ACT-1B / CIVIC-1A P0: the one sealed, source-qualified initial office competence, judged by its exact structural rule
+    if (w.expected_version === 0 && kindOf(w.key) === "gip_civic_initial_competence_v1") {
+      return civicStructuralViolation(group, state);
     }
     if (kindOf(w.key) === "gip_office_authority_locus") {
       if (w.expected_version !== 0) {

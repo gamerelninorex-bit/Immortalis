@@ -1,4 +1,5 @@
 import { ACT_ORIGINAL_LOCK_PATH } from "../../tools/check-set-1-relay-lock.ts";
+import { ACT_SET_1_LOCK_PATH } from "../../tools/check-civic-p0-lock.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests read and tamper with arbitrary lock values */
 // F-014B A0 — spec-lock custody and encoding (BLUE S11 Q5; A0 scoped Hard Preflight PASS, "custody encoding"). The lowering row carries ONE
 // native Notion url/pin (BLUE's A0 PASS brief) and a four-entry `authority_lineage` (T-1 source, Sovereign ratification, BLUE decisions
@@ -44,17 +45,19 @@ const lowering = () => row("executable_lowerings", CLOCK_ORIGIN.lowering_id);
 describe("the lowering row carries one native citation and a checked authority lineage", () => {
   it("is appended after the ROADBED rows (lineage and lowering), exactly once each, never executable as lineage", () => {
     const ids = (k: string) => lock[k].map((r: any) => r.id);
-    expect(ids("design_lineage_successors").slice(-4)).toEqual([
+    expect(ids("design_lineage_successors").slice(-5)).toEqual([
       "ROADBED-FREIGHT-FI-LINEAGE",
       CLOCK_ORIGIN.lineage_id,
       ACT_1A1_LINEAGE,
       "SET-1-RELAY-LINEAGE",
+      "ACT-1B-CIVIC-1A-LINEAGE",
     ]);
-    expect(ids("executable_lowerings").slice(-4)).toEqual([
+    expect(ids("executable_lowerings").slice(-5)).toEqual([
       "ROADBED-FREIGHT-FI-LOWERING",
       CLOCK_ORIGIN.lowering_id,
       ACT_1A1_LOWERING,
       "SET-1-RELAY-LOWERING",
+      "ACT-1B-CIVIC-1A-P0-LOWERING",
     ]);
     const lineage = row("design_lineage_successors", CLOCK_ORIGIN.lineage_id);
     expect(lineage).toMatchObject({
@@ -188,6 +191,7 @@ describe("the checker asserts EXACT equality, so each tampering of the custody i
       "spec/f027/spec-lock.json",
       "spec/f027/ms-setup-v08-manifest.json",
       ACT_ORIGINAL_LOCK_PATH,
+      ACT_SET_1_LOCK_PATH,
       "packages/contracts/src/spec-identity.ts",
       "packages/engine/src/initial-setup/rules.ts",
       "packages/engine/src/owners/admission.ts",

@@ -1,4 +1,9 @@
 import {
+  CIVIC_P0_APPS_PACKAGES_PATHS,
+  CIVIC_P0_CATALOGUE,
+  CIVIC_P0_SOURCE_PATHS,
+} from "../support/act-civic-p0-scoped-deltas.ts";
+import {
   SET_1_RELAY_APPS_PACKAGES_PATHS,
   SET_1_RELAY_CATALOGUE,
   SET_1_RELAY_SOURCE_PATHS,
@@ -258,7 +263,7 @@ describe("census of the examined suites as they stand: changed paths hold only h
     pinsIn(readFileSync(suite, "utf8")).map((pin) => ({ suite, ...pin })),
   );
 
-  it("scans every pin of every examined suite: 505 pins, 40 on changed paths (history kept), 465 on unchanged paths (exempted, still true)", () => {
+  it("scans every pin of every examined suite: 504 pins, 40 on changed paths (history kept), 464 on unchanged paths (exempted, still true)", () => {
     const onChanged = rows.filter((r) => isChanged(r.path));
     const exempt = rows.filter((r) => !isChanged(r.path));
     // 578 = 581 less the three byte-identity pins of packages/operator/src/player-view.ts that the observe-request, advance-request and
@@ -277,9 +282,13 @@ describe("census of the examined suites as they stand: changed paths hold only h
     // 505 = 510 (the count before F-014B B2) less F-014B B2's five pins of packages/engine/src/temporal/integrity.ts, which the
     // GM-wait custody slice changed: the observation suite and the four protocol suites each replaced that pin with a comment (ms-setup-regression-pins did the same, but it is not an examined suite), and the path
     // is pinned instead as a scoped delta in tests/support/b2-scoped-deltas.ts. All five were on unchanged-since-main paths, so the 40 history pins are untouched.
+    // 504 = 505 less the auditory suite's one pin of the tree packages/engine/src/actor, which ACT-1B / CIVIC-1A P0 changed (one civic branch in each of
+    // admission.ts and integrity.ts): that suite replaced the pin with a comment and the tree is pinned instead as a scoped delta in
+    // tests/conformance/civic-p0-scope.test.ts. It was on an unchanged-since-main path, so the 40 history pins are untouched.
     for (const [path, count] of [
       ["packages/engine/src/temporal", 0],
       ["packages/engine/src/commit", 0],
+      ["packages/engine/src/actor", 0],
       ["packages/engine/src/world/actor-presence.ts", 2],
       ["packages/engine/src/world/actor-presence-integrity.ts", 1],
     ] as const)
@@ -289,9 +298,9 @@ describe("census of the examined suites as they stand: changed paths hold only h
       ).toHaveLength(count);
     // RP-1 Stage 2 retains the two former live Observe Exchange pins in the Stage 2 baseline.
     // RP-2 retains the former live Population derivation pin at the initial Population suite's base below.
-    expect(rows).toHaveLength(505);
+    expect(rows).toHaveLength(504);
     expect(onChanged).toHaveLength(40);
-    expect(exempt).toHaveLength(465);
+    expect(exempt).toHaveLength(464);
     // the exempted unchanged paths are exactly that: not touched by PR #94, and the pin is still what the working tree holds
     for (const r of exempt) {
       expect(existsSync(r.path), `${r.suite} ${r.path}`).toBe(true);
@@ -711,6 +720,7 @@ describe("ACT-1A.1 source custody", () => {
         P5_A_PACKAGE_PATHS,
         P5_B1_PACKAGE_PATHS,
         SET_1_RELAY_SOURCE_PATHS,
+        CIVIC_P0_SOURCE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -738,6 +748,7 @@ describe("ACT-1A.1 source custody", () => {
         P5_A_PACKAGE_PATHS,
         P5_B1_PACKAGE_PATHS,
         SET_1_RELAY_SOURCE_PATHS,
+        CIVIC_P0_SOURCE_PATHS,
       ),
     );
   });
@@ -883,6 +894,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       P5_A_PACKAGE_PATHS,
       P5_B1_APPS_PACKAGES_PATHS,
       SET_1_RELAY_APPS_PACKAGES_PATHS,
+      CIVIC_P0_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -949,6 +961,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       P5_A_PACKAGE_PATHS,
       P5_B1_APPS_PACKAGES_PATHS,
       SET_1_RELAY_APPS_PACKAGES_PATHS,
+      CIVIC_P0_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -1010,6 +1023,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       P5_A_PACKAGE_PATHS,
       P5_B1_APPS_PACKAGES_PATHS,
       SET_1_RELAY_APPS_PACKAGES_PATHS,
+      CIVIC_P0_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -1041,6 +1055,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       P5_A_CATALOGUE,
       P5_B1_CATALOGUE,
       SET_1_RELAY_CATALOGUE,
+      CIVIC_P0_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

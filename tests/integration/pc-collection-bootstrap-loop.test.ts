@@ -1,7 +1,7 @@
 import * as fileCampaign from "../../packages/engine/src/persistence/file-package.ts";
 import {
   ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
-  ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256,
+  ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256,
 } from "../../packages/engine/src/pc-collection/rules.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests read raw facts and scripted-host documents */
 // The ORIGINAL-CAMPAIGN BOOTSTRAP and the first consequential loop, driven by the shipped operator commands only — NO testkit owner
@@ -1083,7 +1083,7 @@ it.each([
             ok: true,
             value: {
               replayed: false,
-              receipt: { basis: { spec_lock_sha256: ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256 } },
+              receipt: { basis: { spec_lock_sha256: ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256 } },
             },
           });
           expect(store.getFact(observationKey)).toBeDefined();
@@ -1353,7 +1353,7 @@ it.each([
       expect(reserveOf(s.campaign)).toBe(15);
       if (mixedLock) {
         const receipt = store.lookupReceipt(capability()!.fact.provenance.intent_id);
-        expect(receipt?.basis.spec_lock_sha256).toBe(ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256);
+        expect(receipt?.basis.spec_lock_sha256).toBe(ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256);
       }
     } finally {
       predecessor?.mockRestore();

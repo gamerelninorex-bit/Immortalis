@@ -3,6 +3,11 @@ import {
   SET_1_RELAY_SOURCE_PATHS,
   beforeSet1RelayOrP5B1,
 } from "../support/set-1-relay-scoped-deltas.ts";
+import {
+  CIVIC_P0_CATALOGUE,
+  CIVIC_P0_SOURCE_PATHS,
+  withoutCivicP0Kinds,
+} from "../support/act-civic-p0-scoped-deltas.ts";
 import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS } from "../support/p5-a-scoped-deltas.ts";
 import { P5_B1_CATALOGUE, P5_B1_PACKAGE_PATHS } from "../support/p5-b1-scoped-deltas.ts";
 import {
@@ -85,6 +90,7 @@ describe("P5 S0 scoped source custody", () => {
           ...P5_A_PACKAGE_PATHS,
           ...P5_B1_PACKAGE_PATHS,
           ...SET_1_RELAY_SOURCE_PATHS,
+          ...CIVIC_P0_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -130,11 +136,12 @@ describe("P5 S0 scoped source custody", () => {
         `${directory}/${P5_A_CATALOGUE}.json`,
         `${directory}/${P5_B1_CATALOGUE}.json`,
         `${directory}/${SET_1_RELAY_CATALOGUE}.json`,
+        `${directory}/${CIVIC_P0_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S0_PREVIOUS_CATALOGUE}.json`);
     // S0's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
   });
 });
 
@@ -227,7 +234,9 @@ describe("P5 S0 registry: one dormant sealed kind of the existing owner, and no 
       WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS.map((k) => [k.id, k.owner, k.facet, k.lifecycle]),
     ).toEqual([[P5_S0_KIND_ID, "world_state", P5_S0_KIND_ID, "SEALED"]]);
     // last as S0 registered it: the later S1 slice appends its own one dormant kind after it (tests/conformance/p5-s1-source.test.ts)
-    expect(withoutP5S2Kind(withoutP5S1Kind(ALL_FACT_KINDS)).at(-1)?.id).toBe(P5_S0_KIND_ID);
+    expect(withoutCivicP0Kinds(withoutP5S2Kind(withoutP5S1Kind(ALL_FACT_KINDS))).at(-1)?.id).toBe(
+      P5_S0_KIND_ID,
+    );
     expect(ALL_FACT_KINDS.filter((k) => k.id === P5_S0_KIND_ID)).toHaveLength(1);
     expect(WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS[0]!.rule).toBe(
       WORLD_WORKSHOP_PICKUP_POSSESSION_RULE,

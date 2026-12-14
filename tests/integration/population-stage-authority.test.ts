@@ -618,7 +618,7 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
   };
   // SET-1-R1's additive lock changes the genesis digest and the chain of new seeds. These
   // journal heads were measured on the SET-1-R1 build. The ACT-1A.1 state pins still apply.
-  const currentGolden = {
+  const set1R1Golden = {
     ordinary: [
       act1a1Golden.ordinary[0],
       "e4aa7cace6abc3dcd47fcdec84c6348ed85ff18a84d2e812e132e8c6dcbc01e9",
@@ -627,6 +627,20 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
     interrupted: [
       act1a1Golden.interrupted[0],
       "e25c9d537c302f1d94bb4781dc41556521bfe5a316b0dbbb842453b431f04407",
+    ],
+  };
+  // ACT-1B / CIVIC-1A P0's third additive lock changes the genesis digest and the chain of new seeds once more (a new campaign's genesis
+  // commits to the build's spec identity). The canonical STATE hashes are exactly the ACT-1A.1 ones (the seeds' state is unchanged: only the
+  // three journal heads move); the heads below were measured on the P0 build and the SET-1-R1 heads above are retained as history.
+  const currentGolden = {
+    ordinary: [
+      act1a1Golden.ordinary[0],
+      "79ff4d52a4c2bcdb2f5bb5ef4dfaf8607c77ac64ed6b8724e116f12fbdfec379",
+    ],
+    pcb: [act1a1Golden.pcb[0], "1a9e6025c7bb33a3070a4e1a3a213c951d415519ede544fa84890d7f1dd7f973"],
+    interrupted: [
+      act1a1Golden.interrupted[0],
+      "40e2f57cb02c7520a090fa22563c6502b88153e87e4c497c8aee18513b84193c",
     ],
   };
   for (const mode of ["ordinary", "pcb", "interrupted"] as const) {
@@ -663,6 +677,7 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
       const head = s.campaign.store.head();
       expect([head.state_sha256, head.journal_head_sha256]).toEqual(currentGolden[mode]);
       expect(head.journal_head_sha256).not.toBe(act1a1Golden[mode][1]);
+      expect(head.journal_head_sha256).not.toBe(set1R1Golden[mode][1]);
       expect(s.campaign.verify()).toEqual([]);
       const entries = entriesOf(dir),
         journal = readFileSync(join(dir, "journal.jsonl"));

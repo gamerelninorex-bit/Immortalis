@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
 import { sunsetPolicyOf } from "@immortalis/engine";
+import { withoutCivicP0Kinds } from "../support/act-civic-p0-scoped-deltas.ts";
 import {
   ALL_FACT_KINDS,
   GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS,
@@ -150,7 +151,7 @@ describe("P5 S1 static boundary of the dormant release surface", () => {
     ).toEqual([[P5_S1_KIND_ID, "gip", P5_S1_KIND_ID, "ADVANCING"]]);
     expect(ALL_FACT_KINDS.filter((k) => k.id === P5_S1_KIND_ID)).toHaveLength(1);
     // last as S1 registered it: the later S2 slice appends its own one dormant kind after it (tests/security/p5-s2-static-boundary.test.ts)
-    expect(withoutP5S2Kind(ALL_FACT_KINDS).at(-1)?.id).toBe(P5_S1_KIND_ID);
+    expect(withoutCivicP0Kinds(withoutP5S2Kind(ALL_FACT_KINDS)).at(-1)?.id).toBe(P5_S1_KIND_ID);
     expect(GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS[0]!.rule).toBe(GIP_WORKSHOP_PICKUP_RELEASE_RULE);
     // none of the other GIP kinds moved into, or out of, the new facet
     expect(

@@ -6,6 +6,10 @@ import {
   beforeSet1RelayOrP5B1,
   set1RelayPredecessorSpecDigest,
 } from "../support/set-1-relay-scoped-deltas.ts";
+import {
+  CIVIC_P0_CATALOGUE,
+  CIVIC_P0_SOURCE_PATHS,
+} from "../support/act-civic-p0-scoped-deltas.ts";
 import { P5_A_CATALOGUE, P5_A_PACKAGE_PATHS } from "../support/p5-a-scoped-deltas.ts";
 import { P5_B1_CATALOGUE, P5_B1_PACKAGE_PATHS } from "../support/p5-b1-scoped-deltas.ts";
 import {
@@ -68,6 +72,7 @@ describe("P5 S1 scoped source custody", () => {
           ...P5_A_PACKAGE_PATHS,
           ...P5_B1_PACKAGE_PATHS,
           ...SET_1_RELAY_SOURCE_PATHS,
+          ...CIVIC_P0_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -116,11 +121,12 @@ describe("P5 S1 scoped source custody", () => {
         `${directory}/${P5_A_CATALOGUE}.json`,
         `${directory}/${P5_B1_CATALOGUE}.json`,
         `${directory}/${SET_1_RELAY_CATALOGUE}.json`,
+        `${directory}/${CIVIC_P0_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S1_PREVIOUS_CATALOGUE}.json`);
     // S1's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
   });
 });
 

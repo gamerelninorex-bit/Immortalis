@@ -1,7 +1,7 @@
+import { beforeCivicP0 } from "./act-civic-p0-scoped-deltas.ts";
 import { P5_B1_CHANGED_SOURCE_PATHS, beforeP5B1 } from "./p5-b1-scoped-deltas.ts";
 import { P5_A_CHANGED_SOURCE_PATHS } from "./p5-a-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 
 /** Accepted main at SET-1-R1 dispatch. Earlier guards keep their own subjects and anchors. */
 export const SET_1_RELAY_BASE = "410e8ce167c4caaf265af1620d6e13e48ce11a09";
@@ -107,7 +107,7 @@ export function beforeSet1Relay(path: string): Buffer {
     ? execFileSync("git", ["show", `${SET_1_RELAY_BASE}:${path}`], {
         maxBuffer: 16 * 1024 * 1024,
       })
-    : readFileSync(path);
+    : beforeCivicP0(path);
 }
 
 export function beforeSet1RelayOrP5B1(path: string): Buffer {

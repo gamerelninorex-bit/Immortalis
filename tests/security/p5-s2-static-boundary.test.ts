@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
 import { sunsetPolicyOf } from "@immortalis/engine";
+import { withoutCivicP0Kinds } from "../support/act-civic-p0-scoped-deltas.ts";
 import {
   ALL_FACT_KINDS,
   POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KIND_IDS,
@@ -176,7 +177,8 @@ describe("P5 S2 static boundary of the dormant occupancy surface", () => {
         POPULATION_WORKSHOP_PICKUP_OCCUPANCY_RULE,
       ],
     ]);
-    expect(ALL_FACT_KINDS.at(-1)?.id).toBe(P5_S2_KIND_ID);
+    // last as S2 registered it: the later ACT-1B / CIVIC-1A P0 slice appends its two sealed civic kinds after it
+    expect(withoutCivicP0Kinds(ALL_FACT_KINDS).at(-1)?.id).toBe(P5_S2_KIND_ID);
     // none of the other Population kinds moved into, or out of, the new facet
     expect(
       ALL_FACT_KINDS.filter((k) => k.owner === "population" && k.facet === P5_S2_KIND_ID).map(

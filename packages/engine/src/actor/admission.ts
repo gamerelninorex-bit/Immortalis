@@ -9,6 +9,7 @@ import {
   type CommitGroup,
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
+import { civicStructuralViolation } from "../initial-setup/civic-verify.ts";
 import { canonicalEqual } from "../hash.ts";
 import { resolveKey } from "../owners/registry.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
@@ -46,6 +47,9 @@ export function namedActorGroupCheck(group: CommitGroup, state: CampaignState): 
   const kindOf = (key: string) => resolveKey(key)?.kind.id;
   if (group.writes.length === 1 && group.writes[0]!.expected_version === 0) {
     const w = group.writes[0]!;
+    // ACT-1B / CIVIC-1A P0: the one sealed, source-qualified initial profile, judged by its exact structural rule
+    if (kindOf(w.key) === "named_actor_civic_initial_profile_v1")
+      return civicStructuralViolation(group, state);
     if (kindOf(w.key) === "named_actor_capability_basis") return checkBasis(group, state, w);
     if (kindOf(w.key) === "named_actor_capability") return checkCapabilityClose(group, state, w);
   }
