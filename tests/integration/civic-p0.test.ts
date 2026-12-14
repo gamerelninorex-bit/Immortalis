@@ -25,8 +25,6 @@ import {
 } from "@immortalis/contracts";
 import {
   CivicP0Conductor,
-  GipAdapter,
-  NamedActorAdapter,
   civicProfileGroup,
   civicSpanBytes,
   resolveKey,
@@ -62,12 +60,10 @@ type Authored = ReturnType<typeof authorCivicSources>;
 
 /** The shipped adapters and conductor over an OPEN campaign, with the receipt view of the CURRENT custody. */
 const conductorOf = (f: CivicOpening, campaign: Campaign, authored: Authored) =>
-  new CivicP0Conductor(
-    campaign.store,
-    { actor: new NamedActorAdapter(campaign.store), gip: new GipAdapter(campaign.store) },
-    f.civicView(),
-    { actor: authored.actor.envelope, gip: authored.gip.envelope },
-  );
+  new CivicP0Conductor(campaign.store, f.civicView(), {
+    actor: authored.actor.envelope,
+    gip: authored.gip.envelope,
+  });
 
 /** The strict original setup, then the two independent signed sources, then a reopen so the admission trusts exactly them. */
 async function sourced(f: CivicOpening) {
@@ -426,12 +422,10 @@ describe("ACT-1B / CIVIC-1A P0: construction", () => {
       await campaign.close();
       f.retain(other.actor);
       campaign = await f.openCampaign();
-      const conflicting = new CivicP0Conductor(
-        campaign.store,
-        { actor: new NamedActorAdapter(campaign.store), gip: new GipAdapter(campaign.store) },
-        f.civicView(),
-        { actor: other.actor.envelope, gip: authored.gip.envelope },
-      );
+      const conflicting = new CivicP0Conductor(campaign.store, f.civicView(), {
+        actor: other.actor.envelope,
+        gip: authored.gip.envelope,
+      });
       const result = await conflicting.commitProfile();
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.error.code).toBe("SOURCE_INVALID");

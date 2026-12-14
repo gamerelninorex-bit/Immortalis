@@ -3,6 +3,7 @@ import {
   CANON_WRITE_AUTHORITY,
   CIVIC_P0_ACTIVITY_ID,
   CIVIC_P0_ACTOR_RULE_ID,
+  CIVIC_P0_BASIS_SLOT_KEY,
   CIVIC_P0_BASIS,
   CIVIC_P0_SECRECY,
   CIVIC_P0_BIOGRAPHY_ASPECT,
@@ -13,9 +14,13 @@ import {
   CIVIC_P0_OFFICE_ID,
   CIVIC_P0_OPERATION_ACTOR,
   CIVIC_P0_OPERATION_COMPETENCE,
+  CIVIC_P0_OPERATION_STAGE,
   CIVIC_P0_ORDER_ID,
   CIVIC_P0_SCOPE_BINDING_ID,
   CIVIC_P0_SLOT_DOMAIN,
+  CIVIC_P0_STAGE_INSTITUTION_SLOT_KEY,
+  CIVIC_P0_STAGE_OFFICE_SLOT_KEY,
+  CIVIC_P0_STAGE_SCOPE_SLOT_KEY,
   CIVIC_P0_ACTOR_SLOT_KEY,
   CIVIC_P0_GIP_SLOT_KEY,
   CivicInitialCompetenceSchema,
@@ -54,6 +59,7 @@ import {
   type CivicSpan,
   type CommitGroup,
   type InitialLocalityCompletion,
+  type NamedActorCapabilityBasis,
   type OwnerFact,
 } from "@immortalis/contracts";
 import type { CanonicalTime } from "@immortalis/contracts";
@@ -106,6 +112,122 @@ export const civicActorSlot = (campaignId: string) =>
   civicSlot(campaignId, CIVIC_P0_OPERATION_ACTOR, CIVIC_P0_ACTOR_SLOT_KEY);
 export const civicCompetenceSlot = (campaignId: string) =>
   civicSlot(campaignId, CIVIC_P0_OPERATION_COMPETENCE, CIVIC_P0_GIP_SLOT_KEY);
+
+// ---------------------------------------------------------------------------------------------
+// The STAGE identities: the three EXISTING GIP foundations and the EXISTING capability basis, written through the unmodified adapters
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The four deterministic STAGE slots. They are written by the unmodified `GipAdapter` / `NamedActorAdapter`, so their group shapes and owner
+ * rules are the existing ones; what is civic is only the identity space (group, intent and cause of exactly these slots), which the trust
+ * layer reserves for the exact enrolled source. Every other group, and every other identity, of those two owners is untouched.
+ */
+export const CIVIC_STAGE_SLOT_KEYS = [
+  CIVIC_P0_STAGE_INSTITUTION_SLOT_KEY,
+  CIVIC_P0_STAGE_OFFICE_SLOT_KEY,
+  CIVIC_P0_STAGE_SCOPE_SLOT_KEY,
+  CIVIC_P0_BASIS_SLOT_KEY,
+] as const;
+export const civicStageSlot = (campaignId: string, slotKey: string) =>
+  civicSlot(campaignId, CIVIC_P0_OPERATION_STAGE, slotKey);
+
+/** Which STAGE slot (if any) a group claims by group, intent or cause; `exact` when it carries all three of that slot. */
+export function civicStageIdentity(
+  group: CommitGroup,
+  campaignId: string,
+): { readonly slotKey: string; readonly exact: boolean } | null {
+  for (const slotKey of CIVIC_STAGE_SLOT_KEYS) {
+    const slot = civicStageSlot(campaignId, slotKey);
+    const hits = [
+      group.group_id === slot.group_id,
+      group.intent_id === slot.intent_id,
+      group.cause === slot.cause,
+    ];
+    if (hits.some(Boolean)) return { slotKey, exact: hits.every(Boolean) };
+  }
+  return null;
+}
+
+/** The sealed capability establishment the signed source attests (lowering section 8): causes are the original seed and Completion. */
+export function civicCapabilityBasis(
+  envelope: CivicActorSourceEnvelope,
+): NamedActorCapabilityBasis {
+  const body = envelope.body;
+  const source = body.declaration.capability_source;
+  return {
+    actor_id: body.actor_id,
+    capability_id: CIVIC_P0_CAPABILITY_ID,
+    marker: source.marker,
+    materiality: source.materiality,
+    establishment: {
+      method: "CAUSALLY_DETERMINED",
+      causes: source.source_causes.map((cause) => ({
+        aspect: cause.aspect,
+        owner: "world_state",
+        fact_key: cause.pin.key,
+        version: cause.pin.version,
+      })),
+    },
+  };
+}
+
+/** The one key and value a STAGE slot may write under this actor source and this GIP source. */
+export function civicStageExpectedWrite(
+  slotKey: string,
+  actor: CivicActorSourceEnvelope,
+  gip: CivicGipSourceEnvelope,
+): { readonly key: string; readonly value: unknown } | null {
+  const d = gip.body.declaration;
+  switch (slotKey) {
+    case CIVIC_P0_STAGE_INSTITUTION_SLOT_KEY:
+      return {
+        key: gipInstitutionIdentityKey(d.institution.institution_id),
+        value: d.institution,
+      };
+    case CIVIC_P0_STAGE_OFFICE_SLOT_KEY:
+      return {
+        key: gipOfficeAuthorityLocusKey(d.office.institution_id, d.office.office_id),
+        value: d.office,
+      };
+    case CIVIC_P0_STAGE_SCOPE_SLOT_KEY:
+      return {
+        key: gipScopeBindingKey(
+          d.scope_binding.institution_id,
+          d.scope_binding.office_id,
+          d.scope_binding.scope_binding_id,
+        ),
+        value: d.scope_binding,
+      };
+    case CIVIC_P0_BASIS_SLOT_KEY:
+      return {
+        key: actorCapabilityBasisKey(actor.body.actor_id, CIVIC_P0_CAPABILITY_ID),
+        value: civicCapabilityBasis(actor),
+      };
+    default:
+      return null;
+  }
+}
+
+/** The ACT source and the GIP source are the PAIR of one original setup: the same campaign, world, locus, actor, PC, seed, Completion and pins. */
+export function civicPairMatches(
+  actor: CivicActorSourceEnvelope["body"],
+  gip: CivicGipSourceEnvelope["body"],
+): boolean {
+  return (
+    actor.campaign_id === gip.campaign_id &&
+    actor.world_id === gip.world_id &&
+    actor.locus_id === gip.locus_id &&
+    actor.actor_id === gip.actor_id &&
+    actor.active_pc_id === gip.active_pc_id &&
+    actor.seed_sha256 === gip.seed_sha256 &&
+    actor.completion_sha256 === gip.completion_sha256 &&
+    canonicalEqual(actor.seed, gip.seed) &&
+    canonicalEqual(actor.completion, gip.completion) &&
+    canonicalEqual(actor.grant, gip.grant) &&
+    canonicalEqual(actor.actor_existence, gip.actor_existence) &&
+    canonicalEqual(actor.active_pc_binding, gip.active_pc_binding)
+  );
+}
 
 // ---------------------------------------------------------------------------------------------
 // Exact UTF-8 byte spans

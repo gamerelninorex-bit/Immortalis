@@ -2,12 +2,13 @@ import {
   CANON_WRITE_AUTHORITY,
   CIVIC_P0_BASIS,
   CIVIC_P0_BASIS_SLOT_KEY,
-  CIVIC_P0_CAPABILITY_ID,
   CIVIC_P0_OPERATION_STAGE,
   CIVIC_P0_SECRECY,
   CIVIC_P0_STAGE_INSTITUTION_SLOT_KEY,
   CIVIC_P0_STAGE_OFFICE_SLOT_KEY,
   CIVIC_P0_STAGE_SCOPE_SLOT_KEY,
+  CivicInitialCompetenceSchema,
+  CivicInitialProfileSchema,
   civicInitialCompetenceKey,
   civicInitialProfileKey,
   fail,
@@ -21,14 +22,13 @@ import {
   type CivicInitialProfile,
   type CivicPin,
   type CommitGroup,
-  type NamedActorCapabilityBasis,
   type OwnerFact,
   type Publication,
   type Result,
 } from "@immortalis/contracts";
-import type { NamedActorAdapter, NamedActorErrorCode } from "../actor/adapter.ts";
+import { NamedActorAdapter, type NamedActorErrorCode } from "../actor/adapter.ts";
 import type { CampaignState } from "../commit/campaign-core.ts";
-import type { GipAdapter, GipErrorCode } from "../gip/adapter.ts";
+import { GipAdapter, type GipErrorCode } from "../gip/adapter.ts";
 import { canonicalEqual } from "../hash.ts";
 import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../persistence/store.ts";
 import {
@@ -38,6 +38,7 @@ import {
 import { civicSourceViolation, type CivicSourceView } from "./civic-source.ts";
 import {
   civicActorSlot,
+  civicCapabilityBasis,
   civicCompetenceReadKeys,
   civicCompetenceSlot,
   civicProfileReadKeys,
@@ -223,28 +224,7 @@ export function civicCompetenceGroup(
   };
 }
 
-/** The sealed capability establishment the signed source attests (lowering section 8): causes are the original seed and Completion. */
-export function civicCapabilityBasis(
-  envelope: CivicActorSourceEnvelope,
-): NamedActorCapabilityBasis {
-  const body = envelope.body;
-  const source = body.declaration.capability_source;
-  return {
-    actor_id: body.actor_id,
-    capability_id: CIVIC_P0_CAPABILITY_ID,
-    marker: source.marker,
-    materiality: source.materiality,
-    establishment: {
-      method: "CAUSALLY_DETERMINED",
-      causes: source.source_causes.map((cause) => ({
-        aspect: cause.aspect,
-        owner: "world_state",
-        fact_key: cause.pin.key,
-        version: cause.pin.version,
-      })),
-    },
-  };
-}
+export { civicCapabilityBasis };
 
 export class CivicP0Conductor {
   readonly #store: CampaignStore;
@@ -256,17 +236,58 @@ export class CivicP0Conductor {
     readonly gip: CivicGipSourceEnvelope;
   };
 
+  /**
+   * The conductor is bound to ONE store: it builds its own unmodified adapters over that store, so no adapter of another campaign can be
+   * supplied. The `view` is the caller's PREFLIGHT only: it refuses early, before any write, and confers no authority. The authority is
+   * the store's own enrolled admission, which judges every civic group (P1, P2 and the reserved STAGE identities) when it commits.
+   */
   constructor(
     store: CampaignStore,
-    adapters: { readonly actor: NamedActorAdapter; readonly gip: GipAdapter },
     view: CivicSourceView,
     sources: { readonly actor: CivicActorSourceEnvelope; readonly gip: CivicGipSourceEnvelope },
   ) {
     this.#store = store;
-    this.#actor = adapters.actor;
-    this.#gip = adapters.gip;
+    this.#actor = new NamedActorAdapter(store);
+    this.#gip = new GipAdapter(store);
     this.#view = view;
     this.#sources = sources;
+  }
+
+  /**
+   * Evidence from THIS store that its own admission judged exactly this conductor's source at its slot: the committed civic fact carries
+   * the same envelope, was written by the slot's own group, and that group is one the store's core demonstrably rule-checked (live
+   * admission, strict replay or a verified checkpoint). A store that cannot say so proves nothing, and the step does not start.
+   */
+  #judged(kind: "PROFILE" | "COMPETENCE"): Result<null, CivicP0ErrorCode> {
+    const campaign = this.#store.head().campaign_id;
+    const profile = kind === "PROFILE";
+    const d = this.#sources.gip.body.declaration;
+    const key = profile
+      ? civicInitialProfileKey(this.#sources.actor.body.actor_id)
+      : civicInitialCompetenceKey(d.office.institution_id, d.office.office_id);
+    const fact = this.#store.getFact(key);
+    const parsed = fact
+      ? profile
+        ? CivicInitialProfileSchema.safeParse(fact.value)
+        : CivicInitialCompetenceSchema.safeParse(fact.value)
+      : null;
+    const slot = profile ? civicActorSlot(campaign) : civicCompetenceSlot(campaign);
+    const source = profile ? this.#sources.actor : this.#sources.gip;
+    if (
+      !fact ||
+      !parsed?.success ||
+      !canonicalEqual(parsed.data.source, source) ||
+      fact.provenance.group_id !== slot.group_id ||
+      this.#store.ruleCheckedGroupIds?.().has(slot.group_id) !== true
+    )
+      return fail(
+        "PREREQUISITE_MISSING",
+        profile
+          ? "the exact civic profile of this source is not committed and judged by this campaign's admission"
+          : "the exact civic competence of this source is not committed and judged by this campaign's admission",
+        { key },
+      );
+    return ok(null);
   }
 
   /** (ii) The signatures and the exact byte spans of BOTH sources, before any civic owner operation. */
@@ -316,6 +337,8 @@ export class CivicP0Conductor {
   async stageFoundations(): Promise<Result<readonly CivicP0Step[], CivicP0ErrorCode>> {
     const checked = this.verifySources();
     if (!checked.ok) return checked;
+    const profile = this.#judged("PROFILE");
+    if (!profile.ok) return profile;
     const d = this.#sources.gip.body.declaration;
     const campaign = this.#store.head().campaign_id;
     const stages = [
@@ -386,6 +409,10 @@ export class CivicP0Conductor {
   async establishBasis(): Promise<Result<CivicP0Step, CivicP0ErrorCode>> {
     const checked = this.verifySources();
     if (!checked.ok) return checked;
+    for (const kind of ["PROFILE", "COMPETENCE"] as const) {
+      const judged = this.#judged(kind);
+      if (!judged.ok) return judged;
+    }
     const envelope = this.#sources.actor;
     const basis = civicCapabilityBasis(envelope);
     const published = await this.#actor.establishCapabilityBasis({

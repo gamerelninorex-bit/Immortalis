@@ -1,10 +1,15 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   CIVIC_P0_ACTOR_SLOT_KEY,
+  CIVIC_P0_BASIS,
+  CIVIC_P0_BASIS_SLOT_KEY,
   CIVIC_P0_CAPABILITY_ID,
   CIVIC_P0_GIP_SLOT_KEY,
   CIVIC_P0_INSTITUTION_ID,
   CIVIC_P0_OFFICE_ID,
+  CIVIC_P0_OPERATION_STAGE,
+  CIVIC_P0_SECRECY,
+  CIVIC_P0_STAGE_INSTITUTION_SLOT_KEY,
   CivicActorSourceEnvelopeSchema,
   TEMPORAL_ORIGIN_KEY,
   TEMPORAL_STATE_KEY,
@@ -28,8 +33,10 @@ import {
   GipAdapter,
   NamedActorAdapter,
   TemporalCoordinator,
+  civicCapabilityBasis,
   civicCompetenceGroup,
   civicProfileGroup,
+  civicSlot,
   civicStructuralViolation,
   collectSpans,
   fixtureCivicSourceView,
@@ -45,6 +52,8 @@ import {
   type SignedCivicSource,
 } from "@immortalis/testkit";
 import { civicOpening, type CivicOpening } from "../support/civic-opening.ts";
+import { seededGipCampaign } from "../support/gip.ts";
+import { tempDir } from "../support/tmp.ts";
 
 /** A fact of the civic owner surfaces: the profile, the competence or any GIP foundation (the clearing's own ids are not civic facts). */
 const CIVIC_OWNER_FACT = /^(?:actor\/[^/]+\/civic-initial-profile\/v1|gip\/.*)$/;
@@ -281,12 +290,7 @@ describe("ACT-1B / CIVIC-1A P0: refused sources (authentic but unsound)", () => 
   });
 
   const conductor = (actor: CivicActorSourceEnvelope, gip: CivicGipSourceEnvelope) =>
-    new CivicP0Conductor(
-      campaign.store,
-      { actor: new NamedActorAdapter(campaign.store), gip: new GipAdapter(campaign.store) },
-      f.civicView(),
-      { actor, gip },
-    );
+    new CivicP0Conductor(campaign.store, f.civicView(), { actor, gip });
   const unchanged = () => {
     expect(campaign.store.head().revision).toBe(baseline.revision);
     expect(campaign.store.listFacts().map((x) => x.key)).toEqual(baseline.keys);
@@ -457,12 +461,7 @@ describe("ACT-1B / CIVIC-1A P0: refused sources (not an enrolled authentic recei
       campaign = await f.openCampaign();
       const head = campaign.store.head();
       const run = (actor: CivicActorSourceEnvelope, gip: CivicGipSourceEnvelope) =>
-        new CivicP0Conductor(
-          campaign.store,
-          { actor: new NamedActorAdapter(campaign.store), gip: new GipAdapter(campaign.store) },
-          f.civicView(),
-          { actor, gip },
-        );
+        new CivicP0Conductor(campaign.store, f.civicView(), { actor, gip });
       const cases: [string, CivicActorSourceEnvelope, CivicGipSourceEnvelope][] = [
         ["wrong signer (same key id, other key)", wrong.actor.envelope, good.gip.envelope],
         ["a stager's own key id", stager.actor.envelope, good.gip.envelope],
@@ -522,7 +521,6 @@ describe("ACT-1B / CIVIC-1A P0: refused sources (not an enrolled authentic recei
       for (const { name, bad, pair } of closed) {
         const run = new CivicP0Conductor(
           campaign.store,
-          { actor: new NamedActorAdapter(campaign.store), gip: new GipAdapter(campaign.store) },
           f.civicView(),
           pair(bad as never) as never,
         );
@@ -552,14 +550,11 @@ describe("ACT-1B / CIVIC-1A P0: refused sources (not an enrolled authentic recei
       await campaign.close();
       f.retain(good.actor, good.gip);
       campaign = await f.openCampaign();
-      const adapters = () => ({
-        actor: new NamedActorAdapter(campaign.store),
-        gip: new GipAdapter(campaign.store),
-      });
-      const run = new CivicP0Conductor(campaign.store, adapters(), f.civicView(), {
+      const run = new CivicP0Conductor(campaign.store, f.civicView(), {
         actor: good.actor.envelope,
         gip: good.gip.envelope,
       });
+      const beforeCivic = campaign.store.head().revision;
       expect((await run.run()).ok).toBe(true);
       const keys = campaign.store.listFacts().map((x) => x.key);
       await campaign.close();
@@ -571,6 +566,10 @@ describe("ACT-1B / CIVIC-1A P0: refused sources (not an enrolled authentic recei
       f.retain(good.actor);
       const half = await CanonicalCampaign.open(f.dirs.campaignDir);
       expect(half.ok).toBe(false);
+      f.clearCivicCustody();
+      f.retain(good.gip);
+      const gipOnly = await CanonicalCampaign.open(f.dirs.campaignDir);
+      expect(gipOnly.ok).toBe(false);
 
       // production posture: no civic source view is enrolled at all, so history carrying a civic fact is refused outright
       f.clearCivicCustody();
@@ -578,18 +577,25 @@ describe("ACT-1B / CIVIC-1A P0: refused sources (not an enrolled authentic recei
       f.enrolCivicView(false);
       const production = await CanonicalCampaign.open(f.dirs.campaignDir);
       expect(production.ok).toBe(false);
-      for (const refused of [none, half, production]) {
+      for (const refused of [none, half, gipOnly, production]) {
         expect(refused.ok).toBe(false);
         if (!refused.ok) {
           expect(refused.error.code).toBe("REPLAY_MISMATCH");
           expect(refused.error.message).toContain("AUTHORITY_DENIED");
         }
       }
-      // the half-enrolled set trusts P1 (the profile) and refuses the later P2: the verdict is per fact, at its own revision
-      if (!none.ok && !half.ok)
-        expect((half.error.details as { revision: number }).revision).toBeGreaterThan(
-          (none.error.details as { revision: number }).revision,
-        );
+      // A first civic operation is qualified against the PAIR of signed sources, so a half-enrolled custody no longer passes P1 and refuses
+      // only P2: it is refused at P1's own revision (the first civic commit), the same as the empty custody (an actor receipt alone cannot
+      // pair; a GIP receipt alone cannot authenticate the profile's own source). The earlier per-fact ordering (P1 trusted, P2 refused) is
+      // gone because P1 is stricter. Replay carries the refusal CODE and revision only; the exact reasons are asserted live, on a fresh
+      // campaign, in the authority-boundary tests below.
+      if (!none.ok && !half.ok && !gipOnly.ok) {
+        const at = (r: { error: { details?: unknown } }) =>
+          (r.error.details as { revision: number }).revision;
+        expect(at(half)).toBe(at(none));
+        expect(at(gipOnly)).toBe(at(none));
+        expect(at(none)).toBe(beforeCivic + 1);
+      }
 
       // and the restored trust opens the very same campaign, with every fact intact
       f.enrolCivicView(true);
@@ -651,12 +657,10 @@ describe("ACT-1B / CIVIC-1A P0: the original setup is the fence", () => {
       });
       expect(other.ok).toBe(true);
       const head = campaign.store.head();
-      const run = new CivicP0Conductor(
-        campaign.store,
-        { actor: new NamedActorAdapter(campaign.store), gip: new GipAdapter(campaign.store) },
-        f.civicView(),
-        { actor: authored.actor.envelope, gip: authored.gip.envelope },
-      );
+      const run = new CivicP0Conductor(campaign.store, f.civicView(), {
+        actor: authored.actor.envelope,
+        gip: authored.gip.envelope,
+      });
       expect((await run.commitProfile()).ok).toBe(true);
       const staged = await run.stageFoundations();
       expect(staged.ok).toBe(false);
@@ -721,12 +725,10 @@ async function sourcedCampaign(f: CivicOpening) {
   f.retain(authored.actor, authored.gip);
   campaign = await f.openCampaign();
   const run = () =>
-    new CivicP0Conductor(
-      campaign.store,
-      { actor: new NamedActorAdapter(campaign.store), gip: new GipAdapter(campaign.store) },
-      f.civicView(),
-      { actor: authored.actor.envelope, gip: authored.gip.envelope },
-    );
+    new CivicP0Conductor(campaign.store, f.civicView(), {
+      actor: authored.actor.envelope,
+      gip: authored.gip.envelope,
+    });
   return { campaign, authored, run };
 }
 
@@ -896,12 +898,10 @@ describe("ACT-1B / CIVIC-1A P0: the initial cut is the ORIGINAL Temporal origin"
       expect(profile.initial_cut).not.toEqual(target);
       // an exact retry after the advance replays the original committed groups; nothing is re-initialized
       const head = campaign.store.head();
-      const retry = await new CivicP0Conductor(
-        campaign.store,
-        { actor: new NamedActorAdapter(campaign.store), gip: new GipAdapter(campaign.store) },
-        f.civicView(),
-        { actor: built.authored.actor.envelope, gip: built.authored.gip.envelope },
-      ).run();
+      const retry = await new CivicP0Conductor(campaign.store, f.civicView(), {
+        actor: built.authored.actor.envelope,
+        gip: built.authored.gip.envelope,
+      }).run();
       expect(retry.ok).toBe(true);
       expect(campaign.store.head().revision).toBe(head.revision);
       await campaign.close();
@@ -955,6 +955,374 @@ describe("ACT-1B / CIVIC-1A P0: the initial cut is the ORIGINAL Temporal origin"
         "REFERENCE_INVALID",
       );
       expect(variant((o) => ({ ...o, extra: true }))?.code).toBe("PREREQUISITE_MISSING");
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The conductor's authority is the CAMPAIGN'S OWN enrolled admission, never a caller-supplied view or adapter
+// ---------------------------------------------------------------------------------------------
+
+describe("ACT-1B / CIVIC-1A P0: no civic step starts on a campaign whose own enrolled custody does not hold the exact pair", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const snapshot = (campaign: Campaign) => ({
+    revision: campaign.store.head().revision,
+    keys: campaign.store
+      .listFacts()
+      .map((x) => x.key)
+      .sort(),
+  });
+  const stagePublication = (campaignId: string, slotKey: string) => {
+    const slot = civicSlot(campaignId, CIVIC_P0_OPERATION_STAGE, slotKey);
+    return {
+      group_id: slot.group_id,
+      intent_id: slot.intent_id,
+      cause: slot.cause,
+      basis: CIVIC_P0_BASIS,
+      secrecy: CIVIC_P0_SECRECY,
+    };
+  };
+  const basisKey = (actorId: string) => actorCapabilityBasisKey(actorId, CIVIC_P0_CAPABILITY_ID);
+  /** Everything civic that the campaign holds: the profile, the competence, the three foundations, or the capability basis. */
+  const civicFacts = (campaign: Campaign) =>
+    campaign.store
+      .listFacts()
+      .filter(
+        (x) =>
+          (CIVIC_OWNER_FACT.test(x.key) && !x.key.includes("ordinary-")) ||
+          x.key.includes("capability-basis/civic-common-language"),
+      );
+  /** A sound caller-minted view of exactly these receipts: valid signatures, and NOT the campaign's own custody. */
+  const callerView = (f: CivicOpening, ...signed: readonly SignedCivicSource<unknown>[]) =>
+    fixtureCivicSourceView(
+      f.civicSigner.trust,
+      signed.map((x) => [x.hash, x.envelope] as const),
+    );
+
+  it("refuses at every entry when the enrolled custody is absent or half, however valid the signatures and the caller's own view", async () => {
+    const f = await civicOpening();
+    try {
+      await f.finishOpening();
+      let campaign = await f.openCampaign();
+      const good = authorCivicSources(campaign.store, f.civicSigner);
+      await campaign.close();
+      const sources = { actor: good.actor.envelope, gip: good.gip.envelope };
+      const own = callerView(f, good.actor, good.gip);
+
+      const cases = [
+        { name: "none", held: [], reason: /not an enrolled, authenticated receipt/ },
+        { name: "ACT only", held: [good.actor], reason: /pairs with the actor source/ },
+        { name: "GIP only", held: [good.gip], reason: /not an enrolled, authenticated receipt/ },
+      ] as const;
+      for (const c of cases) {
+        f.clearCivicCustody();
+        f.retain(...c.held);
+        campaign = await f.openCampaign();
+        const before = snapshot(campaign);
+        const run = new CivicP0Conductor(campaign.store, own, sources);
+        // the caller's own view is perfectly sound: the preliminary check alone proves nothing about THIS campaign
+        expect(run.verifySources().ok, c.name).toBe(true);
+
+        const profile = await run.commitProfile();
+        expect(profile.ok, c.name).toBe(false);
+        if (!profile.ok) {
+          expect(profile.error.code, c.name).toBe("AUTHORITY_DENIED");
+          expect(profile.error.message, c.name).toMatch(c.reason);
+        }
+        for (const step of [
+          () => run.stageFoundations(),
+          () => run.commitCompetence(),
+          () => run.establishBasis(),
+          () => run.run(),
+        ]) {
+          const refused = await step();
+          expect(refused.ok, c.name).toBe(false);
+        }
+        const stage = await run.stageFoundations();
+        const basis = await run.establishBasis();
+        if (!stage.ok) expect(stage.error.code, c.name).toBe("PREREQUISITE_MISSING");
+        if (!basis.ok) expect(basis.error.code, c.name).toBe("PREREQUISITE_MISSING");
+
+        // the unmodified adapters, presented with the reserved civic STAGE identities, are refused as well
+        const d = good.gipBody.declaration;
+        const id = campaign.store.head().campaign_id;
+        const rawInstitution = await new GipAdapter(campaign.store).establishInstitution({
+          ...stagePublication(id, CIVIC_P0_STAGE_INSTITUTION_SLOT_KEY),
+          institution: d.institution,
+        });
+        expect(rawInstitution.ok, c.name).toBe(false);
+        if (!rawInstitution.ok)
+          expect(rawInstitution.error.code, c.name).toBe("PREREQUISITE_MISSING");
+        const rawBasis = await new NamedActorAdapter(campaign.store).establishCapabilityBasis({
+          ...stagePublication(id, CIVIC_P0_BASIS_SLOT_KEY),
+          capability: civicCapabilityBasis(good.actor.envelope),
+        });
+        expect(rawBasis.ok, c.name).toBe(false);
+        if (!rawBasis.ok) expect(rawBasis.error.code, c.name).toBe("PREREQUISITE_MISSING");
+
+        // no new civic write of any kind, and the head and every key are exactly as they were
+        expect(snapshot(campaign), c.name).toEqual(before);
+        expect(civicFacts(campaign), c.name).toEqual([]);
+        expect(campaign.verify(), c.name).toEqual([]);
+
+        // an ordinary, unrelated GIP foundation of the same owner is untouched by the reservation
+        const ordinary = await new GipAdapter(campaign.store).establishInstitution({
+          group_id: `ordinary:g:${c.name}`,
+          intent_id: `ordinary:i:${c.name}`,
+          cause: `ordinary:cause:${c.name}`,
+          basis: "ordinary-source",
+          secrecy: "engine-sealed",
+          institution: {
+            ...d.institution,
+            institution_id: `ordinary-institution-${c.name.replace(/ /g, "-")}`,
+          },
+        });
+        expect(ordinary.ok, c.name).toBe(true);
+        await campaign.close();
+      }
+    } finally {
+      await f.host.stop();
+    }
+  });
+
+  it("refuses a pair that is authentic but signed by a different principal than the one this admission enrols", async () => {
+    const f = await civicOpening();
+    try {
+      await f.finishOpening();
+      let campaign = await f.openCampaign();
+      const enrolled = authorCivicSources(campaign.store, f.civicSigner);
+      const stranger = fixtureCivicSigner(CIVIC_CAMPAIGN_ID);
+      const foreign = authorCivicSources(campaign.store, stranger);
+      await campaign.close();
+      expect(foreign.actor.hash).not.toBe(enrolled.actor.hash);
+      f.retain(enrolled.actor, enrolled.gip);
+      campaign = await f.openCampaign();
+      const before = snapshot(campaign);
+      const view = fixtureCivicSourceView(stranger.trust, [
+        [foreign.actor.hash, foreign.actor.envelope],
+        [foreign.gip.hash, foreign.gip.envelope],
+      ]);
+      const run = new CivicP0Conductor(campaign.store, view, {
+        actor: foreign.actor.envelope,
+        gip: foreign.gip.envelope,
+      });
+      expect(run.verifySources().ok).toBe(true);
+      const profile = await run.commitProfile();
+      expect(profile.ok).toBe(false);
+      if (!profile.ok) expect(profile.error.code).toBe("AUTHORITY_DENIED");
+      expect((await run.stageFoundations()).ok).toBe(false);
+      expect((await run.establishBasis()).ok).toBe(false);
+      expect((await run.run()).ok).toBe(false);
+      // mixing the two principals (an enrolled ACT envelope with the stranger's GIP) cannot pair either
+      const mixed = new CivicP0Conductor(campaign.store, view, {
+        actor: enrolled.actor.envelope,
+        gip: foreign.gip.envelope,
+      });
+      expect((await mixed.run()).ok).toBe(false);
+      expect(snapshot(campaign)).toEqual(before);
+      expect(civicFacts(campaign)).toEqual([]);
+
+      // the control: the enrolled pair, with its own view, still completes on this very campaign
+      const lawful = new CivicP0Conductor(campaign.store, f.civicView(), {
+        actor: enrolled.actor.envelope,
+        gip: enrolled.gip.envelope,
+      });
+      expect((await lawful.run()).ok).toBe(true);
+      expect(campaign.verify()).toEqual([]);
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+
+  it("is bound to its own store: no adapter of another campaign can be supplied, and a store of another campaign refuses the sources", async () => {
+    const f = await civicOpening();
+    const other = await seededGipCampaign(tempDir(), { canonical: false });
+    try {
+      await f.finishOpening();
+      let campaign = await f.openCampaign();
+      const good = authorCivicSources(campaign.store, f.civicSigner);
+      await campaign.close();
+      f.retain(good.actor, good.gip);
+      campaign = await f.openCampaign();
+      const sources = { actor: good.actor.envelope, gip: good.gip.envelope };
+      const otherBefore = snapshot(other.campaign);
+
+      // a caller that still tries to hand over adapters of ANOTHER campaign: the argument is not read at all
+      const Smuggled = CivicP0Conductor as unknown as new (...args: unknown[]) => CivicP0Conductor;
+      const smuggled = new Smuggled(campaign.store, f.civicView(), sources, {
+        actor: new NamedActorAdapter(other.campaign.store),
+        gip: other.gip,
+      });
+      const done = await smuggled.run();
+      expect(done.ok).toBe(true);
+      expect(snapshot(other.campaign)).toEqual(otherBefore);
+      expect(civicFacts(other.campaign)).toEqual([]);
+      expect(civicFacts(campaign).length).toBeGreaterThan(0);
+      expect(campaign.verify()).toEqual([]);
+      await campaign.close();
+
+      // and the strict campaign's sources, a sound view and a conductor over the OTHER campaign's store write nothing there
+      const foreign = new CivicP0Conductor(other.campaign.store, f.civicView(), sources);
+      expect(foreign.verifySources().ok).toBe(false);
+      expect((await foreign.commitProfile()).ok).toBe(false);
+      expect((await foreign.run()).ok).toBe(false);
+      expect(snapshot(other.campaign)).toEqual(otherBefore);
+    } finally {
+      await other.campaign.close();
+      await f.host.stop();
+    }
+  });
+
+  it("starts a stage or basis step only on evidence from its own store that its admission judged the exact predecessor", async () => {
+    const f = await civicOpening();
+    try {
+      await f.finishOpening();
+      let campaign = await f.openCampaign();
+      const good = authorCivicSources(campaign.store, f.civicSigner);
+      await campaign.close();
+      f.retain(good.actor, good.gip);
+      campaign = await f.openCampaign();
+      const sources = { actor: good.actor.envelope, gip: good.gip.envelope };
+      const lawful = new CivicP0Conductor(campaign.store, f.civicView(), sources);
+      expect((await lawful.commitProfile()).ok).toBe(true);
+
+      // a store that cannot say its own admission rule-checked a group: the conductor must not take any later step on its word
+      let attempts = 0;
+      const mute = new Proxy(campaign.store, {
+        get(target, key) {
+          if (key === "ruleCheckedGroupIds") return undefined;
+          const value: unknown = Reflect.get(target, key);
+          if (key === "commit")
+            return (...args: Parameters<typeof target.commit>) => {
+              attempts += 1;
+              return target.commit(...args);
+            };
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const blind = new CivicP0Conductor(mute, f.civicView(), sources);
+      const staged = await blind.stageFoundations();
+      expect(staged.ok).toBe(false);
+      if (!staged.ok) expect(staged.error.code).toBe("PREREQUISITE_MISSING");
+      expect(attempts).toBe(0);
+      expect(
+        campaign.store.getFact(gipInstitutionIdentityKey(CIVIC_P0_INSTITUTION_ID)),
+      ).toBeUndefined();
+
+      // the lawful conductor over the real store proceeds as far as the competence; the blind one still takes no basis step on its word
+      expect((await lawful.stageFoundations()).ok).toBe(true);
+      expect((await lawful.commitCompetence()).ok).toBe(true);
+      const head = campaign.store.head().revision;
+      const unjudged = await blind.establishBasis();
+      expect(unjudged.ok).toBe(false);
+      if (!unjudged.ok) expect(unjudged.error.code).toBe("PREREQUISITE_MISSING");
+      expect(attempts).toBe(0);
+      expect(campaign.store.head().revision).toBe(head);
+      expect(
+        campaign.store.getFact(
+          actorCapabilityBasisKey(good.actorBody.actor_id, CIVIC_P0_CAPABILITY_ID),
+        ),
+      ).toBeUndefined();
+      expect((await lawful.establishBasis()).ok).toBe(true);
+      expect(campaign.verify()).toEqual([]);
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+
+  it("cannot be entered out of order, by the conductor or by the unmodified adapters carrying the reserved identities", async () => {
+    const f = await civicOpening();
+    try {
+      await f.finishOpening();
+      let campaign = await f.openCampaign();
+      const good = authorCivicSources(campaign.store, f.civicSigner);
+      await campaign.close();
+      f.retain(good.actor, good.gip);
+      campaign = await f.openCampaign();
+      const sources = { actor: good.actor.envelope, gip: good.gip.envelope };
+      const d = good.gipBody.declaration;
+      const id = campaign.store.head().campaign_id;
+      const run = new CivicP0Conductor(campaign.store, f.civicView(), sources);
+      const gip = new GipAdapter(campaign.store);
+      const actor = new NamedActorAdapter(campaign.store);
+      const refusedAt = async (
+        code: string,
+        label: string,
+        attempt: () => Promise<{ ok: boolean; error?: { code: string } }>,
+      ) => {
+        const before = snapshot(campaign);
+        const result = await attempt();
+        expect(result.ok, label).toBe(false);
+        expect(result.error?.code, label).toBe(code);
+        expect(snapshot(campaign), label).toEqual(before);
+      };
+      const rawInstitution = (
+        over: Partial<Record<"group_id" | "intent_id" | "cause", string>> = {},
+        value = d.institution,
+      ) =>
+        gip.establishInstitution({
+          ...stagePublication(id, CIVIC_P0_STAGE_INSTITUTION_SLOT_KEY),
+          ...over,
+          institution: value,
+        });
+      const rawBasis = () =>
+        actor.establishCapabilityBasis({
+          ...stagePublication(id, CIVIC_P0_BASIS_SLOT_KEY),
+          capability: civicCapabilityBasis(good.actor.envelope),
+        });
+
+      // 1. before the profile: the stage and the basis both refuse, through the conductor and through the raw adapters
+      await refusedAt("PREREQUISITE_MISSING", "conductor stage before P1", () =>
+        run.stageFoundations(),
+      );
+      await refusedAt("PREREQUISITE_MISSING", "conductor basis before P1", () =>
+        run.establishBasis(),
+      );
+      await refusedAt("PREREQUISITE_MISSING", "raw institution before P1", () => rawInstitution());
+      await refusedAt("PREREQUISITE_MISSING", "raw basis before P1", () => rawBasis());
+
+      // 2. the exact lawful profile, then the stage may begin; the basis may not (no competence yet)
+      expect((await run.commitProfile()).ok).toBe(true);
+      await refusedAt("PREREQUISITE_MISSING", "conductor basis before P2", () =>
+        run.establishBasis(),
+      );
+      await refusedAt("PREREQUISITE_MISSING", "raw basis before P2", () => rawBasis());
+      // a reserved identity must carry the EXACT declared value, and may not be partly aliased onto another group
+      await refusedAt("VALUE_INVALID", "raw institution with another value", () =>
+        rawInstitution({}, { ...d.institution, identity_label: "a different charter" }),
+      );
+      await refusedAt("KEY_NOT_ADMITTED", "raw institution, group id aliased", () =>
+        rawInstitution({ intent_id: "other:i:aliased" }),
+      );
+      await refusedAt("KEY_NOT_ADMITTED", "raw institution, cause aliased", () =>
+        rawInstitution({ cause: "other:cause:aliased" }),
+      );
+      // the competence needs the foundations it pins
+      expect((await run.commitCompetence()).ok).toBe(false);
+
+      // 3. the lawful order completes; exact retries and a reopen keep every fact
+      expect((await run.stageFoundations()).ok).toBe(true);
+      expect((await run.commitCompetence()).ok).toBe(true);
+      expect((await run.establishBasis()).ok).toBe(true);
+      const keys = snapshot(campaign).keys;
+      const retry = await new CivicP0Conductor(campaign.store, f.civicView(), sources).run();
+      expect(retry.ok).toBe(true);
+      if (retry.ok) expect(retry.value.every((step) => step.status !== "COMMITTED")).toBe(true);
+      expect(snapshot(campaign).keys).toEqual(keys);
+      expect(campaign.store.getFact(basisKey(good.actorBody.actor_id))).toBeDefined();
+      expect(
+        campaign.store.getFact(actorCapabilityKey(good.actorBody.actor_id, CIVIC_P0_CAPABILITY_ID)),
+      ).toBeUndefined();
+      await campaign.close();
+      campaign = await f.openCampaign();
+      expect(snapshot(campaign).keys).toEqual(keys);
+      expect(campaign.verify()).toEqual([]);
       await campaign.close();
     } finally {
       await f.host.stop();
