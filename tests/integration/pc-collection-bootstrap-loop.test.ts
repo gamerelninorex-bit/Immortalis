@@ -21,6 +21,7 @@ import {
   emptyState,
   entryHash,
   groupSha256,
+  stateSha256,
 } from "../../packages/engine/src/commit/campaign-core.ts";
 import { pcCapabilityGroupCheck } from "../../packages/engine/src/pc-capability/admission.ts";
 import { PC_CAPABILITY_RULE } from "../../packages/engine/src/owners/registry.ts";
@@ -369,6 +370,12 @@ it.each([
     race: null,
   },
   {
+    name: "live ACT publication rejects an unapproved spec lock",
+    develops: true,
+    lostAcknowledgment: null,
+    race: null,
+  },
+  {
     name: "ordinary timber with an unvouched classification",
     develops: false,
     lostAcknowledgment: null,
@@ -424,6 +431,7 @@ it.each([
       },
     });
     const mixedLock = name.startsWith("ACT closed lock pair");
+    const unapprovedLock = name === "live ACT publication rejects an unapproved spec lock";
     const readFileCampaign = fileCampaign.openFileCampaign;
     const predecessor = mixedLock
       ? vi.spyOn(fileCampaign, "openFileCampaign").mockImplementation((dir, options) =>
@@ -1012,7 +1020,75 @@ it.each([
       });
       expect(unrelated.ok).toBe(true);
       const observed = await captured.submit(
-        (publish) => publish(store),
+        async (publish) => {
+          if (!unapprovedLock) return publish(store);
+
+          const observationKey = refereeDecisionKey(captured.taskId);
+          const journalPath = join(dirs.campaignDir, "journal.jsonl");
+          const before = {
+            head: store.head(),
+            state: stateSha256(store.canonicalState()),
+            journal: readFileSync(journalPath),
+          };
+          const expectUnchanged = () => {
+            expect(store.head()).toEqual(before.head);
+            expect(stateSha256(store.canonicalState())).toBe(before.state);
+            expect(readFileSync(journalPath).equals(before.journal)).toBe(true);
+          };
+          await s.close();
+          const thirdLock = vi
+            .spyOn(fileCampaign, "openFileCampaign")
+            .mockImplementation((dir, options) =>
+              readFileCampaign(
+                dir,
+                dir === dirs.campaignDir
+                  ? {
+                      ...options,
+                      specIdentity: { ...BUILD_SPEC_IDENTITY, spec_lock_sha256: "0".repeat(64) },
+                    }
+                  : options,
+              ),
+            );
+          try {
+            s = await open(dirs);
+          } finally {
+            thirdLock.mockRestore();
+          }
+          store = s.campaign.store;
+          expectUnchanged();
+          const blocked = vi.spyOn(store, "commitCollectionObservation");
+          expect(await publish(store)).toEqual({
+            ok: false,
+            error: {
+              code: "AUTHORITY_DENIED",
+              message: "an ACT-1A.1 publication requires its adopted source lock",
+            },
+          });
+          expect(blocked).toHaveBeenCalledTimes(1);
+          expectUnchanged();
+          expect(store.getFact(observationKey)).toBeUndefined();
+
+          await s.close();
+          s = await open(dirs);
+          store = s.campaign.store;
+          expectUnchanged();
+          // The trusted publication callback mints a fresh one-use witness for this open store.
+          const control = vi.spyOn(store, "commitCollectionObservation");
+          const admitted = await publish(store);
+          expect(control).toHaveBeenCalledTimes(1);
+          const [group, witness] = control.mock.calls[0]!;
+          expect(group).toEqual(blocked.mock.calls[0]![0]);
+          expect(witness).not.toBe(blocked.mock.calls[0]![1]);
+          expect(admitted).toMatchObject({
+            ok: true,
+            value: {
+              replayed: false,
+              receipt: { basis: { spec_lock_sha256: ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256 } },
+            },
+          });
+          expect(store.getFact(observationKey)).toBeDefined();
+          return admitted;
+        },
         () =>
           authenticated(
             REFEREE_OP_PC_COLLECTION_EXECUTION,
@@ -1034,7 +1110,7 @@ it.each([
       );
       expect(observed.ok, JSON.stringify(observed)).toBe(true);
       expect(capability()?.fact.version).toBe(1);
-      if (!observed.ok) return;
+      if (!observed.ok || unapprovedLock) return;
       if (mixedLock) {
         expect(observed.value.receipt.basis.spec_lock_sha256).toBe(
           ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
