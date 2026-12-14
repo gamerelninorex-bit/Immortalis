@@ -1,3 +1,8 @@
+import * as fileCampaign from "../../packages/engine/src/persistence/file-package.ts";
+import {
+  ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
+  ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256,
+} from "../../packages/engine/src/pc-collection/rules.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests read raw facts and scripted-host documents */
 // The ORIGINAL-CAMPAIGN BOOTSTRAP and the first consequential loop, driven by the shipped operator commands only — NO testkit owner
 // setup, no direct adapter call to establish anything: initialize-time (the author's starting chronology) → prepare-collection (an
@@ -16,6 +21,7 @@ import {
   emptyState,
   entryHash,
   groupSha256,
+  stateSha256,
 } from "../../packages/engine/src/commit/campaign-core.ts";
 import { pcCapabilityGroupCheck } from "../../packages/engine/src/pc-capability/admission.ts";
 import { PC_CAPABILITY_RULE } from "../../packages/engine/src/owners/registry.ts";
@@ -358,6 +364,18 @@ it.each([
     race: null,
   },
   {
+    name: "ACT closed lock pair across a cold reopen and authenticated successor publication",
+    develops: true,
+    lostAcknowledgment: null,
+    race: null,
+  },
+  {
+    name: "live ACT publication rejects an unapproved spec lock",
+    develops: true,
+    lostAcknowledgment: null,
+    race: null,
+  },
+  {
     name: "ordinary timber with an unvouched classification",
     develops: false,
     lostAcknowledgment: null,
@@ -412,6 +430,25 @@ it.each([
           "I am a person who used to keep an extra support under rough pieces of timber because I could not hold a steady grip on them alone.",
       },
     });
+    const mixedLock = name.startsWith("ACT closed lock pair");
+    const unapprovedLock = name === "live ACT publication rejects an unapproved spec lock";
+    const readFileCampaign = fileCampaign.openFileCampaign;
+    const predecessor = mixedLock
+      ? vi.spyOn(fileCampaign, "openFileCampaign").mockImplementation((dir, options) =>
+          readFileCampaign(
+            dir,
+            dir === dirs.campaignDir
+              ? {
+                  ...options,
+                  specIdentity: {
+                    ...BUILD_SPEC_IDENTITY,
+                    spec_lock_sha256: ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
+                  },
+                }
+              : options,
+          ),
+        )
+      : undefined;
     let s = await open(dirs);
     let store = s.campaign.store;
     let earlierObservation: string | undefined;
@@ -983,7 +1020,75 @@ it.each([
       });
       expect(unrelated.ok).toBe(true);
       const observed = await captured.submit(
-        (publish) => publish(store),
+        async (publish) => {
+          if (!unapprovedLock) return publish(store);
+
+          const observationKey = refereeDecisionKey(captured.taskId);
+          const journalPath = join(dirs.campaignDir, "journal.jsonl");
+          const before = {
+            head: store.head(),
+            state: stateSha256(store.canonicalState()),
+            journal: readFileSync(journalPath),
+          };
+          const expectUnchanged = () => {
+            expect(store.head()).toEqual(before.head);
+            expect(stateSha256(store.canonicalState())).toBe(before.state);
+            expect(readFileSync(journalPath).equals(before.journal)).toBe(true);
+          };
+          await s.close();
+          const thirdLock = vi
+            .spyOn(fileCampaign, "openFileCampaign")
+            .mockImplementation((dir, options) =>
+              readFileCampaign(
+                dir,
+                dir === dirs.campaignDir
+                  ? {
+                      ...options,
+                      specIdentity: { ...BUILD_SPEC_IDENTITY, spec_lock_sha256: "0".repeat(64) },
+                    }
+                  : options,
+              ),
+            );
+          try {
+            s = await open(dirs);
+          } finally {
+            thirdLock.mockRestore();
+          }
+          store = s.campaign.store;
+          expectUnchanged();
+          const blocked = vi.spyOn(store, "commitCollectionObservation");
+          expect(await publish(store)).toEqual({
+            ok: false,
+            error: {
+              code: "AUTHORITY_DENIED",
+              message: "an ACT-1A.1 publication requires its adopted source lock",
+            },
+          });
+          expect(blocked).toHaveBeenCalledTimes(1);
+          expectUnchanged();
+          expect(store.getFact(observationKey)).toBeUndefined();
+
+          await s.close();
+          s = await open(dirs);
+          store = s.campaign.store;
+          expectUnchanged();
+          // The trusted publication callback mints a fresh one-use witness for this open store.
+          const control = vi.spyOn(store, "commitCollectionObservation");
+          const admitted = await publish(store);
+          expect(control).toHaveBeenCalledTimes(1);
+          const [group, witness] = control.mock.calls[0]!;
+          expect(group).toEqual(blocked.mock.calls[0]![0]);
+          expect(witness).not.toBe(blocked.mock.calls[0]![1]);
+          expect(admitted).toMatchObject({
+            ok: true,
+            value: {
+              replayed: false,
+              receipt: { basis: { spec_lock_sha256: ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256 } },
+            },
+          });
+          expect(store.getFact(observationKey)).toBeDefined();
+          return admitted;
+        },
         () =>
           authenticated(
             REFEREE_OP_PC_COLLECTION_EXECUTION,
@@ -1005,7 +1110,23 @@ it.each([
       );
       expect(observed.ok, JSON.stringify(observed)).toBe(true);
       expect(capability()?.fact.version).toBe(1);
-      if (!observed.ok) return;
+      if (!observed.ok || unapprovedLock) return;
+      if (mixedLock) {
+        expect(observed.value.receipt.basis.spec_lock_sha256).toBe(
+          ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
+        );
+        await s.close();
+        predecessor?.mockRestore();
+        const checked = await CanonicalCampaign.open(dirs.campaignDir, { audit: true });
+        expect(checked.ok).toBe(true);
+        if (!checked.ok) throw new Error(checked.error.message);
+        await checked.value.close();
+        s = await open(dirs);
+        store = s.campaign.store;
+        expect(store.lookupReceipt(observed.value.receipt.intent_id)).toEqual(
+          observed.value.receipt,
+        );
+      }
       const retained = store.committedGroup(observed.value.receipt.intent_id);
       expect((await store.commit(retained)).ok).toBe(false);
       expect(
@@ -1130,6 +1251,21 @@ it.each([
             error: { message: "entry fails historical verification: REFERENCE_INVALID" },
           });
         }
+        const wrongBasis = {
+          revision: record.revision,
+          prev_sha256: record.prev_sha256,
+          group: record.group,
+          receipt: {
+            ...record.receipt,
+            basis: { ...record.receipt.basis, spec_lock_sha256: "0".repeat(64) },
+          },
+        };
+        expect(replay.replay({ ...wrongBasis, entry_sha256: entryHash(wrongBasis) })).toMatchObject(
+          {
+            ok: false,
+            error: { message: "entry fails historical verification: REFERENCE_INVALID" },
+          },
+        );
         expect(replay.replay(record).ok).toBe(true);
       }
       const judgmentHost = { id: hostId, keyDigest: refereeHostKeyDigest(secret) };
@@ -1215,7 +1351,12 @@ it.each([
       expect(capability()?.value.marker).toBe(amendmentExpected ? "C" : null);
       expect(capability()?.fact.version).toBe(amendmentExpected ? 2 : 1);
       expect(reserveOf(s.campaign)).toBe(15);
+      if (mixedLock) {
+        const receipt = store.lookupReceipt(capability()!.fact.provenance.intent_id);
+        expect(receipt?.basis.spec_lock_sha256).toBe(ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256);
+      }
     } finally {
+      predecessor?.mockRestore();
       await s.close();
     }
     const reopened = await openOrdinary(dirs.campaignDir);

@@ -17,8 +17,12 @@ import {
 } from "@immortalis/contracts";
 import {
   InitialSetupPublisher,
+  INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
   PRODUCTION_INITIAL_SETUP_POLICY,
   buildProducerInput,
+  canonicalEqual,
+  chronologyDocumentHash,
+  relayMethod,
   completionViolation,
   derivedScopeVerdict,
   genesisProjection,
@@ -38,6 +42,12 @@ import {
 } from "@immortalis/engine";
 import type { EvidenceVerifier } from "./chronology-capture.ts";
 import { verifyCaptureForIntake } from "./chronology-capture.ts";
+import {
+  authorClaim,
+  relayPairMatches,
+  relayRequestBinding,
+  verifySourceProof,
+} from "./relay-evidence.ts";
 import type { PrivateRunner } from "./initial-runner.ts";
 import type { SetupSendGate } from "./strict-setup-continuity.ts";
 
@@ -83,6 +93,8 @@ export interface IntakeRequest {
   readonly client: string;
   readonly oauth_grant: string;
   readonly authenticated_setup_request_id: string;
+  /** The authenticated transport request reference supplied by trusted startup for relay evidence. */
+  readonly relayRequestRef?: string;
   readonly message: string;
   readonly author: AuthoredEvidence;
   /** either strict arm of the record-only capture; the author check in `intake` is the same for both */
@@ -153,15 +165,26 @@ export class InitialSetupService {
           reason: "AUTHOR_MESSAGE_HASH",
           message: "the proof does not map to this exact message",
         };
-      const verified = await verifier.verifyOriginalMessage({
-        method_id: req.author.method_id,
-        client: req.author.client,
-        oauth_grant: req.author.oauth_grant,
-        request_ref: req.author.request_ref,
-        original_message_hash: req.author.original_message_hash,
-        attestation_hash: req.author.proof_hash,
-        message_hash: messageHash,
-      });
+      const relay =
+        relayMethod(req.author.method_id) || relayMethod(req.chronology.source.method_id);
+      const binding = relay ? relayRequestBinding(campaignId, this.#d.route, req) : undefined;
+      const relayContext =
+        binding &&
+        req.chronology.format_version === 2 &&
+        relayPairMatches(req.author, req.chronology.source)
+          ? {
+              ...binding,
+              capture_ref: req.chronology.capture_ref,
+              chronology_document_hash: chronologyDocumentHash(req.chronology.document),
+            }
+          : undefined;
+      const verified =
+        (!relay || relayContext !== undefined) &&
+        (await verifySourceProof(
+          verifier,
+          authorClaim(req.author, messageHash),
+          relayContext && { context: relayContext, role: "INPUT_AUTHOR" },
+        ));
       if (!verified)
         return {
           status: "UNRESOLVED_AUTHORITY",
@@ -171,6 +194,7 @@ export class InitialSetupService {
       const capture = await verifyCaptureForIntake(
         { campaignId, verifier, policy: this.#policy },
         req.chronology,
+        relayContext,
       );
       if (!capture.ok)
         return {
@@ -197,15 +221,45 @@ export class InitialSetupService {
         chronology_document_hash: req.chronology.document_hash,
       });
       const index = scanInitialSetup(facts);
-      // repetition returns the existing result or terminal barrier and NEVER invokes classification again
+      const setupId = setupIdOf({
+        campaign_id: campaignId,
+        client: req.client,
+        oauth_grant: req.oauth_grant,
+        authenticated_setup_request_id: req.authenticated_setup_request_id,
+      });
+      // An exact relay recovery must match the original signed authority as well as the content.
       for (const s of index.sessions.values()) {
-        if (InitialSetupInputSchema.parse(s.input.value).scope_fingerprint === fingerprint)
+        const accepted = InitialSetupInputSchema.parse(s.input.value);
+        if (accepted.scope_fingerprint === fingerprint) {
+          const relayCitation = canonicalEqual(
+            s.input.provenance.rule,
+            INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
+          );
+          const acceptedRelay =
+            relayCitation ||
+            relayMethod(accepted.author.method_id) ||
+            relayMethod(accepted.chronology.source.method_id);
+          if (
+            (relay || acceptedRelay) &&
+            (!relayContext ||
+              !relayCitation ||
+              s.setup_id !== setupId ||
+              accepted.setup_id !== setupId ||
+              !canonicalEqual(accepted.author, req.author) ||
+              !canonicalEqual(accepted.chronology, capture.value))
+          )
+            return {
+              status: "REFUSED",
+              reason: "RELAY_RECOVERY_MISMATCH",
+              message: "the request does not match an acceptable relay recovery",
+            };
           return {
             status: "REPEATED",
             setup_id: s.setup_id,
             message:
               "the same message, genesis and chronology were already accepted: the original result or barrier stands",
           };
+        }
       }
       const head = store.head();
       const input: InitialSetupInput = {
@@ -215,12 +269,7 @@ export class InitialSetupService {
         locus_id: p.locus_id,
         source: p.source,
         pc: p.pc,
-        setup_id: setupIdOf({
-          campaign_id: campaignId,
-          client: req.client,
-          oauth_grant: req.oauth_grant,
-          authenticated_setup_request_id: req.authenticated_setup_request_id,
-        }),
+        setup_id: setupId,
         scope_fingerprint: fingerprint,
         setup_message: req.message,
         author: req.author,

@@ -1,3 +1,4 @@
+import { relayInputViolation, type RelayReceiptView, type RelayTrust } from "./relay-receipt.ts";
 import { createPublicKey } from "node:crypto";
 import {
   INITIAL_SETUP_INPUT_MS_V3_RULE,
@@ -80,6 +81,7 @@ import { buildProducerInput, contextManifestHashOf, resolveInstructionMap } from
 import { fixedSourceViolation, genesisValueIndex, provenanceViolation } from "./provenance.ts";
 import {
   INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE,
+  INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
   INITIAL_SETUP_INPUT_V9_CHRONOLOGY_V2_RULE,
   INITIAL_SETUP_RULES,
   INITIAL_SETUP_SCOPE_RULE,
@@ -104,6 +106,8 @@ export interface InitialSetupPolicy {
     readonly driver_config_hash: string;
   };
   readonly historical?: boolean;
+  readonly relayTrust?: RelayTrust;
+  readonly relayReceipts?: RelayReceiptView;
   readonly syntheticEvidence: "REJECT" | "REQUIRE";
   /**
    * The parser versions this admission accepts for a NEW bootstrap Input. Absent: production (REJECT) accepts V2 only and the fixture
@@ -298,7 +302,11 @@ export function inputChronologyRuleViolation(
 ): string | null {
   const lawful: readonly unknown[] =
     chronologyFormatVersion === 2
-      ? [INITIAL_SETUP_INPUT_V9_CHRONOLOGY_V2_RULE, INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE]
+      ? [
+          INITIAL_SETUP_INPUT_V9_CHRONOLOGY_V2_RULE,
+          INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE,
+          INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
+        ]
       : [INITIAL_SETUP_RULES.initial_setup_input, INITIAL_SETUP_INPUT_MS_V3_RULE];
   return lawful.some((r) => canonicalEqual(rule, r))
     ? null
@@ -489,6 +497,10 @@ function checkInput(
     });
   const fx = fixtureViolation(i, policy);
   if (fx) return fx;
+  const receiptView =
+    policy.relayTrust === policy.relayReceipts?.trust ? policy.relayReceipts : undefined;
+  const relay = relayInputViolation(i, group.rule, state.campaign_id, receiptView);
+  if (relay) return relay;
   if (isMsInputRule(group.rule)) {
     if (i.parser !== INITIAL_LOCALITY_PARSER_V2 || !strictEd25519Key(i.runner.public_key))
       return refuse(

@@ -19,6 +19,7 @@ import { scanInitialSetup } from "../initial-setup/admission.ts";
 import { msGenesis } from "./protocol.ts";
 import {
   INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE,
+  INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
   TEMPORAL_CAPTURED_V2_GENESIS_RULE,
 } from "../initial-setup/rules.ts";
 import { INITIAL_SETUP_INPUT_MS_V3_RULE, INITIAL_LOCALITY_COMPLETION_MS_V3_RULE } from "./rules.ts";
@@ -30,8 +31,11 @@ import { INITIAL_SETUP_INPUT_MS_V3_RULE, INITIAL_LOCALITY_COMPLETION_MS_V3_RULE 
  * Completion keeps its one MS rule (`isMsCompletionRule` is unchanged), so a v2 MS Input still pairs only with the MS v3 Completion.
  */
 export const isMsInputRule = (rule: unknown): boolean =>
-  canonicalEqual(rule, INITIAL_SETUP_INPUT_MS_V3_RULE) ||
-  canonicalEqual(rule, INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE);
+  canonicalEqual(rule, INITIAL_SETUP_INPUT_MS_V3_RULE) || isMsChronologyV2InputRule(rule);
+
+export const isMsChronologyV2InputRule = (rule: unknown): boolean =>
+  canonicalEqual(rule, INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE) ||
+  canonicalEqual(rule, INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE);
 export const isMsCompletionRule = (rule: unknown): boolean =>
   canonicalEqual(rule, INITIAL_LOCALITY_COMPLETION_MS_V3_RULE);
 export const MS_PRE_CLOCK_KINDS: ReadonlySet<string> = new Set([

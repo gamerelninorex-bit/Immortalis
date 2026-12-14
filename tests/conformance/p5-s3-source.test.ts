@@ -1,16 +1,24 @@
 import {
+  SET_1_RELAY_BASE,
+  SET_1_RELAY_CATALOGUE,
+  SET_1_RELAY_MANIFEST,
+  SET_1_RELAY_SOURCE_PATHS,
+  SET_1_RELAY_TEST_PATHS,
+  beforeSet1Relay,
+  beforeSet1RelayOrP5B1,
+  set1RelayPredecessorSpecDigest,
+} from "../support/set-1-relay-scoped-deltas.ts";
+import {
   P5_A_MANIFEST,
   P5_A_NEW_TEST_PATHS,
   P5_A_PACKAGE_PATHS,
   P5_A_RETAINED_TEST_PATHS,
 } from "../support/p5-a-scoped-deltas.ts";
 import {
-  P5_B1_CATALOGUE,
   P5_B1_MANIFEST,
   P5_B1_NEW_TEST_PATHS,
   P5_B1_PACKAGE_PATHS,
   P5_B1_RETAINED_TEST_PATHS,
-  beforeP5B1,
 } from "../support/p5-b1-scoped-deltas.ts";
 // P5 S3 (conformance half) — the dormant Population Q13 kernel classifies EXACTLY the Population kinds the registry holds, with the
 // roles the existing workforce-carrier conformance gives them, parses each with the registered schema, adds no new surface, and
@@ -22,7 +30,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  BUILD_SPEC_IDENTITY,
   CohortFactSchema,
   PopulationBasisSchema,
   PopulationPcOccupancySchema,
@@ -261,6 +268,7 @@ describe("P5 S3 scoped source custody", () => {
           ...SET_1_STRICT_S3_PACKAGE_PATHS,
           ...P5_A_PACKAGE_PATHS,
           ...P5_B1_PACKAGE_PATHS,
+          ...SET_1_RELAY_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -291,6 +299,7 @@ describe("P5 S3 scoped source custody", () => {
           ...P5_A_NEW_TEST_PATHS,
           ...P5_B1_RETAINED_TEST_PATHS,
           ...P5_B1_NEW_TEST_PATHS,
+          ...SET_1_RELAY_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -310,13 +319,16 @@ describe("P5 S3 scoped source custody", () => {
     ])
       // byte-identical to the re-pinned main AND to the dispatch base: the integration changed neither
       for (const base of [P5_S3_BASE, P5_S3_DISPATCH_BASE])
-        expect(beforeP5B1(file), `${file} @ ${base}`).toEqual(git("show", `${base}:${file}`));
+        expect(beforeSet1RelayOrP5B1(file), `${file} @ ${base}`).toEqual(
+          git("show", `${base}:${file}`),
+        );
     for (const base of [P5_S3_BASE, P5_S3_DISPATCH_BASE])
-      expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim(), base).toBe(
-        git("rev-parse", `${base}:spec/f027/spec-lock.json`).toString("utf8").trim(),
-      );
-    expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(
-      createHash("sha256").update(readFileSync("spec/f027/spec-lock.json")).digest("hex"),
+      expect(
+        git("rev-parse", `${SET_1_RELAY_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
+        base,
+      ).toBe(git("rev-parse", `${base}:spec/f027/spec-lock.json`).toString("utf8").trim());
+    expect(set1RelayPredecessorSpecDigest()).toBe(
+      createHash("sha256").update(beforeSet1Relay("spec/f027/spec-lock.json")).digest("hex"),
     );
   });
 
@@ -345,7 +357,7 @@ describe("P5 S3 scoped source custody", () => {
       // the existing legacy conformance whose classification the kernel mirrors is not edited to fit it
       "tests/conformance/workforce-carriers-conformance.test.ts",
     ])
-      expect(beforeP5B1(file), file).toEqual(git("show", `${P5_S3_BASE}:${file}`));
+      expect(beforeSet1RelayOrP5B1(file), file).toEqual(git("show", `${P5_S3_BASE}:${file}`));
   });
 
   it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added (then P5 S4's, S5's and S6's later ones)", () => {
@@ -367,11 +379,12 @@ describe("P5 S3 scoped source custody", () => {
         SET_1_STRICT_S3_MANIFEST,
         P5_A_MANIFEST,
         P5_B1_MANIFEST,
+        SET_1_RELAY_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S3_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S3_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_B1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
   });
 });
 

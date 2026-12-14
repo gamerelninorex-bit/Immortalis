@@ -244,10 +244,12 @@ describe("A1-C03 [mechanism only] no shipped host reaches the captured route (cl
       .flatMap(walk)
       .filter((f) => !f.startsWith("packages/testkit/") && ENTRY.test(readFileSync(f, "utf8")))
       .sort();
-    // the seventh is the F-014B A0 OB-030 measurement harness, a declared non-package file that only calls the writer to seed fixture journals
+    // The F-014B A0 OB-030 harness calls the writer only to seed fixture journals.
+    // SET-1-R1 names the existing re-exports in the operator barrel so relay helpers remain internal.
     expect(named).toEqual([
       "packages/engine/src/temporal/captured-chronology.ts",
       "packages/operator/src/chronology-capture.ts",
+      "packages/operator/src/index.ts",
       "packages/operator/src/initial-runner.ts",
       "packages/operator/src/initial-setup.ts",
       "packages/operator/src/ms-actor-runner.ts",

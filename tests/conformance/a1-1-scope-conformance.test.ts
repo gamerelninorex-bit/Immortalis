@@ -1,3 +1,8 @@
+import {
+  beforeSet1Relay,
+  SET_1_RELAY_BASE,
+  SET_1_RELAY_CHANGED_SOURCE_PATHS,
+} from "../support/set-1-relay-scoped-deltas.ts";
 // F-014B A1-1 (operator-side strict version 2 chronology capture) — SCOPE, REACHABILITY and LABELLING. T1 MECHANISM ONLY: this file judges no
 // behaviour; the A1-C and A1-T tests do. It checks that the slice changed exactly the two production files its table declares, that the author
 // verification inside the intake is the base commit's own text, that nothing the slice is forbidden to touch moved, that no host reaches the
@@ -72,13 +77,16 @@ describe("A1-1 scope: the declared transition is the two production files and th
       for (const [path, t] of Object.entries(A1_1_TRANSITION)) {
         expect(atBase(path)!.length, `${path} original length`).toBe(t.baseBytes);
         const predecessor = beforeStrictSetupS2(path);
-        expect((predecessor ?? readFileSync(path)).length, `${path} A1-1 length`).toBe(t.a1Bytes);
+        const relayChanged = SET_1_RELAY_CHANGED_SOURCE_PATHS.includes(path);
+        expect((predecessor ?? beforeSet1Relay(path)).length, `${path} A1-1 length`).toBe(
+          t.a1Bytes,
+        );
         const stat = lines(
           git(
             "diff",
             "--numstat",
             A1_1_BASE_COMMIT,
-            ...(predecessor ? [SET_1_STRICT_S2_BASE] : []),
+            ...(predecessor ? [SET_1_STRICT_S2_BASE] : relayChanged ? [SET_1_RELAY_BASE] : []),
             "--",
             path,
           ),
@@ -132,7 +140,7 @@ describe("A1-1 scope: the declared transition is the two production files and th
       };
       const path = "packages/operator/src/initial-setup.ts";
       const base = region(atBase(path)!.toString("utf8"));
-      const now = region(readFileSync(path, "utf8"));
+      const now = region(beforeSet1Relay(path).toString("utf8"));
       expect(base.length).toBeGreaterThan(900);
       for (const clause of [
         "req.author.grade !== ",
@@ -222,6 +230,7 @@ describe("A1-T07 [mechanism only] reachability: no shipped host reaches the oper
     expect(named).toEqual([
       "packages/engine/src/temporal/captured-chronology.ts",
       "packages/operator/src/chronology-capture.ts",
+      "packages/operator/src/index.ts",
       "packages/operator/src/initial-runner.ts",
       "packages/operator/src/initial-setup.ts",
       "packages/operator/src/ms-actor-runner.ts",
@@ -235,6 +244,7 @@ describe("A1-T07 [mechanism only] reachability: no shipped host reaches the oper
         .sort(),
     ).toEqual([
       "packages/operator/src/chronology-capture.ts",
+      "packages/operator/src/index.ts",
       "packages/operator/src/strict-setup-conductor.ts",
     ]);
     // the scanners are not vacuous: they flag a synthetic host wiring and a synthetic use of the new request type

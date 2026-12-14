@@ -1,16 +1,24 @@
 import {
+  SET_1_RELAY_BASE,
+  SET_1_RELAY_CATALOGUE,
+  SET_1_RELAY_MANIFEST,
+  SET_1_RELAY_SOURCE_PATHS,
+  SET_1_RELAY_TEST_PATHS,
+  beforeSet1Relay,
+  beforeSet1RelayOrP5B1,
+  set1RelayPredecessorSpecDigest,
+} from "../support/set-1-relay-scoped-deltas.ts";
+import {
   P5_A_MANIFEST,
   P5_A_NEW_TEST_PATHS,
   P5_A_PACKAGE_PATHS,
   P5_A_RETAINED_TEST_PATHS,
 } from "../support/p5-a-scoped-deltas.ts";
 import {
-  P5_B1_CATALOGUE,
   P5_B1_MANIFEST,
   P5_B1_NEW_TEST_PATHS,
   P5_B1_PACKAGE_PATHS,
   P5_B1_RETAINED_TEST_PATHS,
-  beforeP5B1,
 } from "../support/p5-b1-scoped-deltas.ts";
 // P5 S5 (conformance half) — the dormant conditional Q13 receipt-lineage predicate adds no surface, claims no authority, relies only on
 // contracts that S5 leaves unchanged, and its source custody is exactly its declared scope. Behaviour is judged in
@@ -22,7 +30,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
-import { BUILD_SPEC_IDENTITY, CommitGroupSchema } from "@immortalis/contracts";
+import { CommitGroupSchema } from "@immortalis/contracts";
 import {
   GM_WAIT_CATALOGUE_CURRENT_SHA256,
   GM_WAIT_CATALOGUE_RETAINED_SHA256,
@@ -211,6 +219,7 @@ describe("P5 S5 scoped source custody", () => {
           ...SET_1_STRICT_S3_PACKAGE_PATHS,
           ...P5_A_PACKAGE_PATHS,
           ...P5_B1_PACKAGE_PATHS,
+          ...SET_1_RELAY_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -236,6 +245,7 @@ describe("P5 S5 scoped source custody", () => {
           ...P5_A_NEW_TEST_PATHS,
           ...P5_B1_RETAINED_TEST_PATHS,
           ...P5_B1_NEW_TEST_PATHS,
+          ...SET_1_RELAY_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -253,12 +263,12 @@ describe("P5 S5 scoped source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "tools/check-spec.ts",
     ])
-      expect(beforeP5B1(file), file).toEqual(git("show", `${P5_S5_BASE}:${file}`));
-    expect(git("hash-object", "spec/f027/spec-lock.json").toString("utf8").trim()).toBe(
-      git("rev-parse", `${P5_S5_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
-    );
-    expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(
-      createHash("sha256").update(readFileSync("spec/f027/spec-lock.json")).digest("hex"),
+      expect(beforeSet1RelayOrP5B1(file), file).toEqual(git("show", `${P5_S5_BASE}:${file}`));
+    expect(
+      git("rev-parse", `${SET_1_RELAY_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
+    ).toBe(git("rev-parse", `${P5_S5_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim());
+    expect(set1RelayPredecessorSpecDigest()).toBe(
+      createHash("sha256").update(beforeSet1Relay("spec/f027/spec-lock.json")).digest("hex"),
     );
   });
 
@@ -294,7 +304,7 @@ describe("P5 S5 scoped source custody", () => {
       "packages/engine/src/owners/pickup-release.ts",
       "packages/engine/src/owners/pickup-occupancy.ts",
     ])
-      expect(beforeP5B1(file), file).toEqual(git("show", `${P5_S5_BASE}:${file}`));
+      expect(beforeSet1RelayOrP5B1(file), file).toEqual(git("show", `${P5_S5_BASE}:${file}`));
   });
 
   it("retains each predecessor byte and the declared P5 S5, P5 S6 and SET-1 strict setup S2 rotations", () => {
@@ -314,11 +324,12 @@ describe("P5 S5 scoped source custody", () => {
         SET_1_STRICT_S3_MANIFEST,
         P5_A_MANIFEST,
         P5_B1_MANIFEST,
+        SET_1_RELAY_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S5_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S5_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P5_B1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
   });
 });
 

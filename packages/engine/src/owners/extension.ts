@@ -1,3 +1,4 @@
+import { enrollFixtureRelayAdmission, relayViewOf } from "../initial-setup/relay-receipt.ts";
 import {
   resolveWorkshopKey,
   withWorkshopOwners,
@@ -132,5 +133,7 @@ export function storeBindings(
   // P5 Package A: a wrapper can neither drop the base admission's original-publication verifier nor add one. The commit core's perimeter
   // reads it from the admission it was given, ahead of this wrapper's early returns.
   const wrapped = carryP5Q13Verifier(base, admission);
-  return ok({ owners, admission: wrapped, admissionFor: forContract(wrapped) });
+  const relay = relayViewOf(base);
+  const composed = relay ? enrollFixtureRelayAdmission(wrapped, relay) : wrapped;
+  return ok({ owners, admission: composed, admissionFor: forContract(composed) });
 }

@@ -150,7 +150,18 @@ export * from "./time-initialization.ts";
 
 export * from "./protected-store.ts";
 export { ordinarySetupRefused } from "./strict-setup-selection.ts";
-export * from "./chronology-capture.ts";
+export {
+  ChronologyCaptureStore,
+  UnavailableEvidenceVerifier,
+  captureStartingChronology,
+  verifyCaptureForIntake,
+  type CaptureContext,
+  type CaptureRequest,
+  type CaptureRequestV2,
+  type ChronologyCaptureErrorCode,
+  type EvidenceVerifier,
+  type SourceProofClaim,
+} from "./chronology-capture.ts";
 export * from "./initial-runner.ts";
 export * from "./initial-setup.ts";
 export * from "./ms-actor-runner.ts";

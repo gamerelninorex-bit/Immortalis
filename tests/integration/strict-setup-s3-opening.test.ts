@@ -1,6 +1,16 @@
+import { InitialSetupService } from "@immortalis/operator";
+import { fixtureRelayEvidenceVerifier } from "../../packages/operator/src/relay-evidence.ts";
+import {
+  CampaignCore,
+  emptyState,
+  entryHash,
+} from "../../packages/engine/src/commit/campaign-core.ts";
+import { CHECKPOINT_INTERVAL } from "../../packages/engine/src/persistence/checkpoint-package.ts";
+import { CANONICAL_OWNER_REGISTRY, storeBindings } from "@immortalis/engine";
 import { randomBytes } from "node:crypto";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -10,6 +20,10 @@ import {
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  BUILD_SPEC_IDENTITY,
+  TEMPORAL_ORIGIN_KEY,
+  TemporalOriginSchema,
+  type JournalEntry,
   EXISTING_ACTOR_HANDOVER,
   InitialSetupInputSchema,
   OWNER_WORLD_STATE,
@@ -22,7 +36,15 @@ import {
 } from "@immortalis/contracts";
 import {
   CanonicalCampaign,
+  canonicalAdmission,
+  legacyContractAdmission,
   fixtureMsCanonicalAdmission,
+  fixtureMsRelayAdmission,
+  fixtureRelayReceiptView,
+  FIXTURE_RELAY_METHOD,
+  INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
+  INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE,
+  INITIAL_SETUP_INPUT_V9_CHRONOLOGY_V2_RULE,
   inspectMsFenceView,
   msContextManifestHash,
   resolveKey,
@@ -34,8 +56,12 @@ import {
   delegatingScope,
   FIXTURE_SETUP_MESSAGE,
   FixtureEvidenceVerifier,
+  FixtureRelayReceiptCustody,
+  fixtureRelaySigner,
   generateFixtureRunnerKeys,
   ScriptedIsolatedDriver,
+  SYNTH_EXTENSION,
+  syntheticSourceGroup,
 } from "@immortalis/testkit";
 import {
   captureOriginalObservation,
@@ -47,6 +73,8 @@ import * as locusOwner from "../../packages/operator/src/original-pc-locus.ts";
 import { readPlayerViewGlance } from "../../packages/operator/src/player-view.ts";
 import { refereeDir } from "../../packages/operator/src/referee-exchange.ts";
 import { issueReviewEvidence } from "../../packages/operator/src/review-evidence.ts";
+import { relayCaptureContext } from "../../packages/operator/src/chronology-capture.ts";
+import { relayRequestBinding } from "../../packages/operator/src/relay-evidence.ts";
 import { defaultOperatorDir } from "../../packages/operator/src/session.ts";
 import {
   StrictSetupConductor,
@@ -75,7 +103,7 @@ import { snapshotDir, tempDir } from "../support/tmp.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
-async function openingFixture(cut: "B2" | "pre-B2") {
+async function openingFixture(cut: "B2" | "pre-B2" | "relay-restarts", relay = false) {
   const { campaignDir } = freshDirs();
   const dirs = { campaignDir, operatorDir: defaultOperatorDir(campaignDir) };
   mkdirSync(dirs.operatorDir, { mode: 0o700, recursive: true });
@@ -107,12 +135,24 @@ async function openingFixture(cut: "B2" | "pre-B2") {
     };
   });
   const verifier = new FixtureEvidenceVerifier();
+  const signer = fixtureRelaySigner(LOCALITY_CAMPAIGN);
+  let retained: readonly (readonly [string, string])[] = [];
+  let verifierBytes: typeof retained | undefined;
+  let allowActor = cut !== "relay-restarts";
   const enrol = () =>
     new StrictSetupConductor({
-      verifier,
+      verifier: relay
+        ? fixtureRelayEvidenceVerifier(
+            signer.trust,
+            new FixtureRelayReceiptCustody(verifierBytes ?? retained),
+          )
+        : verifier,
       continuity: {
         prove: async ({ operation }) =>
-          cut === "pre-B2" && operation.phase === "SCOPE" ? "unproven" : "proved",
+          (cut === "pre-B2" && operation.phase === "SCOPE") ||
+          (!allowActor && operation.phase === "ACTOR")
+            ? "unproven"
+            : "proved",
       },
       selectionMacKey,
       chronologyMacKey,
@@ -127,13 +167,13 @@ async function openingFixture(cut: "B2" | "pre-B2") {
       },
     });
   const message = `${FIXTURE_SETUP_MESSAGE} ${PC_WORDS.presence}`;
-  const author = verifier.authoredEvidence({ message, request_ref: "fixture:s3-original-source" });
+  let author = verifier.authoredEvidence({ message, request_ref: "fixture:s3-original-source" });
   const approvals = vi.fn<StrictSetupRequest["locality"]["review"]>(async ({ verb, subject }) =>
     issueReviewEvidence(verb, subject),
   );
   const setting = setupDoc();
   redScene()(setting);
-  const request: StrictSetupRequest = {
+  let request: StrictSetupRequest = {
     campaignDir: dirs.campaignDir,
     campaignId: LOCALITY_CAMPAIGN,
     locality: { setupFile: writeSetup(setting), review: approvals },
@@ -174,6 +214,32 @@ async function openingFixture(cut: "B2" | "pre-B2") {
       },
     },
   };
+  if (relay) {
+    const original = { ...request.original, relayRequestRef: author.request_ref };
+    const context = relayCaptureContext(
+      relayRequestBinding(LOCALITY_CAMPAIGN, "MS", original),
+      original.chronology,
+    );
+    if (!context) throw new Error("missing fixture relay context");
+    const issued = signer.issue(context);
+    retained = [[issued.hash, issued.bytes]];
+    author = { ...author, method_id: FIXTURE_RELAY_METHOD, proof_hash: issued.hash };
+    request = {
+      ...request,
+      original: {
+        ...original,
+        author,
+        chronology: {
+          ...original.chronology,
+          source: {
+            ...original.chronology.source,
+            method_id: author.method_id,
+            attestation_hash: issued.hash,
+          },
+        },
+      },
+    };
+  }
   const create = CanonicalCampaign.create.bind(CanonicalCampaign);
   const open = CanonicalCampaign.open.bind(CanonicalCampaign);
   const { campaignId } = request;
@@ -185,26 +251,40 @@ async function openingFixture(cut: "B2" | "pre-B2") {
     locusId: LOCUS_ID,
     presence: PC_WORDS.presence,
   };
+  let enrolled: NonNullable<Parameters<typeof fixtureMsCanonicalAdmission>[0]> | undefined;
+  let ordinaryAdmission: ReturnType<typeof fixtureMsCanonicalAdmission> | undefined;
+  const fixture = (binding: NonNullable<typeof enrolled>) =>
+    relay
+      ? fixtureMsRelayAdmission(
+          binding,
+          fixtureRelayReceiptView(signer.trust, new FixtureRelayReceiptCustody(retained).entries()),
+        )
+      : (ordinaryAdmission ??= fixtureMsCanonicalAdmission(binding));
   vi.spyOn(CanonicalCampaign, "create").mockImplementation((dir, options) =>
     create(
       dir,
       dir === campaignDir && options.msActorBinding
         ? {
             ...options,
-            testkitFixtureAdmission: fixtureMsCanonicalAdmission(options.msActorBinding),
+            testkitFixtureAdmission: fixture(options.msActorBinding),
+            ...(relay ? { extension: SYNTH_EXTENSION } : {}),
           }
         : options,
     ),
   );
   // Only replace admission for this fixture and only after a real enrolled create has supplied its tuple.
-  let fixtureAdmission: ReturnType<typeof fixtureMsCanonicalAdmission> | undefined;
   vi.spyOn(CanonicalCampaign, "open").mockImplementation((dir, options) => {
     if (dir !== campaignDir) return open(dir, options);
-    if (options?.msActorBinding)
-      fixtureAdmission ??= fixtureMsCanonicalAdmission(options.msActorBinding);
+    enrolled ??= options?.msActorBinding;
     return open(
       dir,
-      fixtureAdmission ? { ...options, testkitFixtureAdmission: fixtureAdmission } : options,
+      enrolled
+        ? {
+            ...options,
+            testkitFixtureAdmission: fixture(enrolled),
+            ...(relay ? { extension: SYNTH_EXTENSION } : {}),
+          }
+        : options,
     );
   });
   await must(
@@ -223,7 +303,56 @@ async function openingFixture(cut: "B2" | "pre-B2") {
   );
   const host = startScriptedHost(dirs, observationPolicy());
   try {
-    if (cut === "B2") {
+    if (cut === "relay-restarts") {
+      const log = () =>
+        readFileSync(join(campaignDir, "journal.jsonl"), "utf8")
+          .trim()
+          .split("\n")
+          .map((line): JournalEntry => JSON.parse(line));
+      const relayInputs = () =>
+        log().filter(
+          ({ group }) => group.rule.clause === INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE.clause,
+        );
+      verifierBytes = [];
+      expect((await enrol().start(request)).status).toBe("UNAVAILABLE");
+      expect(existsSync(join(campaignDir, "manifest.json"))).toBe(false);
+      verifierBytes = undefined;
+
+      const early = vi
+        .spyOn(InitialSetupService.prototype, "intake")
+        .mockResolvedValueOnce({ status: "REFUSED", message: "T1 restart before Input" });
+      try {
+        expect((await enrol().start(request)).status).toBe("REFUSED");
+      } finally {
+        early.mockRestore();
+      }
+      expect(relayInputs()).toEqual([]);
+      const held = vi.spyOn(InitialSetupService.prototype, "advance").mockResolvedValueOnce({
+        status: "HOLD",
+        setup_id: "fixture:held",
+        message: "T1 restart after Input",
+      });
+      try {
+        expect((await enrol().resume(request)).status).toBe("REFUSED");
+      } finally {
+        held.mockRestore();
+      }
+      const input = relayInputs();
+      expect(input).toHaveLength(1);
+      expect(driver.calls).toHaveLength(0);
+      expect((await enrol().resume(request)).status).toBe("PARKED_UNKNOWN");
+      expect(driver.calls.map(({ phase }) => phase)).toEqual(["SCOPE", "SCENE"]);
+      expect(
+        log()
+          .flatMap(({ group }) => group.writes)
+          .some(({ key }) => resolveKey(key)?.kind.id === "initial_locality_completion"),
+      ).toBe(true);
+      expect(run).not.toHaveBeenCalled();
+      allowActor = true;
+      expect((await enrol().resume(request)).status).toBe("B2");
+      expect(driver.calls.map(({ phase }) => phase)).toEqual(["SCOPE", "SCENE"]);
+      expect(relayInputs()).toEqual(input);
+    } else if (cut === "B2") {
       expect(await enrol().start(request)).toEqual({ status: "B2" });
     } else {
       expect((await enrol().start(request)).status).toBe("PARKED_UNKNOWN");
@@ -281,6 +410,17 @@ async function openingFixture(cut: "B2" | "pre-B2") {
     facts,
     driver,
     run,
+    open,
+    relayAdmission: () => must(Promise.resolve(storeBindings(SYNTH_EXTENSION, fixture(enrolled!)))),
+    dropEngineProof() {
+      retained = [];
+    },
+    useMissingOperatorProof() {
+      verifierBytes = [];
+    },
+    restoreOperatorProof() {
+      verifierBytes = undefined;
+    },
   };
 }
 
@@ -802,3 +942,183 @@ it.each([
     }
   },
 );
+
+it("SET-1-R1 simulated receipt custody reopens the strict Input and B2 and completes opening once", async () => {
+  const f = await openingFixture("relay-restarts", true);
+  try {
+    const before = f.journal();
+    expect((await f.enrol().resume(f.request)).status).toBe("B2");
+    expect(f.journal()).toBe(before);
+    expect(f.run).toHaveBeenCalledTimes(1);
+
+    const current = await must(CanonicalCampaign.open(f.dirs.campaignDir, { audit: true }));
+    try {
+      const cut = inspectMsFenceView(current.store.canonicalState());
+      expect(current.store.getFact(cut!.input!.fact_key)?.provenance.rule).toEqual(
+        INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE,
+      );
+    } finally {
+      await current.close();
+    }
+    const ordinary = await f.open(f.dirs.campaignDir, { audit: true });
+    expect(ordinary.ok).toBe(false);
+
+    f.useMissingOperatorProof();
+    expect((await f.enrol().resume(f.request)).status).toBe("REFUSED");
+    const review = vi.fn(f.sameGrant);
+    expect((await f.enrol().completeOpening(f.request, review)).status).toBe("REFUSED");
+    expect(review).not.toHaveBeenCalled();
+    f.restoreOperatorProof();
+
+    for (const original of [
+      { ...f.request.original, relayRequestRef: "fixture:other-transport-request" },
+      { ...f.request.original, authenticated_setup_request_id: "fixture:other-setup-request" },
+      { ...f.request.original, client: "fixture:other-client" },
+      { ...f.request.original, oauth_grant: "fixture:other-grant" },
+    ])
+      expect((await f.enrol().resume({ ...f.request, original })).status).toBe("REFUSED");
+    expect(f.journal()).toBe(before);
+
+    expect((await f.enrol().completeOpening(f.request, f.sameGrant)).status).toBe(
+      "LOCUS_ESTABLISHED",
+    );
+    const complete = f.journal();
+    expect((await f.enrol().completeOpening(f.request, f.sameGrant)).status).toBe(
+      "LOCUS_ESTABLISHED",
+    );
+    expect(f.journal()).toBe(complete);
+    expect(f.run).toHaveBeenCalledTimes(1);
+    const entries: JournalEntry[] = complete
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const relayEntry = entries.find(
+      (entry) => entry.group.rule.clause === INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE.clause,
+    )!;
+    const wrapped = await f.relayAdmission();
+    const replay = new CampaignCore({
+      campaignId: f.request.campaignId,
+      specLockSha256: BUILD_SPEC_IDENTITY.spec_lock_sha256,
+      owners: wrapped.owners,
+      admission: wrapped.admission,
+      state: emptyState(f.request.campaignId),
+      headSha256: entries[0]!.prev_sha256,
+    });
+    for (const item of entries.slice(0, relayEntry.revision - 1))
+      expect(replay.replay(item).ok).toBe(true);
+    const write = relayEntry.group.writes[0]!;
+    const input = InitialSetupInputSchema.parse(write.value);
+    const bogusHash = "0".repeat(64);
+    for (const group of [
+      { ...relayEntry.group, rule: INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE },
+      { ...relayEntry.group, rule: INITIAL_SETUP_INPUT_V9_CHRONOLOGY_V2_RULE },
+      {
+        ...relayEntry.group,
+        rule: { ...relayEntry.group.rule, native_pin: "2026-12-12T14:58:33.351Z" },
+      },
+      ...[
+        {
+          ...input,
+          author: { ...input.author, proof_hash: bogusHash },
+          chronology: {
+            ...input.chronology,
+            source: { ...input.chronology.source, attestation_hash: bogusHash },
+          },
+        },
+        { ...input, author: { ...input.author, method_id: "fixture:another-method" } },
+      ].map((value) => ({ ...relayEntry.group, writes: [{ ...write, value }] })),
+    ]) {
+      expect(replay.prepare(group)).toMatchObject({
+        ok: false,
+        error: { code: "AUTHORITY_DENIED", details: { reason: "RELAY_RECEIPT" } },
+      });
+      const altered = { ...relayEntry, group };
+      expect(replay.replay({ ...altered, entry_sha256: entryHash(altered) })).toMatchObject({
+        ok: false,
+        error: { message: "entry is not a valid transition: AUTHORITY_DENIED" },
+      });
+    }
+    const originEntry = entries.find(({ group }) =>
+      group.writes.some(({ key }) => key === TEMPORAL_ORIGIN_KEY),
+    )!;
+    for (const item of entries.slice(relayEntry.revision - 1, originEntry.revision - 1))
+      expect(replay.replay(item).ok).toBe(true);
+    const origin = TemporalOriginSchema.parse(
+      originEntry.group.writes.find(({ key }) => key === TEMPORAL_ORIGIN_KEY)!.value,
+    );
+    expect(origin.governing.input).toEqual({ fact_key: write.key, version: 1 });
+    for (const value of [
+      {
+        ...origin,
+        governing: { ...origin.governing, input: { ...origin.governing.input, version: 2 } },
+      },
+      { ...origin, chronology: { ...origin.chronology, method_id: "fixture:another-method" } },
+    ]) {
+      const group = {
+        ...originEntry.group,
+        writes: originEntry.group.writes.map((w) =>
+          w.key === TEMPORAL_ORIGIN_KEY ? { ...w, value } : w,
+        ),
+      };
+      expect(replay.prepare(group)).toMatchObject({
+        ok: false,
+        error: { code: "VALUE_INVALID" },
+      });
+      const altered = { ...originEntry, group };
+      expect(replay.replay({ ...altered, entry_sha256: entryHash(altered) })).toMatchObject({
+        ok: false,
+        error: { message: expect.stringMatching(/VALUE_INVALID/) },
+      });
+    }
+    expect(replay.replay(originEntry).ok).toBe(true);
+
+    const unboundExtension = await must(Promise.resolve(storeBindings(SYNTH_EXTENSION)));
+    for (const admission of [
+      undefined,
+      unboundExtension.admission,
+      legacyContractAdmission(canonicalAdmission),
+    ]) {
+      const core = new CampaignCore({
+        campaignId: f.request.campaignId,
+        specLockSha256: BUILD_SPEC_IDENTITY.spec_lock_sha256,
+        owners: CANONICAL_OWNER_REGISTRY,
+        state: emptyState(f.request.campaignId),
+        headSha256: entries[0]!.prev_sha256,
+        ...(admission ? { admission } : {}),
+      });
+      expect(core.prepare(relayEntry.group)).toMatchObject({
+        ok: false,
+        error: { code: "AUTHORITY_DENIED", details: { reason: "RELAY_RECEIPT" } },
+      });
+      if (!admission) {
+        for (const entry of entries.slice(0, relayEntry.revision - 1))
+          expect(core.replay(entry).ok).toBe(true);
+        expect(core.replay(relayEntry)).toMatchObject({
+          ok: false,
+          error: { message: "entry is not a valid transition: AUTHORITY_DENIED" },
+        });
+      }
+    }
+    const filling = await must(CanonicalCampaign.open(f.dirs.campaignDir));
+    try {
+      const outstanding = CHECKPOINT_INTERVAL - filling.store.head().revision;
+      for (let i = 0; i < outstanding; i++)
+        await must(filling.store.commit(syntheticSourceGroup(f.request.campaignId, i, { i }, i)));
+      expect(filling.store.head().revision).toBe(CHECKPOINT_INTERVAL);
+    } finally {
+      await filling.close();
+    }
+    const checkpointed = f.journal();
+    const warm = await must(CanonicalCampaign.open(f.dirs.campaignDir));
+    await warm.close();
+    f.dropEngineProof();
+    expect(await CanonicalCampaign.open(f.dirs.campaignDir)).toMatchObject({
+      ok: false,
+      error: { code: "REPLAY_MISMATCH" },
+    });
+    expect((await CanonicalCampaign.open(f.dirs.campaignDir, { audit: true })).ok).toBe(false);
+    expect(f.journal()).toBe(checkpointed);
+  } finally {
+    await f.host.stop();
+  }
+});

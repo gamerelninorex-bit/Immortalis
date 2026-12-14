@@ -16,8 +16,12 @@ import {
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { resolveKey } from "../owners/registry.ts";
 import { msActorId, msCompletionDigest, descriptor } from "./protocol.ts";
-import { INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE } from "../initial-setup/rules.ts";
-import { isMsInputRule, isMsCompletionRule, msCompletionInput } from "./prefix.ts";
+import {
+  isMsChronologyV2InputRule,
+  isMsInputRule,
+  isMsCompletionRule,
+  msCompletionInput,
+} from "./prefix.ts";
 import { msReject } from "./admission.ts";
 import { MS_SOURCE } from "./rules.ts";
 import { canonicalEqual } from "../hash.ts";
@@ -175,7 +179,7 @@ export function msFenceFullCheck(group: CommitGroup, state: CampaignState) {
       input &&
       input.chronology.format_version === 2 &&
       inputFact &&
-      canonicalEqual(inputFact.provenance.rule, INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE)
+      isMsChronologyV2InputRule(inputFact.provenance.rule)
     ) {
       const keys2 = new Set(group.writes.map((w) => w.key));
       return group.writes.length === 2 &&

@@ -176,6 +176,7 @@ describe("existing owners, the gateway, the referee surface and the specificatio
         ...NEW_MODULES,
         ...SET_1_STRICT_S1_NEW_OPERATOR_MODULES,
         ...SET_1_STRICT_S2_NEW_OPERATOR_MODULES,
+        "relay-evidence.ts",
       ].sort(),
     );
     expect(readdirSync("packages/protocol/src").sort()).toEqual([

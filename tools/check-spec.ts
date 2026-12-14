@@ -3,6 +3,12 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import {
+  ACT_ORIGINAL_LOCK_PATH,
+  SET_1_RELAY_LINEAGE_ROW,
+  SET_1_RELAY_LOWERING_ROW,
+  checkSet1RelayLock,
+} from "./check-set-1-relay-lock.ts";
 import { renderSpecIdentity } from "./gen-spec-identity.ts";
 
 const IDENTITY_MODULE = "packages/contracts/src/spec-identity.ts";
@@ -304,6 +310,13 @@ export const REQUIRED_DESIGN_LINEAGE: Readonly<
     sections: 2,
     titles: ["Adoptable replacement text", "Acceptance and limitations"],
   },
+  [SET_1_RELAY_LINEAGE_ROW.id]: {
+    of: null,
+    url: SET_1_RELAY_LINEAGE_ROW.url,
+    pin: SET_1_RELAY_LINEAGE_ROW.native_pin,
+    sections: SET_1_RELAY_LINEAGE_ROW.sections.length,
+    titles: SET_1_RELAY_LINEAGE_ROW.sections,
+  },
 };
 
 /** The exclusions both current-look lowerings (31 October 2026) carry, as separate strings, in this order. */
@@ -463,6 +476,12 @@ export const REQUIRED_EXECUTABLE_LOWERINGS: Readonly<
     pin: "2026-11-29T09:21:47.349Z",
     kinds: ["referee_decision", "pc_intrinsic_amendment", "pc_capability"],
     lineage: ["ACT-1A.1-L1-RETENTION-V0.3-LINEAGE"],
+  },
+  [SET_1_RELAY_LOWERING_ROW.id]: {
+    url: SET_1_RELAY_LOWERING_ROW.url,
+    pin: SET_1_RELAY_LOWERING_ROW.native_pin,
+    kinds: SET_1_RELAY_LOWERING_ROW.fact_kinds,
+    lineage: SET_1_RELAY_LOWERING_ROW.cites_design_lineage,
   },
 };
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -1201,6 +1220,13 @@ export function checkSpec(root: string): string[] {
   }
 
   errors.push(...checkClockOriginLowering(lowerings, read));
+  try {
+    errors.push(
+      ...checkSet1RelayLock(read(ACT_ORIGINAL_LOCK_PATH), read("spec/f027/spec-lock.json")),
+    );
+  } catch (e) {
+    errors.push(`SET-1-R1: retained lock unreadable: ${(e as Error).message}`);
+  }
 
   const snapshot = lock.snapshot_files ?? {};
   for (const rel of [

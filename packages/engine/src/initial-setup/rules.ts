@@ -207,3 +207,24 @@ export const INITIAL_SETUP_INPUT_V9_CHRONOLOGY_V2_RULE: SourceRef = t1Rule(
 export const INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE: SourceRef = t1Rule(
   "INITIAL_SETUP_INPUT_MS_V3_CHRONOLOGY_V2_RULE: §2 v2 captured chronology Input, MS v3 route (CORE_V9 Canonical Records + Grant 2 + Grant 5) — admits only an Input whose chronology is a strict version 2 capture, on the MS v3 route",
 );
+
+/** SET-1-R1 is an additive, MS-only alternate for receipt-bound v2 Input. */
+export const SET_1_RELAY_LOWERING_SOURCE = {
+  artifact: "https://app.notion.com/p/43420af901e081d49ebfc641578dee49",
+  native_pin: "2026-12-12T14:58:33.350Z",
+} as const;
+export const SET_1_RELAY_HISTORY_SEGMENT = "+SET-1-R1-RELAY-AUTHORITY-V1";
+export const INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE: SourceRef = {
+  ...SET_1_RELAY_LOWERING_SOURCE,
+  clause:
+    "INITIAL_SETUP_INPUT_MS_V3_RELAY_V2_RULE: MS v3 Input, captured chronology v2, under the SET-1-R1 receipt authority",
+  authority_lineage: [
+    "SET-1-RELAY-LINEAGE and SET-1-RELAY-LOWERING compose with F-027",
+    "CORE_V9 is retained outside the strict MS relay Input alternate",
+    "Sovereign adoption: https://github.com/gamerelninorex-bit/Immortalis/issues/199#issuecomment-7654335385",
+    "BLUE controlling rider: https://github.com/gamerelninorex-bit/Immortalis/issues/199#issuecomment-7654263622",
+    "Sovereign scope amendment: https://github.com/gamerelninorex-bit/Immortalis/issues/201#issuecomment-7655862318",
+  ],
+  effective_basis: "pinned-by-spec-lock",
+  supersedes: null,
+};

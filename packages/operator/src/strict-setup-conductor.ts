@@ -10,6 +10,7 @@ import {
   canonicalEqual,
   inspectMsFenceView,
   nodeFs,
+  relayMethod,
   setupIdOf,
   setupMessageHash,
   type FsOps,
@@ -17,11 +18,18 @@ import {
 } from "@immortalis/engine";
 import {
   captureStartingChronology,
+  relayCaptureContext,
   ChronologyCaptureStore,
   UnavailableEvidenceVerifier,
   type CaptureRequestV2,
   type EvidenceVerifier,
 } from "./chronology-capture.ts";
+import {
+  authorClaim,
+  relayPairMatches,
+  relayRequestBinding,
+  verifySourceProof,
+} from "./relay-evidence.ts";
 import type { PrivateRunner } from "./initial-runner.ts";
 import {
   authorizeOperatorDisposition,
@@ -168,6 +176,7 @@ export class StrictSetupConductor {
       const selection = await ctx.selections.read(ctx.record);
       if (selection.state === "VALID") return await this.#resume(ctx);
       if (selection.state !== "MISSING") return outcome("REFUSED");
+      if (!(await this.#verifyRelay(ctx))) return outcome("UNAVAILABLE");
       if (!(await this.#prove(ctx.record, { phase: "START" }))) return outcome("UNAVAILABLE");
 
       const selected = await ctx.selections.create(ctx.record);
@@ -211,6 +220,7 @@ export class StrictSetupConductor {
       if (
         (await ctx.selections.read(ctx.record)).state !== "VALID" ||
         !originalSourceMatches(request.original) ||
+        !(await this.#verifyRelay(ctx)) ||
         !verifyLocalOperator(request.campaignDir, "campaign").ok
       )
         return outcome("REFUSED");
@@ -384,6 +394,33 @@ export class StrictSetupConductor {
     };
   }
 
+  async #verifyRelay({ request, verifier }: StrictContext): Promise<boolean> {
+    const { original, campaignId } = request;
+    const { author, chronology } = original;
+    if (!relayMethod(author.method_id) && !relayMethod(chronology.source.method_id)) return true;
+    if (!originalSourceMatches(original) || !relayPairMatches(author, chronology.source))
+      return false;
+    const context = relayCaptureContext(
+      relayRequestBinding(campaignId, "MS", original),
+      chronology,
+    );
+    return (
+      context !== undefined &&
+      (await verifySourceProof(verifier, authorClaim(author, context.original_message_hash), {
+        context,
+        role: "INPUT_AUTHOR",
+      })) &&
+      (await verifySourceProof(
+        verifier,
+        { ...chronology.source, message_hash: context.original_message_hash },
+        {
+          context,
+          role: "CHRONOLOGY_CAPTURE",
+        },
+      ))
+    );
+  }
+
   #prove(
     record: StrictSetupSelection,
     operation: Parameters<SetupContinuityPort["prove"]>[0]["operation"],
@@ -414,7 +451,11 @@ export class StrictSetupConductor {
     const selection = await selections.read(record);
     const entries = await (this.#enrollment.campaignFs ?? nodeFs).list(request.campaignDir);
     if (selection.state === "MISSING" && entries.length === 0) return outcome("PARKED_UNKNOWN");
-    if (selection.state !== "VALID" || !originalSourceMatches(request.original))
+    if (
+      selection.state !== "VALID" ||
+      !originalSourceMatches(request.original) ||
+      !(await this.#verifyRelay(ctx))
+    )
       return outcome("REFUSED");
     if (
       !entries.includes("manifest.json") ||
@@ -504,6 +545,7 @@ export class StrictSetupConductor {
           campaignId: request.campaignId,
           verifier,
           policy,
+          relayRequest: relayRequestBinding(request.campaignId, "MS", original),
           store: new ChronologyCaptureStore({
             dir: defaultOperatorDir(request.campaignDir),
             macKey: this.#enrollment.chronologyMacKey,

@@ -1,4 +1,13 @@
-import { ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 } from "../pc-collection/rules.ts";
+import {
+  enrollFixtureRelayAdmission,
+  relayReceiptCheckpointSegment,
+  type RelayReceiptView,
+} from "../initial-setup/relay-receipt.ts";
+import { SET_1_RELAY_HISTORY_SEGMENT } from "../initial-setup/rules.ts";
+import {
+  ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT,
+  isAct1A1AdmissionSpecLock,
+} from "../pc-collection/rules.ts";
 import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "./pickup-possession.ts";
 import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "./pickup-occupancy.ts";
@@ -614,7 +623,7 @@ function qualifiedCycleHistoricalCheck(
   );
   if (!qualified) return null;
   if (
-    receipt?.basis.spec_lock_sha256 !== ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 ||
+    !isAct1A1AdmissionSpecLock(receipt?.basis.spec_lock_sha256) ||
     group.owner !== OWNER_PC_EXISTENCE ||
     group.facet !== FACET_PC_COLLECTION_MECHANISM
   )
@@ -633,7 +642,7 @@ function developmentCheck(
 ): Rejection | null {
   const at = (id: string) => admissionCommittedGroup(history, state, id);
   if (isDevelopmentGroup(group)) {
-    if (receipt && receipt.basis.spec_lock_sha256 !== ACT_1A1_ADMISSION_SPEC_LOCK_SHA256)
+    if (receipt && !isAct1A1AdmissionSpecLock(receipt.basis.spec_lock_sha256))
       return reject(
         "REFERENCE_INVALID",
         "the development close requires its adopted source-lock lineage",
@@ -677,7 +686,8 @@ function buildCanonicalAdmission(
   const historyVerificationId =
     `R1-stage-one-v1.1@2026-10-23T09:27:39.157Z+S1-P1@2026-10-23T12:26:49.599Z+GM-INITIAL-BOOTSTRAP-V9@2026-11-01T12:13:53.634Z+C1C2-V0.4@2026-11-03T00:51:23.053Z+INITIAL_LOCALITY_PARSER_V2+INITIAL_LOCALITY_PROVENANCE_V1${idSuffix}${MS_HISTORY_POLICY_SUFFIX}${FREIGHT_HISTORY_POLICY_SUFFIX}${PC_LEDGER_HISTORY_POLICY_SUFFIX}+POPULATION-STAGE-AUTHORITY-V2${CAL_TIME_T1_HISTORY_POLICY_SEGMENT}${MS_V3_CLOCK_ORIGIN_HISTORY_POLICY_SEGMENT}${GM_WAIT_W2_HISTORY_POLICY_SEGMENT}` +
     // P5 Package A: appended AFTER the composed identity, absent (and so byte-identical) for every non-P5 composition
-    (p5 ? p5Q13HistorySegment(p5) : "");
+    (p5 ? p5Q13HistorySegment(p5) : "") +
+    (policy.relayReceipts ? SET_1_RELAY_HISTORY_SEGMENT : "");
   // F-014B replay prerequisite: the workshop segment of the identity is spelled by a generation recipe (owners/workshop/generation.ts).
   // CURRENT is the generation this build writes new history under and it supplies the checkpoint-cache identity below; the
   // historical set is frozen. A recorded lineage is judged under the generation its committed charter recomputes to.
@@ -777,13 +787,15 @@ function buildCanonicalAdmission(
       selectedHistoryId +
       (workshop ? WORKSHOP_RESOLVER_VERIFIER_SEGMENT + ":" + sha256Canonical(candidates) : "") +
       "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1" +
+      ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT +
       HEALTH_GUARD_CHECKPOINT_SEGMENT +
       PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
       PICKUP_RELEASE_CHECKPOINT_SEGMENT +
       PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
-      (p5 ? p5Q13CheckpointSegment(p5) : ""),
+      (p5 ? p5Q13CheckpointSegment(p5) : "") +
+      (policy.relayReceipts ? relayReceiptCheckpointSegment(policy.relayReceipts) : ""),
     historicalFenceAdmission(group, state) {
       return judgedFor(group, state).view;
     },
@@ -1145,6 +1157,25 @@ export function fixtureMsCanonicalAdmission(
     noticeSource,
     laneX,
     currentGeneration,
+  );
+}
+
+/** TESTKIT ONLY: this standalone strict MS composition deliberately has no Workshop binding. */
+export function fixtureMsRelayAdmission(
+  binding: NonNullable<InitialSetupPolicy["msActorBinding"]>,
+  view: RelayReceiptView,
+): WriteAdmission {
+  return enrollFixtureRelayAdmission(
+    buildCanonicalAdmission(
+      {
+        syntheticEvidence: "REQUIRE",
+        msActorBinding: Object.freeze({ ...binding }),
+        relayTrust: view.trust,
+        relayReceipts: view,
+      },
+      "+fixture-evidence-t1",
+    ),
+    view,
   );
 }
 
