@@ -23,6 +23,7 @@ import {
   timeEquals,
   type OwnerFact,
 } from "@immortalis/contracts";
+import { civicIntegrityViolations } from "../initial-setup/civic-verify.ts";
 import { canonicalEqual } from "../hash.ts";
 import { resolveKey } from "../owners/registry.ts";
 import type { CampaignStore } from "../persistence/store.ts";
@@ -76,6 +77,8 @@ export function verifyGipIntegrity(store: CampaignStore): readonly IntegrityViol
   const all = store.listFacts();
   const byKey = new Map(all.map((f) => [f.key, f] as const));
   const kindOf = (f: OwnerFact) => resolveKey(f.key)?.kind.id;
+  // ACT-1B / CIVIC-1A P0: a retained source-qualified initial competence is re-verified against the committed foundations and profile
+  for (const v of civicIntegrityViolations(store, "gip")) bad(v.key, v.message);
 
   for (const f of all) {
     if (kindOf(f) === "gip_institution_identity") {

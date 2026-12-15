@@ -70,6 +70,8 @@ describe("negative reachability: no actor observation can be produced on this he
         "actor_setup_placement",
         "named_actor_capability",
         "named_actor_capability_basis",
+        // ACT-1B / CIVIC-1A P0: the sealed civic initial profile, a Named-Actor fact; it is not an observation, a receipt or a packet
+        "named_actor_civic_initial_profile_v1",
         "named_actor_existence_basis",
         "initial_actor_setup_issue",
         "initial_actor_setup_response",

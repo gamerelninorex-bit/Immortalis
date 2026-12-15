@@ -8,15 +8,15 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 
 export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
-    "5ed68761497dfdae6f87d2b1f123e7735e05aacfa716fdbeb7a08abf52167986",
+    "08022ca580f5df7ace0f3e57add5db29b4d4e903ac19a25040d7ce6233b747c6",
   "packages/contracts/src/referee.ts":
     "dd4a8a062d31e17ef5879edf8edf6be5ea625209910a70368a5d5a99fcf176f9",
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
-    "f843b26c9ebc37c365ffba24ad8c81684b52b76d3345574b888aa3712b5fcc2a",
+    "5a5d46f031e5e4871a4fe4e3a7e9df4ce5ff63e46d94af6ab0f218fd911c336e",
   "packages/engine/src/owners/admission.ts":
-    "1778cbb955173a6ba69d0e72f566516693a9ff6d09fdf8be631923d418d732cf",
+    "de9baac2bc69a2a4589da829fdd7810524ff46d7481c26cd412dff622c545750",
   "packages/engine/src/referee/adapter.ts":
     "366444215f6558c8a407407b86a8a2332560e5093640ab30830d116e39a74314",
   "packages/engine/src/referee/admission.ts":

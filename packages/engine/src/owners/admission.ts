@@ -5,6 +5,7 @@ import {
 } from "../initial-setup/relay-receipt.ts";
 import { SET_1_RELAY_HISTORY_SEGMENT } from "../initial-setup/rules.ts";
 import {
+  ACT_1A1_CIVIC_P0_LOCK_CHECKPOINT_SEGMENT,
   ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT,
   isAct1A1AdmissionSpecLock,
 } from "../pc-collection/rules.ts";
@@ -113,6 +114,13 @@ import { nativeInitialCloseViolation } from "../pc-collection/native-initial-clo
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { classifyGoverningRule } from "./governing-rule.ts";
 import { namedActorGroupCheck } from "../actor/admission.ts";
+import {
+  civicCheckpointSegment,
+  enrollFixtureCivicAdmission,
+  type CivicSourceView,
+} from "../initial-setup/civic-source.ts";
+import { civicStructuralViolation } from "../initial-setup/civic-verify.ts";
+import { CIVIC_P0_HISTORY_SEGMENT } from "../initial-setup/civic-rules.ts";
 import { existingActorSourceViolation } from "../actor/derive.ts";
 import { causalDrawGroupCheck } from "../causal-draw/admission.ts";
 import {
@@ -679,6 +687,7 @@ function buildCanonicalAdmission(
   laneX?: WorkshopLaneXFixture,
   currentGeneration?: WorkshopGeneration,
   p5?: P5Q13Binding,
+  civic?: CivicSourceView,
 ): WriteAdmission {
   // Compose the merged S-4 policy first, then A01, then CAL-TIME T-1 and the MS clock-origin segments, then F-014B B2: the GM-wait
   // custody / W2 verifier. Each is a new historical validator, so each is a separately distinguishable appended segment, and any
@@ -687,6 +696,9 @@ function buildCanonicalAdmission(
     `R1-stage-one-v1.1@2026-10-23T09:27:39.157Z+S1-P1@2026-10-23T12:26:49.599Z+GM-INITIAL-BOOTSTRAP-V9@2026-11-01T12:13:53.634Z+C1C2-V0.4@2026-11-03T00:51:23.053Z+INITIAL_LOCALITY_PARSER_V2+INITIAL_LOCALITY_PROVENANCE_V1${idSuffix}${MS_HISTORY_POLICY_SUFFIX}${FREIGHT_HISTORY_POLICY_SUFFIX}${PC_LEDGER_HISTORY_POLICY_SUFFIX}+POPULATION-STAGE-AUTHORITY-V2${CAL_TIME_T1_HISTORY_POLICY_SEGMENT}${MS_V3_CLOCK_ORIGIN_HISTORY_POLICY_SEGMENT}${GM_WAIT_W2_HISTORY_POLICY_SEGMENT}` +
     // P5 Package A: appended AFTER the composed identity, absent (and so byte-identical) for every non-P5 composition
     (p5 ? p5Q13HistorySegment(p5) : "") +
+    // ACT-1B / CIVIC-1A P0: appended BEFORE the SET-1 segment (relay enrolment names its own suffix last), and absent for every non-civic
+    // composition, so no earlier identity changes.
+    (civic ? CIVIC_P0_HISTORY_SEGMENT : "") +
     (policy.relayReceipts ? SET_1_RELAY_HISTORY_SEGMENT : "");
   // F-014B replay prerequisite: the workshop segment of the identity is spelled by a generation recipe (owners/workshop/generation.ts).
   // CURRENT is the generation this build writes new history under and it supplies the checkpoint-cache identity below; the
@@ -788,6 +800,7 @@ function buildCanonicalAdmission(
       (workshop ? WORKSHOP_RESOLVER_VERIFIER_SEGMENT + ":" + sha256Canonical(candidates) : "") +
       "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1" +
       ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT +
+      ACT_1A1_CIVIC_P0_LOCK_CHECKPOINT_SEGMENT +
       HEALTH_GUARD_CHECKPOINT_SEGMENT +
       PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
       PICKUP_RELEASE_CHECKPOINT_SEGMENT +
@@ -795,6 +808,9 @@ function buildCanonicalAdmission(
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +
+      // ACT-1B / CIVIC-1A P0: the exact immutable civic trust tuple and sorted authenticated receipt hashes (before the relay segment,
+      // which enrolment requires last). Absent, so byte-identical, for every non-civic composition.
+      (civic ? civicCheckpointSegment(civic) : "") +
       (policy.relayReceipts ? relayReceiptCheckpointSegment(policy.relayReceipts) : ""),
     historicalFenceAdmission(group, state) {
       return judgedFor(group, state).view;
@@ -845,6 +861,8 @@ function buildCanonicalAdmission(
         ) ??
         qualifiedCycleHistoricalCheck(group, state, receipt) ??
         qualifiedTimberBasisHistoricalCheck(group, state) ??
+        // ACT-1B / CIVIC-1A P0: a civic source fact is re-derived at its ACTUAL incremental pre-state, never at the latest host state
+        civicStructuralViolation(group, state) ??
         nativeCloseCheck(group, state, history, true) ??
         checkCollectionObservation(group, state, history, receipt) ??
         developmentCheck(group, state, history, receipt) ??
@@ -1160,21 +1178,33 @@ export function fixtureMsCanonicalAdmission(
   );
 }
 
-/** TESTKIT ONLY: this standalone strict MS composition deliberately has no Workshop binding. */
+/**
+ * TESTKIT ONLY: this standalone strict MS composition deliberately has no Workshop binding. With a civic source view it also enrols the
+ * independent ACT-1B / CIVIC-1A P0 source principal's receipts (a distinct history suffix and checkpoint identity); no production
+ * composition enrols one.
+ */
 export function fixtureMsRelayAdmission(
   binding: NonNullable<InitialSetupPolicy["msActorBinding"]>,
   view: RelayReceiptView,
+  civic?: CivicSourceView,
 ): WriteAdmission {
+  const built = buildCanonicalAdmission(
+    {
+      syntheticEvidence: "REQUIRE",
+      msActorBinding: Object.freeze({ ...binding }),
+      relayTrust: view.trust,
+      relayReceipts: view,
+    },
+    "+fixture-evidence-t1",
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    civic,
+  );
   return enrollFixtureRelayAdmission(
-    buildCanonicalAdmission(
-      {
-        syntheticEvidence: "REQUIRE",
-        msActorBinding: Object.freeze({ ...binding }),
-        relayTrust: view.trust,
-        relayReceipts: view,
-      },
-      "+fixture-evidence-t1",
-    ),
+    civic ? enrollFixtureCivicAdmission(built, civic) : built,
     view,
   );
 }
@@ -1683,6 +1713,14 @@ export function identityMismatch(
         : "MS response locality differs";
     case "named_actor_existence_basis":
       return v["actor_id"] === ids[0] ? null : "MS actor identity differs";
+    case "named_actor_civic_initial_profile_v1":
+      return v["actor_id"] === ids[0]
+        ? null
+        : "civic profile actor identity does not match the key";
+    case "gip_civic_initial_competence_v1":
+      return v["institution_id"] === ids[0] && v["office_id"] === ids[1]
+        ? null
+        : "civic competence institution and office identity do not match the key";
     case "initial_setup_invocation":
       return v["world_id"] === ids[0] &&
         v["locus_id"] === ids[1] &&

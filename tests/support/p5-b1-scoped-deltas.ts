@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { beforeCivicP0 } from "./act-civic-p0-scoped-deltas.ts";
 import { P5_A_CATALOGUE, P5_A_CHANGED_SOURCE_PATHS, beforeP5A } from "./p5-a-scoped-deltas.ts";
 
 /**
@@ -129,5 +129,5 @@ export function beforeP5B1(path: string): Buffer {
   if (P5_A_CHANGED_SOURCE_PATHS.includes(path)) return beforeP5A(path);
   return P5_B1_CHANGED_SOURCE_PATHS.includes(path)
     ? execFileSync("git", ["show", `${P5_B1_BASE}:${path}`], { maxBuffer: 16 * 1024 * 1024 })
-    : readFileSync(path);
+    : beforeCivicP0(path);
 }

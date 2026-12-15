@@ -495,6 +495,26 @@
       },
       "ratification": "https://github.com/gamerelninorex-bit/Immortalis/issues/189#issuecomment-7642695030",
       "erratum": "https://github.com/gamerelninorex-bit/Immortalis/issues/199#issuecomment-7643042206"
+    },
+    {
+      "id": "ACT-1B-CIVIC-1A-LINEAGE",
+      "title": "ACT-1B / CIVIC-1A ratified composite v0.1–v0.7",
+      "url": "https://app.notion.com/p/43620af901e08190af7ce27760f5dfd2",
+      "native_pin": "2026-12-14T09:10:37.091Z",
+      "status": "DESIGN_RATIFIED",
+      "executable": false,
+      "narrows_frozen_pin": false,
+      "supersedes": null,
+      "superseded_by": null,
+      "of_frozen_source": null,
+      "sections": [
+        "S0/P1/P2 original setup source, actor profile and competence; first-use civic inquiry composite (P0 lowering only)"
+      ],
+      "packet": {
+        "url": "https://app.notion.com/p/43620af901e08142a4eeeb438122fd15",
+        "native_pin": "2026-12-14T09:15:21.316Z"
+      },
+      "ratification": "https://app.notion.com/p/43620af901e08142a4eeeb438122fd15"
     }
   ],
   "executable_lowerings": [
@@ -1100,6 +1120,55 @@
         "https://github.com/gamerelninorex-bit/Immortalis/issues/201#issuecomment-7655148188",
         "https://github.com/gamerelninorex-bit/Immortalis/issues/199#issuecomment-7654335385",
         "https://github.com/gamerelninorex-bit/Immortalis/issues/201#issuecomment-7661405823"
+      ]
+    },
+    {
+      "id": "ACT-1B-CIVIC-1A-P0-LOWERING",
+      "title": "Original source, profile, competence and capability basis — P0 only",
+      "url": "https://app.notion.com/p/43620af901e081bb9d8fe8e39d0427f9",
+      "native_pin": "2026-12-14T09:38:37.488Z",
+      "section": "Sections 1–8; P0 only, later packages expressly held",
+      "status": "FROZEN_EXECUTABLE_LOWERING",
+      "executable": true,
+      "relation": "COMPOSES_WITH",
+      "composed_with": {
+        "id": "F-027",
+        "version": "v1.0",
+        "package_native_pin": "2026-09-29T00:40:44.707Z"
+      },
+      "cites_design_lineage": [
+        "ACT-1B-CIVIC-1A-LINEAGE"
+      ],
+      "supersedes": null,
+      "superseded_by": null,
+      "primary_im": "IM-07",
+      "composing_im": [
+        "IM-03",
+        "IM-06",
+        "IM-11",
+        "IM-12",
+        "IM-17"
+      ],
+      "fact_kinds": [
+        "named_actor_civic_initial_profile_v1",
+        "gip_civic_initial_competence_v1"
+      ],
+      "rule_map": {
+        "named_actor_civic_initial_profile_v1": "CIVIC_P0_ACTOR_INITIAL_PROFILE_V1",
+        "gip_civic_initial_competence_v1": "CIVIC_P0_GIP_INITIAL_COMPETENCE_V1"
+      },
+      "history_policy_suffix": "+CIVIC-P0-SOURCE-V1",
+      "scope": "Isolated T1 only; accepted strict MS setup, signed original source, existing GIP foundation establishment, P1/P2 and existing capability basis without close.",
+      "does_not": [
+        "admit a speech event, access packet, capability close, mandate, governance instrument or permission check",
+        "add a Temporal trigger, open transaction, civic fence or general source-lock authority",
+        "authorize live trust, production activation, hosting, T2 or T3",
+        "change existing ACT-1A.1 or SET-1 behavior"
+      ],
+      "authority_lineage": [
+        "https://app.notion.com/p/43620af901e08142a4eeeb438122fd15",
+        "https://github.com/gamerelninorex-bit/Immortalis/issues/150#issuecomment-7693473696",
+        "https://github.com/gamerelninorex-bit/Immortalis/issues/150#issuecomment-7693870323"
       ]
     }
   ],

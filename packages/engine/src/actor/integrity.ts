@@ -17,6 +17,7 @@ import { canonicalEqual } from "../hash.ts";
 import { resolveKey } from "../owners/registry.ts";
 import type { CampaignStore } from "../persistence/store.ts";
 import { journaledStageViolation } from "../production/admission.ts";
+import { civicIntegrityViolations } from "../initial-setup/civic-verify.ts";
 import type { IntegrityViolation } from "../world/integrity.ts";
 import { namedActorObjectViolation } from "./declaration.ts";
 import {
@@ -56,6 +57,8 @@ export function verifyNamedActorIntegrity(store: CampaignStore): readonly Integr
   const all = store.listFacts();
   const byKey = new Map<string, OwnerFact>(all.map((f) => [f.key, f]));
   const kindOf = (f: OwnerFact) => resolveKey(f.key)?.kind.id;
+  // ACT-1B / CIVIC-1A P0: a retained source-qualified initial profile is re-verified, whether or not any capability exists
+  for (const v of civicIntegrityViolations(store, "named_actor")) bad(v.key, v.message);
   const bases = all.filter((f) => kindOf(f) === "named_actor_capability_basis");
   const capabilities = all.filter((f) => kindOf(f) === "named_actor_capability");
   const objects = all.flatMap((f) => {

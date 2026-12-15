@@ -1,3 +1,4 @@
+import { civicCheckpointNeedsReplay } from "../initial-setup/civic-source.ts";
 import { relayCheckpointNeedsReplay } from "../initial-setup/relay-receipt.ts";
 import type { ObservationWitness } from "../pc-collection/observation-publication.ts";
 /** H-07 S1 internal format v2. The manifest rename remains the sole commit point.
@@ -521,6 +522,8 @@ export async function loadCheckpoint(
     return fail("INTEGRITY_STATE", "checkpoint state digest mismatch");
   if (!options.audit && relayCheckpointNeedsReplay(state, options.admission))
     options = { ...options, audit: true };
+  if (!options.audit && civicCheckpointNeedsReplay(state, options.admission))
+    options = { ...options, audit: true };
   if (!options.audit && [...state.facts.values()].some(isReservedHealthWrite))
     options = { ...options, audit: true };
   // P5 S0: no writer of the dormant possession surface exists, so a checkpoint state that holds any fact on it is never trusted warm:
@@ -909,6 +912,9 @@ class CheckpointStore implements FileCampaignStore {
       this.#poisoned = true;
       throw e;
     }
+  }
+  civicSourceEnrolled(envelope: unknown): boolean {
+    return this.#checked(() => this.#core.civicSourceEnrolled(envelope));
   }
   ruleCheckedGroupIds(): ReadonlySet<string> {
     const base = this.#core.ruleCheckedGroupIds();

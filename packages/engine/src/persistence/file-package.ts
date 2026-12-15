@@ -835,6 +835,10 @@ class FilePackageStore implements FileCampaignStore {
     return this.#core.ruleCheckedGroupIds();
   }
 
+  civicSourceEnrolled(envelope: unknown): boolean {
+    return this.#core.civicSourceEnrolled(envelope);
+  }
+
   /** WAIT-4B.2b: the opaque, read-only view of this store's own commit core (same state, carried fence, rule-checked record and journal evidence). */
   recoveryEvidence(): CoreRecoveryEvidence {
     return this.#core.recoveryEvidence();

@@ -1,3 +1,4 @@
+import { civicGroupViolation, civicSourceEnrolled } from "../initial-setup/civic-source.ts";
 import { relayGroupViolation } from "../initial-setup/relay-receipt.ts";
 import { isAct1A1AdmissionSpecLock } from "../pc-collection/rules.ts";
 import {
@@ -734,6 +735,11 @@ export class CampaignCore {
       callback.call(this.#params.admission, before, nextState, entry.group, view);
   }
 
+  /** ACT-1B / CIVIC-1A P0: whether this core's own admission enrols exactly this signed civic source receipt (read-only yes/no). */
+  civicSourceEnrolled(envelope: unknown): boolean {
+    return civicSourceEnrolled(envelope, this.#state.campaign_id, this.#params.admission);
+  }
+
   /** The ids of groups with live, replayed or verified checkpoint owner-rule evidence (see `#ruleChecked`). */
   ruleCheckedGroupIds(): ReadonlySet<string> {
     const local = this.#ruleChecked;
@@ -871,6 +877,8 @@ export class CampaignCore {
     const state = this.#state;
     const relay = relayGroupViolation(group, state.campaign_id, this.#params.admission);
     if (relay) return { ok: false, error: relay };
+    const civic = civicGroupViolation(group, state, this.#params.admission);
+    if (civic) return { ok: false, error: civic };
     const digest = groupSha256(group);
     const actsUnderDevelopmentAuthority = group.writes.some(
       (w) =>
@@ -933,6 +941,8 @@ export class CampaignCore {
     }
     const relay = relayGroupViolation(entry.group, this.#state.campaign_id, this.#params.admission);
     if (relay) return mismatch(`entry is not a valid transition: ${relay.code}`);
+    const civic = civicGroupViolation(entry.group, this.#state, this.#params.admission);
+    if (civic) return mismatch(`entry is not a valid transition: ${civic.code}`);
     const rejection = this.#validate(this.#state, entry.group, false);
     if (rejection) return mismatch(`entry is not a valid transition: ${rejection.code}`);
     const historical = this.#params.admission?.verifyHistorical;

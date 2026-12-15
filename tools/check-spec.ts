@@ -9,6 +9,12 @@ import {
   SET_1_RELAY_LOWERING_ROW,
   checkSet1RelayLock,
 } from "./check-set-1-relay-lock.ts";
+import {
+  ACT_SET_1_LOCK_PATH,
+  CIVIC_P0_LINEAGE_ROW,
+  CIVIC_P0_LOWERING_ROW,
+  checkCivicP0Lock,
+} from "./check-civic-p0-lock.ts";
 import { renderSpecIdentity } from "./gen-spec-identity.ts";
 
 const IDENTITY_MODULE = "packages/contracts/src/spec-identity.ts";
@@ -317,6 +323,14 @@ export const REQUIRED_DESIGN_LINEAGE: Readonly<
     sections: SET_1_RELAY_LINEAGE_ROW.sections.length,
     titles: SET_1_RELAY_LINEAGE_ROW.sections,
   },
+  // 14 December 2026: the ratified ACT-1B / CIVIC-1A composite (design lineage only; the P0 lowering below is its one executable row).
+  [CIVIC_P0_LINEAGE_ROW.id]: {
+    of: null,
+    url: CIVIC_P0_LINEAGE_ROW.url,
+    pin: CIVIC_P0_LINEAGE_ROW.native_pin,
+    sections: CIVIC_P0_LINEAGE_ROW.sections.length,
+    titles: CIVIC_P0_LINEAGE_ROW.sections,
+  },
 };
 
 /** The exclusions both current-look lowerings (31 October 2026) carry, as separate strings, in this order. */
@@ -482,6 +496,12 @@ export const REQUIRED_EXECUTABLE_LOWERINGS: Readonly<
     pin: SET_1_RELAY_LOWERING_ROW.native_pin,
     kinds: SET_1_RELAY_LOWERING_ROW.fact_kinds,
     lineage: SET_1_RELAY_LOWERING_ROW.cites_design_lineage,
+  },
+  [CIVIC_P0_LOWERING_ROW.id]: {
+    url: CIVIC_P0_LOWERING_ROW.url,
+    pin: CIVIC_P0_LOWERING_ROW.native_pin,
+    kinds: CIVIC_P0_LOWERING_ROW.fact_kinds,
+    lineage: CIVIC_P0_LOWERING_ROW.cites_design_lineage,
   },
 };
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -1221,11 +1241,15 @@ export function checkSpec(root: string): string[] {
 
   errors.push(...checkClockOriginLowering(lowerings, read));
   try {
-    errors.push(
-      ...checkSet1RelayLock(read(ACT_ORIGINAL_LOCK_PATH), read("spec/f027/spec-lock.json")),
-    );
+    // the exact SET-1-R1 assertion, unchanged, now judged on its frozen successor: the live lock has advanced one more exact step
+    errors.push(...checkSet1RelayLock(read(ACT_ORIGINAL_LOCK_PATH), read(ACT_SET_1_LOCK_PATH)));
   } catch (e) {
     errors.push(`SET-1-R1: retained lock unreadable: ${(e as Error).message}`);
+  }
+  try {
+    errors.push(...checkCivicP0Lock(read(ACT_SET_1_LOCK_PATH), read("spec/f027/spec-lock.json")));
+  } catch (e) {
+    errors.push(`CIVIC-P0: retained lock unreadable: ${(e as Error).message}`);
   }
 
   const snapshot = lock.snapshot_files ?? {};

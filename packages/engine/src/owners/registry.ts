@@ -1,5 +1,8 @@
 import { z } from "zod";
 import {
+  CIVIC_INITIAL_FACT_KIND_IDS,
+  CivicInitialCompetenceSchema,
+  CivicInitialProfileSchema,
   MS_FACT_KIND_IDS,
   FACET_WORLD_INITIAL_ACTOR_SETUP,
   FACET_ACTOR_EXISTENCE,
@@ -7,6 +10,10 @@ import {
   InitialActorSetupResponseSchema,
   NamedActorExistenceBasisSchema,
 } from "@immortalis/contracts";
+import {
+  CIVIC_P0_ACTOR_INITIAL_PROFILE_V1_RULE,
+  CIVIC_P0_GIP_INITIAL_COMPETENCE_V1_RULE,
+} from "../initial-setup/civic-rules.ts";
 import {
   INITIAL_SETUP_INPUT_MS_V3_RULE,
   INITIAL_LOCALITY_COMPLETION_MS_V3_RULE,
@@ -554,6 +561,7 @@ export const FREIGHT_FACT_KIND_IDS = [
   "logistics_freight_dispatch_enrollment",
 ] as const;
 export type FactKindId =
+  | (typeof CIVIC_INITIAL_FACT_KIND_IDS)[number]
   | (typeof FREIGHT_FACT_KIND_IDS)[number]
   | (typeof MS_FACT_KIND_IDS)[number]
   | (typeof INITIAL_SETUP_FACT_KIND_IDS)[number]
@@ -4379,6 +4387,35 @@ const LOGISTICS_FACT_KINDS_WITH_FREIGHT = withFreightRule(
 /** Whether a request identity is a first-profile Economy freight request identity (the registered discriminator's key space). */
 export const isFreightRequestIdentity = isEconomyFreightRequestRef;
 
+/**
+ * ACT-1B / CIVIC-1A P0 (executable lowering sections 3 and 4): the two sealed, create-only, source-qualified initial facts. Both are
+ * additive kinds in existing owner/facet key spaces; neither is a capability, a speech event, an authority exercise or a permission.
+ */
+export const CIVIC_INITIAL_FACT_KINDS: readonly FactKind[] = [
+  {
+    id: "named_actor_civic_initial_profile_v1",
+    owner: OWNER_NAMED_ACTOR,
+    facet: FACET_ACTOR_PROFILE,
+    im: "IM-07",
+    rc: ["RC-02", "RC-07", "RC-16"],
+    lifecycle: "SEALED",
+    keyPattern: new RegExp(`^actor/${ID}/civic-initial-profile/v1$`),
+    valueSchema: CivicInitialProfileSchema,
+    rule: CIVIC_P0_ACTOR_INITIAL_PROFILE_V1_RULE,
+  },
+  {
+    id: "gip_civic_initial_competence_v1",
+    owner: OWNER_GIP,
+    facet: FACET_GIP_INSTITUTION_IDENTITY,
+    im: "IM-06",
+    rc: ["RC-02", "RC-07", "RC-16"],
+    lifecycle: "SEALED",
+    keyPattern: new RegExp(`^gip/institution/${ID}/office/${ID}/civic-competence/v1$`),
+    valueSchema: CivicInitialCompetenceSchema,
+    rule: CIVIC_P0_GIP_INITIAL_COMPETENCE_V1_RULE,
+  },
+];
+
 export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...withLedgerBindingRule(FACT_KINDS),
   ...TEMPORAL_FACT_KINDS_WITH_GM_WAIT_OPENING,
@@ -4419,6 +4456,8 @@ export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS,
   // P5 S2: the one dormant Population occupancy kind, appended after S1's so every earlier registry order is untouched.
   ...POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KINDS,
+  // ACT-1B / CIVIC-1A P0: the two civic source kinds, appended after every earlier registry order.
+  ...CIVIC_INITIAL_FACT_KINDS,
 ];
 
 export const factKind = (id: FactKindId): FactKind => {

@@ -1,12 +1,17 @@
 import {
   SET_1_RELAY_BASE,
-  SET_1_RELAY_CATALOGUE,
   SET_1_RELAY_MANIFEST,
   SET_1_RELAY_SOURCE_PATHS,
   SET_1_RELAY_TEST_PATHS,
   beforeSet1Relay,
   set1RelayPredecessorSpecDigest,
 } from "../support/set-1-relay-scoped-deltas.ts";
+import {
+  CIVIC_P0_CATALOGUE,
+  CIVIC_P0_MANIFEST,
+  CIVIC_P0_SOURCE_PATHS,
+  CIVIC_P0_TEST_PATHS,
+} from "../support/act-civic-p0-scoped-deltas.ts";
 // P5 Package B1 (conformance half) — the original release message, its default-deny authenticator, the additive V2 retained archive and the
 // manual key initializer add no adoption, no activation, no key and no host surface, and their source custody is exactly their declared
 // scope. Behaviour is judged in tests/unit/p5-b1-release-message.test.ts and tests/integration/p5-b1-*.test.ts; the static perimeter in
@@ -77,7 +82,9 @@ describe("P5 Package B1 scoped source custody", () => {
       ...paths(git("ls-files", "--others", "--exclude-standard", "--", ...roots)),
     ]);
     expect([...actual].sort()).toEqual(
-      [...new Set([...P5_B1_PACKAGE_PATHS, ...SET_1_RELAY_SOURCE_PATHS])].sort(),
+      [
+        ...new Set([...P5_B1_PACKAGE_PATHS, ...SET_1_RELAY_SOURCE_PATHS, ...CIVIC_P0_SOURCE_PATHS]),
+      ].sort(),
     );
     const b1Paths = paths(git("diff", "--name-only", P5_B1_BASE, SET_1_RELAY_BASE, "--", ...roots));
     expect(b1Paths.sort()).toEqual([...P5_B1_PACKAGE_PATHS].sort());
@@ -125,6 +132,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...P5_B1_RETAINED_TEST_PATHS,
           ...P5_B1_NEW_TEST_PATHS,
           ...SET_1_RELAY_TEST_PATHS,
+          ...CIVIC_P0_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -201,6 +209,8 @@ describe("P5 Package B1 scoped source custody", () => {
     expect(removed(P5_B1_ARCHIVE_PATH)).toEqual([]);
     expect(removed("packages/contracts/src/index.ts")).toEqual([]);
     expect(added("packages/contracts/src/index.ts")).toEqual([
+      // ACT-1B / CIVIC-1A P0: the one additive export of the civic contracts (the later slice's declared seam)
+      '+export * from "./civic-p0.ts";',
       '+export * from "./workshop-release-message.ts";',
     ]);
     // the generator gains exactly one additive root and nothing else
@@ -274,9 +284,9 @@ describe("P5 Package B1 catalogue chain", () => {
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path))
         .sort(),
-    ).toEqual([P5_B1_MANIFEST, SET_1_RELAY_MANIFEST].sort());
+    ).toEqual([P5_B1_MANIFEST, SET_1_RELAY_MANIFEST, CIVIC_P0_MANIFEST].sort());
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

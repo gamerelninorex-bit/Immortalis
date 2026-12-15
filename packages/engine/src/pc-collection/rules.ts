@@ -9,8 +9,18 @@ export const ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256 =
   "e24054e4dc6258d66dabd35e26c2c83afe6f0f79d0ee720cd97d409a65e24929";
 export const ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT = "+ACT-1A.1-CLOSED-LOCK-PAIR-V1";
 
+/**
+ * The reviewed ACT-1B / CIVIC-1A P0 additive-only third successor (exact SET-1-R1 lock plus its lineage and lowering rows). Future digests
+ * require a new source decision. The closed lock set is now exactly three digests, so the checkpoint identity names the third.
+ */
+export const ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256 =
+  "6c0839133d3baf584ef772cd30f42808c48db20e02e39aec3d83a461beab4fc1";
+export const ACT_1A1_CIVIC_P0_LOCK_CHECKPOINT_SEGMENT = "+ACT-1A.1-CLOSED-LOCK-THIRD-CIVIC-P0-V1";
+
 export const isAct1A1AdmissionSpecLock = (hash: string | undefined): boolean =>
-  hash === ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 || hash === ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256;
+  hash === ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 ||
+  hash === ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256 ||
+  hash === ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256;
 
 export const PC_COLLECTION_EXECUTION_OBSERVATION_RULE: SourceRef = {
   artifact: "https://app.notion.com/p/42720af901e08193ba4aedc3acc73986",

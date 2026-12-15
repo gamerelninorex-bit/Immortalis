@@ -179,8 +179,8 @@ describe("nothing outside the physical-source slice was built", () => {
       // Authorized MS composition identities; unchanged siblings are also individually pinned.
       // ROADBED R3-T25 freight: packages/engine/src/temporal is a recorded scoped delta of the freight slice (pinned in freight-profile-conformance)
       // A26 verifies the original commit directory at its immutable base and pins its scoped campaign-core delta.
-      "packages/engine/src/actor":
-        "d79ba9f8d376c92586ce34ad2013137b5c624b0ff6ff37469b374169bd8e4d21",
+      // ACT-1B / CIVIC-1A P0: packages/engine/src/actor is a recorded scoped delta of that slice (admission.ts and integrity.ts each gain one
+      // civic branch; pinned file by file at the P0 base in tests/conformance/civic-p0-scope.test.ts). The tree was d79ba9f8d376c92586ce34ad2013137b5c624b0ff6ff37469b374169bd8e4d21 at that base.
       // ROADBED R3-T25 freight: packages/engine/src/persistence is a recorded scoped delta of the freight slice (pinned file by file in tests/support/freight-scoped-deltas.ts)
       // H-07 S3: an incremental evaluator of the SAME canonical full-state SHA-256 serves one strict-replay step (state-digest.ts, plus a diagnostic `retained` getter; `#compute` is byte-identical).
     };
@@ -312,7 +312,9 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
     // + the two Initial Locality Bootstrap v0.9 lineage rows (core and the adopted OPTION_A_V9 row), appended after it, and the additive C-1/C-2 row
     // + the ROADBED R3-T25 freight lineage row, appended after it
     // + the F-014B A0 CAL-TIME T-1 lineage row (CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE), appended last
-    expect(lock["design_lineage_successors"]).toHaveLength(13);
+    // + the ACT-1B / CIVIC-1A lineage row (ACT-1B-CIVIC-1A-LINEAGE), appended after the SET-1 relay row
+    expect(lock["design_lineage_successors"]).toHaveLength(14);
+    expect(lock["design_lineage_successors"][13].id).toBe("ACT-1B-CIVIC-1A-LINEAGE");
     expect(lock["design_lineage_successors"][12].id).toBe("SET-1-RELAY-LINEAGE");
     expect(lock["design_lineage_successors"][11].id).toBe(ACT_1A1_LINEAGE);
     expect(lock["design_lineage_successors"][4].id).toBe("PC-CURRENT-LOOK-PREMISE-LINEAGE");
@@ -335,6 +337,7 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
       ACT_1A1_LOWERING,
       "SET-1-RELAY-LOWERING",
+      "ACT-1B-CIVIC-1A-P0-LOWERING",
     ]);
     expect(Object.keys(REQUIRED_EXECUTABLE_LOWERINGS)).toEqual([
       ...rows.slice(0, 5).map((r) => r.id),
@@ -343,6 +346,7 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
       "CAL-TIME-T1-CLOCK-ORIGIN-LOWERING",
       ACT_1A1_LOWERING,
       "SET-1-RELAY-LOWERING",
+      "ACT-1B-CIVIC-1A-P0-LOWERING",
     ]);
   });
 

@@ -35,6 +35,7 @@ export * from "./actor-capability.ts";
 export * from "./actor-coupling.ts";
 export * from "./actor-presence.ts";
 export * from "./auditory-premises.ts";
+export * from "./civic-p0.ts";
 export * from "./pc-locus-custody.ts";
 export * from "./pc-movement.ts";
 export * from "./pc-standing-ledger.ts";

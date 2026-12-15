@@ -54,6 +54,25 @@ export * from "./causal-draw/ports.ts";
 export * from "./causal-draw/prior.ts";
 export * from "./causal-draw/sampler.ts";
 export * from "./commit/campaign-core.ts";
+export * from "./initial-setup/civic-rules.ts";
+export {
+  authenticateCivicEnvelope,
+  fixtureCivicSourceView,
+  type CivicSourceEnvelope,
+  type CivicSourceTrust,
+  type CivicSourceView,
+} from "./initial-setup/civic-source.ts";
+export * from "./initial-setup/civic-stage.ts";
+export {
+  civicActorSlot,
+  civicCompetenceSlot,
+  civicSlot,
+  civicSpanBytes,
+  civicStructuralViolation,
+  collectSpans,
+  isCivicKey,
+  sha256Utf8,
+} from "./initial-setup/civic-verify.ts";
 export * from "./initial-setup/admission.ts";
 export * from "./initial-setup/genesis.ts";
 export * from "./initial-setup/identity.ts";

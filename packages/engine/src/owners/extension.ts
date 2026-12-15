@@ -1,3 +1,4 @@
+import { civicViewOf, enrollFixtureCivicAdmission } from "../initial-setup/civic-source.ts";
 import { enrollFixtureRelayAdmission, relayViewOf } from "../initial-setup/relay-receipt.ts";
 import {
   resolveWorkshopKey,
@@ -134,6 +135,9 @@ export function storeBindings(
   // reads it from the admission it was given, ahead of this wrapper's early returns.
   const wrapped = carryP5Q13Verifier(base, admission);
   const relay = relayViewOf(base);
-  const composed = relay ? enrollFixtureRelayAdmission(wrapped, relay) : wrapped;
+  // ACT-1B / CIVIC-1A P0: the civic policy is re-enrolled first, so the SET-1 descriptor copy (which names its own suffix last) carries it
+  const civic = civicViewOf(base);
+  const civicWrapped = civic ? enrollFixtureCivicAdmission(wrapped, civic) : wrapped;
+  const composed = relay ? enrollFixtureRelayAdmission(civicWrapped, relay) : civicWrapped;
   return ok({ owners, admission: composed, admissionFor: forContract(composed) });
 }

@@ -1,10 +1,15 @@
 import {
-  SET_1_RELAY_CATALOGUE,
   SET_1_RELAY_MANIFEST,
   SET_1_RELAY_SOURCE_PATHS,
   SET_1_RELAY_TEST_PATHS,
   beforeSet1RelayOrP5B1,
 } from "../support/set-1-relay-scoped-deltas.ts";
+import {
+  CIVIC_P0_CATALOGUE,
+  CIVIC_P0_MANIFEST,
+  CIVIC_P0_SOURCE_PATHS,
+  CIVIC_P0_TEST_PATHS,
+} from "../support/act-civic-p0-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -74,6 +79,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...P5_A_PACKAGE_PATHS,
           ...P5_B1_PACKAGE_PATHS,
           ...SET_1_RELAY_SOURCE_PATHS,
+          ...CIVIC_P0_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -87,6 +93,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...P5_B1_RETAINED_TEST_PATHS,
           ...P5_B1_NEW_TEST_PATHS,
           ...SET_1_RELAY_TEST_PATHS,
+          ...CIVIC_P0_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -117,6 +124,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         P5_A_MANIFEST,
         P5_B1_MANIFEST,
         SET_1_RELAY_MANIFEST,
+        CIVIC_P0_MANIFEST,
       ].sort(),
     );
     for (const path of prior)
@@ -124,7 +132,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         true,
       );
     // SET-1 strict setup S3's catalogue stays retained and byte-exact below; the current pointer is P5 Package A's, the later slice
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
     expect(createHash("sha256").update(readFileSync(SET_1_STRICT_S3_MANIFEST)).digest("hex")).toBe(
       SET_1_STRICT_S3_CATALOGUE,
     );

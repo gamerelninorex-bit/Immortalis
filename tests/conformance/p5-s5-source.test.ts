@@ -1,6 +1,5 @@
 import {
   SET_1_RELAY_BASE,
-  SET_1_RELAY_CATALOGUE,
   SET_1_RELAY_MANIFEST,
   SET_1_RELAY_SOURCE_PATHS,
   SET_1_RELAY_TEST_PATHS,
@@ -8,6 +7,12 @@ import {
   beforeSet1RelayOrP5B1,
   set1RelayPredecessorSpecDigest,
 } from "../support/set-1-relay-scoped-deltas.ts";
+import {
+  CIVIC_P0_CATALOGUE,
+  CIVIC_P0_MANIFEST,
+  CIVIC_P0_SOURCE_PATHS,
+  CIVIC_P0_TEST_PATHS,
+} from "../support/act-civic-p0-scoped-deltas.ts";
 import {
   P5_A_MANIFEST,
   P5_A_NEW_TEST_PATHS,
@@ -220,6 +225,7 @@ describe("P5 S5 scoped source custody", () => {
           ...P5_A_PACKAGE_PATHS,
           ...P5_B1_PACKAGE_PATHS,
           ...SET_1_RELAY_SOURCE_PATHS,
+          ...CIVIC_P0_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -246,6 +252,7 @@ describe("P5 S5 scoped source custody", () => {
           ...P5_B1_RETAINED_TEST_PATHS,
           ...P5_B1_NEW_TEST_PATHS,
           ...SET_1_RELAY_TEST_PATHS,
+          ...CIVIC_P0_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -325,11 +332,12 @@ describe("P5 S5 scoped source custody", () => {
         P5_A_MANIFEST,
         P5_B1_MANIFEST,
         SET_1_RELAY_MANIFEST,
+        CIVIC_P0_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S5_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S5_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(SET_1_RELAY_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
   });
 });
 
