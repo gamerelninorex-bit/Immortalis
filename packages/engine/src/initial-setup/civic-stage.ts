@@ -290,7 +290,11 @@ export class CivicP0Conductor {
     return ok(null);
   }
 
-  /** (ii) The signatures and the exact byte spans of BOTH sources, before any civic owner operation. */
+  /**
+   * (ii) The signatures and the exact byte spans of BOTH sources, before any civic owner operation, and the exact membership of BOTH receipts in
+   * THIS store's own enrolled admission. The caller view is a preflight; the membership is the store's own judgment, never a caller assertion,
+   * and a store that cannot give it proves nothing, so nothing starts.
+   */
   verifySources(): Result<null, CivicP0ErrorCode> {
     const state = stateOf(this.#store);
     for (const envelope of [this.#sources.actor, this.#sources.gip]) {
@@ -299,6 +303,13 @@ export class CivicP0Conductor {
         civicSourceBodyViolation(envelope, state);
       if (violation) return fail("SOURCE_INVALID", violation.message, violation.details);
     }
+    for (const envelope of [this.#sources.actor, this.#sources.gip])
+      if (this.#store.civicSourceEnrolled?.(envelope) !== true)
+        return fail(
+          "AUTHORITY_DENIED",
+          "this campaign's own admission does not enrol this exact source receipt, so no civic step starts",
+          { operation: envelope.body.operation },
+        );
     return ok(null);
   }
 

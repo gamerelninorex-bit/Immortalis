@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
  */
 export const CIVIC_P0_BASE = "658feb948e5afb120433d4908bbf6d3867855a71";
 export const CIVIC_P0_CATALOGUE =
-  "a8aca1cfd338bc527a79438e212822d2035981ed67d58d337769d91eebc14a34";
+  "99585fc0ed80dac23f33efd9640c26583a1c45e654cd551c14b615355b6b9311";
 export const CIVIC_P0_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${CIVIC_P0_CATALOGUE}.json`;
 
 /** The pre-existing production paths P0 edits. */
@@ -27,6 +27,8 @@ export const CIVIC_P0_CHANGED_SOURCE_PATHS: readonly string[] = [
   "packages/engine/src/owners/registry.ts",
   "packages/engine/src/pc-collection/rules.ts",
   "packages/engine/src/persistence/checkpoint-package.ts",
+  "packages/engine/src/persistence/file-package.ts",
+  "packages/engine/src/persistence/store.ts",
   "packages/testkit/src/index.ts",
   "spec/f027/spec-lock.json",
   "tools/check-spec.ts",

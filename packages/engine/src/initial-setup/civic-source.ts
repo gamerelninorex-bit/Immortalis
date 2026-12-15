@@ -206,6 +206,21 @@ export function civicSourceViolation(
 }
 
 /**
+ * Whether THIS admission enrols exactly this signed source receipt for this campaign (the same judgment the trust layer makes when a civic
+ * group is admitted). It answers yes or no and nothing else: the view, the signer and the other receipts stay private to the admission.
+ */
+export function civicSourceEnrolled(
+  envelope: unknown,
+  campaignId: string,
+  admission?: WriteAdmission,
+): boolean {
+  const actor = CivicActorSourceEnvelopeSchema.safeParse(envelope);
+  const gip = actor.success ? null : CivicGipSourceEnvelopeSchema.safeParse(envelope);
+  const typed = actor.success ? actor.data : gip?.success ? gip.data : null;
+  return typed !== null && civicSourceViolation(typed, campaignId, civicViewOf(admission)) === null;
+}
+
+/**
  * The GIP sources of the ENROLLED receipt set that pair with this ACT source and are sound at this pre-state. The pair is what a first civic
  * operation is qualified against: both independently signed sources must be present in the admission's own custody, and neither becomes a
  * third canonical owner (each stays the evidence its own owner fact carries).

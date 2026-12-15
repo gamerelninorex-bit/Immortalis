@@ -1024,14 +1024,28 @@ describe("ACT-1B / CIVIC-1A P0: no civic step starts on a campaign whose own enr
         campaign = await f.openCampaign();
         const before = snapshot(campaign);
         const run = new CivicP0Conductor(campaign.store, own, sources);
-        // the caller's own view is perfectly sound: the preliminary check alone proves nothing about THIS campaign
-        expect(run.verifySources().ok, c.name).toBe(true);
-
+        // the caller's own view is perfectly sound (the signatures and spans pass: this is AUTHORITY_DENIED, not SOURCE_INVALID), yet the
+        // campaign's own admission does not enrol the exact receipt, and that is refused at the conductor's entry, before any write
+        const entry = run.verifySources();
+        expect(entry.ok, c.name).toBe(false);
+        if (!entry.ok) {
+          expect(entry.error.code, c.name).toBe("AUTHORITY_DENIED");
+          expect(entry.error.message, c.name).toMatch(/does not enrol this exact source receipt/);
+        }
         const profile = await run.commitProfile();
         expect(profile.ok, c.name).toBe(false);
         if (!profile.ok) {
           expect(profile.error.code, c.name).toBe("AUTHORITY_DENIED");
-          expect(profile.error.message, c.name).toMatch(c.reason);
+          expect(profile.error.message, c.name).toMatch(/does not enrol this exact source receipt/);
+        }
+        // the admission itself, with the conductor out of the picture: the raw P1 group is refused for the exact custody reason
+        const rawGroup = civicProfileGroup(good.actor.envelope, stateOf(campaign));
+        expect(rawGroup, c.name).not.toBeNull();
+        const rawProfile = await campaign.store.commit(rawGroup);
+        expect(rawProfile.ok, c.name).toBe(false);
+        if (!rawProfile.ok) {
+          expect(rawProfile.error.code, c.name).toBe("AUTHORITY_DENIED");
+          expect(rawProfile.error.message, c.name).toMatch(c.reason);
         }
         for (const step of [
           () => run.stageFoundations(),
@@ -1044,8 +1058,8 @@ describe("ACT-1B / CIVIC-1A P0: no civic step starts on a campaign whose own enr
         }
         const stage = await run.stageFoundations();
         const basis = await run.establishBasis();
-        if (!stage.ok) expect(stage.error.code, c.name).toBe("PREREQUISITE_MISSING");
-        if (!basis.ok) expect(basis.error.code, c.name).toBe("PREREQUISITE_MISSING");
+        if (!stage.ok) expect(stage.error.code, c.name).toBe("AUTHORITY_DENIED");
+        if (!basis.ok) expect(basis.error.code, c.name).toBe("AUTHORITY_DENIED");
 
         // the unmodified adapters, presented with the reserved civic STAGE identities, are refused as well
         const d = good.gipBody.declaration;
@@ -1110,7 +1124,10 @@ describe("ACT-1B / CIVIC-1A P0: no civic step starts on a campaign whose own enr
         actor: foreign.actor.envelope,
         gip: foreign.gip.envelope,
       });
-      expect(run.verifySources().ok).toBe(true);
+      // the stranger's signatures and spans are sound in its own view (AUTHORITY_DENIED, not SOURCE_INVALID); this admission enrols another signer
+      const entry = run.verifySources();
+      expect(entry.ok).toBe(false);
+      if (!entry.ok) expect(entry.error.code).toBe("AUTHORITY_DENIED");
       const profile = await run.commitProfile();
       expect(profile.ok).toBe(false);
       if (!profile.ok) expect(profile.error.code).toBe("AUTHORITY_DENIED");
@@ -1132,6 +1149,71 @@ describe("ACT-1B / CIVIC-1A P0: no civic step starts on a campaign whose own enr
         gip: enrolled.gip.envelope,
       });
       expect((await lawful.run()).ok).toBe(true);
+      expect(campaign.verify()).toEqual([]);
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+
+  it("refuses a second receipt that the genuine signer signed but this admission does not enrol, though another enrolled receipt carries identical foundations", async () => {
+    const f = await civicOpening();
+    try {
+      await f.finishOpening();
+      let campaign = await f.openCampaign();
+      const enrolled = authorCivicSources(campaign.store, f.civicSigner);
+      // the SAME signer signs a second, structurally sound GIP source: identical declaration and foundation values, a different envelope
+      const sibling = authorCivicSources(campaign.store, f.civicSigner, {
+        gip: (body) => {
+          body.source_spans = [...body.source_spans].reverse();
+        },
+      });
+      await campaign.close();
+      expect(sibling.gip.hash).not.toBe(enrolled.gip.hash);
+      expect(sibling.gip.envelope.body.declaration).toEqual(enrolled.gip.envelope.body.declaration);
+      f.retain(enrolled.actor, enrolled.gip);
+      campaign = await f.openCampaign();
+      const before = snapshot(campaign);
+      // the caller's own view holds the ACT source and ONLY the sibling: every preflight check passes
+      const view = callerView(f, enrolled.actor, sibling.gip);
+      const run = new CivicP0Conductor(campaign.store, view, {
+        actor: enrolled.actor.envelope,
+        gip: sibling.gip.envelope,
+      });
+      // the ACT receipt is enrolled and the sibling's signature and spans are sound, so the refusal names exactly the GIP receipt
+      const entry = run.verifySources();
+      expect(entry.ok).toBe(false);
+      if (!entry.ok) {
+        expect(entry.error.code).toBe("AUTHORITY_DENIED");
+        expect((entry.error.details as { operation: string }).operation).toBe(
+          sibling.gip.envelope.body.operation,
+        );
+      }
+      const profile = await run.commitProfile();
+      expect(profile.ok).toBe(false);
+      if (!profile.ok) expect(profile.error.code).toBe("AUTHORITY_DENIED");
+      for (const refused of [
+        await run.stageFoundations(),
+        await run.commitCompetence(),
+        await run.establishBasis(),
+        await run.run(),
+      ])
+        expect(refused.ok).toBe(false);
+      // not one civic write: the profile, the foundations and everything else are exactly as they were
+      expect(snapshot(campaign)).toEqual(before);
+      expect(civicFacts(campaign)).toEqual([]);
+
+      // the control: the genuinely enrolled receipt still completes on this same campaign, and an exact retry replays
+      const lawful = new CivicP0Conductor(campaign.store, f.civicView(), {
+        actor: enrolled.actor.envelope,
+        gip: enrolled.gip.envelope,
+      });
+      expect((await lawful.run()).ok).toBe(true);
+      const retry = await lawful.run();
+      expect(retry.ok).toBe(true);
+      if (retry.ok) expect(retry.value.every((step) => step.status !== "COMMITTED")).toBe(true);
+      // and the sibling can never be the competence of this admission afterwards either
+      expect((await run.commitCompetence()).ok).toBe(false);
       expect(campaign.verify()).toEqual([]);
       await campaign.close();
     } finally {
@@ -1229,6 +1311,56 @@ describe("ACT-1B / CIVIC-1A P0: no civic step starts on a campaign whose own enr
         ),
       ).toBeUndefined();
       expect((await lawful.establishBasis()).ok).toBe(true);
+      expect(campaign.verify()).toEqual([]);
+      await campaign.close();
+    } finally {
+      await f.host.stop();
+    }
+  });
+
+  it("starts nothing on a store that cannot say its own admission enrols the exact receipts", async () => {
+    const f = await civicOpening();
+    try {
+      await f.finishOpening();
+      let campaign = await f.openCampaign();
+      const good = authorCivicSources(campaign.store, f.civicSigner);
+      await campaign.close();
+      f.retain(good.actor, good.gip);
+      campaign = await f.openCampaign();
+      const sources = { actor: good.actor.envelope, gip: good.gip.envelope };
+      let attempts = 0;
+      const mute = new Proxy(campaign.store, {
+        get(target, key) {
+          if (key === "civicSourceEnrolled") return undefined;
+          const value: unknown = Reflect.get(target, key);
+          if (key === "commit")
+            return (...args: Parameters<typeof target.commit>) => {
+              attempts += 1;
+              return target.commit(...args);
+            };
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const before = snapshot(campaign);
+      const blind = new CivicP0Conductor(mute, f.civicView(), sources);
+      // the caller's view is sound and the campaign really enrols the pair, but a store that cannot say so proves nothing
+      for (const refused of [
+        blind.verifySources(),
+        await blind.commitProfile(),
+        await blind.stageFoundations(),
+        await blind.commitCompetence(),
+        await blind.establishBasis(),
+        await blind.run(),
+      ]) {
+        expect(refused.ok).toBe(false);
+        if (!refused.ok) expect(refused.error.code).toBe("AUTHORITY_DENIED");
+      }
+      expect(attempts).toBe(0);
+      expect(snapshot(campaign)).toEqual(before);
+      // the same conductor over the real store proceeds
+      expect((await new CivicP0Conductor(campaign.store, f.civicView(), sources).run()).ok).toBe(
+        true,
+      );
       expect(campaign.verify()).toEqual([]);
       await campaign.close();
     } finally {

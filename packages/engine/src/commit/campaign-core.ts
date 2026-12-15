@@ -1,4 +1,4 @@
-import { civicGroupViolation } from "../initial-setup/civic-source.ts";
+import { civicGroupViolation, civicSourceEnrolled } from "../initial-setup/civic-source.ts";
 import { relayGroupViolation } from "../initial-setup/relay-receipt.ts";
 import { isAct1A1AdmissionSpecLock } from "../pc-collection/rules.ts";
 import {
@@ -733,6 +733,11 @@ export class CampaignCore {
     bindHealthProjection(nextState, this.#healthFenceProjection);
     if (callback && view)
       callback.call(this.#params.admission, before, nextState, entry.group, view);
+  }
+
+  /** ACT-1B / CIVIC-1A P0: whether this core's own admission enrols exactly this signed civic source receipt (read-only yes/no). */
+  civicSourceEnrolled(envelope: unknown): boolean {
+    return civicSourceEnrolled(envelope, this.#state.campaign_id, this.#params.admission);
   }
 
   /** The ids of groups with live, replayed or verified checkpoint owner-rule evidence (see `#ruleChecked`). */

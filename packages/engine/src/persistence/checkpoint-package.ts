@@ -913,6 +913,9 @@ class CheckpointStore implements FileCampaignStore {
       throw e;
     }
   }
+  civicSourceEnrolled(envelope: unknown): boolean {
+    return this.#checked(() => this.#core.civicSourceEnrolled(envelope));
+  }
   ruleCheckedGroupIds(): ReadonlySet<string> {
     const base = this.#core.ruleCheckedGroupIds();
     const guarded = <T>(read: () => T) => this.#checked(read);
