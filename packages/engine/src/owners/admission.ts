@@ -99,9 +99,11 @@ import {
   type ExistenceContract,
   type OwnerFact,
   type PlayerCharacterBinding,
+  TEMPORAL_CUSTODY_POLICY,
 } from "@immortalis/contracts";
 import {
   admissionCommittedGroup,
+  type AdmissionHistory,
   type CampaignState,
   type WriteAdmission,
 } from "../commit/campaign-core.ts";
@@ -161,7 +163,11 @@ import {
   pcOccupancyGroupCheck,
   pcReachGroupCheck,
 } from "../pc-collection/admission.ts";
-import { pcMovementGroupCheck } from "../pc-movement/derive.ts";
+import {
+  pcMovementGroupCheck,
+  stationaryPcOfOpening,
+  writesFreshMovementCommitment,
+} from "../pc-movement/derive.ts";
 import {
   bindingLedgerCheck,
   pcLedgerGroupCheck,
@@ -169,7 +175,7 @@ import {
 } from "./pc-standing-ledger-admission.ts";
 import { PC_LEDGER_HISTORY_POLICY_SUFFIX } from "./pc-standing-ledger.ts";
 import { populationGroupCheck, populationHistoricalCheck } from "../population/admission.ts";
-import { productionGroupCheck } from "../production/admission.ts";
+import { productionGroupCheck, withStageEvidence } from "../production/admission.ts";
 import { isDrawdownProductionKey, sourceDrawdownGroupCheck } from "../source-drawdown/admission.ts";
 import { temporalGroupCheck } from "../temporal/admission.ts";
 import {
@@ -777,7 +783,115 @@ function buildCanonicalAdmission(
         : currentContext;
     return { context, view: context === currentContext ? admission : judgingView(context) };
   };
+  /**
+   * The ONE owner dispatch: every owner's own group rule, re-derived from the group and its prestate. The live `check` ends here, and
+   * T-ACT2-R1's prospective historical stage proof (`temporalCustody.ownerStage`) calls this same function, so the owner evidence that
+   * qualified a stage when it was admitted is the evidence that qualifies it again at its actual incremental prestate in strict replay.
+   */
+  const ownerDispatch = (
+    group: CommitGroup,
+    state: CampaignState,
+    history: AdmissionHistory | undefined,
+  ): Rejection | null => {
+    const ms = msActorGroupCheck(group, state);
+    if (ms) return ms;
+    if (group.facet === "world_initial_actor_setup" || group.facet === "actor_existence") return ms;
+    // ROADBED first-profile institutional freight (Foundation F + Integration I): every group that writes a first-profile
+    // kind is re-derived by ITS OWN owner's rule in the freight module, through this one route. A group that writes none is
+    // untouched, and every owner line below is exactly as it was.
+    const freight = freightGroupCheck(group, state);
+    if (freight !== undefined) return freight;
+    // IM-03 v0.9 Initial Locality Bootstrap records (a facet of the World-State owner), each re-derived from the pre-state.
+    if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_INITIAL_SETUP)
+      return initialSetupGroupCheck(group, state, policy);
+    // IM-02 kernel groups: cross-fact rules over the whole group (a transaction with its state,
+    // boundary-index and engaged-object updates).
+    if (group.owner === OWNER_TEMPORAL_KERNEL)
+      return temporalGroupCheck(group, state, { policy: custody, live: true });
+    // IM-04 Population groups: conservation and Cohort derivation are re-derived over the whole group.
+    if (group.owner === OWNER_POPULATION)
+      return group.facet === FACET_POPULATION_PC_OCCUPANCY
+        ? pcOccupancyGroupCheck(group, state)
+        : group.facet === FACET_POPULATION_WORKFORCE_SCOPE
+          ? (projectionPreconditions(group, state) ?? workforceScopeGroupCheck(group, state))
+          : populationGroupCheck(group, state);
+    // IM-05 Production groups: conservation, claims and completion are re-derived over the whole group.
+    if (group.owner === OWNER_PRODUCTION)
+      return group.writes.some((w) => isDrawdownProductionKey(w.key))
+        ? sourceDrawdownGroupCheck(group, state, history)
+        : productionGroupCheck(group, state);
+    // IM-06 Economy groups: the request is re-derived from its demand and realized access from the accepted chain.
+    if (group.owner === OWNER_ECONOMY) return economyGroupCheck(group, state);
+    // IM-05 Logistics groups: a commitment, a dispatch, a delivery result and a retirement are each re-derived.
+    if (group.owner === OWNER_LOGISTICS) return logisticsGroupCheck(group, state);
+    // IM-07 Named-Actor capability groups: an establishment basis and a capability close are each re-derived.
+    if (group.owner === OWNER_NAMED_ACTOR) return namedActorGroupCheck(group, state);
+    // IM-07 PC capability profile groups (a facet of the one I-002 PC owner): a received basis and a PC Capability Close are each re-derived.
+    if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_CAPABILITY_PROFILE)
+      return isDevelopmentGroup(group) ? null : pcCapabilityGroupCheck(group, state);
+    // S-4 initial Standing Instruction ledger (a fifth facet of the one PC owner): head + sealed version, initialization only.
+    if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_STANDING_INSTRUCTION_LEDGER)
+      return pcLedgerGroupCheck(group, state);
+    // IM-07 PC movement groups (a third facet of the one I-002 PC owner): the player's commitment-of-record and the PC-owned request are each re-derived.
+    if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_VOLUNTARY_COMMITMENT)
+      return group.writes.some((w) => resolveKey(w.key)?.kind.id.startsWith("pc_collection_"))
+        ? pcCollectionGroupCheck(group, state)
+        : pcMovementGroupCheck(group, state);
+    // CPAA-C1 v0.2 PROVISIONAL: the P-1 intrinsic exact-cycle mechanism (a further facet of the one PC owner), re-derived.
+    if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_COLLECTION_MECHANISM)
+      return pcCollectionGroupCheck(group, state);
+    // R-5: the prospective intrinsic clarification (a further facet of the one PC owner), re-derived.
+    if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_INTRINSIC_CLARIFICATION)
+      return pcCollectionGroupCheck(group, state);
+    // IM-10 Epistemic Access groups: an access event and a packet formation (packet + sealed provenance) are each re-derived.
+    if (group.owner === OWNER_EPISTEMIC_ACCESS) return epistemicGroupCheck(group, state);
+    // IM-09 KTI groups: a development object, a transfer basis and a Transfer Package result close are each re-derived.
+    if (group.owner === OWNER_KTI) return ktiGroupCheck(group, state);
+    // IM-09 Culture groups: a sealed Social Update Context and a Communicative Convention Close are each re-derived.
+    if (group.owner === OWNER_CULTURE) return cultureGroupCheck(group, state);
+    // IM-06 GIP groups: one Institution Identity, Office / Authority Locus, Authority Scope Binding or Governance Instrument establishment, each created once.
+    if (group.owner === OWNER_GIP) return gipGroupCheck(group, state);
+    // IM-06 Diplomacy groups: one External Recognition, Externalized Claim / Dispute, Relation Edge or Framework establishment, created once.
+    if (group.owner === OWNER_DIPLOMACY) return diplomacyGroupCheck(group, state);
+    // IM-12 Causal Draw provenance groups (F-027-CD1): one precommit or one result, each created once and re-derived.
+    if (group.owner === OWNER_CAUSAL_DRAW_KERNEL) return causalDrawGroupCheck(group, state);
+    // IM-12 Culture adjudication provenance groups (F-027-CJA1): one decision record, created once and re-derived.
+    if (group.owner === OWNER_CULTURE_ADJUDICATION_KERNEL)
+      return cultureAdjudicationGroupCheck(group, state);
+    // IM-12 referee provenance groups (PR #61, B61-A3): one decision record per task, created once and re-derived.
+    if (group.owner === OWNER_REFEREE_KERNEL)
+      return group.writes.some((w) => resolveKey(w.key)?.kind.id === "pc_collection_reach_decision")
+        ? pcReachGroupCheck(group, state)
+        : isCollectionObservationGroup(group)
+          ? checkCollectionObservation(group, state, history)
+          : refereeGroupCheck(group, state);
+    // IM-03 World-State fallback physical-entity custody: an acceptance is re-derived from the completion, and an
+    // entity transition from its causing result and the accepted entity.
+    if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_FALLBACK_ENTITY)
+      return worldEntityGroupCheck(group, state);
+    // IM-03 World-State Source Condition: an establishment, and a delivery re-derived from the actual Production-caused Source Delta.
+    if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_SOURCE_CONDITION)
+      return worldSourceGroupCheck(group, state);
+    // CPAA-C1 v0.3 bounded semantic delegation (newly authorized): the scene closure, derived from the owners' facts.
+    if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_SCENE_CLOSURE)
+      return projectionPreconditions(group, state) ?? sceneClosureGroupCheck(group, state);
+    // IM-03 S1-P1 W2b: an acoustic emission is the locus's own physical event, judged against its original typed profile.
+    if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_LOCUS)
+      return worldAcousticEmissionGroupCheck(group, state);
+    return null;
+  };
   const admission: WriteAdmission = {
+    temporalCustody: {
+      policy: TEMPORAL_CUSTODY_POLICY,
+      ownerStage(group, state, history) {
+        const { value, stages } = withStageEvidence(group, () =>
+          admission.check(group, state, history),
+        );
+        return { failure: value, stages };
+      },
+      stationaryPcOfOpening,
+      movesPc: writesFreshMovementCommitment,
+    },
     initializeView(state, checked) {
       initializeMsFence(state, checked);
       initializeGipOwnerHead(state);
@@ -986,98 +1100,7 @@ function buildCanonicalAdmission(
       // v0.9 active-Input freeze: no group may write the frozen genesis basis while an initial-setup session is active.
       const frozen = frozenBasisViolation(group, state);
       if (frozen) return frozen;
-      const ms = msActorGroupCheck(group, state);
-      if (ms) return ms;
-      if (group.facet === "world_initial_actor_setup" || group.facet === "actor_existence")
-        return ms;
-      // ROADBED first-profile institutional freight (Foundation F + Integration I): every group that writes a first-profile
-      // kind is re-derived by ITS OWN owner's rule in the freight module, through this one route. A group that writes none is
-      // untouched, and every owner line below is exactly as it was.
-      const freight = freightGroupCheck(group, state);
-      if (freight !== undefined) return freight;
-      // IM-03 v0.9 Initial Locality Bootstrap records (a facet of the World-State owner), each re-derived from the pre-state.
-      if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_INITIAL_SETUP)
-        return initialSetupGroupCheck(group, state, policy);
-      // IM-02 kernel groups: cross-fact rules over the whole group (a transaction with its state,
-      // boundary-index and engaged-object updates).
-      if (group.owner === OWNER_TEMPORAL_KERNEL)
-        return temporalGroupCheck(group, state, { policy: custody, live: true });
-      // IM-04 Population groups: conservation and Cohort derivation are re-derived over the whole group.
-      if (group.owner === OWNER_POPULATION)
-        return group.facet === FACET_POPULATION_PC_OCCUPANCY
-          ? pcOccupancyGroupCheck(group, state)
-          : group.facet === FACET_POPULATION_WORKFORCE_SCOPE
-            ? (projectionPreconditions(group, state) ?? workforceScopeGroupCheck(group, state))
-            : populationGroupCheck(group, state);
-      // IM-05 Production groups: conservation, claims and completion are re-derived over the whole group.
-      if (group.owner === OWNER_PRODUCTION)
-        return group.writes.some((w) => isDrawdownProductionKey(w.key))
-          ? sourceDrawdownGroupCheck(group, state, history)
-          : productionGroupCheck(group, state);
-      // IM-06 Economy groups: the request is re-derived from its demand and realized access from the accepted chain.
-      if (group.owner === OWNER_ECONOMY) return economyGroupCheck(group, state);
-      // IM-05 Logistics groups: a commitment, a dispatch, a delivery result and a retirement are each re-derived.
-      if (group.owner === OWNER_LOGISTICS) return logisticsGroupCheck(group, state);
-      // IM-07 Named-Actor capability groups: an establishment basis and a capability close are each re-derived.
-      if (group.owner === OWNER_NAMED_ACTOR) return namedActorGroupCheck(group, state);
-      // IM-07 PC capability profile groups (a facet of the one I-002 PC owner): a received basis and a PC Capability Close are each re-derived.
-      if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_CAPABILITY_PROFILE)
-        return isDevelopmentGroup(group) ? null : pcCapabilityGroupCheck(group, state);
-      // S-4 initial Standing Instruction ledger (a fifth facet of the one PC owner): head + sealed version, initialization only.
-      if (
-        group.owner === OWNER_PC_EXISTENCE &&
-        group.facet === FACET_PC_STANDING_INSTRUCTION_LEDGER
-      )
-        return pcLedgerGroupCheck(group, state);
-      // IM-07 PC movement groups (a third facet of the one I-002 PC owner): the player's commitment-of-record and the PC-owned request are each re-derived.
-      if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_VOLUNTARY_COMMITMENT)
-        return group.writes.some((w) => resolveKey(w.key)?.kind.id.startsWith("pc_collection_"))
-          ? pcCollectionGroupCheck(group, state)
-          : pcMovementGroupCheck(group, state);
-      // CPAA-C1 v0.2 PROVISIONAL: the P-1 intrinsic exact-cycle mechanism (a further facet of the one PC owner), re-derived.
-      if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_COLLECTION_MECHANISM)
-        return pcCollectionGroupCheck(group, state);
-      // R-5: the prospective intrinsic clarification (a further facet of the one PC owner), re-derived.
-      if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_INTRINSIC_CLARIFICATION)
-        return pcCollectionGroupCheck(group, state);
-      // IM-10 Epistemic Access groups: an access event and a packet formation (packet + sealed provenance) are each re-derived.
-      if (group.owner === OWNER_EPISTEMIC_ACCESS) return epistemicGroupCheck(group, state);
-      // IM-09 KTI groups: a development object, a transfer basis and a Transfer Package result close are each re-derived.
-      if (group.owner === OWNER_KTI) return ktiGroupCheck(group, state);
-      // IM-09 Culture groups: a sealed Social Update Context and a Communicative Convention Close are each re-derived.
-      if (group.owner === OWNER_CULTURE) return cultureGroupCheck(group, state);
-      // IM-06 GIP groups: one Institution Identity, Office / Authority Locus, Authority Scope Binding or Governance Instrument establishment, each created once.
-      if (group.owner === OWNER_GIP) return gipGroupCheck(group, state);
-      // IM-06 Diplomacy groups: one External Recognition, Externalized Claim / Dispute, Relation Edge or Framework establishment, created once.
-      if (group.owner === OWNER_DIPLOMACY) return diplomacyGroupCheck(group, state);
-      // IM-12 Causal Draw provenance groups (F-027-CD1): one precommit or one result, each created once and re-derived.
-      if (group.owner === OWNER_CAUSAL_DRAW_KERNEL) return causalDrawGroupCheck(group, state);
-      // IM-12 Culture adjudication provenance groups (F-027-CJA1): one decision record, created once and re-derived.
-      if (group.owner === OWNER_CULTURE_ADJUDICATION_KERNEL)
-        return cultureAdjudicationGroupCheck(group, state);
-      // IM-12 referee provenance groups (PR #61, B61-A3): one decision record per task, created once and re-derived.
-      if (group.owner === OWNER_REFEREE_KERNEL)
-        return group.writes.some(
-          (w) => resolveKey(w.key)?.kind.id === "pc_collection_reach_decision",
-        )
-          ? pcReachGroupCheck(group, state)
-          : isCollectionObservationGroup(group)
-            ? checkCollectionObservation(group, state, history)
-            : refereeGroupCheck(group, state);
-      // IM-03 World-State fallback physical-entity custody: an acceptance is re-derived from the completion, and an
-      // entity transition from its causing result and the accepted entity.
-      if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_FALLBACK_ENTITY)
-        return worldEntityGroupCheck(group, state);
-      // IM-03 World-State Source Condition: an establishment, and a delivery re-derived from the actual Production-caused Source Delta.
-      if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_SOURCE_CONDITION)
-        return worldSourceGroupCheck(group, state);
-      // CPAA-C1 v0.3 bounded semantic delegation (newly authorized): the scene closure, derived from the owners' facts.
-      if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_SCENE_CLOSURE)
-        return projectionPreconditions(group, state) ?? sceneClosureGroupCheck(group, state);
-      // IM-03 S1-P1 W2b: an acoustic emission is the locus's own physical event, judged against its original typed profile.
-      if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_LOCUS)
-        return worldAcousticEmissionGroupCheck(group, state);
-      return null;
+      return ownerDispatch(group, state, history);
     },
   };
   const built = if6b ? installIf6b(admission, if6b) : admission;

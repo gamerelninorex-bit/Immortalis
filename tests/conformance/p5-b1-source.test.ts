@@ -1,4 +1,10 @@
 import {
+  T_ACT2_R1_SOURCE_PATHS,
+  T_ACT2_R1_TEST_PATHS,
+  T_ACT2_R1_CATALOGUE,
+  T_ACT2_R1_MANIFEST,
+} from "../support/t-act2-r1-scoped-deltas.ts";
+import {
   SET_1_RELAY_BASE,
   SET_1_RELAY_MANIFEST,
   SET_1_RELAY_SOURCE_PATHS,
@@ -7,7 +13,6 @@ import {
   set1RelayPredecessorSpecDigest,
 } from "../support/set-1-relay-scoped-deltas.ts";
 import {
-  CIVIC_P0_CATALOGUE,
   CIVIC_P0_MANIFEST,
   CIVIC_P0_SOURCE_PATHS,
   CIVIC_P0_TEST_PATHS,
@@ -83,7 +88,12 @@ describe("P5 Package B1 scoped source custody", () => {
     ]);
     expect([...actual].sort()).toEqual(
       [
-        ...new Set([...P5_B1_PACKAGE_PATHS, ...SET_1_RELAY_SOURCE_PATHS, ...CIVIC_P0_SOURCE_PATHS]),
+        ...new Set([
+          ...P5_B1_PACKAGE_PATHS,
+          ...SET_1_RELAY_SOURCE_PATHS,
+          ...CIVIC_P0_SOURCE_PATHS,
+          ...T_ACT2_R1_SOURCE_PATHS,
+        ]),
       ].sort(),
     );
     const b1Paths = paths(git("diff", "--name-only", P5_B1_BASE, SET_1_RELAY_BASE, "--", ...roots));
@@ -133,6 +143,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...P5_B1_NEW_TEST_PATHS,
           ...SET_1_RELAY_TEST_PATHS,
           ...CIVIC_P0_TEST_PATHS,
+          ...T_ACT2_R1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -284,9 +295,9 @@ describe("P5 Package B1 catalogue chain", () => {
         .map((name) => `${directory}/${name}`)
         .filter((path) => !archived.includes(path))
         .sort(),
-    ).toEqual([P5_B1_MANIFEST, SET_1_RELAY_MANIFEST, CIVIC_P0_MANIFEST].sort());
+    ).toEqual([P5_B1_MANIFEST, SET_1_RELAY_MANIFEST, CIVIC_P0_MANIFEST, T_ACT2_R1_MANIFEST].sort());
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_R1_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

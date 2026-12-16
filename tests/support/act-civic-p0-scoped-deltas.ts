@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { beforeTActR1 } from "./t-act2-r1-scoped-deltas.ts";
 
 /**
  * ACT-1B / CIVIC-1A P0 scoped source custody. Accepted main at dispatch is the base. Earlier guards keep their own subjects and anchors; each
@@ -122,11 +122,14 @@ export const CIVIC_P0_KIND_IDS: readonly string[] = [
 export const withoutCivicP0Kinds = <T extends { readonly id: string }>(kinds: readonly T[]): T[] =>
   kinds.filter((kind) => !CIVIC_P0_KIND_IDS.includes(kind.id));
 
-/** A predecessor's bytes: the file as it was at the P0 base when P0 changed it, otherwise the file as it stands. */
+/**
+ * A predecessor's bytes: the file as it was at the P0 base when P0 changed it, otherwise the file as it was before T-ACT2-R1 when R1
+ * changed it (the exact main R1 was dispatched from), otherwise the file as it stands.
+ */
 export function beforeCivicP0(path: string): Buffer {
   return CIVIC_P0_CHANGED_SOURCE_PATHS.includes(path)
     ? execFileSync("git", ["show", `${CIVIC_P0_BASE}:${path}`], { maxBuffer: 16 * 1024 * 1024 })
-    : readFileSync(path);
+    : beforeTActR1(path);
 }
 
 export const civicP0PredecessorSpecDigest = (): string => {

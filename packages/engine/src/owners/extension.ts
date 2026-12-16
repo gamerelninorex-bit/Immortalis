@@ -6,8 +6,22 @@ import {
   workshopCampaignFor,
 } from "./workshop/registry.ts";
 import { OWNER_HEALTH } from "../../../contracts/src/workshop-opening.ts";
-import { fail, ok, type Result } from "@immortalis/contracts";
-import type { OwnerRegistry, WriteAdmission } from "../commit/campaign-core.ts";
+import {
+  TemporalObjectSchema,
+  fail,
+  ok,
+  type CanonicalTime,
+  type OwnerFact,
+  type Result,
+  type StageKey,
+} from "@immortalis/contracts";
+import type {
+  OwnerRegistry,
+  TemporalCustodyAdmission,
+  WriteAdmission,
+} from "../commit/campaign-core.ts";
+import { stageAuthorityViolation, withStageEvidence } from "../production/admission.ts";
+import { stageGroupId } from "../temporal/identity.ts";
 import { canonicalAdmission, legacyContractAdmission } from "./admission.ts";
 import { isLegacyRuntimeContract } from "../compat.ts";
 import { CANONICAL_OWNER_REGISTRY, resolveKey } from "./registry.ts";
@@ -15,6 +29,37 @@ import { reject } from "./rejection.ts";
 import { msFenceCheck } from "../ms-setup/fence.ts";
 import { gmWaitFenceOf, gmWaitFenceViolation } from "../gm-wait-custody.ts";
 import { carryP5Q13Verifier } from "../commit/p5-perimeter.ts";
+
+/**
+ * T-ACT2-R1: the narrow, test-only ownership proof of an extension owner's stage. An extension owner has no canonical stage validator, so
+ * its stage is proven from its FIXED DECLARATIONS: the group must be the stage a committed TemporalObject of that very owner declares
+ * (identity derived from the StageKey), under a transaction cause. The common IM-02 stage rule then judges it. Never a group field, a prefix
+ * or a count; production registers no extension, so this grants no production authority.
+ */
+function declaredExtensionStage(
+  group: { readonly owner: string; readonly group_id: string; readonly cause: string },
+  facts: ReadonlyMap<string, OwnerFact>,
+): { readonly stage: StageKey; readonly at: CanonicalTime } | undefined {
+  if (!group.group_id.startsWith("stage-group:") || !group.cause.startsWith("transaction:"))
+    return undefined;
+  for (const fact of facts.values()) {
+    if (!fact.key.startsWith("temporal/object/")) continue;
+    const object = TemporalObjectSchema.safeParse(fact.value);
+    if (!object.success || object.data.owning_ref.owner !== group.owner) continue;
+    for (const dependency of object.data.dependencies) {
+      if (
+        dependency.stage.owner_operation.owner === group.owner &&
+        stageGroupId(dependency.stage) === group.group_id
+      )
+        return {
+          stage: dependency.stage,
+          at: object.data.next_boundary?.at ??
+            object.data.last_resolved_basis ?? { unit: "", value: 0 },
+        };
+    }
+  }
+  return undefined;
+}
 
 /**
  * Additional owner/facet pairs a build registers beside the canonical and IM-02 kernel ones — the
@@ -87,6 +132,25 @@ export function storeBindings(
     ...(base.healthGuardEvidence
       ? { healthGuardEvidence: (view) => base.healthGuardEvidence!(view) }
       : {}),
+    // T-ACT2-R1: the qualification passes through the early return. An extension owner's stage is proven by that owner's own (test-only)
+    // validator through the same scoped capture; every other group by the base dispatch. An extension grants no ownership by itself.
+    ...(base.temporalCustody
+      ? {
+          temporalCustody: {
+            policy: base.temporalCustody.policy,
+            stationaryPcOfOpening: base.temporalCustody.stationaryPcOfOpening,
+            movesPc: base.temporalCustody.movesPc,
+            ownerStage(group, state, history) {
+              if (!extension.owners.has(group.owner))
+                return base.temporalCustody!.ownerStage(group, state, history);
+              const { value, stages } = withStageEvidence(group, () =>
+                admission.check(group, state, history),
+              );
+              return { failure: value, stages };
+            },
+          } satisfies TemporalCustodyAdmission,
+        }
+      : {}),
     ...(base.historyCatalogueSha256 ? { historyCatalogueSha256: base.historyCatalogueSha256 } : {}),
     ...(base.historyVerificationId ? { historyVerificationId: base.historyVerificationId } : {}),
     ...(base.checkpointVerifierId ? { checkpointVerifierId: base.checkpointVerifierId } : {}),
@@ -110,6 +174,11 @@ export function storeBindings(
           );
         }
       }
+      // T-ACT2-R1: the test-only ownership proof of an extension stage (see `declaredExtensionStage`). It changes no verdict: the common stage rule
+      // either passes, and the scoped capture records the StageKey, or it does not and there is simply no evidence.
+      const declared = declaredExtensionStage(group, state.facts);
+      if (declared !== undefined)
+        stageAuthorityViolation(group, declared.stage, state.facts, declared.at, "ADMISSION");
       return extension.admission?.check(group, state) ?? null;
     },
     // the canonical historical verification is forwarded unchanged: an extension owner's groups write no canonical key

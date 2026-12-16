@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { beforeTActR1 } from "../support/t-act2-r1-scoped-deltas.ts";
 import { gates, lock, register, code } from "../support/f027.ts";
 import { protocolIndexExports, PROTOCOL_ONLY_EVENT_SIGNAL_READ } from "../support/protocol.ts";
 import { expectNotALockPin } from "../support/lock.ts";
@@ -16,9 +17,11 @@ import { expectNotALockPin } from "../support/lock.ts";
 const MODULE = "packages/protocol/src/pc-relocation.ts";
 const CONTRACT = "packages/contracts/src/protocol-relocation.ts";
 const DOC = "docs/protocol-pc-relocation-foundation.md";
+// the pinned bytes are the file as it stood at the base when the T-ACT2-R1 construction changed it (a declared successor treatment,
+// policed live by tests/conformance/t-act2-r1-scope.test.ts); every other file is read as it stands
 const sha = (file: string) =>
   createHash("sha256")
-    .update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8")
+    .update(beforeTActR1(file).toString("utf8").replace(/\r\n/g, "\n"), "utf8")
     .digest("hex");
 /** Source with comments AND string literals removed: only the identifiers and operators of the code remain. */
 const identifiers = (file: string): string =>

@@ -82,6 +82,7 @@ import {
   transactionGroupId,
   transactionIntentId,
 } from "./identity.ts";
+import type { StationaryTargetBasis } from "./stationary-target-basis.ts";
 import { exactElapsed } from "./partition.ts";
 import {
   StageUnresolvedError,
@@ -116,6 +117,11 @@ export interface AdvanceOptions {
   /** From the trusted active-PC gateway, bound to the original confirmed collection. */
   readonly nativeCollectionPc?: string;
   readonly preparedDevelopment?: PreparedDevelopment;
+  /**
+   * T-ACT2-R1: the trusted ordinary-stationary-PC basis (see `stationary-target-basis.ts`), carried in the durable opening group's exact
+   * reads and provenance dependencies. Never a request field and never part of any identity beyond the opening's own reads.
+   */
+  readonly stationaryBasis?: StationaryTargetBasis;
   /**
    * Inspection seam: called after a stage is staged and before its group is published, so a caller
    * can observe (or, in a test, change) what the stage read. Staged work is transient and is never
@@ -997,6 +1003,9 @@ export class TemporalCoordinator {
         : await this.#store.commit(staged.group);
     if (!committed.ok) {
       if (isStoreFatal(committed.error.code)) return committed;
+      // T-ACT2-R1: a technical custody refusal is not an owner rejection. It surfaces as itself, ahead of the generic VALIDATION_REJECTED
+      // and the partial-seal path: nothing was published or credited, and the stage is neither an unresolved dependent nor a rejection.
+      if (committed.error.code === "CUSTODY_HELD") return committed;
       // IM-11 rejected the group: nothing was published or credited; dependents wait, independents proceed.
       ctx.rejections.push({ stage: node.stage, code: committed.error.code });
       return ok("VALIDATION_REJECTED");
@@ -1219,8 +1228,14 @@ export class TemporalCoordinator {
       },
       [{ key, value: this.#authorityValue(ctx), expected_version: 0 }],
       {
-        reads: [{ key: TEMPORAL_STATE_KEY, version: stateTyped.fact.version }],
-        depends_on: [stateTyped.fact.provenance.group_id],
+        reads: [
+          { key: TEMPORAL_STATE_KEY, version: stateTyped.fact.version },
+          ...(ctx.options.stationaryBasis?.reads ?? []),
+        ],
+        depends_on: [
+          stateTyped.fact.provenance.group_id,
+          ...(ctx.options.stationaryBasis?.depends_on ?? []),
+        ],
       },
     );
     const committed = await this.#store.commit(group);

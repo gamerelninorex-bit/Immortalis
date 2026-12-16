@@ -164,6 +164,10 @@ export * from "./temporal/graph.ts";
 export * from "./gm-wait-custody.ts";
 export * from "./gm-wait-identity.ts";
 export * from "./temporal/identity.ts";
+export {
+  isIssuedStationaryTargetBasis,
+  type StationaryTargetBasis,
+} from "./temporal/stationary-target-basis.ts";
 export * from "./temporal/integrity.ts";
 export * from "./temporal/partition.ts";
 export * from "./temporal/providers.ts";

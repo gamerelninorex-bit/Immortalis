@@ -305,6 +305,7 @@ describe("what A0 must NOT change is byte-identical to the A0 base", () => {
       "bootstrap.ts",
       "captured-chronology.ts",
       "coordinator.ts",
+      "effect-custody.ts",
       "graph.ts",
       "health-guard.ts",
       "identity.ts",
@@ -313,6 +314,7 @@ describe("what A0 must NOT change is byte-identical to the A0 base", () => {
       "integrity.ts",
       "partition.ts",
       "providers.ts",
+      "stationary-target-basis.ts",
     ]);
     for (const g of [
       "packages/protocol/src/active-pc-target-advance.ts",

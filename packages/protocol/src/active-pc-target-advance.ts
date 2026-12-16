@@ -33,6 +33,7 @@ import {
   StageProviderRegistry,
   TemporalCoordinator,
   canonicalEqual,
+  deriveStationaryTargetBasis,
   economyRealizationProvider,
   epistemicPacketProvider,
   gipSunsetExpiryProvider,
@@ -441,6 +442,8 @@ export async function advanceActivePcToTarget(
       populationBarrierEvaluator,
     );
     const existing = coordinator.transaction(transaction.transaction_id)?.value;
+    // T-ACT2-R1: the exact committed basis this fresh advance judged the PC stationary from, carried by the coordinator in the opening group
+    let stationaryBasis: Exclude<ReturnType<typeof deriveStationaryTargetBasis>, null>;
     if (existing) {
       // a transaction that already committed under this identity replays only itself, and only as the branch this context carries
       // (the kernel's own identity compare refuses any differing target, cause, trigger, context or publication as a conflict);
@@ -449,6 +452,9 @@ export async function advanceActivePcToTarget(
     } else {
       // a fresh advance exists only for the stationary PC: anything else is inert, before time is touched
       if (!isStationaryActivePc(campaign, coordinator, pcId)) return refusal();
+      const basis = deriveStationaryTargetBasis(store, transaction.transaction_id, pcId);
+      if (basis === undefined) return refusal();
+      stationaryBasis = basis ?? undefined;
       // CPAA-C1 v0.2 PROVISIONAL (C8): the PC's own in-flight collection is recognised by the engine's single rule, or the crossing is refused
       if (!pcCollectionCrossingClear(store, coordinator, pcId, target)) return refusal();
       const held = coordinator.state()?.value.continuation ?? null;
@@ -487,12 +493,12 @@ export async function advanceActivePcToTarget(
       freshFinish && bound.development
         ? await nativeDevelopmentPlan(store, resolution, bound.development)
         : undefined;
-    const advanced = await coordinator.advance(
-      resolution,
-      isNativeFinish
+    const advanced = await coordinator.advance(resolution, {
+      ...(isNativeFinish
         ? { nativeCollectionPc: pcId, ...(preparedDevelopment ? { preparedDevelopment } : {}) }
-        : undefined,
-    );
+        : {}),
+      ...(stationaryBasis ? { stationaryBasis } : {}),
+    });
     if (advanced.ok) {
       const { transaction: sealed, receipt, replayed, adopted } = advanced.value;
       if (

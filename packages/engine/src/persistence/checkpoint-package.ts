@@ -11,6 +11,7 @@ import { z } from "zod";
 import {
   BUILD_SPEC_IDENTITY,
   GenesisSchema,
+  TEMPORAL_STATE_KEY,
   JournalEntrySchema,
   ManifestSchema,
   StateFileSchema,
@@ -39,6 +40,7 @@ import {
 import type { CoreFreshIntervalEvidence, CoreRecoveryEvidence } from "../core-evidence.ts";
 import { issueVerifiedCheckpointSeed } from "../commit/verified-seed.ts";
 import { sha256Canonical } from "../hash.ts";
+import { custodyVerifierId, type CustodyRecord } from "../temporal/effect-custody.ts";
 import {
   emptyHealthProjection,
   healthProjectionOf,
@@ -104,10 +106,14 @@ interface Lock {
 }
 const stateName = (revision: number) => `state.${String(revision).padStart(10, "0")}.json`;
 const seal = <T extends object>(m: T) => ({ ...m, self_sha256: sha256Canonical(m) });
-const policy = (o: FileCampaignOptions) =>
-  o.admission
-    ? (o.admission.checkpointVerifierId ?? o.admission.historyVerificationId ?? null)
-    : "structural-v1";
+/** The effective checkpoint verifier: the admission's, plus the T-ACT2-R1 segment for a custody-policy package only. */
+const policy = (o: FileCampaignOptions, m: { readonly custody_policy?: unknown }) =>
+  custodyVerifierId(
+    o.admission
+      ? (o.admission.checkpointVerifierId ?? o.admission.historyVerificationId ?? null)
+      : "structural-v1",
+    m.custody_policy !== undefined,
+  );
 const coreOf = (
   m: Manifest | V2Manifest,
   o: FileCampaignOptions,
@@ -121,6 +127,7 @@ const coreOf = (
     specLockSha256: (o.specIdentity ?? BUILD_SPEC_IDENTITY).spec_lock_sha256,
     owners: o.owners ?? new Map(),
     ...(o.admission ? { admission: o.admission } : {}),
+    ...(m.custody_policy !== undefined ? { custodyPolicy: true } : {}),
     state,
     headSha256: hash,
     ...(history ? { history } : {}),
@@ -341,7 +348,7 @@ export async function migrateLegacy(
     ] as const)
       await fs.writeFileDurable(join(dir, `legacy-${name}.v1.backup`), bytes);
     await fs.mkdirp(join(dir, "history"));
-    const index = new HistoryIndex(dir, fs, sha256Canonical(policy(options)));
+    const index = new HistoryIndex(dir, fs, sha256Canonical(policy(options, m)));
     let root: IndexRef | null = null;
     let offset = 0;
     let lastEntry: Location | null = null;
@@ -390,12 +397,12 @@ export async function migrateLegacy(
           journal_head_sha256: m.head.journal_head_sha256,
           index: root,
           last_entry: lastEntry,
-          verification_policy: policy(options),
+          verification_policy: policy(options, m),
           health_guard_seed: healthSeedDigest(
             m.campaign_id,
             m.head.revision,
             m.head.journal_head_sha256,
-            policy(options),
+            policy(options, m),
             pending,
           ),
         },
@@ -450,7 +457,7 @@ export async function loadCheckpoint(
   // What the caller asked for. An untrusted/changed policy forces ONE strict replay below, but that is not the caller's audit
   // request: the verified successor is reopened with the caller's own options, as any later ordinary open would be.
   const requested = options;
-  const verifier = policy(options);
+  const verifier = policy(options, m);
   const previous = m.head.checkpoint;
   const seedingHealthGuard = previous.health_guard_seed === undefined;
   const transition =
@@ -475,6 +482,7 @@ export async function loadCheckpoint(
     spec_identity: m.spec_identity,
     compatibility: m.compatibility,
     created_with: m.created_with,
+    ...(m.custody_policy !== undefined ? { custody_policy: m.custody_policy } : {}),
   });
   if (sha256Canonical(genesis) !== m.genesis_sha256)
     return fail("INTEGRITY_MANIFEST", "v2 genesis mismatch");
@@ -547,7 +555,7 @@ export async function loadCheckpoint(
   // writable access. (The commit core also holds such a state HELD, as defence in depth.)
   if (!options.audit && gmWaitCheckpointNeedsStrictReplay(state))
     options = { ...options, audit: true };
-  const index = new HistoryIndex(dir, fs, sha256Canonical(policy(options)));
+  const index = new HistoryIndex(dir, fs, sha256Canonical(policy(options, m)));
   const readLocation = (loc: Location): JournalEntry => {
     if (loc.offset + loc.length > cp.journal_bytes || loc.revision > cp.revision)
       throw new Error("uncommitted history index location");
@@ -597,6 +605,9 @@ export async function loadCheckpoint(
   };
   try {
     let lastAccepted: AddressedCommit | undefined;
+    // T-ACT2-R1: the custody record of the checkpoint, read from its authenticated last journal entry (empty at the verified genesis)
+    let seedCustody: CustodyRecord | null | undefined =
+      m.custody_policy === undefined ? undefined : null;
     if (cp.index) index.read(cp.index);
     if ((cp.revision === 0) !== (cp.index === null))
       return fail("INTEGRITY_JOURNAL", "checkpoint has no verified history index");
@@ -621,6 +632,37 @@ export async function loadCheckpoint(
       )
         return fail("INTEGRITY_JOURNAL", "checkpoint publication proof mismatch");
       lastAccepted = { group: last.group, receipt: last.receipt };
+      if (m.custody_policy !== undefined) {
+        const projected = last.temporal_custody;
+        if (projected === undefined)
+          return fail("INTEGRITY_JOURNAL", "checkpoint last entry carries no custody projection");
+        const stateClock = state.facts.get(TEMPORAL_STATE_KEY);
+        const addressed = (ref: { group_id: string; revision: number; group_sha256: string }) => {
+          const found = history.byGroup(ref.group_id);
+          return (
+            found !== null &&
+            found.receipt.revision === ref.revision &&
+            found.receipt.group_sha256 === ref.group_sha256 &&
+            ref.revision <= cp.revision
+          );
+        };
+        if (
+          projected !== null &&
+          (!stateClock ||
+            stateClock.version !== projected.clock.version ||
+            stateClock.provenance.group_id !== projected.clock.group_id ||
+            stateClock.provenance.intent_id !== projected.clock.intent_id ||
+            history.byGroup(projected.authority.group_id)?.receipt.group_sha256 !==
+              projected.authority.group_sha256 ||
+            !addressed(projected.first) ||
+            !addressed(projected.latest))
+        )
+          return fail(
+            "INTEGRITY_JOURNAL",
+            "checkpoint custody projection does not match its verified prefix",
+          );
+        seedCustody = projected;
+      }
     }
     // WAIT-4B.2d: ONLY here, after the manifest seal, genesis, compatibility, checkpoint state digest, index root, last-entry publication proof, same-policy admission and the inactive-seed
     // gate above have all passed on a NON-audit open, the loader issues the provenance of the core it seeds. The core re-checks it by identity (commit/verified-seed.ts).
@@ -644,6 +686,7 @@ export async function loadCheckpoint(
                 verifierId: cp.verification_policy,
                 healthGuardSeed: cp.health_guard_seed,
                 ...(lastAccepted ? { lastAccepted } : {}),
+                ...(seedCustody !== undefined ? { custody: seedCustody } : {}),
               })
             : undefined,
         );
@@ -687,7 +730,7 @@ export async function loadCheckpoint(
             stored.revision !== entry.revision ||
             (stored.checked &&
               !loc.checked &&
-              cp.verification_policy === policy(options) &&
+              cp.verification_policy === policy(options, m) &&
               cp.verification_policy !== null)
           )
             return fail("INTEGRITY_JOURNAL", "strict index/journal comparison failed");
@@ -757,12 +800,12 @@ export async function loadCheckpoint(
             journal_head_sha256: h.journal_head_sha256,
             index: root,
             last_entry: verifiedEntries[verifiedEntries.length - 1]?.location ?? null,
-            verification_policy: policy(options),
+            verification_policy: policy(options, m),
             health_guard_seed: healthSeedDigest(
               m.campaign_id,
               h.revision,
               h.journal_head_sha256,
-              policy(options),
+              policy(options, m),
               core.healthProjection,
             ),
           },
@@ -893,6 +936,9 @@ class CheckpointStore implements FileCampaignStore {
   canonicalState() {
     return this.#core.state;
   }
+  temporalCustody() {
+    return this.#core.custodyActive ? this.#core.temporalCustody : undefined;
+  }
   listFacts() {
     return stateToFile(this.#core.state).facts;
   }
@@ -1018,7 +1064,7 @@ class CheckpointStore implements FileCampaignStore {
         const index = await new HistoryIndex(
           this.#dir,
           this.#fs,
-          sha256Canonical(policy(this.#options)),
+          sha256Canonical(policy(this.#options, this.#manifest)),
         ).extend(checkpoint.index, additionsOf(tail), entry.revision);
         stateFile = stateName(entry.revision);
         await this.#fs.writeFileDurable(
@@ -1033,12 +1079,12 @@ class CheckpointStore implements FileCampaignStore {
           journal_head_sha256: entry.entry_sha256,
           index,
           last_entry: loc,
-          verification_policy: policy(this.#options),
+          verification_policy: policy(this.#options, this.#manifest),
           health_guard_seed: healthSeedDigest(
             entry.group.campaign_id,
             entry.revision,
             entry.entry_sha256,
-            policy(this.#options),
+            policy(this.#options, this.#manifest),
             prepared.value.healthProjection,
           ),
         };

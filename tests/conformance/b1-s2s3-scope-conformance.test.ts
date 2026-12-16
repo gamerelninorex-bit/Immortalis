@@ -11,6 +11,7 @@
 //
 // Custody is bytes at the pinned base commit, never ancestry. Where that commit is not retrievable (a shallow checkout) the comparisons are
 // SKIPPED and reported as skipped, never claimed. Each text scanner is first run on a specimen it must flag and a specimen it must not.
+import { T_ACT2_R1_DOCUMENT_PATHS } from "../support/t-act2-r1-scoped-deltas.ts";
 import {
   ACT_1A1_PACKAGE_PATHS,
   ACT_1A1_NON_PACKAGE_PATHS,
@@ -118,6 +119,7 @@ describe("[scope] [mechanism only] B1 S2/S3 declared scope", () => {
         ...ACT_1A1_PACKAGE_PATHS,
         ...B3_SOURCE_PATHS,
         ...ACT_1A1_NON_PACKAGE_PATHS,
+        ...T_ACT2_R1_DOCUMENT_PATHS,
       ]);
       const unexpected = outside.filter(
         (p) =>

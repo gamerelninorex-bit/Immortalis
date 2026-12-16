@@ -9,6 +9,7 @@ import {
 } from "@immortalis/contracts";
 import { ALL_FACT_KINDS } from "@immortalis/engine";
 import * as sunset from "../../packages/engine/src/initial-setup/sunset-policy.ts";
+import { T_ACT2_R1_BASE } from "../support/t-act2-r1-scoped-deltas.ts";
 import {
   CIVIC_P0_BASE,
   CIVIC_P0_CHANGED_SOURCE_PATHS,
@@ -20,6 +21,9 @@ import {
  * ACT-1B / CIVIC-1A P0 scope guard. The construction is bounded: strict T1 setup with an authored seed, S0 signed source, P1, the three
  * existing GIP foundations, P2 and the existing capability BASIS. This file pins what it changed, what it left byte-identical and what it
  * must not have touched, against accepted main at dispatch.
+ *
+ * T-ACT2-R1 successor treatment: the change set and its additive numstat are judged between the P0 base and the exact main that R1 was
+ * dispatched from (the P0 tree as it was accepted); R1's own delta is policed live by tests/conformance/t-act2-r1-scope.test.ts.
  */
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -37,7 +41,15 @@ const codeOf = (path: string) =>
  * pull request and are not read.
  */
 const changeSet = () =>
-  git("-c", "core.fileMode=false", "diff", "--name-only", "--no-renames", CIVIC_P0_BASE)
+  git(
+    "-c",
+    "core.fileMode=false",
+    "diff",
+    "--name-only",
+    "--no-renames",
+    CIVIC_P0_BASE,
+    T_ACT2_R1_BASE,
+  )
     .split("\n")
     .filter(Boolean)
     .sort();
@@ -70,6 +82,7 @@ describe("the changed set", () => {
         "--numstat",
         "--no-renames",
         CIVIC_P0_BASE,
+        T_ACT2_R1_BASE,
         "--",
         ...CIVIC_P0_CHANGED_SOURCE_PATHS,
       )

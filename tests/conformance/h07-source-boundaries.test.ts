@@ -1,8 +1,10 @@
 // H-07 scoped guard changes do not change source locks, receipt computation or writer arbitration. (The F-027 lock and the owner registry are not in the
 // byte maps below: PR #94 changed both on purpose; see current-look-lowering-conformance.test.ts.)
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { T_ACT2_R1_BASE } from "../support/t-act2-r1-scoped-deltas.ts";
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const source = (p: string) => readFileSync(p, "utf8");
 // Not listed here, on purpose: every source file PR #94 changed after this suite's base (spec/f027/spec-lock.json, packages/engine/src/owners/registry.ts
@@ -14,8 +16,6 @@ const unchanged = {
   "spec/f027/acceptance-register.yaml":
     "932405d3c1e9009bffe964002f54bf584d59665ffb45fcefb87902d719243e51",
   "spec/f027/open-gates.yaml": "cbfd4f8ced95951e967156e9f12b035e49d406aad1e274946f18ffd37af3f503",
-  "packages/contracts/src/campaign-package.ts":
-    "3aba7a80634026009c1e3331f9d676b784452b0ee072d4aae2233425b4d1d265",
   "packages/contracts/src/commit.ts":
     "a99df55a0c1efbe2ab366a0d3d55cea52496a0ed1e0cdf5974e37c5a8f20d2c8",
   // Restored R1 implementation pin at the authorized MS composition.
@@ -26,6 +26,23 @@ const unchanged = {
 };
 it("the frozen snapshot artifacts, S1-P1 implementation and explicit MS-composed R1 implementation retain their regression identities", () => {
   for (const [file, hash] of Object.entries(unchanged)) expect(sha(source(file)), file).toBe(hash);
+});
+// T-ACT2-R1 successor treatment of the one file in the map above that the construction intentionally changes (the strict, optional custody
+// policy and `temporal_custody` journal field): its predecessor identity is retained exactly at the base the construction was dispatched
+// from, and its successor identity is pinned here. Nothing else in the map changes, and the lock arbiter and the canonical receipt
+// computation below stay byte-identical.
+const CAMPAIGN_PACKAGE = "packages/contracts/src/campaign-package.ts";
+it("the campaign package contract keeps its predecessor identity at the R1 base and has exactly its R1 successor identity", () => {
+  expect(
+    sha(
+      execFileSync("git", ["show", `${T_ACT2_R1_BASE}:${CAMPAIGN_PACKAGE}`], {
+        maxBuffer: 1 << 26,
+      }),
+    ),
+  ).toBe("3aba7a80634026009c1e3331f9d676b784452b0ee072d4aae2233425b4d1d265");
+  expect(sha(source(CAMPAIGN_PACKAGE))).toBe(
+    "9ce28bc78be6882ee73e8461990c74d4c697f4bcfa16bd25030fe9c312f98346",
+  );
 });
 it("the H-01 lock arbiter remains byte-identical", () => {
   const s = source("packages/engine/src/persistence/file-package.ts");

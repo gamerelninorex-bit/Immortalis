@@ -493,7 +493,15 @@ async function presentAdvance(ctx: CommandContext, intent: AdvanceIntent): Promi
   const footprint =
     campaign.store.getFact(temporalTransactionKey(id)) !== undefined ||
     campaign.store.getFact(temporalTransactionAuthorityKey(id)) !== undefined;
-  if (outcome.error.code === PC_TRANSFER_ADVANCE_OUTCOME_UNKNOWN || footprint) {
+  // T-ACT2-R1: a bare opening (no seal) of a campaign that runs the custody policy, which holds no custody of the clock version,
+  // committed no owned effect: the retained choice is closed locally and canon is left exactly as it stands
+  const custody = campaign.store.temporalCustody();
+  const bareNoEffect =
+    footprint &&
+    custody !== undefined &&
+    campaign.store.getFact(temporalTransactionKey(id)) === undefined &&
+    custody?.transaction_id !== id;
+  if (outcome.error.code === PC_TRANSFER_ADVANCE_OUTCOME_UNKNOWN || (footprint && !bareNoEffect)) {
     session.markAmbiguous();
     return result(PC_TRANSFER_ADVANCE_OUTCOME_UNKNOWN);
   }
@@ -600,6 +608,26 @@ const temporalState = (campaign: CanonicalCampaign) =>
 const hasFootprint = (campaign: CanonicalCampaign, transactionId: string): boolean =>
   campaign.store.getFact(temporalTransactionKey(transactionId)) !== undefined ||
   campaign.store.getFact(temporalTransactionAuthorityKey(transactionId)) !== undefined;
+
+/**
+ * T-ACT2-R1 trusted local no-effect closure. A retained, confirmed choice whose transaction left only its OPENING in canon (the
+ * authority matches the choice exactly and nothing was sealed) and which holds no custody of the clock version (the derived,
+ * authenticated custody record does not name it: no owned effect of it is committed) has committed no effect, and a refused retry
+ * left canon exactly as it was. Nothing can ever make that bare opening lawful for a competitor-held or moved version, so the
+ * operator may close its OWN retained choice. This writes nothing to canon, authors no fact and fabricates no seal. Only a campaign
+ * that runs the custody policy can prove it; any other campaign keeps the earlier, ambiguous standing.
+ */
+const bareOpeningProvablyNoEffect = (
+  campaign: CanonicalCampaign,
+  choice: TargetChoice,
+): boolean => {
+  const custody = campaign.store.temporalCustody();
+  return (
+    custody !== undefined &&
+    canonStanding(campaign, choice) === "PARTIAL" &&
+    custody?.transaction_id !== choice.transaction.transaction_id
+  );
+};
 
 /**
  * How canon stands toward ONE retained NULL-PC choice, judged from the kernel's own records under the choice's transaction
@@ -745,11 +773,13 @@ async function presentNullChoice(
     }
     return result(committed);
   }
-  // a failure after anything may have committed is never "safely no advancement"; a refusal that left no footprint had no effect
+  // a failure after anything may have committed is never "safely no advancement"; a refusal that left no footprint had no effect, and so
+  // is a refusal that left only a bare opening without custody (T-ACT2-R1: closed locally, canon untouched)
   if (
     outcome.error.code === unknown ||
-    hasFootprint(campaign, intent.transaction.transaction_id) ||
-    campaign.store.head().revision !== before
+    campaign.store.head().revision !== before ||
+    (hasFootprint(campaign, intent.transaction.transaction_id) &&
+      !bareOpeningProvablyNoEffect(campaign, intent))
   ) {
     session.markAmbiguous();
     return result(unknown);
@@ -972,11 +1002,13 @@ async function presentPcTargetChoice(
     if (onLiveFinish && finish?.fresh) onLiveFinish(finish);
     return result(PC_TARGET_ADVANCE_COMMITTED);
   }
-  // a failure after anything may have committed is never "safely no advancement"; a refusal that left no footprint had no effect
+  // a failure after anything may have committed is never "safely no advancement"; a refusal that left no footprint had no effect, and so
+  // is a refusal that left only a bare opening without custody (T-ACT2-R1: the retained choice is closed locally, canon untouched)
   if (
     outcome.error.code === PC_TARGET_ADVANCE_OUTCOME_UNKNOWN ||
-    hasFootprint(campaign, intent.transaction.transaction_id) ||
-    campaign.store.head().revision !== before
+    campaign.store.head().revision !== before ||
+    (hasFootprint(campaign, intent.transaction.transaction_id) &&
+      !bareOpeningProvablyNoEffect(campaign, intent))
   ) {
     session.markAmbiguous();
     return result(PC_TARGET_ADVANCE_OUTCOME_UNKNOWN);
