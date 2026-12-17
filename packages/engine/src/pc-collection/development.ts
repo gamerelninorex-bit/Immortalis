@@ -30,6 +30,7 @@ import {
 } from "@immortalis/contracts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { pcClaimAt } from "../pc-capability/derive.ts";
+import { recordStageEvidence } from "../production/admission.ts";
 import { stageGroupId, stageIntentId, transactionCause } from "../temporal/identity.ts";
 import { factPin } from "./execution-observation.ts";
 import { earnedNativeCollection, writtenFact, type GroupAt } from "./native-finish.ts";
@@ -402,6 +403,8 @@ export function developmentGroupViolation(
     ])
   )
     return "the development close must rederive the original carrier, evidence, judgment and both exact writes";
+  // T-ACT2-R1: the exact StageKey this group was just proved to be, recorded only after every existing owner check passed (inert outside a core's call)
+  recordStageEvidence(group, exact.declaration.stage);
   return null;
 }
 

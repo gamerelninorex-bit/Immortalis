@@ -1,4 +1,5 @@
 import { CIVIC_P0_CATALOGUE } from "../support/act-civic-p0-scoped-deltas.ts";
+import { T_ACT2_R1_CATALOGUE, r1CheckpointId } from "../support/t-act2-r1-scoped-deltas.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- the witnesses poke at raw groups, manifests, snapshots and journal bytes */
 // P5 S0 WITNESSES. Everything here is a refusal or an identity witness of the DORMANT workshop pickup possession surface. Nothing writes the
 // kind, nothing here is a positive possession, and the one value used (tests/support/p5-s0-possession-fixture.ts) is a NONCANONICAL shape
@@ -412,7 +413,7 @@ describe("S0 persisted history: a forged package is refused on open, whatever it
       offset += length;
     });
     mkdirSync(join(forged, "history"), { recursive: true });
-    const policyId = FIXTURE_ADMISSION.checkpointVerifierId!;
+    const policyId = r1CheckpointId(FIXTURE_ADMISSION.checkpointVerifierId!);
     const index = new HistoryIndex(forged, nodeFs, sha256Canonical(policyId));
     const root = await index.extend(null, additions, 128);
     const { self_sha256: _drop, format_version: _v, ...base } = m;
@@ -476,7 +477,7 @@ describe("S0 persisted history: a forged package is refused on open, whatever it
       const forged = await forgeCheckpointedPackage(rig.dir, make(9700));
       const cp = manifestOf(forged).head.checkpoint;
       // exactly what a warm open would trust: the current verifier policy, a valid seed, a proof-consistent last entry
-      expect(cp.verification_policy).toBe(FIXTURE_ADMISSION.checkpointVerifierId);
+      expect(cp.verification_policy).toBe(r1CheckpointId(FIXTURE_ADMISSION.checkpointVerifierId!));
       expect(cp.revision).toBe(128);
       const opened = await openCounting(forged);
       if (opened.opened.ok) await opened.opened.value.close();
@@ -584,7 +585,7 @@ describe("S0 checkpoint identity: the verifier segment is additive and the selec
       await upgrade.opened.value.close();
     }
     expect(manifestOf(rig.dir).head.checkpoint.verification_policy).toBe(
-      FIXTURE_ADMISSION.checkpointVerifierId,
+      r1CheckpointId(FIXTURE_ADMISSION.checkpointVerifierId!),
     );
     const warm = await openCounting(rig.dir);
     expect(warm.opened.ok).toBe(true);
@@ -597,7 +598,11 @@ describe("S0 catalogue rotation: histories recorded under the previous catalogue
   it("rotated the current catalogue once, to the one S0 names, and keeps every retained manifest (later P5 and SET-1 rotations follow)", () => {
     expect(P5_S0_PREVIOUS_CATALOGUE).not.toBe(P5_S0_CATALOGUE);
     // S0's catalogue is retained and byte-identical; the latest rotation (SET-1 strict setup S2's) is the current one, and S2's and SET-1's are retained
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
+    // the Civic P0 catalogue is the retained predecessor; the T-ACT2-R1 generated catalogue is the current pointer
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_R1_CATALOGUE);
+    expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
+      `${CIVIC_P0_CATALOGUE}.json`,
+    );
     const retained = readdirSync("packages/engine/gm-wait-catalogue/manifests");
     expect(retained).toContain(`${P5_S2_CATALOGUE}.json`);
     expect(retained).toContain(`${SET_1_STRICT_S1_CATALOGUE}.json`);

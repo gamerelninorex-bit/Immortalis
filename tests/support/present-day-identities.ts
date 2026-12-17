@@ -14,9 +14,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
-    "5a5d46f031e5e4871a4fe4e3a7e9df4ce5ff63e46d94af6ab0f218fd911c336e",
+    "84182ad66c8127c6d32c18d8cee01a79d77359e0fed66eaea0883d01d7318ecb",
   "packages/engine/src/owners/admission.ts":
-    "de9baac2bc69a2a4589da829fdd7810524ff46d7481c26cd412dff622c545750",
+    "6bfed4a5c6adeef93939a9f297fa36436ddca65e790c5f386752d576c395f5e6",
   "packages/engine/src/referee/adapter.ts":
     "366444215f6558c8a407407b86a8a2332560e5093640ab30830d116e39a74314",
   "packages/engine/src/referee/admission.ts":
@@ -53,8 +53,8 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "6ec2d8413006cc72e4f1e40d610602e7e07f4b04a4ae2298e753c84a9b5d53f0",
   "packages/engine/src/referee": "fe497e9047e5477e2dfbe4787a8742c961028dc25e8f5a554ea60bf6e5589c8c",
-  "packages/operator/src": "2d3290e9af49fca9da885429ca6b87160507305880db5c958f5adcdcad7325d3",
-  "packages/protocol/src": "077f30be43335217e97655b69d48997530e933a016d61993532a1421044d25d5",
+  "packages/operator/src": "036bc70ffe6cfa9e120d8cd25c9a87c7e188093c8d9d0b1771dec2e38d6758aa",
+  "packages/protocol/src": "47e770e76dafd16c9c90fdf7ab83d059a680c61a8c79999407535aa9df779d9f",
 };
 
 const fileSha256 = (path: string): string =>

@@ -1,4 +1,5 @@
 // A01: real owner-produced groups, canonical raw admission and verified reopening. No helper-only pass.
+import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -643,6 +644,114 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
       "40e2f57cb02c7520a090fa22563c6502b88153e87e4c497c8aee18513b84193c",
     ],
   };
+  // T-ACT2-R1: a new custody-policy campaign names the policy in its genesis and writes `temporal_custody` into every successor entry
+  // (`null` while nothing stands, the projection while a first-stage opening is held); the entry hash commits to it, so the three journal
+  // heads move once more while the canonical STATE hashes do not. The R1 heads below are NOT replaced by an observation: the derivation
+  // helpers state the hash rules themselves (no engine code) and the test (1) re-chains the SAME groups and receipts under the
+  // predecessor encoding, which must reproduce the P0 head above exactly, (2) re-chains them under the R1 encoding, which must reproduce
+  // the pinned R1 head, and (3) re-derives every stored projection from the journal's own groups (identities, hashes, count, ordered
+  // accumulator where the group itself carries its stage key). The consumer's accumulator needs the stage record's key (which lives in
+  // state, not in its group) and is proven in t-act2-r1-custody.test.ts instead.
+  const CUSTODY_DOMAIN = "immortalis/t-act2-r1/custody-accumulator/v1";
+  const canonicalOf = (v: unknown): string =>
+    v === null || typeof v !== "object"
+      ? JSON.stringify(v)
+      : Array.isArray(v)
+        ? `[${v.map(canonicalOf).join(",")}]`
+        : `{${Object.keys(v)
+            .sort()
+            .map((k) => `${JSON.stringify(k)}:${canonicalOf((v as Record<string, unknown>)[k])}`)
+            .join(",")}}`;
+  const shaText = (t: string): string => createHash("sha256").update(t, "utf8").digest("hex");
+  const sha = (v: unknown): string => shaText(canonicalOf(v));
+  const manifestOfDir = (dir: string): Record<string, unknown> =>
+    JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as Record<string, unknown>;
+  const genesisOf = (dir: string, custody: boolean) => {
+    const m = manifestOfDir(dir);
+    return {
+      format: m.format,
+      format_version: m.genesis_format_version,
+      campaign_id: m.campaign_id,
+      spec_identity: m.spec_identity,
+      compatibility: m.compatibility,
+      created_with: m.created_with,
+      ...(custody ? { custody_policy: m.custody_policy } : {}),
+    };
+  };
+  /** the head of the chain of these groups and receipts under the predecessor (no policy, no field) or the R1 encoding */
+  const rechain = (dir: string, encoding: "predecessor" | "r1"): string => {
+    let prev = sha(genesisOf(dir, encoding === "r1"));
+    for (const e of entriesOf(dir))
+      prev = sha({
+        revision: e.revision,
+        prev_sha256: prev,
+        group: e.group,
+        receipt: e.receipt,
+        ...(encoding === "r1" ? { temporal_custody: e.temporal_custody } : {}),
+      });
+    return prev;
+  };
+  const foldStage = (accumulator: string, stage: unknown, ref: unknown): string =>
+    shaText(`${CUSTODY_DOMAIN}\0${accumulator}\0${canonicalOf({ stage, ref })}`);
+  const stageKeyOf = (group: CommitGroup): unknown => {
+    for (const w of group.writes) {
+      const v = w.value as { close_stage?: unknown } | null;
+      if (v && typeof v === "object" && "close_stage" in v) return v.close_stage;
+    }
+    return undefined;
+  };
+  /** every non-null projection must be exactly what the committed groups prove */
+  const expectProjectionsProved = (dir: string): number => {
+    const entries = entriesOf(dir);
+    const byGroup = new Map(entries.map((e) => [e.group.group_id, e] as const));
+    let proved = 0;
+    entries.forEach((e, i) => {
+      const t = e.temporal_custody;
+      expect(t === null || typeof t === "object").toBe(true);
+      if (t === null || t === undefined) return;
+      proved++;
+      const tx = t.transaction_id;
+      const authority = byGroup.get(`transaction-authority-group:${tx}`)!;
+      expect(t.authority).toEqual({
+        key: `temporal/transaction-authority/${tx}`,
+        group_id: authority.group.group_id,
+        intent_id: authority.group.intent_id,
+        group_sha256: sha(authority.group),
+      });
+      expect(t.latest).toEqual({
+        group_id: e.group.group_id,
+        intent_id: e.group.intent_id,
+        revision: e.revision,
+        group_sha256: sha(e.group),
+      });
+      expect(t.stationary_pc).toBeNull();
+      expect(byGroup.get(t.clock.group_id)).toBeDefined();
+      const earlier = i > 0 ? entries[i - 1]!.temporal_custody : null;
+      const held =
+        earlier && earlier.transaction_id === tx && earlier.clock.version === t.clock.version
+          ? earlier
+          : null;
+      expect(t.count).toBe(held ? held.count + 1 : 1);
+      expect(t.first).toEqual(held ? held.first : t.latest);
+      const key = stageKeyOf(e.group);
+      if (key !== undefined)
+        expect(t.accumulator).toBe(
+          foldStage(held ? held.accumulator : shaText(`${CUSTODY_DOMAIN}\0origin`), key, t.latest),
+        );
+    });
+    return proved;
+  };
+  const r1Golden = {
+    ordinary: [
+      act1a1Golden.ordinary[0],
+      "3d3576a3e04e510e61e0e4ab2f0ba0981f954f265078a9c3eecc8d99450450e3",
+    ],
+    pcb: [act1a1Golden.pcb[0], "52a0c0ddeb38ea29f7ec591d8ae6f1425f5164d6b41a207eee7dadb74da66cfe"],
+    interrupted: [
+      act1a1Golden.interrupted[0],
+      "55d92950d1be55413402762fcc321d05df44472362cd1d468e051c2b100af215",
+    ],
+  };
   for (const mode of ["ordinary", "pcb", "interrupted"] as const) {
     it(`preserves the post-S-4 ${mode} canonical seed under the current lock`, async () => {
       const dir = tempDir(),
@@ -675,7 +784,12 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
           ),
         );
       const head = s.campaign.store.head();
-      expect([head.state_sha256, head.journal_head_sha256]).toEqual(currentGolden[mode]);
+      expect([head.state_sha256, head.journal_head_sha256]).toEqual(r1Golden[mode]);
+      // the same committed groups and receipts under the predecessor's encoding are exactly the P0 chain; under R1's, the pinned head
+      expect(rechain(dir, "predecessor")).toBe(currentGolden[mode][1]);
+      expect(rechain(dir, "r1")).toBe(head.journal_head_sha256);
+      expect(expectProjectionsProved(dir)).toBe(mode === "pcb" ? 3 : 1);
+      expect(head.journal_head_sha256).not.toBe(currentGolden[mode][1]);
       expect(head.journal_head_sha256).not.toBe(act1a1Golden[mode][1]);
       expect(head.journal_head_sha256).not.toBe(set1R1Golden[mode][1]);
       expect(s.campaign.verify()).toEqual([]);

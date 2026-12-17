@@ -22,6 +22,7 @@ import {
   PC_TARGET_ADVANCE_COMMITTED,
   PC_TARGET_ADVANCE_OUTCOME_UNKNOWN,
   PC_TRANSFER_ADVANCE_COMMITTED,
+  PLAYER_CHARACTER_BINDING_KEY,
   PLAYER_CHOICE_AUTHORITY,
   PROTOCOL_OP_ADVANCE_ACTIVE_PC_TO_TARGET,
   PROTOCOL_OP_ADVANCE_CONFIRMED_PC_TRANSFER,
@@ -37,7 +38,9 @@ import {
   pcMovementRequestId,
   productionReserveKey,
   productionPcCollectionWorkKey,
+  worldPcLocusCustodyKey,
   worldSourceConditionKey,
+  TEMPORAL_STATE_KEY,
   temporalTransactionAuthorityKey,
   temporalTransactionKey,
   type CanonicalTime,
@@ -493,7 +496,11 @@ async function presentAdvance(ctx: CommandContext, intent: AdvanceIntent): Promi
   const footprint =
     campaign.store.getFact(temporalTransactionKey(id)) !== undefined ||
     campaign.store.getFact(temporalTransactionAuthorityKey(id)) !== undefined;
-  if (outcome.error.code === PC_TRANSFER_ADVANCE_OUTCOME_UNKNOWN || footprint) {
+  // T-ACT2-R1: a refusal that left only a bare opening is closed locally exactly when the exact proof holds (see `provenClosedWithoutEffect`)
+  if (
+    outcome.error.code === PC_TRANSFER_ADVANCE_OUTCOME_UNKNOWN ||
+    (footprint && !provenClosedWithoutEffect(campaign, intent))
+  ) {
     session.markAmbiguous();
     return result(PC_TRANSFER_ADVANCE_OUTCOME_UNKNOWN);
   }
@@ -602,6 +609,55 @@ const hasFootprint = (campaign: CanonicalCampaign, transactionId: string): boole
   campaign.store.getFact(temporalTransactionAuthorityKey(transactionId)) !== undefined;
 
 /**
+ * T-ACT2-R1 trusted local no-effect closure: the EXACT proof that one retained, confirmed choice committed no effect and can never be
+ * finished, so the operator may close its OWN retained choice locally (writing nothing to canon, authoring no fact, fabricating no
+ * seal). Every part must hold, and the proof is made from the kernel's own records, never from an unchanged head or an absent custody
+ * alone:
+ *
+ *  1. the campaign runs the custody policy, so the derived, authenticated custody record can speak at all (a campaign that does not
+ *     keeps the earlier, ambiguous standing);
+ *  2. that record does not name this transaction (an owned effect of it is committed exactly when it holds the clock version, until
+ *     its own seal), and nothing is sealed under its identity;
+ *  3. the opening committed under the choice's identity is exactly the retained choice: its authored cause, trigger, context and
+ *     publication, its target (or, for the progression, the PC's own immutable Logistics object and boundary derived from the
+ *     retained PC's movement request) and its held lineage (`continues`, itself the committed, truthfully unresolved transaction of
+ *     the same request);
+ *  4. the SCOPE the opening itself pinned is the choice's: the retained PC's own stationary pins for an active-PC target choice, and
+ *     no binding and no PC pin at all for a NULL-PC choice.
+ */
+const provenClosedWithoutEffect = (
+  campaign: CanonicalCampaign,
+  choice: TargetChoice | AdvanceIntent,
+): boolean => {
+  const custody = campaign.store.temporalCustody();
+  const id = choice.transaction.transaction_id;
+  if (custody === undefined || custody?.transaction_id === id) return false;
+  if (campaign.store.getFact(temporalTransactionKey(id)) !== undefined) return false;
+  if (canonStanding(campaign, choice) !== "PARTIAL") return false;
+  const opened = campaign.store.getFact(temporalTransactionAuthorityKey(id));
+  const opening = opened ? campaign.store.committedGroup(opened.provenance.intent_id) : null;
+  if (!opening) return false;
+  const reads = opening.reads;
+  if (reads.filter((r) => r.key === TEMPORAL_STATE_KEY).length !== 1) return false;
+  const pinsBinding = reads.some((r) => r.key === PLAYER_CHARACTER_BINDING_KEY);
+  switch (choice.kind) {
+    case "NULL_ADVANCE":
+    case "NULL_RESUME":
+      // a NULL-PC opening pins the clock and nothing else: no binding and no PC fact
+      return !pinsBinding && reads.length === 1;
+    case "PC_TARGET_ADVANCE":
+    case "PC_TARGET_RESUME": {
+      // an ordinary stationary opening pins the operative binding and the retained PC's own custody (so it is that PC's, and no other's)
+      const own = reads.filter((r) => r.key === worldPcLocusCustodyKey(choice.pc_id));
+      return pinsBinding && own.length === 1 && own[0]!.version > 0;
+    }
+    case "ADVANCE":
+      // the progression opens against the clock alone: the PC's scope is carried by the condition checked above
+      return !pinsBinding && reads.length === 1;
+  }
+};
+
+/**
  * How canon stands toward ONE retained NULL-PC choice, judged from the kernel's own records under the choice's transaction
  * identity — never from their mere existence:
  *
@@ -627,16 +683,34 @@ const isInitialChoice = (
 ): choice is NullAdvanceIntent | PcTargetAdvanceIntent =>
   choice.kind === "NULL_ADVANCE" || choice.kind === "PC_TARGET_ADVANCE";
 
-function canonStanding(campaign: CanonicalCampaign, choice: TargetChoice): CanonStanding {
+function canonStanding(
+  campaign: CanonicalCampaign,
+  choice: TargetChoice | AdvanceIntent,
+): CanonStanding {
   const t = choice.transaction;
-  const target = isInitialChoice(choice) ? choice.target : choice.held.target;
-  const continues = isInitialChoice(choice) ? null : choice.held.from_transaction;
-  const material = {
+  // the retained request, derived from the retained choice alone: a target (initial, or the held branch's), or - for the PC's separate
+  // progression choice - the stop-at-delivery condition on the immutable Logistics object and boundary of THE RETAINED PC's own
+  // movement request, never read from a record that may be someone else's
+  const progression = choice.kind === "ADVANCE";
+  const movement = progression ? pcMovementRequestId(choice.pc_id) : "";
+  const requested = progression
+    ? {
+        target: null,
+        condition: {
+          kind: "STOP_AFTER_BOUNDARY",
+          object_id: logisticsObjectId(movement),
+          boundary_id: logisticsBoundaryId(movement),
+        },
+      }
+    : { target: isInitialChoice(choice) ? choice.target : choice.held.target, condition: null };
+  const heldFrom = progression || isInitialChoice(choice) ? null : choice.held.from_transaction;
+  const material: Record<string, unknown> = {
     transaction_id: t.transaction_id,
     cause: t.cause,
     trigger: t.trigger,
-    continues,
-    requested: { target, condition: null },
+    // a progression's lineage is the record's own, judged below against the committed transaction it continues
+    ...(progression ? {} : { continues: heldFrom }),
+    requested,
     context: t.context,
   };
   const same = (record: object): boolean =>
@@ -647,6 +721,7 @@ function canonStanding(campaign: CanonicalCampaign, choice: TargetChoice): Canon
   const opened = campaign.store.getFact(temporalTransactionAuthorityKey(t.transaction_id));
   const sealed = campaign.store.getFact(temporalTransactionKey(t.transaction_id));
   let authorityMatches = false;
+  let carried: string | null = heldFrom;
   if (opened) {
     const parsed = TransactionAuthoritySchema.safeParse(opened.value);
     if (
@@ -656,6 +731,7 @@ function canonStanding(campaign: CanonicalCampaign, choice: TargetChoice): Canon
     )
       return "DIFFERS";
     authorityMatches = true;
+    if (progression) carried = parsed.data.continues;
   }
   if (sealed) {
     const parsed = ResolutionTransactionSchema.safeParse(sealed.value);
@@ -663,14 +739,22 @@ function canonStanding(campaign: CanonicalCampaign, choice: TargetChoice): Canon
     // the kernel opens a transaction's authority only when it engages work; a quiet carry seals with none. A sealed record that
     // engaged work without its opened authority is not a transaction the kernel could have committed
     if (parsed.data.engaged.length > 0 && !authorityMatches) return "DIFFERS";
+    if (progression) {
+      // the opened authority and the sealed record of one transaction carry one and the same lineage
+      if (opened && parsed.data.continues !== carried) return "DIFFERS";
+      carried = parsed.data.continues;
+    }
   }
-  if (!isInitialChoice(choice) && (opened || sealed)) {
-    const from = campaign.store.getFact(temporalTransactionKey(choice.held.from_transaction));
+  if (carried !== null && (opened || sealed)) {
+    const from = campaign.store.getFact(temporalTransactionKey(carried));
     const prior = from ? ResolutionTransactionSchema.safeParse(from.value) : undefined;
     if (
       !prior?.success ||
-      prior.data.outcome.stop_reason !== "DEPENDENCY_UNRESOLVED" ||
-      !canonicalEqual(prior.data.requested, material.requested)
+      !canonicalEqual(prior.data.requested, requested) ||
+      // a resume continues a truthfully unresolved stop of the same request
+      (progression
+        ? prior.data.outcome.unresolved_dependents.length === 0
+        : prior.data.outcome.stop_reason !== "DEPENDENCY_UNRESOLVED")
     )
       return "DIFFERS";
   }
@@ -745,11 +829,13 @@ async function presentNullChoice(
     }
     return result(committed);
   }
-  // a failure after anything may have committed is never "safely no advancement"; a refusal that left no footprint had no effect
+  // a failure after anything may have committed is never "safely no advancement"; a refusal that left no footprint had no effect, and so
+  // is a refusal that left only a bare opening without custody (T-ACT2-R1: closed locally, canon untouched)
   if (
     outcome.error.code === unknown ||
-    hasFootprint(campaign, intent.transaction.transaction_id) ||
-    campaign.store.head().revision !== before
+    campaign.store.head().revision !== before ||
+    (hasFootprint(campaign, intent.transaction.transaction_id) &&
+      !provenClosedWithoutEffect(campaign, intent))
   ) {
     session.markAmbiguous();
     return result(unknown);
@@ -972,11 +1058,13 @@ async function presentPcTargetChoice(
     if (onLiveFinish && finish?.fresh) onLiveFinish(finish);
     return result(PC_TARGET_ADVANCE_COMMITTED);
   }
-  // a failure after anything may have committed is never "safely no advancement"; a refusal that left no footprint had no effect
+  // a failure after anything may have committed is never "safely no advancement"; a refusal that left no footprint had no effect, and so
+  // is a refusal that left only a bare opening without custody (T-ACT2-R1: the retained choice is closed locally, canon untouched)
   if (
     outcome.error.code === PC_TARGET_ADVANCE_OUTCOME_UNKNOWN ||
-    hasFootprint(campaign, intent.transaction.transaction_id) ||
-    campaign.store.head().revision !== before
+    campaign.store.head().revision !== before ||
+    (hasFootprint(campaign, intent.transaction.transaction_id) &&
+      !provenClosedWithoutEffect(campaign, intent))
   ) {
     session.markAmbiguous();
     return result(PC_TARGET_ADVANCE_OUTCOME_UNKNOWN);
@@ -1732,6 +1820,17 @@ export async function reconcile(ctx: CommandContext): Promise<readonly CommandRe
           : await presentAdvance(ctx, intent);
     }
     results.push(outcome);
+    // T-ACT2-R1: a choice proven closed locally (its bare opening committed no effect and can never be finished, and the retained choice
+    // was discarded by the ledger's own matched discard) is skipped: the sequence goes on to the next pending choice. Every other
+    // refusal keeps its earlier standing and stops here.
+    if (
+      outcome.status === "UNAVAILABLE" &&
+      !ctx.session.isAmbiguous &&
+      "transaction" in intent &&
+      hasFootprint(campaign, intent.transaction.transaction_id) &&
+      !ctx.session.ledger.intents().some((i) => i.intent_id === intent.intent_id)
+    )
+      continue;
     if (
       outcome.status !== PC_RELOCATION_COMMITTED &&
       outcome.status !== PC_TRANSFER_ADVANCE_COMMITTED &&

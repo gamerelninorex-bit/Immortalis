@@ -375,8 +375,19 @@ const INVARIANTS = [
  * admission rule (it reproduces the commit core's own receipt construction from the exported primitives). The result is exactly what an
  * attacker with write access to the files, who recomputes the hashes, would produce: structurally perfect, rule-wise unlawful. A strict
  * replay must refuse it on its OWN rules, not on a broken hash. The package is lowered to the independent v1 loader first.
+ *
+ * A custody-policy package (T-ACT2-R1) records, in every entry, the custody projection AFTER that entry. The default `"carry"` writes the
+ * prestate projection forward unchanged, which is the CORRECT post-entry projection for every group these forgeries append (none of them is
+ * stage-shaped, writes the clock or an opening authority): the strict replay re-derives it and compares exact bytes, so a forged group that
+ * would change custody is refused on that comparison and not smuggled through. A negative test of the projection itself passes an explicit
+ * value, `null`, or `"omit"` (no projection at all, a malformed entry).
  */
-export function forgeAppend(dir: string, groups: readonly CommitGroup[]): void {
+export type ForgedCustody = "carry" | "omit" | null | Record<string, unknown>;
+export function forgeAppend(
+  dir: string,
+  groups: readonly CommitGroup[],
+  custodyOf: ForgedCustody = "carry",
+): void {
   let manifest = manifestOf(dir);
   if (manifest.format_version === 2) {
     lowerToV1(dir);
@@ -396,6 +407,9 @@ export function forgeAppend(dir: string, groups: readonly CommitGroup[]): void {
     if (!r.ok)
       throw new Error(`the package to forge into does not replay: ${JSON.stringify(r.error)}`);
   }
+  // a custody-policy package carries the projection in every entry; the projection after the last replayed entry is the prestate here
+  const policyPackage = entries[entries.length - 1]!.temporal_custody !== undefined;
+  const custody = core.temporalCustody;
   let state: CampaignState = core.state;
   let head = core.headSha256;
   let bytes: number = manifest.head.journal_bytes;
@@ -437,7 +451,19 @@ export function forgeAppend(dir: string, groups: readonly CommitGroup[]): void {
       basis: { spec_lock_sha256: lock, rule: group.rule, authority: group.authority },
       invariants: INVARIANTS.map((name) => ({ name, passed: true as const })),
     };
-    const partial = { revision: next.revision, prev_sha256: head, group, receipt };
+    const projection =
+      !policyPackage || custodyOf === "omit"
+        ? undefined
+        : custodyOf === "carry"
+          ? custody
+          : custodyOf;
+    const partial = {
+      revision: next.revision,
+      prev_sha256: head,
+      group,
+      receipt,
+      ...(projection === undefined ? {} : { temporal_custody: projection }),
+    } as Omit<JournalEntry, "entry_sha256">;
     const entry = { ...partial, entry_sha256: entryHash(partial) };
     lines.push(`${canonicalJson(entry)}\n`);
     head = entry.entry_sha256;

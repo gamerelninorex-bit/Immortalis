@@ -3,6 +3,7 @@
 // now consume a ledger, or be an authentic old binding), so evidence earned under the previous policy must never be trusted: the first
 // open under S-4 re-judges EVERY committed group strictly, once, and then records the combined S-4/A01 policy. The same package, when its evidence
 // already names the combined policy, is trusted as before. This is the behaviour of the policy suffix, not merely its text. T1 mechanism only.
+import { r1CheckpointId } from "../support/t-act2-r1-scoped-deltas.ts";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -99,7 +100,7 @@ describe("the S-4 policy suffix changes how a checkpoint's evidence is trusted",
 
   it("evidence that already names the combined policy is trusted: nothing in the covered prefix is judged again", async () => {
     const { dir, groups } = await lawfulPackage();
-    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(CHECKPOINT_ID);
+    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(r1CheckpointId(CHECKPOINT_ID));
     expect(manifestOf(dir).head.checkpoint.journal_entries).toBe(groups);
     const opened = await countReplays(() =>
       CanonicalCampaign.open(dir, { buildId: "s4-policy-trusted" }),
@@ -123,7 +124,7 @@ describe("the S-4 policy suffix changes how a checkpoint's evidence is trusted",
     expect(c.binding()).toBeDefined();
     await c.close();
     // the successor evidence names the combined policy, so the NEXT open trusts it again
-    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(CHECKPOINT_ID);
+    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(r1CheckpointId(CHECKPOINT_ID));
     const again = await countReplays(() =>
       CanonicalCampaign.open(dir, { buildId: "s4-policy-after" }),
     );
@@ -159,7 +160,9 @@ describe("the S-4 policy suffix changes how a checkpoint's evidence is trusted",
       expect(c.verify()).toEqual([]);
       await c.close();
       expect(readFileSync(join(dir, "journal.jsonl"))).toEqual(journal);
-      expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(CHECKPOINT_ID);
+      expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(
+        r1CheckpointId(CHECKPOINT_ID),
+      );
       const again = await countReplays(() =>
         CanonicalCampaign.open(dir, { buildId: "combined-trusted" }),
       );

@@ -1,36 +1,54 @@
 import {
   ExistenceContractSchema,
   FACET_PC_VOLUNTARY_COMMITMENT,
+  LogisticsCommitmentSchema,
+  LogisticsTransferSchema,
   MovementServiceRequestSchema,
+  ORIGINAL_ACTIVATION,
   OWNER_PC_EXISTENCE,
   PLAYER_CHARACTER_BINDING_KEY,
   PcMovementCommitInputSchema,
   PcMovementCommitmentSchema,
   PcPhysicalLocusCustodySchema,
   PlayerCharacterBindingSchema,
+  TemporalObjectSchema,
   WorldLocusSchema,
   fail,
   ok,
+  logisticsCommitmentKey,
+  logisticsObjectId,
+  logisticsTransferKey,
   pcExistenceContractKey,
   pcMovementCommitmentId,
   pcMovementCommitmentKey,
   pcMovementRequestId,
   pcMovementRequestKey,
+  temporalObjectKey,
+  worldEntityTransitionKey,
   worldLocusKey,
   worldPcLocusCustodyKey,
   worldProfileKey,
   PC_MOVEMENT_INTENT_KIND,
+  TEMPORAL_STATE_KEY,
+  temporalTransactionAuthorityKey,
   type CommitGroup,
   type MovementServiceRequest,
   type OwnerFact,
   type PcMovementCommitInput,
   type PcMovementCommitment,
+  type PcPhysicalLocusCustody,
+  type PlayerCharacterBinding,
   type Result,
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
+import { resolveEntityLocus } from "../logistics/locus.ts";
 import { pcHasOpenOccupancy } from "../pc-collection/state.ts";
 import { resolveKey } from "../owners/registry.ts";
+import {
+  issueStationaryTargetBasis,
+  type StationaryTargetBasis,
+} from "../temporal/stationary-target-basis.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
 import {
   isPostHandoverCustody,
@@ -264,4 +282,170 @@ export function pcMovementGroupCheck(group: CommitGroup, state: CampaignState): 
     return violation ? reject("REFERENCE_INVALID", violation, { key: w.key }) : null;
   }
   return reject("VALUE_INVALID", "the PC movement facet holds only the commitment and the request");
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------ *
+ * T-ACT2-R1 stationary-target basis. The exact committed facts an ordinary active-PC target advance judged the bound PC's
+ * stationarity from, as pins (version 0 is recorded absence; a present fact is pinned by its exact version, which names its exact
+ * provenance). Nothing here reads an index, scans a campaign or accepts a flag: eligibility is a pure function of these facts, so
+ * the pins unchanged at the first owned effect prove the original eligibility unchanged, and any change proves the bare opening
+ * permanently dead for this class.
+ * ------------------------------------------------------------------------------------------------------------------------------ */
+
+type FactReader = (key: string) => OwnerFact | undefined;
+
+/** The exact key set the stationary predicate is a function of, for one PC in one world. */
+export function stationaryTargetKeys(pcId: string, worldId: string): readonly string[] {
+  return [
+    PLAYER_CHARACTER_BINDING_KEY,
+    worldPcLocusCustodyKey(pcId),
+    pcMovementCommitmentKey(pcId),
+    pcMovementRequestKey(pcId),
+    logisticsCommitmentKey(worldId, pcId),
+    logisticsTransferKey(worldId, pcId),
+    worldEntityTransitionKey(worldId, pcId),
+    temporalObjectKey(logisticsObjectId(pcMovementRequestId(pcId))),
+  ];
+}
+
+/**
+ * TRUSTED: the basis the coordinator carries in the opening group of an ordinary stationary advance of the operative PC.
+ *  - a transaction with no committed opening judges the PC from live committed facts (`undefined` when it has no stationary custody);
+ *  - a transaction whose opening is already committed re-presents exactly that opening: its own recorded pins (never re-derived from
+ *    facts that may since have changed, which is what a dead opening is), or `null` when it carried none (a predecessor's opening).
+ */
+export function deriveStationaryTargetBasis(
+  store: {
+    getFact(key: string): OwnerFact | undefined;
+    committedGroup(intentId: string): CommitGroup | null;
+  },
+  transactionId: string,
+  pcId: string,
+): StationaryTargetBasis | null | undefined {
+  const opened = store.getFact(temporalTransactionAuthorityKey(transactionId));
+  if (opened) {
+    const group = store.committedGroup(opened.provenance.intent_id);
+    if (!group || !group.reads.some((r) => r.key === PLAYER_CHARACTER_BINDING_KEY)) return null;
+    const pins = group.reads.filter((r) => r.key !== TEMPORAL_STATE_KEY);
+    return issueStationaryTargetBasis({
+      pc_id: pcId,
+      reads: pins,
+      depends_on: group.depends_on.slice(1),
+    });
+  }
+  const get = (key: string) => store.getFact(key);
+  const binding = PlayerCharacterBindingSchema.safeParse(get(PLAYER_CHARACTER_BINDING_KEY)?.value);
+  if (!binding.success || binding.data.active_pc.entity_id !== pcId) return undefined;
+  const custody = PcPhysicalLocusCustodySchema.safeParse(get(worldPcLocusCustodyKey(pcId))?.value);
+  if (!custody.success) return undefined;
+  const keys = stationaryTargetKeys(pcId, custody.data.stationary_locus.world.entity_id);
+  return issueStationaryTargetBasis({
+    pc_id: pcId,
+    reads: keys.map((key) => ({ key, version: get(key)?.version ?? 0 })),
+    depends_on: keys.flatMap((key) => {
+      const fact = get(key);
+      return fact ? [fact.provenance.group_id] : [];
+    }),
+  });
+}
+
+/**
+ * The ordinary stationary eligibility of the bound PC, rederived from the pinned facts alone. It is the protocol gateway's own
+ * predicate and states nothing broader: an ORIGINAL first-activation custody at its origin, or a handover at its origin or at a
+ * committed destination whose Logistics transfer is retired, with the PC's own transfer object holding no pending earned boundary.
+ * The one read the gateway makes beyond the pins, the active-index scan, is not repeated: Temporal's object/index consistency
+ * invariant makes the exact object's own `next_boundary` the same answer. A fact that is present but unreadable is not eligibility.
+ */
+function stationaryEligible(
+  get: FactReader,
+  pcId: string,
+  binding: PlayerCharacterBinding,
+  custody: PcPhysicalLocusCustody,
+): boolean {
+  try {
+    const worldId = custody.stationary_locus.world.entity_id;
+    const locus = resolveEntityLocus({ getFact: get }, worldId, pcId);
+    if (!locus || locus.stationary === null) return false;
+    const handover = isPostHandoverCustody(custody);
+    const original =
+      custody.basis.established_from === ORIGINAL_ACTIVATION &&
+      binding.transition.type === ORIGINAL_ACTIVATION;
+    if (!handover && !original) return false;
+    // present-and-readable (the value), absent (undefined), or present-and-unreadable (null: never eligible)
+    const read = <T>(
+      key: string,
+      schema: { safeParse(v: unknown): { success: true; data: T } | { success: false } },
+    ): T | undefined | null => {
+      const fact = get(key);
+      if (!fact) return undefined;
+      const parsed = schema.safeParse(fact.value);
+      return parsed.success ? parsed.data : null;
+    };
+    const willingness = read(pcMovementCommitmentKey(pcId), PcMovementCommitmentSchema);
+    const request = read(pcMovementRequestKey(pcId), MovementServiceRequestSchema);
+    const commitment = read(logisticsCommitmentKey(worldId, pcId), LogisticsCommitmentSchema);
+    const transfer = read(logisticsTransferKey(worldId, pcId), LogisticsTransferSchema);
+    const object = read(
+      temporalObjectKey(logisticsObjectId(pcMovementRequestId(pcId))),
+      TemporalObjectSchema,
+    );
+    if ([willingness, request, commitment, transfer, object].some((v) => v === null)) return false;
+    if (object?.next_boundary) return false;
+    switch (locus.phase) {
+      case "STATIONARY_AT_ORIGIN":
+        // no movement of any kind has been started: no willingness, request, Logistics commitment, transfer or registered object
+        return !willingness && !request && !commitment && !transfer && !object;
+      case "DESTINATION_COMMITTED":
+        // the one single-leg movement is fully settled; an original custody has no movement branch, so it is never settled
+        return (
+          handover &&
+          willingness !== undefined &&
+          request !== undefined &&
+          commitment !== undefined &&
+          commitment!.moved.entity_id === pcId &&
+          transfer?.state.status === "RETIRED"
+        );
+      default:
+        // in transfer, or a destination commit still awaiting retirement: the PC's own movement is engaged
+        return false;
+    }
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The bound PC of a group that carries a stationary basis (an opening's reads, or a stage-free seal's), proved from those reads against
+ * the committed facts. `undefined` when the group does not claim the class (it reads no operative binding): an ordinary non-stationary
+ * transaction can own a clock version without owning a PC-movement exclusion. `null` when it claims the class and the claim is not
+ * lawful: an incomplete or mismatched key set, a binding the PC does not match, any pin that is no longer the committed version, or
+ * pins that are exact but state a PC that is not stationary-eligible (the route is rederived here, never taken from the claim).
+ */
+export function stationaryPcOfOpening(
+  reads: readonly { readonly key: string; readonly version: number }[],
+  get: FactReader,
+): string | null | undefined {
+  if (!reads.some((r) => r.key === PLAYER_CHARACTER_BINDING_KEY)) return undefined;
+  const binding = PlayerCharacterBindingSchema.safeParse(get(PLAYER_CHARACTER_BINDING_KEY)?.value);
+  if (!binding.success) return null;
+  const pcId = binding.data.active_pc.entity_id;
+  const custody = PcPhysicalLocusCustodySchema.safeParse(get(worldPcLocusCustodyKey(pcId))?.value);
+  if (!custody.success) return null;
+  const expected = stationaryTargetKeys(pcId, custody.data.stationary_locus.world.entity_id);
+  for (const key of expected) {
+    const pinned = reads.filter((r) => r.key === key);
+    if (pinned.length !== 1 || pinned[0]!.version !== (get(key)?.version ?? 0)) return null;
+  }
+  return stationaryEligible(get, pcId, binding.data, custody.data) ? pcId : null;
+}
+
+/** Whether `group` writes a brand-new voluntary movement commitment of exactly `pcId` (the one write an unaccounted opening refuses). */
+export function writesFreshMovementCommitment(
+  group: {
+    readonly writes: readonly { readonly key: string; readonly expected_version: number }[];
+  },
+  pcId: string,
+): boolean {
+  const key = pcMovementCommitmentKey(pcId);
+  return group.writes.some((w) => w.key === key && w.expected_version === 0);
 }

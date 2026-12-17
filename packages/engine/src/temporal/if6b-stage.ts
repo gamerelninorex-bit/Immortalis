@@ -1,3 +1,4 @@
+import { recordStageEvidence } from "../production/admission.ts";
 import {
   BoundaryIndexSchema,
   ECONOMY_OPERATION_REALIZE_ACCESS,
@@ -686,7 +687,8 @@ export function if6bStageFor(
     fence,
     match.entry.at,
   );
-  return witness &&
+  const qualified =
+    witness &&
     canonicalEqual(witness.stage, match.decl.stage) &&
     (!witness.occurrence ||
       (witness.class === "RH_OCCURRENCE" &&
@@ -698,8 +700,10 @@ export function if6bStageFor(
             witness.occurrence.version === 1,
         ))) &&
     (witness.class === "RH_OCCURRENCE" || group.writes.length === match.decl.produces.length)
-    ? witness
-    : undefined;
+      ? witness
+      : undefined;
+  if (qualified) recordStageEvidence(group, qualified.stage);
+  return qualified;
 }
 
 export function recordIf6bStage(

@@ -1,11 +1,16 @@
 import {
+  T_ACT2_R1_SOURCE_PATHS,
+  T_ACT2_R1_TEST_PATHS,
+  T_ACT2_R1_CATALOGUE,
+  T_ACT2_R1_MANIFEST,
+} from "../support/t-act2-r1-scoped-deltas.ts";
+import {
   SET_1_RELAY_MANIFEST,
   SET_1_RELAY_SOURCE_PATHS,
   SET_1_RELAY_TEST_PATHS,
   beforeSet1RelayOrP5B1,
 } from "../support/set-1-relay-scoped-deltas.ts";
 import {
-  CIVIC_P0_CATALOGUE,
   CIVIC_P0_MANIFEST,
   CIVIC_P0_SOURCE_PATHS,
   CIVIC_P0_TEST_PATHS,
@@ -90,6 +95,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...P5_B1_PACKAGE_PATHS,
           ...SET_1_RELAY_SOURCE_PATHS,
           ...CIVIC_P0_SOURCE_PATHS,
+          ...T_ACT2_R1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -104,6 +110,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...P5_B1_NEW_TEST_PATHS,
           ...SET_1_RELAY_TEST_PATHS,
           ...CIVIC_P0_TEST_PATHS,
+          ...T_ACT2_R1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -134,13 +141,14 @@ describe("SET-1 strict setup S2 source custody", () => {
         P5_B1_MANIFEST,
         SET_1_RELAY_MANIFEST,
         CIVIC_P0_MANIFEST,
+        T_ACT2_R1_MANIFEST,
       ].sort(),
     );
     for (const path of prior) {
       const predecessor = git("show", `${SET_1_STRICT_S2_BASE}:${path}`);
       expect(readFileSync(path).equals(predecessor), path).toBe(true);
     }
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_R1_CATALOGUE);
     expect(sha256(readFileSync(SET_1_STRICT_S2_MANIFEST))).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
 

@@ -1037,6 +1037,13 @@ const BASE_2F = {
 } as const;
 /** the byte length of the one journal entry whose receipt the base re-read for every fact (the last Completion-chain fact's), observed on the base as the most re-read range */
 const BASE_2F_LAST_ENTRY_BYTES = 7986;
+/**
+ * T-ACT2-R1: the figures above are the BASE's. Every journal entry of a custody-policy package carries the projection `null` while no custody
+ * stands, i.e. exactly one more key, `,"temporal_custody":null`, in its canonical encoding. This rig holds no custody at any entry, so
+ * every authenticated range is that much longer than the base's, and nothing else about what the open reads or authenticates moves. The
+ * successor expectations are DERIVED from the base figures and that literal's length, never copied from an observation.
+ */
+const R1_PROJECTION_BYTES = Buffer.byteLength(',"temporal_custody":null');
 
 describe("WAIT-4B.2f the repeated receipt read is gone: the same entries are authenticated, the surplus reads are not performed (three depths x zero/partial/complete credit)", () => {
   it.each(["D128", "D256", "D384"] as const)(
@@ -1049,13 +1056,18 @@ describe("WAIT-4B.2f the repeated receipt read is gone: the same entries are aut
         const removed = a.coverage.retainedFacts - 1;
         expect(a.coverage.notAuthenticated, `${a.label}: coverage`).toEqual([]);
         expect(j.uniqueRanges, `${a.label}: same distinct ranges`).toBe(uniqueRanges);
-        expect(j.uniqueBytes, `${a.label}: same distinct bytes`).toBe(uniqueBytes);
+        expect(
+          j.uniqueBytes,
+          `${a.label}: the same distinct entries, each longer by the null projection`,
+        ).toBe(uniqueBytes + R1_PROJECTION_BYTES * uniqueRanges);
         expect(j.distinctRevisions, `${a.label}: one range per distinct entry`).toBe(uniqueRanges);
         expect(j.calls, `${a.label}: the base's calls less the repeated receipt reads`).toBe(
           calls - removed,
         );
         expect(j.bytes, `${a.label}: and the same entries' bytes`).toBe(
-          bytes - removed * BASE_2F_LAST_ENTRY_BYTES,
+          bytes +
+            R1_PROJECTION_BYTES * calls -
+            removed * (BASE_2F_LAST_ENTRY_BYTES + R1_PROJECTION_BYTES),
         );
         // the open's one bulk read is its tail replay, which this slice does not touch (the base made the same single call: 877 = 876 addressed + 1 bulk)
         expect(a.attribution.bulk.calls, `${a.label}: the open's single tail (bulk) read`).toBe(1);

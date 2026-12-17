@@ -376,6 +376,8 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "bootstrap.ts",
       "captured-chronology.ts",
       "coordinator.ts",
+      // T-ACT2-R1: the two NEW temporal modules of the custody repair (the ordered custody record and the stationary target basis)
+      "effect-custody.ts",
       "graph.ts",
       "health-guard.ts",
       "identity.ts",
@@ -384,6 +386,7 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "integrity.ts",
       "partition.ts",
       "providers.ts",
+      "stationary-target-basis.ts",
     ]);
     expect(protocolIndexExports()).toEqual(PROTOCOL_ONLY_EVENT_SIGNAL_READ);
   });

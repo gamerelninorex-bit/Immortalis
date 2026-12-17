@@ -18,6 +18,7 @@ import {
   type CommitReceipt,
   type Genesis,
   type CommitGroup,
+  type TemporalCustodyProjection,
   type Manifest,
   type OwnerFact,
   type Result,
@@ -131,6 +132,11 @@ export interface Residue {
 
 export interface FileCampaignStore extends CampaignStore {
   canonicalState(): CampaignState;
+  /**
+   * T-ACT2-R1: the derived shared clock-version custody record of the current cut (read-only; `null` when none stands), or `undefined` for a
+   * campaign that does not run the custody policy. It exposes nothing a committed fact does not already prove and writes nothing.
+   */
+  temporalCustody(): TemporalCustodyProjection | null | undefined;
   commitCollectionObservation(
     group: CommitGroup,
     witness: ObservationWitness,
@@ -184,6 +190,10 @@ export async function createFileCampaign(
     spec_identity: spec,
     compatibility: { runtime_contract_sha256: contractHash },
     created_with: buildInfo(params.buildId),
+    // T-ACT2-R1: derived from the supported canonical build admission only; no host request or group can supply it
+    ...(params.admission?.temporalCustody
+      ? { custody_policy: params.admission.temporalCustody.policy }
+      : {}),
   });
   if (!genesisParsed.success) {
     return fail("SCHEMA_INVALID", "invalid campaign identity", {
@@ -219,6 +229,7 @@ export async function createFileCampaign(
       spec_identity: genesis.spec_identity,
       compatibility: genesis.compatibility,
       created_with: genesis.created_with,
+      ...(genesis.custody_policy !== undefined ? { custody_policy: genesis.custody_policy } : {}),
       last_saved_with: genesis.created_with,
       last_saved_spec_identity: genesis.spec_identity,
       genesis_sha256: gHash,
@@ -237,6 +248,7 @@ export async function createFileCampaign(
       specLockSha256: spec.spec_lock_sha256,
       owners: params.owners ?? new Map(),
       ...(params.admission ? { admission: params.admission } : {}),
+      ...(genesis.custody_policy !== undefined ? { custodyPolicy: true } : {}),
       state,
       headSha256: gHash,
     });
@@ -608,6 +620,7 @@ async function load(
     spec_identity: manifest.spec_identity,
     compatibility: manifest.compatibility,
     created_with: manifest.created_with,
+    ...(manifest.custody_policy !== undefined ? { custody_policy: manifest.custody_policy } : {}),
   };
   const gHash = genesisHash(genesis);
   if (gHash !== manifest.genesis_sha256) {
@@ -660,6 +673,7 @@ async function load(
     specLockSha256: expectedSpec.spec_lock_sha256,
     owners: options.owners ?? new Map(),
     ...(options.admission ? { admission: options.admission } : {}),
+    ...(manifest.custody_policy !== undefined ? { custodyPolicy: true } : {}),
     state: emptyState(manifest.campaign_id),
     headSha256: gHash,
   });
@@ -815,6 +829,10 @@ class FilePackageStore implements FileCampaignStore {
     return this.#core.state;
   }
 
+  temporalCustody(): TemporalCustodyProjection | null | undefined {
+    return this.#core.custodyActive ? this.#core.temporalCustody : undefined;
+  }
+
   listFacts(): readonly OwnerFact[] {
     return stateToFile(this.#core.state).facts;
   }
@@ -909,6 +927,9 @@ class FilePackageStore implements FileCampaignStore {
         spec_identity: this.#manifest.spec_identity,
         compatibility: this.#manifest.compatibility,
         created_with: this.#manifest.created_with,
+        ...(this.#manifest.custody_policy !== undefined
+          ? { custody_policy: this.#manifest.custody_policy }
+          : {}),
         last_saved_with: buildInfo(this.#buildId),
         last_saved_spec_identity: this.#spec,
         genesis_sha256: this.#manifest.genesis_sha256,

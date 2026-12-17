@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { civicGroupViolation, civicSourceEnrolled } from "../initial-setup/civic-source.ts";
 import { relayGroupViolation } from "../initial-setup/relay-receipt.ts";
 import { isAct1A1AdmissionSpecLock } from "../pc-collection/rules.ts";
@@ -5,6 +6,14 @@ import {
   CANON_WRITE_AUTHORITY,
   CommitGroupSchema,
   REFEREE_OP_PC_COLLECTION_EXECUTION,
+  TEMPORAL_CUSTODY_POLICY,
+  TEMPORAL_STATE_KEY,
+  TemporalStateSchema,
+  GM_WAIT_ORIGIN,
+  TransactionAuthorityStoredSchema,
+  StageRecordSchema,
+  temporalTransactionAuthorityKey,
+  timeEquals,
   fail,
   ok,
   reservedGipWorkshopPickupReleaseKey,
@@ -16,9 +25,24 @@ import {
   type JournalEntry,
   type OwnerFact,
   type Result,
+  type StageKey,
   type StateFile,
 } from "@immortalis/contracts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
+import { withStageEvidence } from "../production/admission.ts";
+import { stageGroupId, transactionCause } from "../temporal/identity.ts";
+import {
+  clockOf,
+  custodyTransactionOf,
+  custodyVerifierId,
+  extendCustody,
+  foldOwnedStages,
+  isStageShaped,
+  openCustody,
+  settlesCustody,
+  type CustodyRecord,
+  type OwnedStage,
+} from "../temporal/effect-custody.ts";
 import {
   advanceGmWaitFence,
   deriveGmWaitFence,
@@ -143,7 +167,39 @@ export const admissionCommittedGroup = AdmissionHistory.group;
  * behavior). With one, the build can also bind key spaces, typed values and cross-owner
  * prerequisites to the owner that the governing source assigns (IA-03).
  */
+/**
+ * T-ACT2-R1: the admission's declaration that it carries the shared clock-version custody verifier. Its presence is what the package
+ * creator derives the immutable genesis policy from; a host request or a group cannot supply it. `ownerStage` is the ONE owner
+ * dispatch run at an actual incremental prestate with the common stage rule's positive evidence captured (the owner validators'
+ * own StageKey), used by strict replay of a custody-policy package so that replay re-derives what live admission proved.
+ */
+export interface TemporalCustodyAdmission {
+  readonly policy: typeof TEMPORAL_CUSTODY_POLICY;
+  ownerStage(
+    group: CommitGroup,
+    state: CampaignState,
+    history?: AdmissionHistory,
+  ): { readonly failure: Failure<CommitErrorCode> | null; readonly stages: readonly StageKey[] };
+  /**
+   * The bound PC of an ordinary stationary opening, re-proved from the opening's own pinned reads against the committed facts:
+   * `undefined` when the opening does not claim the class, `null` when it claims it and a pin is no longer exact.
+   */
+  stationaryPcOfOpening(
+    reads: readonly { readonly key: string; readonly version: number }[],
+    get: (key: string) => OwnerFact | undefined,
+  ): string | null | undefined;
+  /** Whether the group writes a brand-new voluntary movement commitment of exactly this PC. */
+  movesPc(
+    group: {
+      readonly writes: readonly { readonly key: string; readonly expected_version: number }[];
+    },
+    pcId: string,
+  ): boolean;
+}
+
 export interface WriteAdmission extends HistoricalPolicyView {
+  /** T-ACT2-R1 shared clock-version custody verifier; absent for every admission that does not carry it. */
+  readonly temporalCustody?: TemporalCustodyAdmission;
   /** Internal transient-view lifecycle, never a group field or persisted authority. */
   initializeView?(state: CampaignState, checked: (id: string) => boolean, view?: InitialView): void;
   committedView?(
@@ -215,6 +271,11 @@ export const CommitErrorCodes = [
   "AMENDMENT_NOT_SUPPORTED",
   /** RC-06: a claim the conserved quantity does not support receives no credit; nothing is recorded */
   "CLAIM_INCOMPATIBLE",
+  /**
+   * T-ACT2-R1: technical non-admission under shared clock-version custody. Not a player decision, cancellation, rebase, in-world
+   * refusal or authority to withhold earned consequences: the group is simply not admitted while another opening holds the version.
+   */
+  "CUSTODY_HELD",
 ] as const;
 export type CommitErrorCode = (typeof CommitErrorCodes)[number];
 
@@ -278,6 +339,8 @@ export function entryHash(entry: Omit<JournalEntry, "entry_sha256">): string {
     prev_sha256: entry.prev_sha256,
     group: entry.group,
     receipt: entry.receipt,
+    // T-ACT2-R1: present (null or the projection) only in a custody-policy package; every predecessor entry hashes exactly as before
+    ...(entry.temporal_custody !== undefined ? { temporal_custody: entry.temporal_custody } : {}),
   });
 }
 
@@ -298,9 +361,16 @@ export type Prepared =
       readonly nextState: CampaignState;
       readonly entry: JournalEntry;
       readonly healthProjection: HealthProjection | null;
+      /** the derived custody record AFTER this entry (always null in a package without the custody policy) */
+      readonly custody: CustodyRecord | null;
     };
 
 export interface CoreParams {
+  /**
+   * T-ACT2-R1: the package's immutable genesis custody policy. Only a loader that read it from the verified genesis passes it; a core
+   * of a predecessor package never carries it and so folds, requires and writes nothing new.
+   */
+  readonly custodyPolicy?: boolean;
   /** Verified checkpoint evidence, lazily addressed; never a second state owner. */
   readonly history?: {
     byIntent(id: string): { group: CommitGroup; receipt: CommitReceipt } | null;
@@ -395,6 +465,23 @@ export class CampaignCore {
   #state: CampaignState;
   #headSha256: string;
   #healthProjection: HealthProjection | null;
+  /**
+   * T-ACT2-R1: whether this core carries the genesis custody policy, and (when it does) the derived custody record of the current
+   * canonical clock version. `#custodyKnown` is false for a policy core whose record is not established (a detached non-genesis
+   * state, or a checkpoint seed that carries no verified custody evidence): it then publishes nothing until a strict replay rebuilds it.
+   */
+  #custodyPolicy: boolean;
+  /** T-ACT2-R1: a bare core (no store, no explicit policy) learns the policy of the journal it replays from its first entry. */
+  #custodyAdaptive: boolean;
+  #custody: CustodyRecord | null = null;
+  #custodyKnown = true;
+  /**
+   * T-ACT2-R1: a custody-policy package opened under an admission that cannot re-derive custody (none, or a check-only one) is a structural
+   * reading of that history: the recorded, hash-covered projection is carried as written, never proved, and a structural writer carries it
+   * forward unchanged (a later verified open re-derives the record strictly and refuses a history this reader could not honour).
+   */
+  #custodyStructural: boolean;
+  #carried: CustodyRecord | null = null;
   readonly #byIntent = new Map<string, LedgerRecord>();
   readonly #byGroup = new Map<string, string>(); // group_id -> intent_id
   /**
@@ -449,9 +536,12 @@ export class CampaignCore {
         : derived;
     registerGmWaitFence(params.state, this.#fence);
     const sealed = readVerifiedCheckpointSeed(params.verifiedSeed);
-    const verifierId = params.admission
-      ? (params.admission.checkpointVerifierId ?? params.admission.historyVerificationId ?? null)
-      : "structural-v1";
+    const verifierId = custodyVerifierId(
+      params.admission
+        ? (params.admission.checkpointVerifierId ?? params.admission.historyVerificationId ?? null)
+        : "structural-v1",
+      params.custodyPolicy === true,
+    );
     const verifiedCheckpoint =
       sealed !== null &&
       params.history !== undefined &&
@@ -482,6 +572,24 @@ export class CampaignCore {
           emptyHealthProjection,
         );
     this.#healthProjection = this.#intervalProof || guardSeedMatches ? emptyHealthProjection : null;
+    this.#custodyPolicy =
+      params.custodyPolicy === true && params.admission?.temporalCustody !== undefined;
+    this.#custodyStructural = params.custodyPolicy === true && !this.#custodyPolicy;
+    if (this.#custodyStructural && verifiedCheckpoint && sealed.custody !== undefined)
+      this.#carried = sealed.custody;
+    this.#custodyAdaptive =
+      params.custodyPolicy === undefined &&
+      params.admission?.temporalCustody !== undefined &&
+      params.state.revision === 0;
+    if (this.#custodyPolicy) {
+      if (this.#intervalProof) {
+        this.#custody = null;
+      } else if (verifiedCheckpoint && sealed.custody !== undefined) {
+        this.#custody = sealed.custody;
+      } else {
+        this.#custodyKnown = false;
+      }
+    }
     bindHealthProjection(params.state, this.#healthFenceProjection);
     const lastAccepted = verifiedCheckpoint ? sealed.lastAccepted : undefined;
     const originalPolicy = lastAccepted
@@ -520,6 +628,14 @@ export class CampaignCore {
       this.#healthProjection ??
       (this.#params.admission?.healthGuardEvidence === undefined ? emptyHealthProjection : null)
     );
+  }
+  /** T-ACT2-R1: the derived shared clock-version custody record of the current state, or null when empty or the policy is not in force. */
+  get temporalCustody(): CustodyRecord | null {
+    return this.#custody;
+  }
+  /** Whether this core runs the T-ACT2-R1 custody policy (its entries carry the projection). */
+  get custodyActive(): boolean {
+    return this.#custodyPolicy;
   }
   /** The derived W2 custody view of the current state (read-only). */
   get gmWaitFence(): GmWaitFence {
@@ -724,12 +840,14 @@ export class CampaignCore {
   }
 
   #acceptViews(prepared: Extract<Prepared, { kind: "apply" }>, replaying: boolean): void {
-    const { entry, nextState, healthProjection } = prepared;
+    const { entry, nextState, healthProjection, custody } = prepared;
     const before = this.#state;
     const callback = this.#params.admission?.committedView;
     const view = callback && this.#acceptedView(entry, replaying);
     this.adopt(entry, nextState, replaying);
     this.#healthProjection = healthProjection;
+    if (this.#custodyPolicy) this.#custody = custody;
+    else if (this.#custodyStructural) this.#carried = custody;
     bindHealthProjection(nextState, this.#healthFenceProjection);
     if (callback && view)
       callback.call(this.#params.admission, before, nextState, entry.group, view);
@@ -913,13 +1031,27 @@ export class CampaignCore {
       });
     }
 
-    const rejection = this.#validate(state, group, true);
-    if (rejection) return { ok: false, error: rejection };
+    if (this.#custodyPolicy && !this.#custodyKnown)
+      return fail(
+        "CUSTODY_HELD",
+        "the shared clock-version custody of this checkpoint is not verified: a strict replay is required before any write",
+      );
+    const judged = this.#custodyPolicy
+      ? withStageEvidence(group, () => this.#validate(state, group, true))
+      : { value: this.#validate(state, group, true), stages: [] as readonly StageKey[] };
+    if (judged.value) return { ok: false, error: judged.value };
+    const custody = this.#custodyStep(state, group, judged.stages);
+    if (!custody.ok) return { ok: false, error: custody.error };
     const computed = this.#compute(group, digest, this.#params.specLockSha256);
+    const entry = this.#custodyStructural
+      ? this.#withCustody(computed.entry, this.#carried, true)
+      : this.#withCustody(computed.entry, custody.value);
     return ok({
       kind: "apply",
-      ...computed,
-      healthProjection: this.#projectHealth(computed.entry, false),
+      nextState: computed.nextState,
+      entry,
+      healthProjection: this.#projectHealth(entry, false),
+      custody: this.#custodyStructural ? this.#carried : custody.value,
     });
   }
 
@@ -932,6 +1064,14 @@ export class CampaignCore {
     const mismatch = (message: string) =>
       fail("REPLAY_MISMATCH", message, { revision: entry.revision });
     if (entry.revision !== this.#state.revision + 1) return mismatch("non-consecutive revision");
+    if (this.#custodyAdaptive) {
+      this.#custodyAdaptive = false;
+      if (entry.revision === 1 && entry.temporal_custody !== undefined) {
+        this.#custodyPolicy = true;
+        this.#custody = null;
+        this.#custodyKnown = true;
+      }
+    }
     if (entry.prev_sha256 !== this.#headSha256) return mismatch("broken hash chain");
     const { entry_sha256: recorded, ...rest } = entry;
     if (entryHash(rest) !== recorded) return mismatch("entry hash does not match content");
@@ -946,15 +1086,24 @@ export class CampaignCore {
     const rejection = this.#validate(this.#state, entry.group, false);
     if (rejection) return mismatch(`entry is not a valid transition: ${rejection.code}`);
     const historical = this.#params.admission?.verifyHistorical;
+    // T-ACT2-R1: the existing source-specific historical check (original-policy lineage, W2 fence, IF-6b original witness) is the
+    // owner evidence for a stage that the live rule would no longer admit; its scoped capture is retained only if it passes.
+    let historicalEvidence: readonly StageKey[] = [];
     if (historical !== undefined) {
-      const failed = historical.call(
-        this.#params.admission,
-        entry.group,
-        this.#state,
-        this.#admissionHistory(this.#state),
-        entry.receipt,
-      );
-      if (failed) return mismatch(`entry fails historical verification: ${failed.code}`);
+      const run = () =>
+        historical.call(
+          this.#params.admission,
+          entry.group,
+          this.#state,
+          this.#admissionHistory(this.#state),
+          entry.receipt,
+        );
+      const judged = this.#custodyPolicy
+        ? withStageEvidence(entry.group, run)
+        : { value: run(), stages: [] as readonly StageKey[] };
+      if (judged.value)
+        return mismatch(`entry fails historical verification: ${judged.value.code}`);
+      historicalEvidence = judged.stages;
     }
     // The lock hash in force at commit time is recorded (and hash-chained) in the receipt; replay
     // takes it from there so a later evidence-only lock change cannot alter history.
@@ -979,18 +1128,282 @@ export class CampaignCore {
     } finally {
       replayStepDigest = null;
     }
-    if (canonicalEqual(computed.entry, entry) === false)
-      return mismatch("recomputed entry differs");
+    // T-ACT2-R1: a custody-policy package re-derives the custody record at the ACTUAL incremental prestate and compares exact bytes
+    // (a predecessor package must carry no projection at all).
+    let custody: CustodyRecord | null = null;
+    let structural = false;
+    if (this.#custodyPolicy) {
+      if (!this.#custodyKnown)
+        return mismatch("the custody record of this prefix is not established");
+      if (entry.temporal_custody === undefined)
+        return mismatch("a custody-policy package entry carries its custody projection");
+      let evidence: readonly StageKey[] = historicalEvidence;
+      const unregistered =
+        isStageShaped(entry.group) && !this.#params.owners.has(entry.group.owner);
+      if (isStageShaped(entry.group) && evidence.length === 0 && !unregistered) {
+        const proof = this.#params.admission?.temporalCustody?.ownerStage(
+          entry.group,
+          this.#state,
+          this.#admissionHistory(this.#state),
+        );
+        if (!proof || proof.failure)
+          return mismatch(
+            `a custody-policy stage is not re-derived by its owner at its prestate: ${proof?.failure?.code ?? "NO_VERIFIER"}`,
+          );
+        evidence = proof.stages;
+      }
+      if (unregistered && evidence.length === 0) {
+        // An owner this build does not register cannot be judged here (replay never re-checks the registry). Such a campaign cannot open at
+        // all: the canonical loader's owner verification fails it closed, so the recorded projection is adopted only to reach that refusal.
+        custody = entry.temporal_custody;
+      } else {
+        const step = this.#custodyStep(this.#state, entry.group, evidence);
+        if (!step.ok)
+          return mismatch(`entry violates shared clock-version custody: ${step.error.message}`);
+        custody = step.value;
+      }
+    } else if (entry.temporal_custody !== undefined) {
+      // a core with no admission at all is a structural replay (a fixture reading history, never a writer of novel history): it proves no
+      // ownership, so the recorded, hash-covered projection is carried as written. Every protected store refuses to open a custody-policy
+      // package without the admission that re-derives it.
+      if (this.#params.admission !== undefined && !this.#custodyStructural)
+        return mismatch("a predecessor package entry carries no custody projection");
+      custody = entry.temporal_custody;
+      structural = true;
+    }
+    const recomputed = this.#withCustody(computed.entry, custody, structural);
+    if (canonicalEqual(recomputed, entry) === false) return mismatch("recomputed entry differs");
     this.#acceptViews(
       {
         kind: "apply",
-        ...computed,
-        healthProjection: this.#projectHealth(computed.entry, true),
+        nextState: computed.nextState,
+        entry: recomputed,
+        healthProjection: this.#projectHealth(recomputed, true),
+        custody,
       },
       true,
     );
     if (historical !== undefined) this.#ruleChecked.add(entry.group.group_id);
     return ok(undefined);
+  }
+
+  /** T-ACT2-R1: attaches (and hashes, outside `#compute`) the custody projection AFTER this entry to the prepared entry. */
+  #withCustody(
+    entry: JournalEntry,
+    custody: CustodyRecord | null,
+    structural = false,
+  ): JournalEntry {
+    if (!this.#custodyPolicy && !structural) return entry;
+    const { entry_sha256: _recorded, ...rest } = entry;
+    void _recorded;
+    const partial = { ...rest, temporal_custody: custody };
+    return { ...partial, entry_sha256: entryHash(partial) };
+  }
+
+  /**
+   * T-ACT2-R1 shared clock-version custody, one admission at a time (live) and one replayed entry at a time (strict replay). Pure over
+   * (record, prestate, group, the owner's positive stage evidence). It returns the custody record AFTER the group, or the technical
+   * refusal (`CUSTODY_HELD`): never a player decision, cancellation, rebase or fabricated seal.
+   *
+   *  - a stage-shaped group needs the owner's positive evidence (a namespace, trigger, hash or count alone is never ownership);
+   *  - the first owned effect of an opening proves the exact committed opening at the clock version it was opened at, and an empty
+   *    record, then takes custody; a later stage of the same opening only adds its receipt; any other opening is refused;
+   *  - while custody stands, a `temporal/state` write (even one that leaves time unchanged) is admitted only as the matching seal whose
+   *    exact owned receipts fold to the record, and only that seal clears it;
+   *  - a brand-new voluntary movement commitment of the exact PC an ordinary stationary opening was bound to is refused.
+   */
+  #custodyStep(
+    state: CampaignState,
+    group: CommitGroup,
+    stages: readonly StageKey[],
+  ): { ok: true; value: CustodyRecord | null } | { ok: false; error: Failure<CommitErrorCode> } {
+    if (!this.#custodyPolicy) return { ok: true, value: null };
+    const held = (message: string, details?: Record<string, unknown>) => {
+      return {
+        ok: false,
+        error: {
+          code: "CUSTODY_HELD",
+          message,
+          ...(details === undefined ? {} : { details }),
+        },
+      } as const;
+    };
+    const current = this.#custody;
+    if (isStageShaped(group)) {
+      if (stages.length !== 1)
+        return held(
+          "a stage group is admitted only with its owner's positive stage evidence, as one StageKey",
+          { group_id: group.group_id, evidence: stages.length },
+        );
+      const stage = stages[0]!;
+      const txId = custodyTransactionOf(group.cause);
+      const authorityKey = txId === undefined ? undefined : temporalTransactionAuthorityKey(txId);
+      const authorityFact = authorityKey === undefined ? undefined : state.facts.get(authorityKey);
+      const authority = authorityFact
+        ? TransactionAuthorityStoredSchema.safeParse(authorityFact.value)
+        : undefined;
+      const authorityGroup = authorityFact
+        ? this.#addressedGroup(state, authorityFact.provenance.group_id)
+        : undefined;
+      if (
+        txId === undefined ||
+        authorityKey === undefined ||
+        !authorityFact ||
+        !authority?.success ||
+        !authorityGroup ||
+        authority.data.transaction_id !== txId
+      )
+        return held("an owned stage names the exact committed opening of its transaction", {
+          group_id: group.group_id,
+        });
+      const owned: OwnedStage = {
+        stage,
+        ref: {
+          group_id: group.group_id,
+          intent_id: group.intent_id,
+          revision: state.revision + 1,
+          group_sha256: groupSha256(group),
+        },
+      };
+      if (current === null) {
+        const stateFact = state.facts.get(TEMPORAL_STATE_KEY);
+        const time = stateFact ? TemporalStateSchema.safeParse(stateFact.value) : undefined;
+        const clock = time?.success ? clockOf(state.facts, time.data.canonical_time) : undefined;
+        if (
+          !clock ||
+          authority.data.opening.state_version !== clock.version ||
+          !timeEquals(authority.data.opening.basis_time, clock.time)
+        )
+          return held(
+            "the opening's clock basis is no longer current: its first owned effect is not admitted",
+            { transaction_id: txId, opened_at: authority.data.opening.state_version },
+          );
+        // The ordinary stationary class: the opening group's own reads pin the exact basis its bound PC was judged stationary from. They are
+        // re-proved at this first owned effect; a changed pin is a changed original eligibility, and the bare opening is permanently dead.
+        // A GM-wait opening reads the binding among its marker witnesses but is not this class: the W2 fence protects it.
+        const gmOpening = (authority.data as { origin?: unknown }).origin === GM_WAIT_ORIGIN;
+        const stationary = gmOpening
+          ? undefined
+          : this.#params.admission!.temporalCustody!.stationaryPcOfOpening(
+              authorityGroup.group.reads,
+              (k) => state.facts.get(k),
+            );
+        if (stationary === null)
+          return held(
+            "the stationary basis pinned by the opening is no longer exact: its original eligibility changed and its first owned effect is not admitted",
+            { transaction_id: txId },
+          );
+        return {
+          ok: true,
+          value: openCustody({
+            clock,
+            authority: {
+              key: authorityKey,
+              group_id: authorityFact.provenance.group_id,
+              intent_id: authorityFact.provenance.intent_id,
+              group_sha256: authorityGroup.receipt.group_sha256,
+            },
+            transactionId: txId,
+            stationaryPc: stationary ?? null,
+            owned,
+          }),
+        };
+      }
+      if (current.transaction_id !== txId)
+        return held(
+          "another opening holds custody of this clock version: a competing first owned effect is not admitted",
+          { held_by: current.transaction_id, transaction_id: txId, version: current.clock.version },
+        );
+      return { ok: true, value: extendCustody(current, owned) };
+    }
+    // A strict GM-wait OPEN is deferred, not published, while another opening holds the clock version: publishing it first would activate the
+    // W2 fence and bar the custodian from sealing. (Its marker and index-only groups publish no authority and are unaffected.)
+    if (
+      current !== null &&
+      group.writes.some(
+        (w) =>
+          w.key.startsWith("temporal/transaction-authority/") &&
+          (w.value as { origin?: unknown } | null)?.origin === GM_WAIT_ORIGIN,
+      )
+    )
+      return held("a GM wait OPEN is deferred while another opening holds this clock version", {
+        held_by: current.transaction_id,
+        version: current.clock.version,
+      });
+    const stateW = group.writes.find((w) => w.key === TEMPORAL_STATE_KEY);
+    if (stateW !== undefined && stateW.expected_version !== 0 && current !== null) {
+      const sealW = group.writes.find((w) => w.key.startsWith("temporal/transaction/"));
+      const sealed = sealW?.value as { transaction_id?: unknown; stages?: unknown } | undefined;
+      if (!sealW || sealed?.transaction_id !== current.transaction_id)
+        return held(
+          "a clock publication is admitted while custody stands only as the custodian's matching seal",
+          { held_by: current.transaction_id, version: current.clock.version },
+        );
+      const cited = z.array(StageRecordSchema).safeParse(sealed.stages ?? []);
+      if (!cited.success) return held("the seal's stage receipts are not readable");
+      const cause = transactionCause(current.transaction_id);
+      const owned = new Map<string, OwnedStage>();
+      for (const record of cited.data) {
+        const addressed = this.#addressedGroup(state, record.group_id);
+        if (!addressed)
+          return held("a cited stage receipt is not addressable at the seal's prestate");
+        // an adopted foreign receipt may be cited when the existing adoption rules admit it; it never counts for this custody
+        if (addressed.group.cause !== cause) continue;
+        if (
+          addressed.group.intent_id !== record.intent_id ||
+          addressed.receipt.revision !== record.revision ||
+          addressed.receipt.group_sha256 !== record.group_sha256 ||
+          record.group_id !== stageGroupId(record.stage) ||
+          addressed.group.depends_on[addressed.group.depends_on.length - 1] !==
+            current.authority.group_id
+        )
+          return held("a cited owned stage receipt does not match its committed group");
+        owned.set(record.group_id, {
+          stage: record.stage,
+          ref: {
+            group_id: record.group_id,
+            intent_id: record.intent_id,
+            revision: record.revision,
+            group_sha256: record.group_sha256,
+          },
+        });
+      }
+      if (!settlesCustody(current, foldOwnedStages([...owned.values()])))
+        return held(
+          "the seal does not account for exactly the owned effects its opening committed",
+          {
+            transaction_id: current.transaction_id,
+            committed: current.count,
+            accounted: owned.size,
+          },
+        );
+      return { ok: true, value: null };
+    }
+    // A stage-free ordinary stationary scope has no opening to be dead: its one atomic seal carries the exact pins its bound PC was judged
+    // stationary from (the coordinator adjoins them to the clock prerequisite). A seal that claims the class (reads the operative binding)
+    // re-proves them here exactly as an opening is re-proved at its first owned effect: a changed pin, an incomplete or mismatched key
+    // set, or pins that are exact but state a PC that is not stationary-eligible is not admitted. A seal that reads no binding claims
+    // nothing and keeps its own class's admission.
+    if (
+      current === null &&
+      stateW !== undefined &&
+      group.writes.some((w) => w.key.startsWith("temporal/transaction/")) &&
+      this.#params.admission!.temporalCustody!.stationaryPcOfOpening(group.reads, (k) =>
+        state.facts.get(k),
+      ) === null
+    )
+      return held(
+        "the stationary basis carried by the seal is not exact and eligible: its original eligibility changed and the clock publication is not admitted",
+        { group_id: group.group_id },
+      );
+    if (current?.stationary_pc) {
+      if (this.#params.admission!.temporalCustody!.movesPc(group, current.stationary_pc))
+        return held(
+          "an opening bound to this PC holds unaccounted committed effects: a fresh voluntary movement commitment is not admitted",
+          { pc_id: current.stationary_pc, transaction_id: current.transaction_id },
+        );
+    }
+    return { ok: true, value: stateW !== undefined && current === null ? null : current };
   }
 
   /** the admission view the fence consults for a REPLAYED group: the lineage's own when the admission selects one */

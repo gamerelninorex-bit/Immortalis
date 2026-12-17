@@ -252,6 +252,71 @@ const open = (dir: string, audit = false) => {
   const options = { extension: SYNTH_EXTENSION, audit };
   return must(CanonicalCampaign.open(dir, options));
 };
+/**
+ * The journal entries the seed commits, derived from the seed composition of the source this run executes, never from the head it
+ * observes. `seededTemporalCampaign` (tests/support/temporal.ts, resolved relative to this file so each variant is judged by the seed it
+ * ships) commits the world, the locus, the PC release, the PC binding, two synthetic source groups, the canonical time and two registered
+ * objects (9 entries); this harness commits one padding group (1): 10 at the archived H-07 baseline e8fd50b3. The S-4 initial Standing
+ * Instruction ledger initialization (main commit 12fe016c) is one further committed entry wherever the seed performs it.
+ */
+const seedJournalEntries = (): number =>
+  9 +
+  1 +
+  (readFileSync(new URL("../tests/support/temporal.ts", import.meta.url), "utf8").includes(
+    "initializePcStandingInstructionLedger(",
+  )
+    ? 1
+    : 0);
+/**
+ * The keyed reads of the fixed action as an exact multiset, composed from the source this run executes (the coordinator resolved
+ * relative to this file, so each variant is judged by what it ships), never from the reads it is observed to make. The archived H-07
+ * baseline e8fd50b3 reads 27 times over 10 keys. Two later main commits each add exactly one read ahead of the first stage, and the
+ * same composition stands on main f09deeaa and on every head built on it:
+ * - the freight dispatch fence (a6d97c34) reads `logistics/freight-dispatch-enrollment` once before anything is opened (a new key);
+ * - the native-timber close pre-read (2d564b33, #154) reads the transaction authority once more before the first stage opens it.
+ * A source carrying one addition without the other, or either marker other than once, is an unknown composition and fails closed.
+ */
+const FIXED_ACTION_ARCHIVED_READS: readonly (readonly [string, number])[] = [
+  ["gip/sunset-enrollment", 1],
+  ["role-registry/binding/role.player_character", 4],
+  ["synthetic/consumer/result", 3],
+  ["synthetic/producer/result", 6],
+  ["synthetic/source/1", 4],
+  ["temporal/boundary-index", 3],
+  ["temporal/object/obj-engaged", 1],
+  ["temporal/state", 3],
+  ["temporal/transaction-authority/h07-fixed", 1],
+  ["temporal/transaction/h07-fixed", 1],
+];
+const fixedActionExpectedReads = (): [string, number][] => {
+  const coordinator = readFileSync(
+    new URL("../packages/engine/src/temporal/coordinator.ts", import.meta.url),
+    "utf8",
+  );
+  const occurrences = (needle: string) => coordinator.split(needle).length - 1;
+  const fence = occurrences("freightDispatchPendingViolation(");
+  const preRead = occurrences(
+    "this.#store.getFact(temporalTransactionAuthorityKey(req.transaction_id))",
+  );
+  if (fence !== preRead || fence > 1)
+    throw new Error(
+      `unknown fixed-action read composition: freight fence x${fence}, authority pre-read x${preRead}`,
+    );
+  const expected = new Map<string, number>(FIXED_ACTION_ARCHIVED_READS);
+  if (fence === 1) {
+    expected.set("logistics/freight-dispatch-enrollment", 1);
+    expected.set(
+      "temporal/transaction-authority/h07-fixed",
+      expected.get("temporal/transaction-authority/h07-fixed")! + 1,
+    );
+  }
+  return [...expected].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+};
+const readMultiset = (keys: readonly string[]): [string, number][] => {
+  const counts = new Map<string, number>();
+  for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return [...counts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+};
 if (mode === "seed") {
   const start = work.start();
   const { campaign } = await seededTemporalCampaign(path);
@@ -283,7 +348,10 @@ if (mode === "seed") {
         ),
       );
   assert.equal(campaign.store.listFacts().length, 140 + (kind === "state" ? count : 0));
-  assert.equal(campaign.store.head().journal_entries, 10 + (kind === "history" ? count : 0));
+  assert.equal(
+    campaign.store.head().journal_entries,
+    seedJournalEntries() + (kind === "history" ? count : 0),
+  );
   await campaign.close();
   const seed = work.finish(start);
   writeFileSync(
@@ -343,8 +411,7 @@ if (mode === "seed") {
     const result = await must(coordinator.advance(stopAtBoundaryRequest("h07-fixed")));
     assert.ok(coordinator.state());
     results.phases.fixed_action = work.finish(start);
-    assert.equal(spy.getFacts.length, 27);
-    assert.equal(new Set(spy.getFacts).size, 10);
+    assert.deepEqual(readMultiset(spy.getFacts), fixedActionExpectedReads());
     assert.equal(spy.listCalls(), 0);
     assert.equal(spy.commits.length, 4);
     assert.ok(spy.getFacts.every((key) => !key.startsWith("synthetic/h07/cold/")));

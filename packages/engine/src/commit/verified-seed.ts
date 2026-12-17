@@ -1,4 +1,5 @@
 import type { AddressedCommit, CampaignState } from "./campaign-core.ts";
+import type { CustodyRecord } from "../temporal/effect-custody.ts";
 
 /**
  * WAIT-4B.2d (#128) — the provenance of a core seeded from an ORDINARILY VERIFIED checkpoint. INTERNAL: this module is deliberately NOT re-exported from the package index, and
@@ -34,6 +35,12 @@ export interface VerifiedCheckpointSeedFacts {
   readonly verifierId: string;
   readonly healthGuardSeed?: string;
   readonly lastAccepted?: AddressedCommit;
+  /**
+   * T-ACT2-R1 (custody-policy package only): the derived custody record read from the already-addressed, authenticated LAST journal
+   * entry of the checkpoint (`null` when empty) and checked by the loader against the verified prefix and the canonical clock. A bare
+   * hash of a caller-supplied empty seed can never stand for it. `undefined` for every predecessor package and every unverified seed.
+   */
+  readonly custody?: CustodyRecord | null;
 }
 
 let issuing = false;

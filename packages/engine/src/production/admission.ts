@@ -369,6 +369,81 @@ export function stageAuthorityViolation(
   at: CanonicalTime,
   phase: "ADMISSION" | "VERIFICATION",
 ): string | null {
+  const violation = stageAuthorityViolationOf(group, stage, facts, at, phase);
+  if (violation === null && captureCell.active !== null) captureStage(group, stage);
+  return violation;
+}
+
+/**
+ * T-ACT2-R1: positive owner evidence of a stage. The owner validators of every IM-02 stage class reach the common
+ * `stageAuthorityViolation` above with the StageKey they re-derived from the very group under judgement. A scoped capture records that
+ * StageKey only when the common rule PASSES for exactly the capturing group (its identity is derived from the StageKey, so no other
+ * StageKey can pass for it). The commit core retains it only after the whole owner group has passed, so a namespace, a trigger, an
+ * authority dependency, a hash or a count alone can never establish ownership. The capture is synchronous, module-private and cleared
+ * on every exit; it changes no verdict and is inert outside a core's own call.
+ */
+interface StageCapture {
+  readonly group_id: string;
+  readonly intent_id: string;
+  readonly stages: StageKey[];
+}
+const captureCell: { active: StageCapture | null } = { active: null };
+function captureStage(
+  group: { readonly group_id: string; readonly intent_id: string },
+  stage: StageKey,
+): void {
+  const capture = captureCell.active;
+  if (
+    capture === null ||
+    capture.group_id !== group.group_id ||
+    capture.intent_id !== group.intent_id ||
+    capture.stages.some((s) => canonicalEqual(s, stage))
+  )
+    return;
+  capture.stages.push(stage);
+}
+/**
+ * The same capture for a source of stage ownership that is not the common IM-02 rule: Workshop IF-6b's positively qualified witness
+ * (selected generation, actual ACTIVE prestate). Inert outside a core's scoped capture, like the common rule.
+ */
+export function recordStageEvidence(
+  group: { readonly group_id: string; readonly intent_id: string },
+  stage: StageKey,
+): void {
+  if (captureCell.active !== null) captureStage(group, stage);
+}
+/** Runs `run` and returns its result with every StageKey the common stage rule passed for exactly `group`. */
+export function withStageEvidence<T>(
+  group: { readonly group_id: string; readonly intent_id: string },
+  run: () => T,
+): { readonly value: T; readonly stages: readonly StageKey[] } {
+  const outer = captureCell.active;
+  const capture: StageCapture = {
+    group_id: group.group_id,
+    intent_id: group.intent_id,
+    stages: [],
+  };
+  captureCell.active = capture;
+  try {
+    const value = run();
+    return { value, stages: [...capture.stages] };
+  } finally {
+    captureCell.active = outer;
+  }
+}
+
+function stageAuthorityViolationOf(
+  group: {
+    readonly group_id: string;
+    readonly intent_id: string;
+    readonly cause: string;
+    readonly depends_on: readonly string[];
+  },
+  stage: StageKey,
+  facts: ReadonlyMap<string, OwnerFact>,
+  at: CanonicalTime,
+  phase: "ADMISSION" | "VERIFICATION",
+): string | null {
   const identity = stageIdentityViolation(group, stage);
   if (identity) return identity;
   const id = group.cause.slice("transaction:".length);

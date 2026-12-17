@@ -1,3 +1,4 @@
+import { T_ACT2_R1_SOURCE_PATHS, T_ACT2_R1_CATALOGUE } from "../support/t-act2-r1-scoped-deltas.ts";
 import {
   SET_1_RELAY_CATALOGUE,
   SET_1_RELAY_SOURCE_PATHS,
@@ -72,6 +73,7 @@ describe("R4-G3a scoped source custody", () => {
           ...P5_B1_PACKAGE_PATHS,
           ...SET_1_RELAY_SOURCE_PATHS,
           ...CIVIC_P0_SOURCE_PATHS,
+          ...T_ACT2_R1_SOURCE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),
@@ -118,10 +120,11 @@ describe("R4-G3a scoped source custody", () => {
         `${P5_B1_CATALOGUE}.json`,
         `${SET_1_RELAY_CATALOGUE}.json`,
         `${CIVIC_P0_CATALOGUE}.json`,
+        `${T_ACT2_R1_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(CIVIC_P0_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_R1_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");
