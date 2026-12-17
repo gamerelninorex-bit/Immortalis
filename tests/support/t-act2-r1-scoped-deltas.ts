@@ -63,9 +63,20 @@ export const T_ACT2_R1_APPS_PACKAGES_PATHS: readonly string[] = T_ACT2_R1_SOURCE
   (path) => path.startsWith("apps/") || path.startsWith("packages/"),
 );
 
-/** The one document the construction edits (Recovery and Residuals): outside every scope root, so named here. */
+/**
+ * The one tool the construction edits: the H-07 benchmark harness, for its stale seed journal-entry expectation only (Sovereign-authorized
+ * through BLUE Super's PR205 directive 7797965425). This is an exact path and change-kind exception, not an exemption of `tools/`: every
+ * other tools path stays forbidden by the scope guard.
+ */
+export const T_ACT2_R1_TOOL_PATHS: readonly string[] = ["tools/h07-benchmark.ts"];
+
+/**
+ * The paths the construction edits outside every scope root, named here for the earlier slice guards that enumerate the cumulative change
+ * set: the one document (Recovery and Residuals) and the one authorized tool above, each modified and neither added.
+ */
 export const T_ACT2_R1_DOCUMENT_PATHS: readonly string[] = [
   "docs/protocol-active-pc-target-advance-foundation.md",
+  ...T_ACT2_R1_TOOL_PATHS,
 ];
 
 /** Existing tests, test supports and fixtures the construction edits: each is a declared successor treatment of one historical comparison. */

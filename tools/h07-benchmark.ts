@@ -252,6 +252,21 @@ const open = (dir: string, audit = false) => {
   const options = { extension: SYNTH_EXTENSION, audit };
   return must(CanonicalCampaign.open(dir, options));
 };
+/**
+ * The journal entries the seed commits, derived from the seed composition of the source this run executes, never from the head it
+ * observes. `seededTemporalCampaign` (tests/support/temporal.ts, resolved relative to this file so each variant is judged by the seed it
+ * ships) commits the world, the locus, the PC release, the PC binding, two synthetic source groups, the canonical time and two registered
+ * objects (9 entries); this harness commits one padding group (1): 10 at the archived H-07 baseline e8fd50b3. The S-4 initial Standing
+ * Instruction ledger initialization (main commit 12fe016c) is one further committed entry wherever the seed performs it.
+ */
+const seedJournalEntries = (): number =>
+  9 +
+  1 +
+  (readFileSync(new URL("../tests/support/temporal.ts", import.meta.url), "utf8").includes(
+    "initializePcStandingInstructionLedger(",
+  )
+    ? 1
+    : 0);
 if (mode === "seed") {
   const start = work.start();
   const { campaign } = await seededTemporalCampaign(path);
@@ -283,7 +298,10 @@ if (mode === "seed") {
         ),
       );
   assert.equal(campaign.store.listFacts().length, 140 + (kind === "state" ? count : 0));
-  assert.equal(campaign.store.head().journal_entries, 10 + (kind === "history" ? count : 0));
+  assert.equal(
+    campaign.store.head().journal_entries,
+    seedJournalEntries() + (kind === "history" ? count : 0),
+  );
   await campaign.close();
   const seed = work.finish(start);
   writeFileSync(

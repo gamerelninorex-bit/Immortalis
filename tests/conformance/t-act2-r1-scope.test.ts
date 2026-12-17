@@ -17,6 +17,7 @@ import {
   T_ACT2_R1_PREDECESSOR_CATALOGUE,
   T_ACT2_R1_RETAINED_TEST_PATHS,
   T_ACT2_R1_TEST_PATHS,
+  T_ACT2_R1_TOOL_PATHS,
 } from "../support/t-act2-r1-scoped-deltas.ts";
 
 /**
@@ -55,6 +56,9 @@ const expectedKinds = (): string[] =>
     ...T_ACT2_R1_DOCUMENT_PATHS.map((p) => `M ${p}`),
   ].sort();
 
+/** The exact path-and-kind exceptions to the `tools/` prohibition: nothing wider than the declared tool paths, each modified, never added. */
+const toolExceptions = (): string[] => T_ACT2_R1_TOOL_PATHS.map((p) => `M ${p}`);
+
 const sameSet = (actual: readonly string[], expected: readonly string[]): string[] => [
   ...actual.filter((p) => !expected.includes(p)).map((p) => `unexpected ${p}`),
   ...expected.filter((p) => !actual.includes(p)).map((p) => `missing ${p}`),
@@ -76,8 +80,21 @@ describe("T-ACT2-R1 scope: the exact path set and change kind against the exact 
     );
     expect(sameSet(asAdded, expectedKinds())).not.toEqual([]);
     // every changed path has a predecessor at the base (a byte-identical read would otherwise be vacuous), and no declared new path has one
-    for (const p of [...T_ACT2_R1_CHANGED_SOURCE_PATHS, ...T_ACT2_R1_RETAINED_TEST_PATHS])
+    for (const p of [
+      ...T_ACT2_R1_CHANGED_SOURCE_PATHS,
+      ...T_ACT2_R1_RETAINED_TEST_PATHS,
+      ...T_ACT2_R1_TOOL_PATHS,
+    ])
       expect(atBase(p).length, p).toBeGreaterThan(0);
+    // the tool exception is one exact path: a neighbouring tool, or the same tool added rather than modified, is told apart
+    expect(sameSet([...actual, "M tools/h07-compare.ts"], expectedKinds())).toEqual([
+      "unexpected M tools/h07-compare.ts",
+    ]);
+    expect(sameSet([...actual, "M tools/h07-benchmark.sh"], expectedKinds())).toEqual([
+      "unexpected M tools/h07-benchmark.sh",
+    ]);
+    expect(T_ACT2_R1_TOOL_PATHS).toEqual(["tools/h07-benchmark.ts"]);
+    expect(toolExceptions()).toEqual(["M tools/h07-benchmark.ts"]);
     for (const p of [...T_ACT2_R1_NEW_SOURCE_PATHS, ...T_ACT2_R1_NEW_TEST_PATHS])
       expect(() => atBase(p), p).toThrow();
   });
@@ -85,7 +102,15 @@ describe("T-ACT2-R1 scope: the exact path set and change kind against the exact 
   it("touches no workflow, dependency, host, application or specification file, and edits no frozen predecessor surface", () => {
     const forbidden =
       /^(apps\/|\.github\/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig|Dockerfile|deploy|infra\/|\.nvmrc$|spec\/|tools\/|packages\/(host|server|cli|shell)[^/]*\/)/;
-    for (const l of changeKinds()) expect(forbidden.test(l.slice(2)), l).toBe(false);
+    // the one exception is the exact tool path and kind declared above: every other `tools/` path (and that path added) stays forbidden
+    for (const l of changeKinds())
+      expect(forbidden.test(l.slice(2)) && !toolExceptions().includes(l), l).toBe(false);
+    for (const l of [
+      "M tools/h07-compare.ts",
+      "M tools/h07-benchmark.sh",
+      "A tools/h07-benchmark.ts",
+    ])
+      expect(forbidden.test(l.slice(2)) && !toolExceptions().includes(l), l).toBe(true);
     // the stored transaction and CommitGroup schemas, the canonical owner registry, the history-index node format and the Health guard
     // source are preserved byte-for-byte
     for (const p of [
