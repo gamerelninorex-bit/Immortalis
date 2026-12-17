@@ -10,7 +10,8 @@ import {
   gipInstrumentKey,
   type CommitGroup,
 } from "@immortalis/contracts";
-import { INSTRUMENT_A } from "@immortalis/testkit";
+import { CanonicalCampaign } from "@immortalis/engine";
+import { ACTOR_FIXTURE_EXTENSION, INSTRUMENT_A } from "@immortalis/testkit";
 import { SUNSET_AT, SUNSET_LATER, at } from "../support/gip-sunset.ts";
 import { reopenMovement, type PcMoveSeeded } from "../support/pc-movement.ts";
 import {
@@ -130,44 +131,57 @@ describe("T-ACT2-R1 history: what every open re-derives", () => {
     expect(again.campaign.store.temporalCustody()).toEqual(held);
   });
 
-  it("refuses a package whose recorded projection is altered, or whose field is stripped, instead of trusting it", async () => {
+  it("refuses a package whose recorded projection is altered, nulled or stripped, with the loader's own reason, instead of trusting it", async () => {
     const dir = tempDir();
     const s = await effectFirst(dir);
+    const held = s.campaign.store.temporalCustody();
     await s.campaign.close();
     opened.delete(s);
     const journal = join(dir, "journal.jsonl");
     const original = readFileSync(journal, "utf8");
     const lines = original.split("\n").filter(Boolean);
     const lastIndex = lines.length - 1;
-    const last = JSON.parse(lines[lastIndex]!);
-    expect(last.temporal_custody).not.toBeNull();
-
-    const attempt = async (mutate: (entry: Record<string, unknown>) => void) => {
-      const entry = JSON.parse(lines[lastIndex]!);
-      mutate(entry);
-      writeFileSync(
-        journal,
-        [...lines.slice(0, lastIndex), JSON.stringify(entry)].join("\n") + "\n",
-      );
-      let refused: boolean;
-      try {
-        const bad = track(await reopenMovement(dir));
-        // an open that did not refuse must still fail the strict verification: it never answers a forged record as held
-        refused = bad.campaign.verify().length > 0;
-        await bad.campaign.close();
-        opened.delete(bad);
-      } catch {
-        refused = true;
-      }
-      writeFileSync(journal, original);
-      return refused;
+    expect(JSON.parse(lines[lastIndex]!).temporal_custody).not.toBeNull();
+    // `temporal_custody` is the last key of the canonically sorted entry line; every edit keeps the file's byte length so the refusal
+    // is the custody evidence's own and not a shortened or grown journal
+    const PROJECTION = /,"temporal_custody":.*(?=\}$)/;
+    const blank = (text: string, replacement: string) =>
+      replacement + " ".repeat(text.length - replacement.length);
+    const edits: Record<string, (line: string) => string> = {
+      count: (l) => l.replace(/"count":1/, '"count":2'),
+      stripped: (l) => l.replace(PROJECTION, (m) => blank(m, "")),
+      nulled: (l) => l.replace(PROJECTION, (m) => blank(m, ',"temporal_custody":null')),
     };
-    expect(await attempt((e) => ((e.temporal_custody as { count: number }).count = 2))).toBe(true);
-    expect(await attempt((e) => delete e.temporal_custody)).toBe(true);
-    expect(await attempt((e) => (e.temporal_custody = null))).toBe(true);
+    const attempt = async (edit: (line: string) => string) => {
+      const edited = edit(lines[lastIndex]!);
+      expect(edited.length).toBe(lines[lastIndex]!.length);
+      expect(edited).not.toBe(lines[lastIndex]);
+      writeFileSync(journal, [...lines.slice(0, lastIndex), edited].join("\n") + "\n");
+      try {
+        const r = await CanonicalCampaign.open(dir, {
+          buildId: "r1-history",
+          extension: ACTOR_FIXTURE_EXTENSION,
+        });
+        if (r.ok) {
+          await r.value.close();
+          return { opened: true };
+        }
+        return { opened: false, code: r.error.code, message: r.error.message };
+      } finally {
+        writeFileSync(journal, original);
+      }
+    };
+    const refused = {
+      opened: false,
+      code: "REPLAY_MISMATCH",
+      message: "entry hash does not match content",
+    };
+    expect(await attempt(edits.count!)).toEqual(refused);
+    expect(await attempt(edits.stripped!)).toEqual(refused);
+    expect(await attempt(edits.nulled!)).toEqual(refused);
     // control: the untouched journal still opens and answers the same record
     const control = track(await reopenMovement(dir));
-    expect(control.campaign.store.temporalCustody()).toEqual(last.temporal_custody);
+    expect(control.campaign.store.temporalCustody()).toEqual(held);
   });
 });
 

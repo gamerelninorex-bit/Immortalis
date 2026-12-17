@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
  */
 export const T_ACT2_R1_BASE = "f09deeaa4c7a6ddf781320856012654067a64cc7";
 export const T_ACT2_R1_CATALOGUE =
-  "368a6071412562db5dfb2d9bfb3e7d927ecc7fd359005fbaf7f2eb626fd9c1a0";
+  "6e1779ce44561680c34c718e18d2bbcee18c5ea00cf40977672d0210634bcd94";
 export const T_ACT2_R1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${T_ACT2_R1_CATALOGUE}.json`;
 /** The retained predecessor manifest, byte-for-byte unchanged and still archived. */
 export const T_ACT2_R1_PREDECESSOR_CATALOGUE =
@@ -113,6 +113,7 @@ export const T_ACT2_R1_NEW_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-r1-scope.test.ts",
   "tests/contract/t-act2-r1-package-schema.test.ts",
   "tests/integration/act2-temporal-late-enrolment.test.ts",
+  "tests/integration/t-act2-r1-custody.test.ts",
   "tests/integration/t-act2-r1-history.test.ts",
   "tests/support/t-act2-r1-scoped-deltas.ts",
 ];
