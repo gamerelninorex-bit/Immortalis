@@ -20,7 +20,9 @@ const phases = ["normal_reopen", "one_fact_commit", "fixed_action", "strict_audi
  *   12fe016c), so every revision and entry count downstream of the seed is one higher and the state and journal digests that cover the
  *   seed differ. Those two digests are not claimed to match across generations; each variant's own are checked for constancy below;
  * - each build's spec identity is the spec its own source ships: the archived one is pinned here (as the archived source derives it), the
- *   head's is the identity this checkout derives, and both stay in the evidence. It is excluded from the machine-environment equality only;
+ *   head's is the identity this checkout derives, and both stay in the evidence. Wherever a record carries its build's spec identity (the
+ *   environment, the receipt basis, the two heads) it must equal that build's pinned identity, and only then is it left out of the
+ *   cross-generation equality of the rest of the record;
  * - the fixed action makes two more keyed reads at the head (the freight dispatch fence and the transaction-authority pre-read, over one
  *   more distinct key; see tools/h07-benchmark.ts): 27 reads over 10 keys archived, 29 over 11 at the head.
  */
@@ -47,6 +49,24 @@ const withoutSpec = (env: Rec): Rec => without(env, "spec");
 /** A record with the two digests that cover the seed removed. */
 const seedIndependent = (record: Rec): Rec =>
   without(record, "state_sha256", "journal_head_sha256");
+/** The spec identity each of a side's records carries, which must be that side's own pinned identity. */
+const checkRecordedSpec = (side: Rec, spec: Rec): void => {
+  assert.equal(
+    ((side.one_fact_receipt as Rec).basis as Rec).spec_lock_sha256,
+    spec.spec_lock_sha256,
+  );
+  for (const head of [side.action_head, side.fixture_head] as Rec[]) {
+    assert.deepEqual(head.spec_identity, spec);
+    assert.deepEqual(head.last_saved_spec_identity, spec);
+  }
+};
+/** What is compared across generations: the record without its seed-covering digests and without the (separately pinned) spec identity. */
+const crossGeneration = (field: string, record: Rec): Rec => {
+  const rest = seedIndependent(record);
+  return field === "one_fact_receipt"
+    ? { ...rest, basis: without(rest.basis as Rec, "spec_lock_sha256") }
+    : without(rest, "spec_identity", "last_saved_spec_identity");
+};
 /** The head's record with the one seed entry taken back out. */
 const headMinusSeed = (head: Rec): Rec => ({
   ...head,
@@ -96,10 +116,12 @@ for (const kind of ["state", "history"])
       assert.deepEqual(after[i].env.spec, BUILD_SPEC_IDENTITY);
       assert.deepEqual(withoutSpec(after[i].env), withoutSpec(before[i].env));
       // across generations: every field identical except the revision and entry count (one seed entry) and the two seed-covering digests
+      checkRecordedSpec(before[i], ARCHIVED_SPEC);
+      checkRecordedSpec(after[i], BUILD_SPEC_IDENTITY);
       for (const field of ["one_fact_receipt", "action_head", "fixture_head"] as const)
         assert.deepEqual(
-          seedIndependent(headMinusSeed(after[i][field])),
-          seedIndependent(before[i][field]),
+          crossGeneration(field, headMinusSeed(after[i][field])),
+          crossGeneration(field, before[i][field]),
           field,
         );
       assert.equal(after[i].action_digest, before[i].action_digest);
@@ -229,7 +251,7 @@ const report = `# H-07 matched mechanism benchmark
 
 Exact after HEAD: ${head}
 
-Five measured fresh-process samples per case, plus excluded sample 0. Old and new group digests, every other receipt and head field, and the substantive result digests match. Receipt and head revisions and journal entry counts differ by exactly the one seed entry the head commits that the archived baseline does not (S-4 ledger initialization, main 12fe016c), so the state and journal digests that cover it differ and are not claimed to match; the digests of each side are constant across its own samples and its revision accounting is exact. The fixed action makes ${ARCHIVED_COORDINATOR.keyed_reads} keyed reads over ${ARCHIVED_COORDINATOR.unique_keys} distinct keys at the archived baseline and ${HEAD_COORDINATOR.keyed_reads} over ${HEAD_COORDINATOR.unique_keys} at the head (a freight dispatch fence read and a transaction-authority pre-read added by two later main commits). Routine one-key and four-group action state-file payload bytes are zero; periodic checkpoint payloads are reported separately in each phase and in dedicated checkpoint-cycle records. Full hashing, current-state owner checking, migration and strict audit remain explicitly outside any change-driven scaling claim.
+Five measured fresh-process samples per case, plus excluded sample 0. Old and new group digests, every other receipt and head field, and the substantive result digests match; the spec identity each record carries is the identity of its own build, pinned below, and is not compared across builds. Receipt and head revisions and journal entry counts differ by exactly the one seed entry the head commits that the archived baseline does not (S-4 ledger initialization, main 12fe016c), so the state and journal digests that cover it differ and are not claimed to match; the digests of each side are constant across its own samples and its revision accounting is exact. The fixed action makes ${ARCHIVED_COORDINATOR.keyed_reads} keyed reads over ${ARCHIVED_COORDINATOR.unique_keys} distinct keys at the archived baseline and ${HEAD_COORDINATOR.keyed_reads} over ${HEAD_COORDINATOR.unique_keys} at the head (a freight dispatch fence read and a transaction-authority pre-read added by two later main commits). Routine one-key and four-group action state-file payload bytes are zero; periodic checkpoint payloads are reported separately in each phase and in dedicated checkpoint-cycle records. Full hashing, current-state owner checking, migration and strict audit remain explicitly outside any change-driven scaling claim.
 
 | Fixture | One fact ms | Fixed action ms | Normal reopen ms |
 | --- | ---: | ---: | ---: |
