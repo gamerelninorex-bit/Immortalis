@@ -133,9 +133,14 @@ export const T_ACT2_R1_TEST_PATHS: readonly string[] = [
   ...T_ACT2_R1_NEW_TEST_PATHS,
 ];
 
-/** A predecessor's bytes: the file as it was at the base when the construction changed it, otherwise the file as it stands. */
+/**
+ * A predecessor's bytes: the file as it was at the base when the construction changed it, otherwise the file as it stands. The one
+ * document the construction amends is included, so a cumulative predecessor chain reads the accepted document, not the amended one;
+ * the live document's own checks (the protocol conformance suites read it directly) are unchanged.
+ */
 export function beforeTActR1(path: string): Buffer {
   return T_ACT2_R1_CHANGED_SOURCE_PATHS.includes(path) ||
+    T_ACT2_R1_DOCUMENT_PATHS.includes(path) ||
     T_ACT2_R1_RETAINED_TEST_PATHS.includes(path)
     ? execFileSync("git", ["show", `${T_ACT2_R1_BASE}:${path}`], { maxBuffer: 16 * 1024 * 1024 })
     : readFileSync(path);
