@@ -6,7 +6,7 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   advance as operatorAdvance,
   nullAdvance,
@@ -18,6 +18,7 @@ import {
   CANON_WRITE_AUTHORITY,
   CommitGroupSchema,
   FACET_TEMPORAL_COORDINATION,
+  GmWaitStoredTransactionSchema,
   OWNER_POPULATION,
   OWNER_TEMPORAL_KERNEL,
   TEMPORAL_STATE_KEY,
@@ -36,6 +37,7 @@ import {
 } from "@immortalis/contracts";
 import {
   CanonicalCampaign,
+  GmWaitCustody,
   POPULATION_RULE,
   StageProviderRegistry,
   TemporalCoordinator,
@@ -45,6 +47,7 @@ import {
   logisticsDeliveryProvider,
   logisticsRetirementProvider,
   populationStageProvider,
+  sha256Canonical,
   stageGroupId,
   stageIntentId,
   transactionAuthorityGroupId,
@@ -127,7 +130,25 @@ import {
 } from "../support/wait-w9a-movement.ts";
 import { must } from "../support/temporal.ts";
 import { snapshotDir, tempDir } from "../support/tmp.ts";
-import { journalOf } from "./b2-support.ts";
+import {
+  WORKSHOP_SECOND,
+  WorkshopDutySchema,
+  WorkshopNoticeEnrolmentSchema,
+} from "../../packages/contracts/src/workshop-opening.ts";
+import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { gmWaitX } from "../../packages/engine/src/gm-wait-identity.ts";
+import { advanceWorkshopWaitStage } from "../../packages/engine/src/owners/workshop/lane-x.ts";
+import { WorkshopNoticeAdapter } from "../../packages/engine/src/owners/workshop/notice-publication.ts";
+import { workshopNoticeTemporalObject } from "../../packages/engine/src/owners/workshop/notice-temporal.ts";
+import { workshopView } from "../../packages/engine/src/owners/workshop/publication.ts";
+import * as if6b from "../../packages/engine/src/temporal/if6b-stage.ts";
+import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
+import {
+  openWorkshop,
+  openingPublication,
+  registersLegacyNoticeObject,
+} from "../support/b3-opening.ts";
+import { foreignGroup, journalOf, proofOf, txOf } from "./b2-support.ts";
 import {
   ACT_A,
   collectionCampaign,
@@ -1801,4 +1822,215 @@ describe("T-ACT2-R1 cost: what custody adds to a reopen and to an admission stay
       })}`,
     );
   }, 600_000);
+});
+
+/**
+ * IF-6b stage credit under the running custody policy, on the one lawful source-backed route this build has: the Workshop's Lane X with
+ * its signed disposable owner sources (the same fixture tests/integration/b3-lane-x.test.ts drives). Nothing here is synthesized: the five
+ * credited stages are the owners' own, advanced by `advanceWorkshopWaitStage`, and the seal is the wait's own `sealOwn`. The custody
+ * expectations are stated from the ratified rule (a bare marker and OPEN hold nothing; the first durably committed attributable owned
+ * effect holds the version for the wait's transaction; each later one extends it; only the wait's own seal clears it) and never read back
+ * from the record they judge.
+ */
+describe("T-ACT2-R1 IF-6b stage credit: the signed disposable Workshop Lane X under the running custody policy", () => {
+  it.each(["positive", "interrupted"] as const)(
+    "%s: nothing is held until the first credited stage, each later credit extends it, a reopen derives the same record, and the wait's own seal clears it",
+    async (mode) => {
+      const interrupted = mode === "interrupted";
+      let signed!: ReturnType<typeof signedWorkshopLaneX>;
+      const h = await openWorkshop("glassbell", {
+        laneX(keys) {
+          signed = signedWorkshopLaneX(keys, true);
+          return signed.fixture;
+        },
+      });
+      const proof = proofOf();
+      const x = (gmWaitX("session-original-1", "1") as { x: string }).x;
+      const earned = { unit: WORKSHOP_SECOND, value: 600 };
+      const target = { ...earned, value: interrupted ? 900 : 600 };
+      const policy = {
+        catalogueSha256: GM_WAIT_CATALOGUE_CURRENT_SHA256,
+        historyVerificationId: h.admission.historyVerificationId!,
+        kernelRule: factKind("temporal_state").rule,
+      };
+      let active = h.campaign;
+      let store = active.store;
+      let clock = new GmWaitCustody(store, policy);
+      const tx = txOf(x);
+      try {
+        // the policy is in force from genesis (a store with no policy answers undefined, not null), and nothing is held at rest
+        expect(store.temporalCustody()).toBeNull();
+        const duty = store.listFacts().find((f) => WorkshopDutySchema.safeParse(f.value).success)!;
+        const root = signed.authorize(workshopView(store), x, duty.key);
+        const publisher = new WorkshopNoticeAdapter(
+          store,
+          policy.historyVerificationId,
+          signed.fixture.noticeSource,
+        );
+        const enrolled = await must(publisher.enrol(x, duty.key)!);
+        const enrolment = store
+          .listFacts()
+          .find(
+            (f) =>
+              f.provenance.group_id === enrolled.receipt.group_id &&
+              WorkshopNoticeEnrolmentSchema.safeParse(f.value).success,
+          )!;
+        const operation = store.getFact(h.charterInput.production_operation)!;
+        const object = workshopNoticeTemporalObject(enrolment, operation)!;
+        if (registersLegacyNoticeObject(h.admission.historyVerificationId))
+          await must(h.register.registerObject({ ...openingPublication("notice-object"), object }));
+        await must(
+          clock.publishMarker({
+            proof,
+            initialRequestSha256: root,
+            request: {
+              cause: "fixture:addressed-notice",
+              triggerRef: "fixture:request",
+              target,
+              publication: { basis: "fixture-basis", secrecy: "fixture-sealed" },
+            },
+            preparation: {
+              kind: "OWNER_PENDING_ENROLMENT" as const,
+              owner: enrolment.owner,
+              fact: {
+                key: enrolment.key,
+                version: enrolment.version,
+                group_id: enrolment.provenance.group_id,
+              },
+              digest: sha256Canonical(enrolment.value),
+            },
+          }),
+        );
+        // a bare MARKED wait holds nothing; neither does the OPEN that follows it, which has not yet credited a stage
+        expect(store.temporalCustody()).toBeNull();
+        await must(clock.open(proof));
+        expect(store.temporalCustody()).toBeNull();
+        // a foreign caller's claim to a stage of the wait is refused as unsourced, takes no custody and writes nothing
+        const beforeClaim = store.head();
+        expect(
+          await store.commit({
+            ...foreignGroup(333),
+            campaign_id: h.campaignId,
+            cause: "transaction:" + tx,
+          }),
+        ).toMatchObject({
+          ok: false,
+          error: { details: { reason: "GM_WAIT_STAGE_CLAIM_UNSOURCED" } },
+        });
+        expect(store.head()).toEqual(beforeClaim);
+        expect(store.temporalCustody()).toBeNull();
+        if (interrupted) {
+          // an interruption the owner cannot compare is UNRESOLVED: nothing is credited, so nothing is held
+          const originalDue = if6b.if6bDueForOpenWait;
+          const incomparable = vi
+            .spyOn(if6b, "if6bDueForOpenWait")
+            .mockImplementationOnce((...args) =>
+              originalDue(...args)!.map((due, i) =>
+                i === 0
+                  ? {
+                      ...due,
+                      entry: { ...due.entry, at: { ...due.entry.at, unit: "other-clock" } },
+                    }
+                  : due,
+              ),
+            );
+          const head = store.head();
+          try {
+            expect(await advanceWorkshopWaitStage(store, x, signed.fixture.noticeSource)).toEqual({
+              status: "UNRESOLVED",
+            });
+          } finally {
+            incomparable.mockRestore();
+          }
+          expect(store.head()).toEqual(head);
+          expect(store.temporalCustody()).toBeNull();
+        }
+        const credited: string[] = [];
+        const accumulators: string[] = [];
+        for (let n = 0; n < 5; n++) {
+          const next = await advanceWorkshopWaitStage(store, x, signed.fixture.noticeSource);
+          expect(next.status).toBe("STAGE");
+          if (next.status !== "STAGE" || !next.result.ok) throw new Error(JSON.stringify(next));
+          credited.push(next.result.value.receipt.group_id);
+          // the first credited stage holds the clock version for the wait's transaction; each later one extends it by exactly one effect
+          const held = store.temporalCustody() as TemporalCustodyProjection;
+          expect(held, `after credited stage ${n + 1}`).toMatchObject({
+            transaction_id: tx,
+            count: n + 1,
+            stationary_pc: null,
+          });
+          expect(held.first.group_id).toBe(credited[0]);
+          expect(held.latest.group_id).toBe(credited[n]);
+          expect(accumulators).not.toContain(held.accumulator);
+          accumulators.push(held.accumulator);
+          if (interrupted && n === 3) {
+            // a caller's own copy of the next stage is refused as unsourced: custody and the journal are exactly as they were
+            const before = store.head();
+            const record = store.temporalCustody();
+            const early = foreignGroup(334);
+            expect(
+              await store.commit({
+                ...early,
+                campaign_id: h.campaignId,
+                cause: "transaction:" + tx,
+              }),
+            ).toMatchObject({
+              ok: false,
+              error: { details: { reason: "GM_WAIT_STAGE_CLAIM_UNSOURCED" } },
+            });
+            expect(store.head()).toEqual(before);
+            expect(isDeepStrictEqual(store.temporalCustody(), record)).toBe(true);
+          }
+          if (n === 0 || n === 2) {
+            // a cold reopen (warm at the first credit, a strict audit at the third) derives the very same record from the journal
+            const headBefore = store.head();
+            const record = store.temporalCustody();
+            await active.close();
+            active = await must(h.reopen(n === 2 ? { audit: true } : undefined));
+            store = active.store;
+            clock = new GmWaitCustody(store, policy);
+            expect(store.head()).toEqual(headBefore);
+            expect(
+              isDeepStrictEqual(store.temporalCustody(), record),
+              `reopen after ${n + 1}`,
+            ).toBe(true);
+            expect(clock.status(h.source.pc.id).state).toBe("ACTIVE");
+          }
+        }
+        expect(await advanceWorkshopWaitStage(store, x, signed.fixture.noticeSource)).toEqual({
+          status: "READY_TO_SEAL",
+        });
+        // the wait's own seal accounts for exactly the credited stages and clears the custody
+        const receipt = await must(clock.sealOwn(x));
+        expect(store.temporalCustody()).toBeNull();
+        const seal = GmWaitStoredTransactionSchema.parse(
+          store.getFact(temporalTransactionKey(tx))!.value,
+        );
+        expect(seal.stages.map((r) => r.group_id)).toEqual(credited);
+        expect(seal.outcome).toMatchObject(
+          interrupted
+            ? { stop_reason: "INTERRUPTED", actual_stop: earned }
+            : { stop_reason: "TARGET_REACHED", actual_stop: target },
+        );
+        if (interrupted) {
+          // resume: a cold reopen derives no custody, and the seal's retry answers by its original receipt without a write
+          const head = store.head();
+          await active.close();
+          active = await must(h.reopen());
+          store = active.store;
+          clock = new GmWaitCustody(store, policy);
+          expect(store.head()).toEqual(head);
+          expect(store.temporalCustody()).toBeNull();
+          expect(await clock.sealOwn(x)).toMatchObject({
+            ok: true,
+            value: { receipt: receipt.receipt, replayed: true },
+          });
+          expect(store.head()).toEqual(head);
+        }
+      } finally {
+        await active.close();
+      }
+    },
+    600_000,
+  );
 });
