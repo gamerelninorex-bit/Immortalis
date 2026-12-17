@@ -1379,6 +1379,23 @@ export class CampaignCore {
         );
       return { ok: true, value: null };
     }
+    // A stage-free ordinary stationary scope has no opening to be dead: its one atomic seal carries the exact pins its bound PC was judged
+    // stationary from (the coordinator adjoins them to the clock prerequisite). A seal that claims the class (reads the operative binding)
+    // re-proves them here exactly as an opening is re-proved at its first owned effect: a changed pin, an incomplete or mismatched key
+    // set, or pins that are exact but state a PC that is not stationary-eligible is not admitted. A seal that reads no binding claims
+    // nothing and keeps its own class's admission.
+    if (
+      current === null &&
+      stateW !== undefined &&
+      group.writes.some((w) => w.key.startsWith("temporal/transaction/")) &&
+      this.#params.admission!.temporalCustody!.stationaryPcOfOpening(group.reads, (k) =>
+        state.facts.get(k),
+      ) === null
+    )
+      return held(
+        "the stationary basis carried by the seal is not exact and eligible: its original eligibility changed and the clock publication is not admitted",
+        { group_id: group.group_id },
+      );
     if (current?.stationary_pc) {
       if (this.#params.admission!.temporalCustody!.movesPc(group, current.stationary_pc))
         return held(

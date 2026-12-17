@@ -21,6 +21,7 @@ import {
   GmWaitStoredTransactionSchema,
   OWNER_POPULATION,
   OWNER_TEMPORAL_KERNEL,
+  PLAYER_CHARACTER_BINDING_KEY,
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
   gipInstrumentKey,
@@ -28,6 +29,7 @@ import {
   logisticsDeliveryKey,
   logisticsObjectId,
   observationTransactionId,
+  pcMovementRequestKey,
   temporalTransactionAuthorityKey,
   temporalTransactionKey,
   type CanonicalTime,
@@ -41,6 +43,7 @@ import {
   POPULATION_RULE,
   StageProviderRegistry,
   TemporalCoordinator,
+  deriveStationaryTargetBasis,
   factKind,
   formObservedPacket,
   gipSunsetExpiryProvider,
@@ -95,7 +98,13 @@ import { gipSunsetNullTemplate, openNull } from "../support/operator-null-pc.ts"
 import {
   PC,
   REQUEST_ID,
+  commitMove,
   commitRequestDispatchRegister,
+  isRetirementGroup,
+  logisticsCommit,
+  logisticsDispatch,
+  registerPcTransfer,
+  requestMove,
   custodiedCampaign,
   movementProviders,
   reopenMovement,
@@ -142,6 +151,8 @@ import { WorkshopNoticeAdapter } from "../../packages/engine/src/owners/workshop
 import { workshopNoticeTemporalObject } from "../../packages/engine/src/owners/workshop/notice-temporal.ts";
 import { workshopView } from "../../packages/engine/src/owners/workshop/publication.ts";
 import * as if6b from "../../packages/engine/src/temporal/if6b-stage.ts";
+import { stationaryPcOfOpening } from "../../packages/engine/src/pc-movement/derive.ts";
+import { issueStationaryTargetBasis } from "../../packages/engine/src/temporal/stationary-target-basis.ts";
 import { signedWorkshopLaneX } from "../support/b3-lane-x.ts";
 import {
   openWorkshop,
@@ -180,6 +191,7 @@ import {
 } from "../support/null-pc-advance.ts";
 import { BASIS, decide, observationCampaign } from "../support/observation.ts";
 import { openOrdinary } from "../support/locality.ts";
+import { PC_ID as ORIGINAL_PC_ID, originalSunsetCampaign } from "../support/original-pc-target.ts";
 
 const instrumentKey = gipInstrumentKey(INSTRUMENT_A);
 const writes = (key: string) => (group: CommitGroup) =>
@@ -2033,4 +2045,342 @@ describe("T-ACT2-R1 IF-6b stage credit: the signed disposable Workshop Lane X un
     },
     600_000,
   );
+});
+
+// -- The ordinary stationary route is rederived at the raw cut, never taken from a claim ----------------------------------------------
+// A raw caller can hand the coordinator any basis it likes (the trusted gateway is not the only route to the common gate). What the gate
+// admits as an ordinary stationary opening, or as an ordinary stage-free seal, is decided by the gate: the claim is the operative binding
+// among the group's reads; the exact key set, every pin's committed version and the stationary eligibility of the pinned facts are
+// rederived from the committed state. A group that does not read the binding claims nothing and keeps its own class's admission.
+describe("T-ACT2-R1 the raw ordinary stationary route is rederived at the raw cut", () => {
+  const rawOrdinary = (id: string, target: CanonicalTime) => ({
+    ...(pcTargetTransaction(id) as Record<string, unknown>),
+    continues: null,
+    requested: { target, condition: null },
+  });
+  type Pin = { key: string; version: number };
+  /** the trusted derivation's own basis for the present facts, edited into a claim the gateway would never make */
+  const claim = (s: PcMoveSeeded, id: string, edit: (pins: Pin[]) => Pin[] = (p) => p) => {
+    const live = deriveStationaryTargetBasis(s.campaign.store, id, PC);
+    if (!live) throw new Error("the fixture PC has no stationary custody to derive a basis from");
+    return issueStationaryTargetBasis({
+      pc_id: PC,
+      reads: edit(live.reads.map((r) => ({ ...r }))),
+      depends_on: live.depends_on,
+    });
+  };
+  const raw = (
+    s: { readonly campaign: { readonly store: CampaignStore } },
+    id: string,
+    target: CanonicalTime,
+    basis?: ReturnType<typeof claim>,
+  ) =>
+    new TemporalCoordinator(s.campaign.store, ownerProviders()).advance(
+      rawOrdinary(id, target) as never,
+      basis ? ({ stationaryBasis: basis } as never) : undefined,
+    );
+  const bindingOnly = (pins: Pin[]) => pins.filter((p) => p.key === PLAYER_CHARACTER_BINDING_KEY);
+  const without = (key: string) => (pins: Pin[]) => pins.filter((p) => p.key !== key);
+  const foreignPin = (pins: Pin[]) =>
+    pins.map((p) =>
+      p.key === pcMovementRequestKey(PC)
+        ? { ...p, key: pcMovementRequestKey("actor-not-the-pc") }
+        : p,
+    );
+  const duplicated = (pins: Pin[]) => [...pins, pins[1]!];
+  const instrumentVersion = (s: PcMoveSeeded) => s.campaign.store.getFact(instrumentKey)!.version;
+  const HELD_AT_EFFECT = "the stationary basis pinned by the opening is no longer exact";
+  const HELD_AT_SEAL = "the stationary basis carried by the seal is not exact and eligible";
+
+  it("refuses a raw claim whose proof is omitted or mismatched before any owned effect; the exact claim is held for the PC and seals, and a claim of nothing keeps the other class", async () => {
+    const dir = tempDir();
+    const s = track(await stationarySunsetPcCampaign(SUNSET_AT, "registered", dir));
+    const cases: readonly (readonly [string, (p: Pin[]) => Pin[]])[] = [
+      ["binding read alone: every other pin omitted", bindingOnly],
+      ["the PC's request pin omitted", without(pcMovementRequestKey(PC))],
+      ["a foreign key in the request pin's place", foreignPin],
+      ["a pin presented twice", duplicated],
+    ];
+    for (const [i, [label, edit]] of cases.entries()) {
+      const id = `tx-r1-raw-claim-${i}`;
+      const before = head(s);
+      const refused = await raw(s, id, atTime(300), claim(s, id, edit));
+      expect(refused, label).toMatchObject({ ok: false, error: { code: "CUSTODY_HELD" } });
+      expect(refused.ok ? "" : refused.error.message, label).toContain(HELD_AT_EFFECT);
+      // nothing but the bare opening was published: no owned effect, no seal, no custody
+      expect(custodyOf(s), label).toBeNull();
+      expect(instrumentVersion(s), label).toBe(1);
+      expect(sealOf(s, id), label).toBeUndefined();
+      expect(head(s).revision - before.revision, label).toBeLessThanOrEqual(1);
+    }
+    // the exact claim: the first owned effect holds the version FOR the PC
+    const id = "tx-r1-raw-claim-exact";
+    const restore = crashWhen(s, writes(temporalTransactionKey(id)));
+    try {
+      expect(await raw(s, id, atTime(300), claim(s, id))).toMatchObject({
+        ok: false,
+        error: { code: "UNKNOWN_OUTCOME" },
+      });
+    } finally {
+      restore();
+    }
+    expect(custodyOf(s)).toMatchObject({ transaction_id: id, stationary_pc: PC });
+    expect(instrumentVersion(s)).toBe(2);
+    // the same claim, re-presented, seals
+    expect(await raw(s, id, atTime(300), claim(s, id))).toMatchObject({ ok: true });
+    expect(custodyOf(s)).toBeNull();
+    expect(s.campaign.verify()).toEqual([]);
+  });
+
+  it("a raw opening that claims nothing is the other class: it holds the version without a PC exclusion", async () => {
+    const dir = tempDir();
+    const s = track(await stationarySunsetPcCampaign(SUNSET_AT, "registered", dir));
+    const id = "tx-r1-raw-no-claim";
+    const restore = crashWhen(s, writes(temporalTransactionKey(id)));
+    try {
+      expect(await raw(s, id, atTime(300))).toMatchObject({
+        ok: false,
+        error: { code: "UNKNOWN_OUTCOME" },
+      });
+    } finally {
+      restore();
+    }
+    expect(custodyOf(s)).toMatchObject({ transaction_id: id, stationary_pc: null });
+    expect(await raw(s, id, atTime(300))).toMatchObject({ ok: true });
+    expect(custodyOf(s)).toBeNull();
+  });
+
+  describe("pins that are exact but state a PC that is not stationary-eligible", () => {
+    const states: readonly (readonly [string, () => Promise<PcMoveSeeded>])[] = [
+      [
+        "willingness committed, nothing else begun",
+        async () => {
+          const s = track(await stationarySunsetPcCampaign(SUNSET_AT, "registered", tempDir()));
+          await must(commitMove(s, 1));
+          return s;
+        },
+      ],
+      [
+        "in transfer",
+        async () =>
+          track(
+            await relocatedCampaign(() =>
+              stationarySunsetPcCampaign(SUNSET_AT, "registered", tempDir()),
+            ),
+          ),
+      ],
+    ];
+    for (const [label, make] of states) {
+      it(`${label}: the gateway refuses it, and so does the raw cut, before any owned effect`, async () => {
+        const s = await make();
+        const before = head(s);
+        expect(await advancePcTarget(trustedPcTarget(s))).toEqual(JSON.parse(PC_TARGET_REFUSAL));
+        expect(head(s)).toEqual(before);
+        // the pins are the exact committed versions, so this is a claim the pin-exactness proof alone would have admitted
+        const id = "tx-r1-raw-ineligible";
+        const basis = claim(s, id);
+        expect(basis.reads.map((r) => r.key)).toContain(PLAYER_CHARACTER_BINDING_KEY);
+        const refused = await raw(s, id, atTime(300), basis);
+        expect(refused).toMatchObject({ ok: false, error: { code: "CUSTODY_HELD" } });
+        expect(refused.ok ? "" : refused.error.message).toContain(HELD_AT_EFFECT);
+        expect(custodyOf(s)).toBeNull();
+        expect(instrumentVersion(s)).toBe(1);
+        expect(sealOf(s, id)).toBeUndefined();
+        // the same PC's unrelated class is unaffected: the same request claiming nothing is admitted
+        expect(await raw(s, "tx-r1-raw-ineligible-other", atTime(300))).toMatchObject({ ok: true });
+      });
+    }
+
+    it("a handover settled at its committed destination with a retired transfer is eligible: the raw cut holds it for the PC, as the gateway does", async () => {
+      const dir = tempDir();
+      const s = track(
+        await relocatedCampaign(() => stationarySunsetPcCampaign(SUNSET_LATER, "registered", dir)),
+      );
+      await must(transferAdvance(trustedAdvance(s)));
+      expect(s.logistics.transfer(W, PC)?.value.state.status).toBe("RETIRED");
+      const id = PC_TARGET_TX;
+      const target = atTime(SUNSET_LATER.value + 100);
+      const restore = crashWhen(s, writes(temporalTransactionKey(id)));
+      try {
+        expect(await raw(s, id, target, claim(s, id))).toMatchObject({
+          ok: false,
+          error: { code: "UNKNOWN_OUTCOME" },
+        });
+      } finally {
+        restore();
+      }
+      expect(custodyOf(s)).toMatchObject({ transaction_id: id, stationary_pc: PC });
+      // the gateway, presented the very choice, agrees the PC is eligible and seals it exactly
+      expect(await advancePcTarget(trustedPcTarget(s, { target }))).toEqual(PC_TARGET_COMMITTED);
+      expect(custodyOf(s)).toBeNull();
+      expect(s.campaign.verify()).toEqual([]);
+    });
+  });
+
+  it("an ORIGINAL first-activation custody at its origin is eligible: the raw cut holds the clock version for its PC", async () => {
+    const s = await originalSunsetCampaign(SUNSET_MID);
+    try {
+      const id = "tx-r1-raw-original";
+      const live = deriveStationaryTargetBasis(s.campaign.store, id, ORIGINAL_PC_ID)!;
+      expect(stationaryPcOfOpening(live.reads, (k) => s.campaign.store.getFact(k))).toBe(
+        ORIGINAL_PC_ID,
+      );
+      const restore = crashWhen(
+        { campaign: s.campaign } as never,
+        writes(temporalTransactionKey(id)),
+      );
+      try {
+        expect(
+          await raw(
+            s,
+            id,
+            atTime(300),
+            issueStationaryTargetBasis({
+              pc_id: ORIGINAL_PC_ID,
+              reads: live.reads,
+              depends_on: live.depends_on,
+            }),
+          ),
+        ).toMatchObject({ ok: false, error: { code: "UNKNOWN_OUTCOME" } });
+      } finally {
+        restore();
+      }
+      expect(s.campaign.store.temporalCustody()).toMatchObject({
+        transaction_id: id,
+        stationary_pc: ORIGINAL_PC_ID,
+      });
+    } finally {
+      await s.campaign.close();
+    }
+  });
+
+  it("rederives exactly the gateway's eligibility across the whole movement lifecycle, from the pinned facts alone", async () => {
+    const s = track(await stationarySunsetPcCampaign(null, "no-sunset", tempDir()));
+    // what the raw cut would classify the PC as, for the pins the trusted derivation takes from the facts as they stand
+    const rawVerdict = () => {
+      const basis = deriveStationaryTargetBasis(s.campaign.store, "tx-r1-lifecycle", PC)!;
+      return stationaryPcOfOpening(basis.reads, (k) => s.campaign.store.getFact(k));
+    };
+    // what the gateway says of the same choice: a refusal writes nothing, an admission seals a stage-free advance
+    const gatewayAdmits = async (target: CanonicalTime) => {
+      const before = head(s);
+      const result = await advancePcTarget(
+        trustedPcTarget(s, {
+          target,
+          transaction: pcTargetTransaction(`tx-r1-life-${target.value}`),
+        }),
+      );
+      if (JSON.stringify(result) === PC_TARGET_REFUSAL) {
+        expect(head(s)).toEqual(before);
+        return false;
+      }
+      expect(result).toEqual(PC_TARGET_COMMITTED);
+      return true;
+    };
+    // origin, nothing begun: eligible
+    expect(rawVerdict()).toBe(PC);
+    expect(await gatewayAdmits(atTime(110))).toBe(true);
+    // willingness committed, nothing else: not eligible
+    await must(commitMove(s, 1));
+    expect(rawVerdict()).toBeNull();
+    expect(await gatewayAdmits(atTime(115))).toBe(false);
+    // request, Logistics commitment, dispatch and registration: in transfer, not eligible
+    await must(requestMove(s, 2));
+    await must(logisticsCommit(s, 3));
+    await must(logisticsDispatch(s, 4));
+    await registerPcTransfer(s, 5);
+    expect(rawVerdict()).toBeNull();
+    expect(await gatewayAdmits(atTime(120))).toBe(false);
+    // the destination is committed and the transfer's retirement is lost: World-State holds the PC, the transfer is not retired
+    const restore = crashWhen(s, isRetirementGroup);
+    try {
+      expect(await transferAdvance(trustedAdvance(s))).toEqual(ADVANCE_UNKNOWN);
+    } finally {
+      restore();
+    }
+    expect(s.logistics.transfer(W, PC)?.value.state.status).toBe("IN_TRANSFER");
+    expect(rawVerdict()).toBeNull();
+    expect(await gatewayAdmits(atTime(LOG_T_DELIVERY.value + 10))).toBe(false);
+    // the retirement completes: the single-leg movement is settled and the PC is eligible again
+    expect(await transferAdvance(trustedAdvance(s))).toEqual(ADVANCE_COMMITTED);
+    expect(s.logistics.transfer(W, PC)?.value.state.status).toBe("RETIRED");
+    expect(rawVerdict()).toBe(PC);
+    expect(await gatewayAdmits(atTime(LOG_T_DELIVERY.value + 20))).toBe(true);
+  });
+
+  describe("a stage-free ordinary scope has no opening: its one atomic seal carries and proves the same basis", () => {
+    const TARGET = atTime(120);
+    const noSunset = async () =>
+      track(await stationarySunsetPcCampaign(null, "no-sunset", tempDir()));
+
+    it("the gateway's stage-free seal carries the exact pins, holds nothing, and a raw claim of exact eligible pins is admitted the same way", async () => {
+      const s = await noSunset();
+      const basis = claim(s, PC_TARGET_TX);
+      expect(await advancePcTarget(trustedPcTarget(s, { target: TARGET }))).toEqual(
+        PC_TARGET_COMMITTED,
+      );
+      const seal = sealOf(s, PC_TARGET_TX)!;
+      const group = s.campaign.store.committedGroup(seal.provenance.intent_id)!;
+      // no durable opening exists for a stage-free scope; the seal itself pins the basis beside the clock
+      expect(
+        s.campaign.store.getFact(temporalTransactionAuthorityKey(PC_TARGET_TX)),
+      ).toBeUndefined();
+      expect(group.reads.filter((r) => r.key !== TEMPORAL_STATE_KEY)).toEqual(basis.reads);
+      expect(basis.depends_on.length).toBeGreaterThan(0);
+      for (const dependency of basis.depends_on) expect(group.depends_on).toContain(dependency);
+      expect(custodyOf(s)).toBeNull();
+
+      const s2 = await noSunset();
+      expect(
+        await raw(s2, "tx-r1-raw-free-exact", TARGET, claim(s2, "tx-r1-raw-free-exact")),
+      ).toMatchObject({
+        ok: true,
+      });
+      expect(custodyOf(s2)).toBeNull();
+      expect(s2.campaign.verify()).toEqual([]);
+    });
+
+    it("refuses a stage-free seal whose claim is omitted, mismatched, stale or exact-but-ineligible, write-free; a seal that claims nothing is the other class", async () => {
+      const s = await noSunset();
+      const clock = () => s.coordinator.state()!.value;
+      // an eligible, exact basis taken now goes stale when the PC commits to move before the seal
+      const stale = claim(s, "tx-r1-raw-free-stale");
+      await must(commitMove(s, 1));
+      const at0 = head(s);
+      const clock0 = clock();
+      const refusals: readonly (readonly [string, string, ReturnType<typeof claim>])[] = [
+        [
+          "omitted proof",
+          "tx-r1-raw-free-omitted",
+          claim(s, "tx-r1-raw-free-omitted", bindingOnly),
+        ],
+        [
+          "mismatched proof",
+          "tx-r1-raw-free-foreign",
+          claim(s, "tx-r1-raw-free-foreign", foreignPin),
+        ],
+        [
+          "exact pins of a PC that is no longer stationary",
+          "tx-r1-raw-free-ineligible",
+          claim(s, "tx-r1-raw-free-ineligible"),
+        ],
+      ];
+      for (const [label, id, basis] of refusals) {
+        const refused = await raw(s, id, TARGET, basis);
+        expect(refused, label).toMatchObject({ ok: false, error: { code: "CUSTODY_HELD" } });
+        expect(refused.ok ? "" : refused.error.message, label).toContain(HELD_AT_SEAL);
+        expect(head(s), label).toEqual(at0);
+        expect(sealOf(s, id), label).toBeUndefined();
+      }
+      // a stale pin never reaches custody at all: the structural read check refuses it first
+      const staleRefusal = await raw(s, "tx-r1-raw-free-stale", TARGET, stale);
+      expect(staleRefusal.ok).toBe(false);
+      expect(head(s)).toEqual(at0);
+      expect(clock()).toEqual(clock0);
+      // claiming nothing is the other class and keeps its own admission, whatever the PC is doing
+      expect(await raw(s, "tx-r1-raw-free-other", TARGET)).toMatchObject({ ok: true });
+      expect(clock().canonical_time).toEqual(TARGET);
+      expect(s.campaign.verify()).toEqual([]);
+    });
+  });
 });

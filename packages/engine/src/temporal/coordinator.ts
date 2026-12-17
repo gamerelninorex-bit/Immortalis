@@ -1533,11 +1533,15 @@ export class TemporalCoordinator {
         reads: [
           { key: TEMPORAL_STATE_KEY, version: stateTyped.fact.version },
           ...(auth ? [{ key: auth.key, version: auth.version }] : []),
+          // T-ACT2-R1: a stage-free ordinary stationary scope opens nothing durable, so its one atomic seal carries the exact basis its bound PC
+          // was judged stationary from, adjoining the clock prerequisite exactly as the opening does for a stage-bearing scope
+          ...(auth ? [] : (ctx.options.stationaryBasis?.reads ?? [])),
         ],
         depends_on: [
           stateTyped.fact.provenance.group_id,
           ...(auth ? [auth.provenance.group_id] : []),
           ...ctx.stages.map((s) => s.group_id),
+          ...(auth ? [] : (ctx.options.stationaryBasis?.depends_on ?? [])),
         ],
       },
     );
