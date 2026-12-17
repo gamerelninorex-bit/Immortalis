@@ -82,15 +82,18 @@ describe("T-ACT2-R1 scope: the exact path set and change kind against the exact 
     // every changed path has a predecessor at the base (a byte-identical read would otherwise be vacuous), and no declared new path has one
     for (const p of [...T_ACT2_R1_CHANGED_SOURCE_PATHS, ...T_ACT2_R1_RETAINED_TEST_PATHS])
       expect(atBase(p).length, p).toBeGreaterThan(0);
-    // the tool exception is one exact path: a neighbouring tool, or the same tool added rather than modified, is told apart
-    expect(sameSet([...actual, "M tools/h07-compare.ts"], expectedKinds())).toEqual([
-      "unexpected M tools/h07-compare.ts",
-    ]);
+    // the tool exceptions are two exact paths: a neighbouring tool, or either tool added or deleted rather than modified, is told apart
     expect(sameSet([...actual, "M tools/h07-benchmark.sh"], expectedKinds())).toEqual([
       "unexpected M tools/h07-benchmark.sh",
     ]);
-    expect(T_ACT2_R1_TOOL_PATHS).toEqual(["tools/h07-benchmark.ts"]);
-    expect(toolExceptions()).toEqual(["M tools/h07-benchmark.ts"]);
+    expect(sameSet([...actual, "A tools/h07-compare.ts"], expectedKinds())).toEqual([
+      "unexpected A tools/h07-compare.ts",
+    ]);
+    expect(sameSet([...actual, "D tools/h07-benchmark.ts"], expectedKinds())).toEqual([
+      "unexpected D tools/h07-benchmark.ts",
+    ]);
+    expect(T_ACT2_R1_TOOL_PATHS).toEqual(["tools/h07-benchmark.ts", "tools/h07-compare.ts"]);
+    expect(toolExceptions()).toEqual(["M tools/h07-benchmark.ts", "M tools/h07-compare.ts"]);
     for (const p of [...T_ACT2_R1_NEW_SOURCE_PATHS, ...T_ACT2_R1_NEW_TEST_PATHS])
       expect(() => atBase(p), p).toThrow();
   });
@@ -98,13 +101,14 @@ describe("T-ACT2-R1 scope: the exact path set and change kind against the exact 
   it("touches no workflow, dependency, host, application or specification file, and edits no frozen predecessor surface", () => {
     const forbidden =
       /^(apps\/|\.github\/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig|Dockerfile|deploy|infra\/|\.nvmrc$|spec\/|tools\/|packages\/(host|server|cli|shell)[^/]*\/)/;
-    // the one exception is the exact tool path and kind declared above: every other `tools/` path (and that path added) stays forbidden
+    // the exceptions are the exact tool paths and kind declared above: every other `tools/` path (and those paths added or deleted) stays forbidden
     for (const l of changeKinds())
       expect(forbidden.test(l.slice(2)) && !toolExceptions().includes(l), l).toBe(false);
     for (const l of [
-      "M tools/h07-compare.ts",
       "M tools/h07-benchmark.sh",
       "A tools/h07-benchmark.ts",
+      "A tools/h07-compare.ts",
+      "D tools/h07-compare.ts",
     ])
       expect(forbidden.test(l.slice(2)) && !toolExceptions().includes(l), l).toBe(true);
     // the stored transaction and CommitGroup schemas, the canonical owner registry, the history-index node format and the Health guard

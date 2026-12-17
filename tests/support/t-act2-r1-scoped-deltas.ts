@@ -27,14 +27,18 @@ export const r1CheckpointId = (admissionCheckpointId: string): string =>
   `${admissionCheckpointId}${T_ACT2_R1_CHECKPOINT_SEGMENT}`;
 
 /**
- * The one tool the construction edits: the H-07 benchmark harness, for its stale seed journal-entry expectation only (Sovereign-authorized
- * through BLUE Super's PR205 directive 7797965425). This is an exact path and change-kind exception, not an exemption of `tools/`: every
- * other tools path stays forbidden by the scope guard.
+ * The two tools the construction edits, each an exact path and change-kind exception, not an exemption of `tools/`: the H-07 benchmark
+ * harness, for its stale seed journal-entry expectation and its stale fixed-action read expectation (Sovereign-authorized through BLUE
+ * Super's PR205 directives 7797965425 and 7799718373), and the H-07 comparator, for the archived-versus-current premises that no longer
+ * hold (BLUE Super's PR205 ruling A, 7802477229). Every other tools path, the shell harness included, stays forbidden by the scope guard.
  */
-export const T_ACT2_R1_TOOL_PATHS: readonly string[] = ["tools/h07-benchmark.ts"];
+export const T_ACT2_R1_TOOL_PATHS: readonly string[] = [
+  "tools/h07-benchmark.ts",
+  "tools/h07-compare.ts",
+];
 
 /**
- * The pre-existing production paths the construction edits, then the one authorized tool: every earlier slice guard that polices the
+ * The pre-existing production paths the construction edits, then the two authorized tools: every earlier slice guard that polices the
  * cumulative change set outside `packages/` already spreads this list, so the exact tool path is accounted for once, where they look.
  */
 export const T_ACT2_R1_CHANGED_SOURCE_PATHS: readonly string[] = [
