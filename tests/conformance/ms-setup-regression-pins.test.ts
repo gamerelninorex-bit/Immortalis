@@ -61,6 +61,7 @@ const unchanged: Record<string, string> = {
 };
 import { WAIT_4B2D_NEW_PATHS } from "../support/wait-4b2d-scoped-deltas.ts";
 import { P5_A_NEW_SOURCE_PATHS } from "../support/p5-a-scoped-deltas.ts";
+import { T_ACT2_R1_NEW_SOURCE_PATHS_PLAIN } from "../support/t-act2-r1-scoped-deltas.ts";
 describe("restored M-S composition and unchanged sibling regression pins", () => {
   it("covers every temporal/commit file and both R1 integration files without a coverage hole", () => {
     const actual = ["packages/engine/src/temporal", "packages/engine/src/commit"]
@@ -179,6 +180,13 @@ describe("restored M-S composition and unchanged sibling regression pins", () =>
         // P5 Package A added one NEW file to commit/ (the mandatory campaign-binding perimeter): a recorded path of that slice
         // (tests/support/p5-a-scoped-deltas.ts), policed by its own custody and static-boundary guards, so the coverage has no hole
         ...P5_A_NEW_SOURCE_PATHS.filter((p) => p.startsWith("packages/engine/src/commit/")),
+        // T-ACT2-R1 added two NEW files to temporal/ (the ordered custody record and the stationary target basis): recorded paths of that slice
+        // (tests/support/t-act2-r1-scoped-deltas.ts), policed by its own scope, schema and history suites, so the coverage has no hole
+        ...T_ACT2_R1_NEW_SOURCE_PATHS_PLAIN.filter(
+          (p) =>
+            p.startsWith("packages/engine/src/temporal/") ||
+            p.startsWith("packages/engine/src/commit/"),
+        ),
       ].sort(),
     ).toEqual(actual);
   });

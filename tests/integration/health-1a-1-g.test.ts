@@ -1,3 +1,4 @@
+import { r1CheckpointId } from "../support/t-act2-r1-scoped-deltas.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -246,7 +247,7 @@ it("R4-G3 upgrades an earlier policy, then reuses its matched seed and strictly 
   await audited.close();
   expect(manifestOf(auditDir).head.checkpoint.revision).toBe(head.revision);
   expect(manifestOf(auditDir).head.checkpoint.verification_policy).toBe(
-    FIXTURE_ADMISSION.checkpointVerifierId,
+    r1CheckpointId(FIXTURE_ADMISSION.checkpointVerifierId!),
   );
   const upgrade = await openCounting(rig.dir);
   const upgraded = mustResult(upgrade.opened);
@@ -269,7 +270,7 @@ it("R4-G3 upgrades an earlier policy, then reuses its matched seed and strictly 
   expect(initialized).toEqual([
     expect.objectContaining({
       verifiedCheckpoint: true,
-      checkpointVerifierId: FIXTURE_ADMISSION.checkpointVerifierId,
+      checkpointVerifierId: r1CheckpointId(FIXTURE_ADMISSION.checkpointVerifierId!),
       prefix: {
         campaignId: head.campaign_id,
         revision: head.revision,

@@ -178,6 +178,8 @@ describe("the module composes the existing kernel and shipped owner providers on
       "StageProviderRegistry",
       "TemporalCoordinator",
       "canonicalEqual",
+      // T-ACT2-R1: the one shared, PURE stationary-target derivation (the same one the owner admission uses; nothing else is added)
+      "deriveStationaryTargetBasis",
       "economyRealizationProvider",
       "epistemicPacketProvider",
       "gipSunsetExpiryProvider",

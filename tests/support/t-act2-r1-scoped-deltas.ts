@@ -16,6 +16,16 @@ export const T_ACT2_R1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/$
 export const T_ACT2_R1_PREDECESSOR_CATALOGUE =
   "99585fc0ed80dac23f33efd9640c26583a1c45e654cd551c14b615355b6b9311";
 
+/**
+ * The checkpoint verifier segment of an R1 (custody-policy) package, stated here from the brief and NOT imported from the engine, so a test
+ * that compares a package's recorded policy with it is judging the engine's effective verifier selection, not repeating it. The effective
+ * identity of a custody-policy package is the admission's own checkpoint identity plus this segment; every other package keeps the
+ * admission's identity unchanged.
+ */
+export const T_ACT2_R1_CHECKPOINT_SEGMENT = "+T-ACT2-R1-CUSTODY-CHECKPOINT-V1";
+export const r1CheckpointId = (admissionCheckpointId: string): string =>
+  `${admissionCheckpointId}${T_ACT2_R1_CHECKPOINT_SEGMENT}`;
+
 /** The pre-existing production paths the construction edits. */
 export const T_ACT2_R1_CHANGED_SOURCE_PATHS: readonly string[] = [
   "packages/contracts/src/campaign-package.ts",
@@ -67,6 +77,7 @@ export const T_ACT2_R1_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/h07-source-boundaries.test.ts",
   "tests/conformance/health-g-source.test.ts",
   "tests/conformance/historical-pin-provenance-conformance.test.ts",
+  "tests/conformance/ms-setup-regression-pins.test.ts",
   "tests/conformance/p5-a-source.test.ts",
   "tests/conformance/p5-b1-source.test.ts",
   "tests/conformance/p5-s0-source.test.ts",
@@ -78,12 +89,21 @@ export const T_ACT2_R1_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/p5-s6-source.test.ts",
   "tests/conformance/protocol-pc-corridor-relocation-conformance.test.ts",
   "tests/conformance/protocol-pc-relocation-conformance.test.ts",
+  "tests/conformance/protocol-pc-target-advance-conformance.test.ts",
   "tests/conformance/set-1-strict-s1-source.test.ts",
   "tests/conformance/set-1-strict-s2-source.test.ts",
   "tests/conformance/set-1-strict-s3-source.test.ts",
+  "tests/conformance/temporal-conformance.test.ts",
+  "tests/integration/b2-support.ts",
+  "tests/integration/clock-origin-identity.test.ts",
+  "tests/integration/f014b-checkpoint-identity.test.ts",
+  "tests/integration/health-1a-1-g.test.ts",
   "tests/integration/p5-s0-inert-possession.test.ts",
   "tests/integration/p5-s1-inert-release.test.ts",
   "tests/integration/p5-s2-inert-occupancy.test.ts",
+  "tests/integration/pc-standing-ledger-policy.test.ts",
+  "tests/integration/population-stage-authority.test.ts",
+  "tests/integration/wait-4b2e-reopen-cost-discrimination.test.ts",
   "tests/support/act-1a1-predecessor.ts",
   "tests/support/act-civic-p0-scoped-deltas.ts",
   "tests/support/present-day-identities.ts",

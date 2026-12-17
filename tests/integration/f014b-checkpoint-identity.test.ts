@@ -5,6 +5,7 @@
 // Lane X journals have 45 to 51 entries, so the checkpoint on them is the genesis one and cannot show a bypass. Pristine main cannot lengthen a Lane X lineage
 // (its extension wrapper drops the IF-6b runtime, so the seal is refused). The long journals below are therefore built by THIS build and stamped with the
 // PRE-REPAIR cache identity (the recorded identity, i.e. `checkpointVerifierId` removed); they are constructed, not genuine pre-repair journals.
+import { r1CheckpointId } from "../support/t-act2-r1-scoped-deltas.ts";
 import { ACT_1A1_CHECKPOINT_SUFFIX } from "../support/act-1a1-predecessor.ts";
 import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../../packages/engine/src/temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-possession.ts";
@@ -244,7 +245,7 @@ describe("checkpoint reuse is keyed on the verifier version, not on the recorded
     if (!first.ok) return;
     expect(spy1.counter.calls).toBe(f.head.revision);
     await first.value.close();
-    expect(manifestPolicy(dir)).toBe(h2.admission.checkpointVerifierId);
+    expect(manifestPolicy(dir)).toBe(r1CheckpointId(h2.admission.checkpointVerifierId!));
     const spy2 = counting(h2.admission);
     const second = await CanonicalCampaign.open(dir, {
       testkitFixtureAdmission: spy2.admission,

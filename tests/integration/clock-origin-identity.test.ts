@@ -6,6 +6,7 @@
 // `+POPULATION-STAGE-AUTHORITY-V2`; the production, MS, fixture, legacy and extension identities all change through the one base.
 //
 // A0-T15. (A0-T16, the legacy controls, is clock-origin-controls.test.ts.)
+import { r1CheckpointId } from "../support/t-act2-r1-scoped-deltas.ts";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -141,7 +142,7 @@ describe("A0-T15: the identity transition", () => {
     expect(c.verify()).toEqual([]);
     await c.close();
     // the successor evidence names the new identity, so the NEXT open trusts it again
-    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(current);
+    expect(manifestOf(dir).head.checkpoint.verification_policy).toBe(r1CheckpointId(current));
     const again = await countReplays(() =>
       CanonicalCampaign.open(dir, { testkitFixtureAdmission: fixtureCanonicalAdmission }),
     );
