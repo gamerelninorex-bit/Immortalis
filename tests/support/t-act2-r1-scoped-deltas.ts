@@ -26,7 +26,17 @@ export const T_ACT2_R1_CHECKPOINT_SEGMENT = "+T-ACT2-R1-CUSTODY-CHECKPOINT-V1";
 export const r1CheckpointId = (admissionCheckpointId: string): string =>
   `${admissionCheckpointId}${T_ACT2_R1_CHECKPOINT_SEGMENT}`;
 
-/** The pre-existing production paths the construction edits. */
+/**
+ * The one tool the construction edits: the H-07 benchmark harness, for its stale seed journal-entry expectation only (Sovereign-authorized
+ * through BLUE Super's PR205 directive 7797965425). This is an exact path and change-kind exception, not an exemption of `tools/`: every
+ * other tools path stays forbidden by the scope guard.
+ */
+export const T_ACT2_R1_TOOL_PATHS: readonly string[] = ["tools/h07-benchmark.ts"];
+
+/**
+ * The pre-existing production paths the construction edits, then the one authorized tool: every earlier slice guard that polices the
+ * cumulative change set outside `packages/` already spreads this list, so the exact tool path is accounted for once, where they look.
+ */
 export const T_ACT2_R1_CHANGED_SOURCE_PATHS: readonly string[] = [
   "packages/contracts/src/campaign-package.ts",
   "packages/engine/src/commit/campaign-core.ts",
@@ -44,6 +54,7 @@ export const T_ACT2_R1_CHANGED_SOURCE_PATHS: readonly string[] = [
   "packages/engine/src/temporal/if6b-stage.ts",
   "packages/operator/src/commands.ts",
   "packages/protocol/src/active-pc-target-advance.ts",
+  ...T_ACT2_R1_TOOL_PATHS,
 ];
 
 /** The production paths the construction adds, apart from the regenerated catalogue manifest. */
@@ -63,20 +74,9 @@ export const T_ACT2_R1_APPS_PACKAGES_PATHS: readonly string[] = T_ACT2_R1_SOURCE
   (path) => path.startsWith("apps/") || path.startsWith("packages/"),
 );
 
-/**
- * The one tool the construction edits: the H-07 benchmark harness, for its stale seed journal-entry expectation only (Sovereign-authorized
- * through BLUE Super's PR205 directive 7797965425). This is an exact path and change-kind exception, not an exemption of `tools/`: every
- * other tools path stays forbidden by the scope guard.
- */
-export const T_ACT2_R1_TOOL_PATHS: readonly string[] = ["tools/h07-benchmark.ts"];
-
-/**
- * The paths the construction edits outside every scope root, named here for the earlier slice guards that enumerate the cumulative change
- * set: the one document (Recovery and Residuals) and the one authorized tool above, each modified and neither added.
- */
+/** The one document the construction edits (Recovery and Residuals): outside every scope root, so named here. */
 export const T_ACT2_R1_DOCUMENT_PATHS: readonly string[] = [
   "docs/protocol-active-pc-target-advance-foundation.md",
-  ...T_ACT2_R1_TOOL_PATHS,
 ];
 
 /** Existing tests, test supports and fixtures the construction edits: each is a declared successor treatment of one historical comparison. */

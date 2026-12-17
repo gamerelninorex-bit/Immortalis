@@ -80,11 +80,7 @@ describe("T-ACT2-R1 scope: the exact path set and change kind against the exact 
     );
     expect(sameSet(asAdded, expectedKinds())).not.toEqual([]);
     // every changed path has a predecessor at the base (a byte-identical read would otherwise be vacuous), and no declared new path has one
-    for (const p of [
-      ...T_ACT2_R1_CHANGED_SOURCE_PATHS,
-      ...T_ACT2_R1_RETAINED_TEST_PATHS,
-      ...T_ACT2_R1_TOOL_PATHS,
-    ])
+    for (const p of [...T_ACT2_R1_CHANGED_SOURCE_PATHS, ...T_ACT2_R1_RETAINED_TEST_PATHS])
       expect(atBase(p).length, p).toBeGreaterThan(0);
     // the tool exception is one exact path: a neighbouring tool, or the same tool added rather than modified, is told apart
     expect(sameSet([...actual, "M tools/h07-compare.ts"], expectedKinds())).toEqual([
