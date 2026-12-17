@@ -1,7 +1,13 @@
 import {
+  beforeTActA1Over,
+  T_ACT2_A1_CATALOGUE,
+  T_ACT2_A1_MANIFEST,
+  T_ACT2_A1_SOURCE_PATHS,
+  T_ACT2_A1_TEST_PATHS,
+} from "../support/t-act2-a1-scoped-deltas.ts";
+import {
   T_ACT2_R1_SOURCE_PATHS,
   T_ACT2_R1_TEST_PATHS,
-  T_ACT2_R1_CATALOGUE,
   T_ACT2_R1_MANIFEST,
 } from "../support/t-act2-r1-scoped-deltas.ts";
 import {
@@ -476,6 +482,7 @@ describe("P5 Package A scoped source custody", () => {
           ...SET_1_RELAY_SOURCE_PATHS,
           ...CIVIC_P0_SOURCE_PATHS,
           ...T_ACT2_R1_SOURCE_PATHS,
+          ...T_ACT2_A1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -523,6 +530,7 @@ describe("P5 Package A scoped source custody", () => {
           ...SET_1_RELAY_TEST_PATHS,
           ...CIVIC_P0_TEST_PATHS,
           ...T_ACT2_R1_TEST_PATHS,
+          ...T_ACT2_A1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -632,7 +640,9 @@ describe("P5 Package A scoped source custody", () => {
       "packages/contracts/src/pc-collection.ts",
       "packages/contracts/src/temporal.ts",
     ])
-      expect(beforeSet1Relay(file), file).toEqual(git("show", `${P5_A_BASE}:${file}`));
+      expect(beforeTActA1Over(beforeSet1Relay)(file), file).toEqual(
+        git("show", `${P5_A_BASE}:${file}`),
+      );
   });
 
   it("edits the shared files only at their declared seams: each is an additive, named insertion and no existing line is removed or reworded", () => {
@@ -687,11 +697,12 @@ describe("P5 Package A scoped source custody", () => {
         SET_1_RELAY_MANIFEST,
         CIVIC_P0_MANIFEST,
         T_ACT2_R1_MANIFEST,
+        T_ACT2_A1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_A_PREVIOUS_CATALOGUE}.json`);
     // Package A's rotation is current here until the later Package B1's (tests/support/p5-b1-scoped-deltas.ts), which retains it
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_R1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_A_CATALOGUE);
   });
 });

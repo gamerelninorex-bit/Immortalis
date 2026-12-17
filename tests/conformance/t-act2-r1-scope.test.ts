@@ -1,11 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   GM_WAIT_CATALOGUE_CURRENT_SHA256,
   GM_WAIT_CATALOGUE_RETAINED_SHA256,
 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import {
+  T_ACT2_A1_BASE,
+  T_ACT2_A1_CATALOGUE,
+  T_ACT2_A1_CHANGED_SOURCE_PATHS,
+  T_ACT2_A1_RETAINED_TEST_PATHS,
+} from "../support/t-act2-a1-scoped-deltas.ts";
 import {
   T_ACT2_R1_BASE,
   T_ACT2_R1_CATALOGUE,
@@ -35,17 +41,25 @@ const lines = (text: string) => text.split("\n").filter(Boolean);
 const MANIFESTS = "packages/engine/gm-wait-catalogue/manifests";
 
 /**
- * Every path that differs from the exact base, tracked or not, with its change kind. File modes are ignored (`core.fileMode=false`, as the
- * other scope guards do): `pnpm install` marks the operator `*-bin.ts` shims executable in a work tree, which is a mode change and not a
- * change of this construction.
+ * Every path T-ACT2-R1 changed, with its change kind: the committed delta from its exact base to the main that accepted it (the exact base
+ * of the next construction, T-ACT2-A1-R, whose own delta tests/conformance/t-act2-a1-scope.test.ts polices against the work tree and whose
+ * paths are therefore never counted here). The R1 delta is history; it is read from the two commits, never from a work tree that a later
+ * construction edits. File modes are ignored (`core.fileMode=false`, as the other scope guards do).
  */
 const changeKinds = (): string[] =>
-  [
-    ...lines(
-      git("-c", "core.fileMode=false", "diff", "--name-status", "--no-renames", T_ACT2_R1_BASE),
-    ).map((l) => l.replace(/\t/, " ")),
-    ...lines(git("ls-files", "--others", "--exclude-standard")).map((p) => `A ${p}`),
-  ].sort();
+  lines(
+    git(
+      "-c",
+      "core.fileMode=false",
+      "diff",
+      "--name-status",
+      "--no-renames",
+      T_ACT2_R1_BASE,
+      T_ACT2_A1_BASE,
+    ),
+  )
+    .map((l) => l.replace(/\t/, " "))
+    .sort();
 
 const expectedKinds = (): string[] =>
   [
@@ -125,9 +139,46 @@ describe("T-ACT2-R1 scope: the exact path set and change kind against the exact 
   });
 });
 
+describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delta", () => {
+  /** The paths a later construction (T-ACT2-A1-R) declares it edits again, each policed by that construction's own scope guard. */
+  const editedLater = (): Set<string> =>
+    new Set([...T_ACT2_A1_CHANGED_SOURCE_PATHS, ...T_ACT2_A1_RETAINED_TEST_PATHS]);
+  const owned = (): string[] => [
+    ...T_ACT2_R1_CHANGED_SOURCE_PATHS,
+    ...T_ACT2_R1_NEW_SOURCE_PATHS,
+    ...T_ACT2_R1_RETAINED_TEST_PATHS,
+    ...T_ACT2_R1_NEW_TEST_PATHS,
+    ...T_ACT2_R1_DOCUMENT_PATHS,
+  ];
+  const atNext = (path: string) =>
+    execFileSync("git", ["show", `${T_ACT2_A1_BASE}:${path}`], { maxBuffer: 1 << 28 });
+
+  it("leaves every path this construction owns byte-identical in the work tree to the main that accepted it, except the exact paths a later construction declares", () => {
+    const later = editedLater();
+    for (const p of owned().filter((q) => !later.has(q)))
+      expect(readFileSync(p).equals(atNext(p)), p).toBe(true);
+  });
+
+  it("is falsifiable: an owned path that is not declared later is compared, and one that is declared later is the only one exempt", () => {
+    const later = editedLater();
+    expect(owned().filter((p) => !later.has(p)).length).toBeGreaterThan(0);
+    expect(owned().filter((p) => !later.has(p))).toContain(
+      "packages/engine/src/temporal/effect-custody.ts",
+    );
+    expect(owned().filter((p) => later.has(p))).toContain(
+      "packages/engine/src/gm-wait-catalogue-current.ts",
+    );
+    expect(later.has("packages/engine/src/temporal/effect-custody.ts")).toBe(false);
+    expect(later.has("tests/conformance/t-act2-r1-scope.test.ts")).toBe(true);
+  });
+});
+
 describe("T-ACT2-R1 scope: the generated catalogue", () => {
   it("adds exactly one manifest, retains every earlier manifest byte-for-byte and keeps the predecessor digest", () => {
-    const now = readdirSync(MANIFESTS).sort();
+    // the manifests as the accepted main that merged this construction held them (a later construction's own manifest is policed by its scope)
+    const now = lines(git("ls-tree", "--name-only", T_ACT2_A1_BASE, `${MANIFESTS}/`))
+      .map((p) => p.slice(MANIFESTS.length + 1))
+      .sort();
     const base = lines(git("ls-tree", "--name-only", T_ACT2_R1_BASE, `${MANIFESTS}/`))
       .map((p) => p.slice(MANIFESTS.length + 1))
       .sort();
@@ -143,7 +194,8 @@ describe("T-ACT2-R1 scope: the generated catalogue", () => {
   });
 
   it("points the current catalogue at the generated digest and retains the predecessor among the archived manifests", () => {
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_R1_CATALOGUE);
+    // the current pointer is the later construction's (T-ACT2-A1-R, policed by its own scope); this construction's digest stays retained
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_CATALOGUE);
     // the manifest's own name is the digest of its bytes' canonical form: a renamed or edited manifest is told apart

@@ -40,3 +40,7 @@ tests/fixtures/wait-4b2a-predecessor/**/*.json
 
 # P5 Package A source custody: the files ARE the hashed bytes (custody is by length and SHA-256): never reformat.
 tests/fixtures/p5-source-custody/*.json
+
+# T-ACT2-A1-R: the frozen historical away-closure package manifest. The file IS the hashed bytes (custody is by SHA-256): never reformat.
+# One exact file, no wider pattern: the package's other files are already formatter-clean.
+tests/fixtures/t-act2-a1-away-closure/manifest.json

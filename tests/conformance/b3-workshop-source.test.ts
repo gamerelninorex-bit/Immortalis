@@ -1,3 +1,4 @@
+import { T_ACT2_A1_SOURCE_PATHS } from "../support/t-act2-a1-scoped-deltas.ts";
 import {
   ACT_1A1_BASE_CATALOGUE,
   ACT_1A1_INTEGRATION_BASE,
@@ -171,7 +172,15 @@ describe("B3 catalogue and historical source custody", () => {
       ]),
     ].sort();
     expect(actual).toEqual(
-      [...new Set([...B3_PACKAGE_PATHS, ...B3_NON_PACKAGE_PATHS, ...ACT_1A1_SOURCE_PATHS])].sort(),
+      [
+        ...new Set([
+          ...B3_PACKAGE_PATHS,
+          ...B3_NON_PACKAGE_PATHS,
+          ...ACT_1A1_SOURCE_PATHS,
+          // T-ACT2-A1-R's exact paths (tests/support/t-act2-a1-scoped-deltas.ts), policed live against its base by t-act2-a1-scope.test.ts
+          ...T_ACT2_A1_SOURCE_PATHS,
+        ]),
+      ].sort(),
     );
     const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
     for (const [path, pin] of Object.entries(B3_SHARED_DELTAS)) {

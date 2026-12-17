@@ -1,7 +1,13 @@
 import {
+  beforeTActA1Over,
+  T_ACT2_A1_CATALOGUE,
+  T_ACT2_A1_MANIFEST,
+  T_ACT2_A1_SOURCE_PATHS,
+  T_ACT2_A1_TEST_PATHS,
+} from "../support/t-act2-a1-scoped-deltas.ts";
+import {
   T_ACT2_R1_SOURCE_PATHS,
   T_ACT2_R1_TEST_PATHS,
-  T_ACT2_R1_CATALOGUE,
   T_ACT2_R1_MANIFEST,
 } from "../support/t-act2-r1-scoped-deltas.ts";
 import {
@@ -307,6 +313,7 @@ describe("P5 S6 scoped source custody", () => {
           ...SET_1_RELAY_SOURCE_PATHS,
           ...CIVIC_P0_SOURCE_PATHS,
           ...T_ACT2_R1_SOURCE_PATHS,
+          ...T_ACT2_A1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -333,6 +340,7 @@ describe("P5 S6 scoped source custody", () => {
           ...SET_1_RELAY_TEST_PATHS,
           ...CIVIC_P0_TEST_PATHS,
           ...T_ACT2_R1_TEST_PATHS,
+          ...T_ACT2_A1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -394,7 +402,9 @@ describe("P5 S6 scoped source custody", () => {
       "packages/engine/src/owners/pickup-release.ts",
       "packages/engine/src/owners/pickup-occupancy.ts",
     ])
-      expect(beforeSet1RelayOrP5B1(file), file).toEqual(git("show", `${P5_S6_BASE}:${file}`));
+      expect(beforeTActA1Over(beforeSet1RelayOrP5B1)(file), file).toEqual(
+        git("show", `${P5_S6_BASE}:${file}`),
+      );
   });
 
   it("rotates the census once: every manifest the base retained is byte-identical, and both declared rotations are retained", () => {
@@ -416,10 +426,11 @@ describe("P5 S6 scoped source custody", () => {
         SET_1_RELAY_MANIFEST,
         CIVIC_P0_MANIFEST,
         T_ACT2_R1_MANIFEST,
+        T_ACT2_A1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S6_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_R1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
   });
 });
 
