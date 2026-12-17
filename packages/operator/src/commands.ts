@@ -633,9 +633,7 @@ const provenClosedWithoutEffect = (
   const id = choice.transaction.transaction_id;
   if (custody === undefined || custody?.transaction_id === id) return false;
   if (campaign.store.getFact(temporalTransactionKey(id)) !== undefined) return false;
-  const standing =
-    choice.kind === "ADVANCE" ? advanceStanding(campaign, choice) : canonStanding(campaign, choice);
-  if (standing !== "PARTIAL") return false;
+  if (canonStanding(campaign, choice) !== "PARTIAL") return false;
   const opened = campaign.store.getFact(temporalTransactionAuthorityKey(id));
   const opening = opened ? campaign.store.committedGroup(opened.provenance.intent_id) : null;
   if (!opening) return false;
@@ -658,77 +656,6 @@ const provenClosedWithoutEffect = (
       return !pinsBinding && reads.length === 1;
   }
 };
-
-/**
- * How canon stands toward the ONE retained progression choice, in the same four terms as `canonStanding`, but for the condition-only
- * request the gateway builds: no target, `STOP_AFTER_BOUNDARY` at the immutable Logistics object and boundary DERIVED FROM THE RETAINED
- * PC's movement request (never read from a record that may be someone else's), and either the initial branch or the held lineage of
- * exactly that request (a committed transaction that requested the same condition and stopped with unresolved dependents).
- */
-function advanceStanding(campaign: CanonicalCampaign, choice: AdvanceIntent): CanonStanding {
-  const t = choice.transaction;
-  const requestId = pcMovementRequestId(choice.pc_id);
-  const requested = {
-    target: null,
-    condition: {
-      kind: "STOP_AFTER_BOUNDARY",
-      object_id: logisticsObjectId(requestId),
-      boundary_id: logisticsBoundaryId(requestId),
-    },
-  };
-  const material = {
-    transaction_id: t.transaction_id,
-    cause: t.cause,
-    trigger: t.trigger,
-    requested,
-    context: t.context,
-  };
-  const same = (record: object): boolean =>
-    Object.entries(material).every(([k, v]) =>
-      canonicalEqual((record as Record<string, unknown>)[k], v),
-    );
-  const lineage = (continues: unknown): boolean => {
-    if (continues === null) return true;
-    if (typeof continues !== "string") return false;
-    const from = campaign.store.getFact(temporalTransactionKey(continues));
-    const prior = from ? ResolutionTransactionSchema.safeParse(from.value) : undefined;
-    return (
-      prior?.success === true &&
-      canonicalEqual(prior.data.requested, requested) &&
-      prior.data.outcome.unresolved_dependents.length > 0
-    );
-  };
-  const opened = campaign.store.getFact(temporalTransactionAuthorityKey(t.transaction_id));
-  const sealed = campaign.store.getFact(temporalTransactionKey(t.transaction_id));
-  let authorityMatches = false;
-  if (opened) {
-    const parsed = TransactionAuthoritySchema.safeParse(opened.value);
-    if (
-      !parsed.success ||
-      !same(parsed.data) ||
-      !canonicalEqual(parsed.data.publication, t.publication) ||
-      !lineage(parsed.data.continues)
-    )
-      return "DIFFERS";
-    authorityMatches = true;
-  }
-  if (sealed) {
-    const parsed = ResolutionTransactionSchema.safeParse(sealed.value);
-    if (
-      !parsed.success ||
-      !same(parsed.data) ||
-      !lineage(parsed.data.continues) ||
-      (parsed.data.engaged.length > 0 && !authorityMatches)
-    )
-      return "DIFFERS";
-    if (opened) {
-      const parsedOpened = TransactionAuthoritySchema.safeParse(opened.value);
-      if (!parsedOpened.success || parsedOpened.data.continues !== parsed.data.continues)
-        return "DIFFERS";
-    }
-  }
-  return sealed ? "SEALED" : opened ? "PARTIAL" : "NONE";
-}
 
 /**
  * How canon stands toward ONE retained NULL-PC choice, judged from the kernel's own records under the choice's transaction
@@ -756,16 +683,34 @@ const isInitialChoice = (
 ): choice is NullAdvanceIntent | PcTargetAdvanceIntent =>
   choice.kind === "NULL_ADVANCE" || choice.kind === "PC_TARGET_ADVANCE";
 
-function canonStanding(campaign: CanonicalCampaign, choice: TargetChoice): CanonStanding {
+function canonStanding(
+  campaign: CanonicalCampaign,
+  choice: TargetChoice | AdvanceIntent,
+): CanonStanding {
   const t = choice.transaction;
-  const target = isInitialChoice(choice) ? choice.target : choice.held.target;
-  const continues = isInitialChoice(choice) ? null : choice.held.from_transaction;
-  const material = {
+  // the retained request, derived from the retained choice alone: a target (initial, or the held branch's), or - for the PC's separate
+  // progression choice - the stop-at-delivery condition on the immutable Logistics object and boundary of THE RETAINED PC's own
+  // movement request, never read from a record that may be someone else's
+  const progression = choice.kind === "ADVANCE";
+  const movement = progression ? pcMovementRequestId(choice.pc_id) : "";
+  const requested = progression
+    ? {
+        target: null,
+        condition: {
+          kind: "STOP_AFTER_BOUNDARY",
+          object_id: logisticsObjectId(movement),
+          boundary_id: logisticsBoundaryId(movement),
+        },
+      }
+    : { target: isInitialChoice(choice) ? choice.target : choice.held.target, condition: null };
+  const heldFrom = progression || isInitialChoice(choice) ? null : choice.held.from_transaction;
+  const material: Record<string, unknown> = {
     transaction_id: t.transaction_id,
     cause: t.cause,
     trigger: t.trigger,
-    continues,
-    requested: { target, condition: null },
+    // a progression's lineage is the record's own, judged below against the committed transaction it continues
+    ...(progression ? {} : { continues: heldFrom }),
+    requested,
     context: t.context,
   };
   const same = (record: object): boolean =>
@@ -776,6 +721,7 @@ function canonStanding(campaign: CanonicalCampaign, choice: TargetChoice): Canon
   const opened = campaign.store.getFact(temporalTransactionAuthorityKey(t.transaction_id));
   const sealed = campaign.store.getFact(temporalTransactionKey(t.transaction_id));
   let authorityMatches = false;
+  let carried: string | null = heldFrom;
   if (opened) {
     const parsed = TransactionAuthoritySchema.safeParse(opened.value);
     if (
@@ -785,6 +731,7 @@ function canonStanding(campaign: CanonicalCampaign, choice: TargetChoice): Canon
     )
       return "DIFFERS";
     authorityMatches = true;
+    if (progression) carried = parsed.data.continues;
   }
   if (sealed) {
     const parsed = ResolutionTransactionSchema.safeParse(sealed.value);
@@ -792,14 +739,22 @@ function canonStanding(campaign: CanonicalCampaign, choice: TargetChoice): Canon
     // the kernel opens a transaction's authority only when it engages work; a quiet carry seals with none. A sealed record that
     // engaged work without its opened authority is not a transaction the kernel could have committed
     if (parsed.data.engaged.length > 0 && !authorityMatches) return "DIFFERS";
+    if (progression) {
+      // the opened authority and the sealed record of one transaction carry one and the same lineage
+      if (opened && parsed.data.continues !== carried) return "DIFFERS";
+      carried = parsed.data.continues;
+    }
   }
-  if (!isInitialChoice(choice) && (opened || sealed)) {
-    const from = campaign.store.getFact(temporalTransactionKey(choice.held.from_transaction));
+  if (carried !== null && (opened || sealed)) {
+    const from = campaign.store.getFact(temporalTransactionKey(carried));
     const prior = from ? ResolutionTransactionSchema.safeParse(from.value) : undefined;
     if (
       !prior?.success ||
-      prior.data.outcome.stop_reason !== "DEPENDENCY_UNRESOLVED" ||
-      !canonicalEqual(prior.data.requested, material.requested)
+      !canonicalEqual(prior.data.requested, requested) ||
+      // a resume continues a truthfully unresolved stop of the same request
+      (progression
+        ? prior.data.outcome.unresolved_dependents.length === 0
+        : prior.data.outcome.stop_reason !== "DEPENDENCY_UNRESOLVED")
     )
       return "DIFFERS";
   }

@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
  */
 export const T_ACT2_R1_BASE = "f09deeaa4c7a6ddf781320856012654067a64cc7";
 export const T_ACT2_R1_CATALOGUE =
-  "6e1779ce44561680c34c718e18d2bbcee18c5ea00cf40977672d0210634bcd94";
+  "77df272b02ca164e4195b9b74e63934abfa1973b0d253f97e585368265f1dca9";
 export const T_ACT2_R1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${T_ACT2_R1_CATALOGUE}.json`;
 /** The retained predecessor manifest, byte-for-byte unchanged and still archived. */
 export const T_ACT2_R1_PREDECESSOR_CATALOGUE =
