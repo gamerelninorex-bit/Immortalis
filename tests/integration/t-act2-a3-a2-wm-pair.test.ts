@@ -17,7 +17,8 @@ import {
   type CommitGroup,
 } from "@immortalis/contracts";
 import { verifyMsIntegrity } from "@immortalis/engine";
-import { msHarness } from "../support/ms-setup.ts";
+import { msHarness, mustMsReopen } from "../support/ms-setup.ts";
+import { OTHER_LOCUS, pairPublication, strictOriginal } from "../support/t-act2-a3-a2-fixture.ts";
 import { must } from "../support/temporal.ts";
 
 const DEST = "locus-dest-m1";
@@ -174,4 +175,68 @@ describe("ACT-2 M1: the atomic corridor-with-interval publication", () => {
     expect(h.store.getFact(TEMPORAL_ORIGIN_KEY)).toBeUndefined();
     await refused(h, () => h.campaign.establishCorridorWithInterval(pair(h)));
   });
+
+  it("refuses the pair BEFORE B2 completes (no closure, no committed origin) and AFTER the player character is bound", async () => {
+    // before B2: the strict chain has not run, so the closure and the origin do not exist
+    const early = await msHarness({ v2: {} });
+    expect(early.store.getFact(TEMPORAL_ORIGIN_KEY)).toBeUndefined();
+    const head = JSON.stringify(early.store.head());
+    const before = await early.campaign.establishCorridorWithInterval(pair(early, { interval: { amount: 7, unit: "seconds" } }));
+    expect(before.ok).toBe(false);
+    expect(JSON.stringify(early.store.head())).toBe(head);
+    // after binding: the window is closed for good
+    const bound = await strictOriginal({ interval: false, extraLocus: true });
+    const afterHead = JSON.stringify(bound.store.head());
+    const after = await bound.campaign.establishCorridorWithInterval(
+      pairPublication(bound.h, { to: OTHER_LOCUS }),
+    );
+    expect(after.ok).toBe(false);
+    expect(JSON.stringify(bound.store.head())).toBe(afterHead);
+    expect(bound.store.getFact(worldCorridorIntervalKey(FIXTURE_WORLD_ID, FIXTURE_LOCUS_ID, OTHER_LOCUS))).toBeUndefined();
+  }, 90000);
+
+  it("interruption recovery: a crash before the commit writes nothing and a lost reply after it is reconciled by the identical retry; strict cold replay verifies", async () => {
+    const h = await b2Complete();
+    // a crash before the group is durable: nothing was written, so the author's retry commits it
+    const real = h.campaign.store;
+    (h.campaign as any).store = new Proxy(real, {
+      get(target, prop) {
+        if (prop === "commit")
+          return async () => ({ ok: false, error: { code: "UNKNOWN_OUTCOME", message: "crash" } });
+        const v = Reflect.get(target, prop, target);
+        return typeof v === "function" ? v.bind(target) : v;
+      },
+    });
+    const crashed: any = await h.campaign.establishCorridorWithInterval(pair(h));
+    (h.campaign as any).store = real;
+    expect(crashed.ok).toBe(false);
+    for (const k of KEYS()) expect(h.store.getFact(k)).toBeUndefined();
+    // a lost reply after durability: the group IS committed, the author is told "unknown"; the identical retry answers the original receipt
+    (h.campaign as any).store = new Proxy(real, {
+      get(target, prop) {
+        if (prop === "commit")
+          return async (g: CommitGroup) => {
+            await target.commit(g);
+            return { ok: false, error: { code: "UNKNOWN_OUTCOME", message: "lost reply" } };
+          };
+        const v = Reflect.get(target, prop, target);
+        return typeof v === "function" ? v.bind(target) : v;
+      },
+    });
+    const lost: any = await h.campaign.establishCorridorWithInterval(pair(h));
+    (h.campaign as any).store = real;
+    expect(lost.ok).toBe(false);
+    for (const k of KEYS()) expect(h.store.getFact(k)).toBeDefined();
+    const head = h.store.head();
+    const retried: any = await h.campaign.establishCorridorWithInterval(pair(h));
+    expect(retried.ok, JSON.stringify(retried)).toBe(true);
+    expect(h.store.head()).toEqual(head);
+    // strict cold replay of the whole history under the current composed verifier
+    await h.campaign.close();
+    const reopened = await mustMsReopen(h);
+    expect(reopened.store.head()).toEqual(head);
+    expect(reopened.verify()).toEqual([]);
+    expect(verifyMsIntegrity(reopened.store)).toEqual([]);
+    await reopened.close();
+  }, 90000);
 });
