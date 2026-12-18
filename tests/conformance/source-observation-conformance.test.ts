@@ -260,10 +260,10 @@ describe("the slice is what it says: operator-side, trusted-input, mechanism onl
       expect(cli).not.toMatch(new RegExp(`"${cmd}": \\[[^\\]]*"source"`));
   });
 
-  it("the predecessor glance read-count pins moved with the one added slot and nothing else: twelve identity getFacts and one group read after the bounded collection qualification repair, plus the one fixed GM-scene citation slot (thirteen)", () => {
+  it("the predecessor glance read-count pins moved with the one added slot and nothing else: twelve identity getFacts and one group read after the bounded collection qualification repair, plus the one fixed GM-scene citation slot (thirteen), and (ACT-2 D1) exactly five fixed locus reads added after them (eighteen)", () => {
     const body = read("packages/protocol/src/current-observation-glance.ts");
     const fn = body.slice(body.indexOf("export function readCurrentObservationGlance"));
-    expect(fn.match(/view\.getFact\(/g)).toHaveLength(13);
+    expect(fn.match(/view\.getFact\(/g)).toHaveLength(18);
     expect(fn.match(/view\.committedGroup\(/g)).toHaveLength(1);
     expect(fn).toMatch(/premiseKey\(5\)/);
     expect(fn.match(/\breturn\b/g)).toHaveLength(2);

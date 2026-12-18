@@ -113,7 +113,7 @@ describe("existing owners, projection, presentation and predecessors are untouch
 });
 
 describe("the read composes the existing path only, and takes no authority, identity, basis or time from the host", () => {
-  it("imports the contracts and the engine only, and from the engine only the existing projection, presentation, observation identity and verification rule", () => {
+  it("imports the contracts and the engine only, and from the engine only the existing projection, presentation, observation identity and verification rule and the one shared D1 locus predicate", () => {
     expect(specifiersOf(MODULE).sort()).toEqual(["@immortalis/contracts", "@immortalis/engine"]);
     const engineImport = readFileSync(MODULE, "utf8").match(
       /import \{([^}]*)\} from "@immortalis\/engine"/,
@@ -125,6 +125,7 @@ describe("the read composes the existing path only, and takes no authority, iden
         .filter(Boolean)
         .sort(),
     ).toEqual([
+      "currentObservationRefused",
       "deriveEventSignalProjection",
       "isObservationEarnedFact",
       "observationEventId",
@@ -192,7 +193,7 @@ describe("the read is read-only, causally inert and has no discovery surface", (
     expect(body.match(/\breturn\b/g)).toHaveLength(2);
     expect(body).toMatch(/if \(bound === undefined\) return refusal\(\);/);
     expect(body).toMatch(
-      /return requestOk && qualified && presented\.ok \? presented : refusal\(\);/,
+      /return requestOk && qualified && !beyondOrigin && presented\.ok \? presented : refusal\(\);/,
     );
     // no branch between the reads: each step is individually guarded, none is conditional on an earlier result
     expect(body).not.toMatch(/\bif\b[^;]*\bview\./);

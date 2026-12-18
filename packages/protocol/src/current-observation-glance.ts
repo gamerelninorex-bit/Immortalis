@@ -277,10 +277,10 @@ export function readCurrentObservationGlance(
 
   // -- five locus reads: always these, always in this order, whatever the custody or any earlier step found ----------------
   const custodyFact = step(undefined, () => view.getFact(worldPcLocusCustodyKey(recipient_id)));
-  const custodyWorld = step(ABSENT_ID, () => {
-    const parsed = PcPhysicalLocusCustodySchema.safeParse(custodyFact?.value);
-    return parsed.success ? parsed.data.stationary_locus.world.entity_id : ABSENT_ID;
-  });
+  const custodyWorld = step(
+    ABSENT_ID,
+    () => PcPhysicalLocusCustodySchema.parse(custodyFact?.value).stationary_locus.world.entity_id,
+  );
   const entityKey = step(ABSENT_ID, () => worldFallbackEntityKey(custodyWorld, recipient_id));
   const entityFact = step(undefined, () => view.getFact(entityKey));
   const transitionKey = step(ABSENT_ID, () => worldEntityTransitionKey(custodyWorld, recipient_id));
