@@ -34,7 +34,7 @@ import {
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
-import { resolveKey } from "../owners/registry.ts";
+import { LOGISTICS_B1_RULE, resolveKey } from "../owners/registry.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
 import { pcMovementRequestViolation } from "../pc-movement/derive.ts";
 import { worldCorridorViolation } from "../world/corridor.ts";
@@ -282,6 +282,15 @@ function checkCommitment(group: CommitGroup, state: CampaignState, w: Write): Re
   } else if (c.corridor_interval !== undefined) {
     return bad("no authored interval of this directed pair is committed", { key: w.key });
   }
+  // the governing citation is selected by the authenticated prestate: a commitment of an interval-bearing pair cites the B1 rule, and
+  // no other commitment may (the registry's alternate additionally admits it only for a value that pins an interval)
+  if (canonicalEqual(group.rule, LOGISTICS_B1_RULE) !== (interval !== undefined))
+    return bad(
+      interval !== undefined
+        ? "a commitment of a pair with an authored interval cites the authored-interval Logistics rule"
+        : "the authored-interval Logistics rule governs only a commitment that pins an authored interval",
+      { key: w.key },
+    );
   const now = pinnedNow(group, state);
   if ("code" in now) return now;
   if (compareTime(now, c.committed_at) !== 0)

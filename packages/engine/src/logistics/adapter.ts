@@ -24,9 +24,10 @@ import {
   type Publication,
   type Result,
   type SchemaIssues,
+  type SourceRef,
   type WorldCorridor,
 } from "@immortalis/contracts";
-import { factKind } from "../owners/registry.ts";
+import { LOGISTICS_B1_RULE, factKind } from "../owners/registry.ts";
 import { parsePhysicalSubject, physicalSubjectOf } from "../world/physical-subject.ts";
 import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../persistence/store.ts";
 import { deriveCommitment, deriveTransfer } from "./derive.ts";
@@ -267,6 +268,7 @@ export class LogisticsAdapter {
       [{ key: slot, value: derived.value, expected_version: 0 }],
       reads,
       depends_on,
+      derived.value.corridor_interval !== undefined ? LOGISTICS_B1_RULE : undefined,
     );
   }
 
@@ -399,6 +401,7 @@ export class LogisticsAdapter {
     writes: readonly { key: string; value: unknown; expected_version: number }[],
     reads: CommitGroup["reads"],
     depends_on: readonly string[],
+    rule?: SourceRef,
   ): Promise<Result<CommitOutcome, LogisticsErrorCode>> {
     const kind = factKind(kindId);
     const group: CommitGroup = {
@@ -408,7 +411,7 @@ export class LogisticsAdapter {
       owner: kind.owner,
       facet: kind.facet,
       cause: p.cause,
-      rule: kind.rule,
+      rule: rule ?? kind.rule,
       authority: { ...CANON_WRITE_AUTHORITY },
       reads,
       depends_on: [...depends_on],

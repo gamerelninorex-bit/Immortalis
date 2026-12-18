@@ -10,7 +10,11 @@ import {
 import { resolveKey } from "../owners/registry.ts";
 import type { CampaignStore } from "../persistence/store.ts";
 import { factsBefore, type IntegrityViolation } from "../world/integrity.ts";
-import { pcMovementCommitmentViolation, pcMovementRequestViolation } from "./derive.ts";
+import {
+  pcMovementCommitmentViolation,
+  pcMovementRequestViolation,
+  pcMovementRuleViolation,
+} from "./derive.ts";
 
 /**
  * Re-verifies, from committed state and the journal alone, that every loaded PC-side movement fact still tells one story. Replay
@@ -75,8 +79,18 @@ export function verifyPcMovementIntegrity(store: CampaignStore): readonly Integr
       factsBefore(revision, byKey, revisionOf),
     );
     if (violation) bad(cf.key, violation);
+    // ACT-2 A3: the governing citation is the one the custody basis AT THAT PRESTATE selects (never a marker or the present state)
+    const ruleViolation = pcMovementRuleViolation(
+      { rule: cf.provenance.rule },
+      factsBefore(revision, byKey, revisionOf),
+      c.pc_id,
+      "pc_movement_commitment",
+      cf.key,
+    );
+    if (ruleViolation) bad(cf.key, ruleViolation.message);
     const pins = c.basis.pinned_versions;
     const d = c.intent.destination;
+    const evidence = c.basis.corridor_interval;
     checkPins(
       cf,
       [
@@ -85,6 +99,12 @@ export function verifyPcMovementIntegrity(store: CampaignStore): readonly Integr
         { key: worldPcLocusCustodyKey(c.pc_id), version: pins.custody },
         { key: d.world.fact_key, version: pins.world },
         { key: d.locus.fact_key, version: pins.locus },
+        ...(evidence
+          ? [
+              { key: evidence.corridor.fact_key, version: evidence.corridor.version },
+              { key: evidence.interval.fact_key, version: evidence.interval.version },
+            ]
+          : []),
       ],
       revision,
     );
@@ -101,6 +121,14 @@ export function verifyPcMovementIntegrity(store: CampaignStore): readonly Integr
       factsBefore(revision, byKey, revisionOf),
     );
     if (violation) bad(rf.key, violation);
+    const requestRule = pcMovementRuleViolation(
+      { rule: rf.provenance.rule },
+      factsBefore(revision, byKey, revisionOf),
+      r.subject.entity_id,
+      "pc_movement_request",
+      rf.key,
+    );
+    if (requestRule) bad(rf.key, requestRule.message);
     checkPins(
       rf,
       [

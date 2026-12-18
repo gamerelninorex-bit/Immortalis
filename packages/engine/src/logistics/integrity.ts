@@ -25,7 +25,7 @@ import {
   type WorldCorridorInterval,
 } from "@immortalis/contracts";
 import { canonicalEqual } from "../hash.ts";
-import { resolveKey } from "../owners/registry.ts";
+import { LOGISTICS_B1_RULE, resolveKey } from "../owners/registry.ts";
 import type { CampaignStore } from "../persistence/store.ts";
 import { journaledStageViolation } from "../production/admission.ts";
 import { worldCorridorViolation } from "../world/corridor.ts";
@@ -217,6 +217,11 @@ export function verifyLogisticsIntegrity(store: CampaignStore): readonly Integri
         "a directed pair with a committed authored interval is committed only with that interval: no declared-time fallback",
       );
     }
+    if (canonicalEqual(cf.provenance.rule, LOGISTICS_B1_RULE) !== (interval !== undefined))
+      bad(
+        cf.key,
+        "a commitment cites the authored-interval Logistics rule exactly when it pins an authored interval",
+      );
     // Re-derived against the request and entity at the versions pinned. A pin is history: the sources keep their
     // own lifecycle, so the derivation is checked where each source is unchanged.
     if (requestFact.version === c.request.version && entityFact.version === c.moved.version) {
