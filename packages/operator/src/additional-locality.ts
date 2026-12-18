@@ -37,6 +37,7 @@ import { OPERATOR_PUBLICATION_BASIS, OPERATOR_PUBLICATION_SECRECY } from "./comm
 import { consumeConfirmation, requestOperatorConfirmation, subjectOf } from "./confirmation.ts";
 import { OOC_BANNER } from "./ooc.ts";
 import { LocalOperatorSession } from "./session.ts";
+import { strictSetupRefuses } from "./strict-setup-selection.ts";
 import type { OperatorTerminal } from "./terminal.ts";
 
 /**
@@ -419,6 +420,13 @@ export interface EstablishAdditionalLocalityParams {
   readonly ledgerVersion?: LedgerVersion;
 }
 
+/** In-process only. The verified MS Input must match the conductor's request. */
+interface StrictLocalityAccess {
+  readonly selectionMacKey: Buffer;
+  readonly openCampaign: typeof CanonicalCampaign.open;
+  readonly matchesInput: (campaign: CanonicalCampaign) => boolean;
+}
+
 /**
  * Admits one additional locus with its one source.
  *
@@ -432,6 +440,7 @@ export interface EstablishAdditionalLocalityParams {
  */
 export async function establishAdditionalLocality(
   params: EstablishAdditionalLocalityParams,
+  strict?: StrictLocalityAccess,
 ): Promise<AdditionalLocalityResult> {
   const read = readAdditionalLocalityFile(params.localityFile);
   if (!read.ok) return result(read.error.code, issuesOf(read.error));
@@ -439,16 +448,19 @@ export async function establishAdditionalLocality(
   const { id, stages } = planOf(params.campaignId, doc);
   const buildId = params.buildId ?? BUILD_ID;
 
-  const opened = await LocalOperatorSession.open({
-    campaignDir: params.campaignDir,
-    expectedCampaignId: params.campaignId,
-    buildId,
-    ...(params.operatorDir !== undefined ? { operatorDir: params.operatorDir } : {}),
-    ...(params.reclaimStaleLock ? { reclaimStaleLock: true } : {}),
-    ...(params.campaignFs ? { campaignFs: params.campaignFs } : {}),
-    ...(params.ledgerFs ? { ledgerFs: params.ledgerFs } : {}),
-    ...(params.ledgerVersion ? { ledgerVersion: params.ledgerVersion } : {}),
-  });
+  const opened = await LocalOperatorSession.open(
+    {
+      campaignDir: params.campaignDir,
+      expectedCampaignId: params.campaignId,
+      buildId,
+      ...(params.operatorDir !== undefined ? { operatorDir: params.operatorDir } : {}),
+      ...(params.reclaimStaleLock ? { reclaimStaleLock: true } : {}),
+      ...(params.campaignFs ? { campaignFs: params.campaignFs } : {}),
+      ...(params.ledgerFs ? { ledgerFs: params.ledgerFs } : {}),
+      ...(params.ledgerVersion ? { ledgerVersion: params.ledgerVersion } : {}),
+    },
+    strict?.openCampaign,
+  );
   if (!opened.ok) {
     const sub = (opened.error.details as { code?: string } | undefined)?.code;
     return result(
@@ -459,7 +471,12 @@ export async function establishAdditionalLocality(
   }
   const session = opened.value;
   try {
-    return await run({ params, session, doc, id, stages, buildId });
+    if (
+      (await strictSetupRefuses(session.campaign, params.campaignDir, strict?.selectionMacKey)) ||
+      (strict && !strict.matchesInput(session.campaign))
+    )
+      return result("SESSION_UNAVAILABLE", ["no such action is available"]);
+    return await run({ params, session, doc, id, stages, buildId }, strict?.openCampaign);
   } catch {
     // an unexpected failure is never a success and never a clean refusal
     return result("ADDITIONAL_LOCALITY_OUTCOME_UNKNOWN", [
@@ -571,7 +588,10 @@ function otherIncomplete(campaign: CanonicalCampaign, id: string): string | unde
   return undefined;
 }
 
-async function run(a: RunArgs): Promise<AdditionalLocalityResult> {
+async function run(
+  a: RunArgs,
+  openCampaign: typeof CanonicalCampaign.open = CanonicalCampaign.open,
+): Promise<AdditionalLocalityResult> {
   const { params, session, doc, id, stages, buildId } = a;
   const [locusStage, sourceStage] = stages;
   const campaign = session.campaign;
@@ -673,8 +693,8 @@ async function run(a: RunArgs): Promise<AdditionalLocalityResult> {
   }
   await session.close();
 
-  // a fresh, ordinary-registry, owner-verified reopen: what is reported is what the next process will find
-  const reopened = await CanonicalCampaign.open(params.campaignDir, {
+  // Read back from a fresh owner-verified open with the same admission as the session.
+  const reopened = await openCampaign(params.campaignDir, {
     buildId,
     ...(params.campaignFs ? { fs: params.campaignFs } : {}),
   });
