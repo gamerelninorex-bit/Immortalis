@@ -50,6 +50,14 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     exampleKey: "world/w1/corridor/l1/l2",
   },
   {
+    id: "world_corridor_interval",
+    owner: "world_state",
+    facet: "world_locus",
+    lifecycle: "SEALED",
+    group: "WORLD_CORRIDOR_FACT_KINDS",
+    exampleKey: "world/w1/corridor-interval/l1/l2",
+  },
+  {
     id: "pc_existence_contract",
     owner: "pc_existence",
     facet: "existence_contract",

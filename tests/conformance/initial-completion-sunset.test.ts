@@ -29,7 +29,7 @@ import { EXPECTED_FACT_KINDS } from "../support/expected-surface.ts";
 import { harness, intakeRequest } from "../support/initial-setup.ts";
 import { FIXTURE_LOCUS_ID, FIXTURE_WORLD_ID } from "@immortalis/testkit";
 
-/** INDEPENDENT reviewed table: literal data transcribed from the companion's 90-row policy, never read back from the engine module. */
+/** INDEPENDENT reviewed table: literal data transcribed from the companion's 90-row policy plus the one ACT-2 M1 interval row (D3), never read back from the engine module. */
 const REVIEWED: Readonly<Record<string, string>> = {
   actor_physical_presence: "END_NON_PC_PRESENCE",
   actor_raw_sensory_state: "UNREVIEWED_BLOCK",
@@ -111,6 +111,7 @@ const REVIEWED: Readonly<Record<string, string>> = {
   world_acoustic_emission: "UNREVIEWED_BLOCK",
   world_actor_coupling: "END_NON_PC_COUPLING",
   world_corridor: "UNREVIEWED_BLOCK",
+  world_corridor_interval: "UNREVIEWED_BLOCK",
   world_entity_transition: "UNREVIEWED_BLOCK",
   world_fallback_entity: "UNREVIEWED_BLOCK",
   world_locus: "SELECTED_KEY_UNCHANGED",
@@ -144,14 +145,14 @@ const ids = preDevelopmentKinds(ALL_FACT_KINDS)
   );
 
 describe("BOOTSTRAP_SUNSET_POLICY_V9 is explicit, complete and exactly reviewed", () => {
-  it("the actual imported ALL_FACT_KINDS equals the 90-row policy: 84 baseline + 6 bootstrap kinds, no synthesized row", () => {
-    expect(ids).toHaveLength(90);
-    expect(new Set(ids).size).toBe(90);
-    expect(BOOTSTRAP_SUNSET_POLICY_V9).toHaveLength(90);
+  it("the actual imported ALL_FACT_KINDS equals the 91-row policy: 84 baseline + 6 bootstrap kinds + the one ACT-2 M1 interval kind, no synthesized row", () => {
+    expect(ids).toHaveLength(91);
+    expect(new Set(ids).size).toBe(91);
+    expect(BOOTSTRAP_SUNSET_POLICY_V9).toHaveLength(91);
     expect(policyCoverageViolations(BOOTSTRAP_SUNSET_POLICY_V9, ids, REVIEWED)).toEqual([]);
-    expect(Object.keys(REVIEWED)).toHaveLength(90);
+    expect(Object.keys(REVIEWED)).toHaveLength(91);
     const count = (p: string) => BOOTSTRAP_SUNSET_POLICY_V9.filter((r) => r.policy === p).length;
-    expect(count("UNREVIEWED_BLOCK")).toBe(29);
+    expect(count("UNREVIEWED_BLOCK")).toBe(30);
     expect(
       BOOTSTRAP_SUNSET_POLICY_V9.filter((r) => r.policy.startsWith("END_NON_PC_")).map(
         (r) => r.kind,
@@ -272,12 +273,12 @@ describe("qualifies(completion, prefix, occupied): the as-of Initial Scene Excep
     ).toBe("INTERVAL_UNIT_MISMATCH");
   });
 
-  it("each of the 29 UNREVIEWED_BLOCK kinds present in the prefix withholds, and so does a synthetic unknown key", async () => {
+  it("each of the 30 UNREVIEWED_BLOCK kinds present in the prefix withholds, and so does a synthetic unknown key", async () => {
     const { facts, completion } = await completedPrefix();
     const blocked = BOOTSTRAP_SUNSET_POLICY_V9.filter((r) => r.policy === "UNREVIEWED_BLOCK").map(
       (r) => r.kind,
     );
-    expect(blocked).toHaveLength(29);
+    expect(blocked).toHaveLength(30);
     for (const kind of blocked) {
       const example = EXPECTED_FACT_KINDS.find((k) => k.id === kind)!.exampleKey;
       const r = qualifies(completion, plus(facts, stub(example, {})), null);
