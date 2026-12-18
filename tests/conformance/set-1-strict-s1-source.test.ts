@@ -124,7 +124,9 @@ describe("SET-1 strict setup S1 source custody", () => {
           ...T_ACT2_R1_CHANGED_SOURCE_PATHS,
           // and T-ACT2-A1-R's (tests/support/t-act2-a1-scoped-deltas.ts), policed live against its exact base by t-act2-a1-scope.test.ts
           ...T_ACT2_A1_CHANGED_SOURCE_PATHS,
-          ...S1_W_CHANGED_SOURCE_PATHS,
+          ...S1_W_CHANGED_SOURCE_PATHS.filter(
+            (path) => !SET_1_STRICT_S2_NEW_SOURCE_PATHS.includes(path),
+          ),
         ]
           .filter((path) => !alreadyAdded.has(path))
           .map((path) => `M\t${path}`),
