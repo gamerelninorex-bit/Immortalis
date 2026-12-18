@@ -37,6 +37,7 @@ import {
   economyRealizationProvider,
   epistemicPacketProvider,
   gipSunsetExpiryProvider,
+  isAuthoredOriginalJourney,
   isPostHandoverCustody,
   ktiTransferResultCloseProvider,
   logisticsDeliveryProvider,
@@ -343,8 +344,8 @@ function isStationaryActivePc(
   if (!custody || !locus || locus.stationary === null) return false;
   // the two custody bases are mutually exclusive and each is read as itself: the post-handover predicate is the predecessor's and is
   // not broadened; an ORIGINAL first-activation custody (owner-admitted only on its two qualifying referee decisions, over the
-  // operative ACTIVATION binding) states a stationary position and nothing more, so it is admitted for time progression alone and
-  // never for movement, and every other basis is not recognised
+  // operative ACTIVATION binding) states a stationary position and nothing more, so it is admitted for time progression and, once its one author-qualified
+  // journey is settled below, again; every other basis is not recognised
   const handover = isPostHandoverCustody(custody.value);
   const original =
     custody.value.basis.established_from === ORIGINAL_ACTIVATION &&
@@ -366,10 +367,11 @@ function isStationaryActivePc(
       // no movement of any kind has been started: no willingness, request, Logistics commitment, transfer or registered object
       return !willingness && !request && !commitment && !transfer && !object;
     case "DESTINATION_COMMITTED":
-      // the one single-leg movement is fully settled: destination committed by World-State and the transfer retired; an original
-      // custody has no movement branch at all (movement is limited to the handover), so a destination commit there is never settled
+      // the one single-leg movement is fully settled: destination committed by World-State and the transfer retired. A handover's
+      // is the predecessor's; an original custody settles only its one author-qualified (authored-interval) journey, stated as such
+      // by its own commitment, and any other original-custody destination commit is never settled
       return (
-        handover &&
+        (handover || (original && isAuthoredOriginalJourney(willingness?.value))) &&
         willingness !== undefined &&
         request !== undefined &&
         commitment !== undefined &&

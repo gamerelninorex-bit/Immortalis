@@ -506,6 +506,19 @@ export function deriveStationaryTargetBasis(
 }
 
 /**
+ * ACT-2 A3: an ORIGINAL first-activation custody's one lawful journey is an author-qualified one: its commitment states the original
+ * basis and the exact authored-interval evidence of its directed pair. Only such a journey, once settled, returns the PC to stationary
+ * eligibility; any other original-custody movement record is not recognised (never settled).
+ */
+export const isAuthoredOriginalJourney = (
+  commitment: PcMovementCommitment | null | undefined,
+): boolean =>
+  commitment !== undefined &&
+  commitment !== null &&
+  commitment.basis.custody_basis === ORIGINAL_ACTIVATION &&
+  commitment.basis.corridor_interval !== undefined;
+
+/**
  * The ordinary stationary eligibility of the bound PC, rederived from the pinned facts alone. It is the protocol gateway's own
  * predicate and states nothing broader: an ORIGINAL first-activation custody at its origin, or a handover at its origin or at a
  * committed destination whose Logistics transfer is retired, with the PC's own transfer object holding no pending earned boundary.
@@ -554,7 +567,7 @@ function stationaryEligible(
         // the one single-leg movement is fully settled. A handover, or (ACT-2 A3) an original custody whose commitment carries its
         // author-qualified interval evidence, can be settled; an original custody without that evidence never is.
         return (
-          (handover || (original && willingness?.basis.corridor_interval !== undefined)) &&
+          (handover || (original && isAuthoredOriginalJourney(willingness))) &&
           willingness !== undefined &&
           request !== undefined &&
           commitment !== undefined &&

@@ -14,6 +14,7 @@ import {
   type PcStandingLedgerVersion,
   type SourceRef,
   EXISTING_ACTOR_HANDOVER,
+  ORIGINAL_ACTIVATION,
   EstablishCorridorInputSchema,
   EstablishCorridorWithIntervalInputSchema,
   EstablishSourceConditionInputSchema,
@@ -92,6 +93,7 @@ import {
   PC_LEDGER_BINDING_RULE,
   PC_LEDGER_RULE,
   WORLD_PC_LOCUS_ORIGINAL_ACTIVATION_RULE,
+  PC_MOVEMENT_ORIGINAL_RULE,
   WORLD_CORRIDOR_INTERVAL_RULE,
   factKind,
   type FactKind,
@@ -242,6 +244,8 @@ export interface CommitPcVoluntaryMovementInput extends Publication {
   readonly pc_id: string;
   readonly destination: unknown;
   readonly authored_under: unknown;
+  /** set only by the corridor route: the journey carries the authored-interval evidence its directed pair has committed */
+  readonly authored_interval?: true | undefined;
 }
 
 /** What a PC-owned Movement Service Request establishment names: the canonical PC identity only. */
@@ -977,6 +981,7 @@ export class CanonicalCampaign {
     const commitment = PcMovementCommitmentSchema.safeParse(derived.value);
     if (!commitment.success) return Promise.resolve(inputInvalid("commitment", commitment.error));
     const d = commitment.data.intent.destination;
+    const evidence = commitment.data.basis.corridor_interval;
     return this.#publish(
       { group_id, intent_id, cause, basis, secrecy },
       "pc_movement_commitment",
@@ -988,7 +993,10 @@ export class CanonicalCampaign {
         worldPcLocusCustodyKey(target.data.pc_id),
         d.world.fact_key,
         d.locus.fact_key,
+        ...(evidence ? [evidence.corridor.fact_key, evidence.interval.fact_key] : []),
       ],
+      // an original first-activation custody's commitment cites its own governing rule; a handover's is the predecessor's, unchanged
+      commitment.data.basis.custody_basis === ORIGINAL_ACTIVATION ? PC_MOVEMENT_ORIGINAL_RULE : undefined,
     );
   }
 
@@ -1030,6 +1038,7 @@ export class CanonicalCampaign {
         request.data.subject.fact_key,
         request.data.destination.locus.fact_key,
       ],
+      commitment.data.basis.custody_basis === ORIGINAL_ACTIVATION ? PC_MOVEMENT_ORIGINAL_RULE : undefined,
     );
   }
 

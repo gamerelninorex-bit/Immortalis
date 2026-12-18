@@ -13,6 +13,7 @@ import {
   TEMPORAL_STATE_KEY,
   TemporalObjectSchema,
   TemporalStateSchema,
+  WorldCorridorIntervalSchema,
   WorldCorridorSchema,
   compareTime,
   fail,
@@ -25,6 +26,7 @@ import {
   pcMovementRequestId,
   pcMovementRequestKey,
   temporalObjectKey,
+  worldCorridorIntervalKey,
   worldCorridorKey,
   worldEntityTransitionKey,
   worldLocusKey,
@@ -38,6 +40,7 @@ import {
   LogisticsAdapter,
   StageProviderRegistry,
   TemporalCoordinator,
+  corridorIntervalViolation,
   corridorReadViolation,
   logisticsTemporalObject,
   type CanonicalCampaign,
@@ -76,6 +79,13 @@ import type { CommitConfirmedPcRelocationResult } from "./pc-relocation.ts";
  * route, choice or boundary under the same identities meets the committed record and is refused, never reusing success, and a route-less
  * commitment of the sibling is never retroactively upgraded to a source-qualified one. Once the transfer is committed, nothing short of
  * registration is a safe "absent": a step whose result is not known is reported only as the indeterminate outcome, never as a refusal.
+ *
+ * ACT-2 A3/A2: a corridor MAY carry the scenario author's own authored travel interval (a separate World-State fact, committed with the
+ * corridor). For such a pair the trusted side declares NO delivery boundary: Logistics derives it from the first canonical clock read
+ * it accepts plus the authored amount, and a declared one beside an interval is refused with no write. The journey then carries the
+ * authored interval as evidence (the PC owner's own prestate decides whether it must: an ORIGINAL first-activation PC travels only
+ * such a pair). A pair without an interval is exactly what it was, a declared boundary included. Once a PC-side commitment of an
+ * authored-interval journey is durable, a later refusal is reported only as the indeterminate outcome, never as a plain refusal.
  * Transport- and provider-neutral: a plain function over values.
  */
 
@@ -94,7 +104,8 @@ interface CorridorRelocationBinding {
   readonly campaign: CorridorRelocationCampaign;
   readonly choice: PcMovementCommitInput;
   readonly corridor_key: string;
-  readonly delivery_at: CanonicalTime;
+  /** declared only for a topology-only pair; an authored interval derives the boundary and none is declared beside it */
+  readonly delivery_at: CanonicalTime | undefined;
   readonly cause: string;
   readonly basis: string;
   readonly secrecy: string;
@@ -116,7 +127,7 @@ export function bindTrustedConfirmedPcCorridorRelocationContext(trusted: {
   readonly campaign: CorridorRelocationCampaign;
   readonly choice: PcMovementCommitInput;
   readonly corridor_key: string;
-  readonly delivery_at: CanonicalTime;
+  readonly delivery_at?: CanonicalTime | undefined;
   readonly publication: {
     readonly cause: string;
     readonly basis: string;
@@ -128,11 +139,19 @@ export function bindTrustedConfirmedPcCorridorRelocationContext(trusted: {
   const corridorKey = CommitCorridorMovementInputSchema.shape.corridor_key.safeParse(
     trusted.corridor_key,
   );
-  const delivery = CanonicalTimeSchema.safeParse(trusted.delivery_at);
+  const delivery =
+    trusted.delivery_at === undefined
+      ? undefined
+      : CanonicalTimeSchema.safeParse(trusted.delivery_at);
   const material = PublicationSchema.pick({ cause: true, basis: true, secrecy: true }).safeParse(
     trusted.publication,
   );
-  if (!choice.success || !corridorKey.success || !delivery.success || !material.success)
+  if (
+    !choice.success ||
+    !corridorKey.success ||
+    (delivery !== undefined && !delivery.success) ||
+    !material.success
+  )
     return handle;
   const { campaign } = trusted;
   bindings.set(handle, {
@@ -145,7 +164,7 @@ export function bindTrustedConfirmedPcCorridorRelocationContext(trusted: {
     }),
     choice: choice.data,
     corridor_key: corridorKey.data,
-    delivery_at: delivery.data,
+    delivery_at: delivery?.data,
     ...material.data,
   });
   return handle;
@@ -162,28 +181,28 @@ function sourcePreflight(
   store: CorridorRelocationCampaign["store"],
   choice: PcMovementCommitInput,
   corridorKey: string,
-  deliveryAt: CanonicalTime,
-): boolean {
+  deliveryAt: CanonicalTime | undefined,
+): { readonly interval: boolean } | null {
   const pcId = choice.pc_id;
   const custodyFact = store.getFact(worldPcLocusCustodyKey(pcId));
   const custody = custodyFact
     ? PcPhysicalLocusCustodySchema.safeParse(custodyFact.value)
     : undefined;
-  if (!custody?.success) return false;
+  if (!custody?.success) return null;
   const origin = custody.data.stationary_locus;
   const worldId = choice.destination.world_id;
   const destinationId = choice.destination.locus_id;
-  if (origin.world.entity_id !== worldId || origin.locus.entity_id === destinationId) return false;
+  if (origin.world.entity_id !== worldId || origin.locus.entity_id === destinationId) return null;
   const destination = {
     world: { fact_key: worldProfileKey(worldId), entity_id: worldId },
     locus: { fact_key: worldLocusKey(worldId, destinationId), entity_id: destinationId },
   };
   // the corridor is derived from established source facts and the confirmed destination, never taken from the binding on trust
   if (corridorKey !== worldCorridorKey(worldId, origin.locus.entity_id, destinationId))
-    return false;
+    return null;
   const corridorFact = store.getFact(corridorKey);
   const corridor = corridorFact ? WorldCorridorSchema.safeParse(corridorFact.value) : undefined;
-  if (!corridorFact || !corridor?.success) return false;
+  if (!corridorFact || !corridor?.success) return null;
   if (
     corridorReadViolation(
       {
@@ -196,18 +215,50 @@ function sourcePreflight(
       destination,
     ) !== null
   )
-    return false;
-  if (store.getFact(pcMovementCommitmentKey(pcId))) return true;
+    return null;
+  // ACT-2 A2: an authored interval of this directed pair is World-State's own fact about exactly this corridor; it derives the boundary
+  const intervalFact = store.getFact(
+    worldCorridorIntervalKey(worldId, origin.locus.entity_id, destinationId),
+  );
+  const interval = intervalFact ? WorldCorridorIntervalSchema.safeParse(intervalFact.value) : undefined;
+  if (intervalFact && !interval?.success) return null;
+  if (
+    intervalFact &&
+    interval?.success &&
+    corridorIntervalViolation(
+      {
+        key: intervalFact.key,
+        owner: intervalFact.owner,
+        version: intervalFact.version,
+        value: interval.data,
+      },
+      {
+        key: corridorFact.key,
+        owner: corridorFact.owner,
+        version: corridorFact.version,
+        value: corridor.data,
+      },
+    ) !== null
+  )
+    return null;
+  // a declared boundary exists exactly when the pair has no authored interval (no declared boundary beside one, none omitted without one)
+  if ((intervalFact !== undefined) !== (deliveryAt === undefined)) return null;
+  const route = { interval: intervalFact !== undefined };
+  if (store.getFact(pcMovementCommitmentKey(pcId))) return route;
   // a journey not yet begun: no rival locus claim may exist, and the declared boundary must lie after the canonical basis
   if (
     store.getFact(logisticsCommitmentKey(worldId, pcId)) ||
     store.getFact(logisticsTransferKey(worldId, pcId)) ||
     store.getFact(worldEntityTransitionKey(worldId, pcId))
   )
-    return false;
+    return null;
   const clockFact = store.getFact(TEMPORAL_STATE_KEY);
   const clock = clockFact ? TemporalStateSchema.safeParse(clockFact.value) : undefined;
-  return clock?.success === true && compareTime(deliveryAt, clock.data.canonical_time) === 1;
+  if (clock?.success !== true) return null;
+  // the boundary of an authored interval is derived from the clock; only a declared one is compared with it here
+  return deliveryAt === undefined || compareTime(deliveryAt, clock.data.canonical_time) === 1
+    ? route
+    : null;
 }
 
 /**
@@ -272,7 +323,8 @@ export async function commitConfirmedPcCorridorRelocation(
     if (bound === undefined || !parsed.success) return refusal();
     const { campaign, choice, corridor_key, delivery_at } = bound;
     // read-only and BEFORE any PC commitment or request: a known-invalid source never consumes the PC's one-time slot
-    if (!sourcePreflight(campaign.store, choice, corridor_key, delivery_at)) return refusal();
+    const route = sourcePreflight(campaign.store, choice, corridor_key, delivery_at);
+    if (route === null) return refusal();
     const pcId = choice.pc_id;
     const requestKey = pcMovementRequestKey(pcId);
     const logistics = new LogisticsAdapter(campaign.store);
@@ -288,22 +340,38 @@ export async function commitConfirmedPcCorridorRelocation(
       readonly ok: boolean;
       readonly error?: { readonly code: string };
     }>)[] = [
-      () => campaign.commitPcVoluntaryMovement({ ...publication("commitment"), ...choice }),
+      // the gateway alone states that the journey is the corridor route's: the owner then pins exactly the authored-interval evidence its
+      // prestate holds (none for a topology-only pair), and the trusted choice can neither set nor clear it
+      () =>
+        campaign.commitPcVoluntaryMovement({
+          ...publication("commitment"),
+          ...choice,
+          authored_interval: true,
+        }),
       () => campaign.establishPcMovementRequest({ ...publication("request"), pc_id: pcId }),
       () =>
         logistics.commitCorridorMovement({
           ...publication("movement"),
-          commit: { request_key: requestKey, corridor_key, delivery_at },
+          commit: {
+            request_key: requestKey,
+            corridor_key,
+            ...(delivery_at === undefined ? {} : { delivery_at }),
+          },
         }),
       () =>
         logistics.dispatch({ ...publication("dispatch"), dispatch: { request_key: requestKey } }),
     ];
+    let durable = false;
     for (const step of steps) {
       attempted = true;
       const outcome = await step();
       if (!outcome.ok) {
-        return outcome.error?.code === "UNKNOWN_OUTCOME" ? unknownOutcome() : refusal();
+        // an authored-interval journey whose PC-side commitment is already durable cannot say "absent": only reconciliation can
+        return outcome.error?.code === "UNKNOWN_OUTCOME" || (route.interval && durable)
+          ? unknownOutcome()
+          : refusal();
       }
+      durable = true;
     }
     // the transfer is committed: from here a failure cannot say the movement is absent, only that its enrollment is unreconciled
     const enrolled = await enrollTransfer(
