@@ -89,7 +89,6 @@ export const T_ACT2_A3_A2_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/integration/protocol-original-pc-target-advance.test.ts",
   "tests/security/protocol-current-observation-glance-control-flow.test.ts",
   "tests/security/source-observation-glance-control-flow.test.ts",
-  "tests/support/act-1a1-predecessor.ts",
   "tests/support/expected-surface.ts",
   "tests/unit/protocol-current-observation-glance.test.ts",
 ];
