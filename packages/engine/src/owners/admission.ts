@@ -83,6 +83,11 @@ import {
   OWNER_TEMPORAL_KERNEL,
   PlayerCharacterBindingSchema,
   WorldCorridorSchema,
+  WorldCorridorIntervalSchema,
+  worldCorridorIntervalKey,
+  TEMPORAL_ORIGIN_KEY,
+  TemporalOriginSchema,
+  worldSetupClosureKey,
   WorldLocusSchema,
   type CommitReceipt,
   PcIntrinsicAmendmentSchema,
@@ -207,6 +212,7 @@ import { worldSourceGroupCheck } from "../world/source-condition.ts";
 import {
   CANONICAL_OWNER_REGISTRY,
   PC_LEDGER_BINDING_RULE,
+  WORLD_CORRIDOR_INTERVAL_RULE,
   resolveKey,
   type FactKind,
   type FREIGHT_FACT_KIND_IDS,
@@ -249,6 +255,95 @@ function checkCorridor(group: CommitGroup, state: CampaignState, key: string, va
   }
   const violation = worldCorridorViolation(key, value, state.facts);
   return violation ? reject("REFERENCE_INVALID", violation, { key }) : null;
+}
+
+/** ACT-2 M1: an authored interval reads and depends on the world and both endpoint loci (never creating them). Its topology fact is in the SAME group. */
+function checkCorridorInterval(group: CommitGroup, state: CampaignState, key: string, value: unknown) {
+  const i = WorldCorridorIntervalSchema.parse(value);
+  for (const [pin, what] of [
+    [i.world.fact_key, "the world profile"],
+    [i.from.fact_key, "the corridor's origin locus"],
+    [i.to.fact_key, "the corridor's destination locus"],
+  ] as const) {
+    const required = requirePrerequisite(group, state, pin, what);
+    if (isRejection(required)) return required;
+  }
+  return key === worldCorridorIntervalKey(i.world.entity_id, i.from.entity_id, i.to.entity_id)
+    ? null
+    : reject("REFERENCE_INVALID", "the authored interval is at the key of its own directed pair", { key });
+}
+
+/**
+ * ACT-2 M1 (S1 v3 §3): the ONE atomic act that gives a directed corridor an authored travel interval. A group under the pair citation (or
+ * writing the interval kind at all) is exactly two create-only writes: the unchanged topology-only corridor and its interval fact. It
+ * is judged against the authenticated prestate: strict B2 complete (setup closure and the committed clock origin, with initial actor
+ * presence held by the setup phase fence) and NO operative PC binding yet; the interval is in the committed origin's own unit; the
+ * interval pins this very topology fact; and its cited author receipt and source version are consistent with the committing group
+ * (trusted-boundary consistency only: the engine has no external signature oracle, so authorship authenticity is the Lane 2 intake's
+ * obligation). A lone corridor, a lone interval, an attachment to an already committed corridor, a second publication, or any write
+ * outside the window is refused whole. A group that is neither returns null and is untouched.
+ */
+export function corridorIntervalGroupCheck(group: CommitGroup, state: CampaignState): Rejection | null {
+  const kindOf = (key: string) => resolveKey(key)?.kind.id;
+  const intervalWrites = group.writes.filter((w) => kindOf(w.key) === "world_corridor_interval");
+  const pairRule = canonicalEqual(group.rule, WORLD_CORRIDOR_INTERVAL_RULE);
+  if (intervalWrites.length === 0 && !pairRule) return null;
+  const bad = (message: string, details?: Record<string, unknown>) =>
+    reject("VALUE_INVALID", message, details);
+  const topologyWrites = group.writes.filter((w) => kindOf(w.key) === "world_corridor");
+  if (
+    !pairRule ||
+    group.writes.length !== 2 ||
+    topologyWrites.length !== 1 ||
+    intervalWrites.length !== 1
+  )
+    return bad(
+      "an authored-interval corridor is one atomic group of exactly its topology fact and its interval fact, under its own citation",
+    );
+  const topologyWrite = topologyWrites[0]!;
+  const intervalWrite = intervalWrites[0]!;
+  if (topologyWrite.expected_version !== 0 || intervalWrite.expected_version !== 0)
+    return reject("VERSION_CONFLICT", "both facts are created once: neither is attached to or replaces a committed fact");
+  const topology = WorldCorridorSchema.safeParse(topologyWrite.value);
+  const interval = WorldCorridorIntervalSchema.safeParse(intervalWrite.value);
+  if (!topology.success || !interval.success)
+    return bad("the pair's values are the topology-only corridor and the authored interval");
+  const c = topology.data;
+  const i = interval.data;
+  if (
+    i.world.entity_id !== c.world.entity_id ||
+    i.from.entity_id !== c.from.entity_id ||
+    i.to.entity_id !== c.to.entity_id ||
+    i.corridor.fact_key !== topologyWrite.key ||
+    i.corridor.version !== 1 ||
+    intervalWrite.key !== worldCorridorIntervalKey(c.world.entity_id, c.from.entity_id, c.to.entity_id)
+  )
+    return bad("the interval is of exactly the directed corridor written beside it: no reverse, other or later corridor");
+  // trusted-boundary consistency of the cited author source (D4): not external authentication
+  if (
+    i.author.receipt_id !== group.cause ||
+    topologyWrite.basis !== intervalWrite.basis ||
+    topologyWrite.secrecy !== intervalWrite.secrecy ||
+    i.author.source_version !== intervalWrite.basis
+  )
+    return bad("the cited author receipt and source version are the committing group's own cause and basis, identical on both writes");
+  const worldId = c.world.entity_id;
+  // M1 window: after strict B2 (closure, committed clock origin; initial actor presence is held by the phase fence), before binding
+  if (state.facts.has(PLAYER_CHARACTER_BINDING_KEY))
+    return reject("REFERENCE_INVALID", "an authored interval is established before the operative PC binding, never after it", { key: intervalWrite.key });
+  for (const [key, what] of [
+    [worldSetupClosureKey(worldId), "the strict setup closure"],
+    [TEMPORAL_ORIGIN_KEY, "the committed clock origin"],
+  ] as const) {
+    const required = requirePrerequisite(group, state, key, what);
+    if (isRejection(required)) return required;
+    if (key === TEMPORAL_ORIGIN_KEY) {
+      const origin = TemporalOriginSchema.safeParse(required.fact.value);
+      if (!origin.success || origin.data.origin.unit !== i.interval.unit)
+        return bad("the authored interval is in the committed clock origin's own unit: none is substituted", { key: intervalWrite.key });
+    }
+  }
+  return null;
 }
 
 /**
@@ -877,7 +972,7 @@ function buildCanonicalAdmission(
       return projectionPreconditions(group, state) ?? sceneClosureGroupCheck(group, state);
     // IM-03 S1-P1 W2b: an acoustic emission is the locus's own physical event, judged against its original typed profile.
     if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_LOCUS)
-      return worldAcousticEmissionGroupCheck(group, state);
+      return corridorIntervalGroupCheck(group, state) ?? worldAcousticEmissionGroupCheck(group, state);
     return null;
   };
   const admission: WriteAdmission = {
@@ -1436,6 +1531,14 @@ export function identityMismatch(
         ? null
         : "corridor identity does not match the key";
     }
+    case "world_corridor_interval": {
+      const world = v["world"] as { entity_id: string };
+      const from = v["from"] as { entity_id: string };
+      const to = v["to"] as { entity_id: string };
+      return world.entity_id === ids[0] && from.entity_id === ids[1] && to.entity_id === ids[2]
+        ? null
+        : "authored interval identity does not match the key";
+    }
     case "pc_existence_contract":
       return v["pc_id"] === ids[0] ? null : "pc_id does not match the key";
     case "player_character_binding":
@@ -1791,6 +1894,8 @@ function dependencyCheck(
       return checkLocus(group, state, key, value);
     case "world_corridor":
       return checkCorridor(group, state, key, value);
+    case "world_corridor_interval":
+      return checkCorridorInterval(group, state, key, value);
     case "pc_existence_contract":
       return checkExistenceContract(group, state, value);
     case "player_character_binding":

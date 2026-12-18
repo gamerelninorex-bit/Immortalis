@@ -89,6 +89,8 @@ import {
   PopulationPcOccupancySchema,
   ProductionPcCollectionWorkSchema,
   ORIGINAL_ACTIVATION,
+  WorldCorridorIntervalSchema,
+  WorldCorridorSchema as WorldCorridorTopologySchema,
   REFEREE_OP_OBSERVATION,
   REFEREE_OP_PHYSICAL,
   REFEREE_OP_SCENE,
@@ -431,7 +433,7 @@ export const WORLD_SOURCE_CONDITION_FACT_KIND_IDS = [
   "world_source_condition",
   "world_source_delivery",
 ] as const;
-export const WORLD_CORRIDOR_FACT_KIND_IDS = ["world_corridor"] as const;
+export const WORLD_CORRIDOR_FACT_KIND_IDS = ["world_corridor", "world_corridor_interval"] as const;
 export const WORLD_FALLBACK_FACT_KIND_IDS = ["world_fallback_entity"] as const;
 export const WORLD_ENTITY_TRANSITION_FACT_KIND_IDS = ["world_entity_transition"] as const;
 export const WORLD_ACTOR_COUPLING_FACT_KIND_IDS = ["world_actor_coupling"] as const;
@@ -1141,6 +1143,64 @@ export const WORLD_CORRIDOR_RULE: SourceRef = rule(
 );
 
 /**
+ * ACT-2 A3/A2 construction sources (Sovereign-ratified designs, NOT spec-lock pins: `spec/f027/spec-lock.json` is not edited, so every
+ * citation below carries `effective_basis` "ratified-design-blue-bounded-brief-not-spec-locked", never `pinned-by-spec-lock`).
+ */
+export const ACT2_D1_SOURCE = {
+  artifact: "https://app.notion.com/p/42a20af901e081ad9ec3fcb25d080c98",
+  native_pin: "2026-12-02T15:19:22.161Z",
+} as const;
+export const ACT2_BH_OVERLAY_SOURCE = {
+  artifact: "https://app.notion.com/p/43a20af901e08170be3bcb6e9af3f2c2",
+  native_pin: "2026-12-18T04:11:18.157Z",
+} as const;
+export const ACT2_M1_S1_SOURCE = {
+  artifact: "https://app.notion.com/p/43a20af901e08157a05dfd81ee65b786",
+  native_pin: "2026-12-18T07:25:35.852Z",
+} as const;
+const ACT2_BRIEF_LINEAGE =
+  "BLUE Lane 1 A3→A2 integrated V1 bounded implementation brief, #208 comment 7843697726 (2026-12-18T14:40:35Z), under the Sovereign's explicit construction authorization (#208 comment 7844413874): a construction source, not a spec-lock pin";
+const act2Rule = (
+  source: { artifact: string; native_pin: string },
+  clause: string,
+  extraLineage: readonly string[],
+): SourceRef => ({
+  artifact: source.artifact,
+  native_pin: source.native_pin,
+  clause,
+  authority_lineage: [ACT2_BRIEF_LINEAGE, ...extraLineage, RUNTIME_TRANSLATION_LINEAGE],
+  effective_basis: "ratified-design-blue-bounded-brief-not-spec-locked",
+  supersedes: null,
+});
+
+/**
+ * The World-State authored directed travel interval (M1 / S1 v3 §3): one separate owner fact, committed ATOMICALLY with its unchanged
+ * topology-only corridor in ONE group of exactly two create-only writes, under this one citation. The topology fact is never given a
+ * duration field; a corridor authored without an interval stays exactly what it was, under `WORLD_CORRIDOR_RULE`.
+ */
+export const WORLD_CORRIDOR_INTERVAL_RULE: SourceRef = act2Rule(
+  ACT2_M1_S1_SOURCE,
+  "S1 v3 §3 interval-bearing corridor: one atomic World-State publication of (a) the topology-only corridor fact exactly as WorldCorridorSchema defines it and (b) the authored-interval fact (original scenario-author receipt and source version, the exact directed corridor reference, a strictly positive whole safe integer in the committed clock unit; no reverse, default, calibration or inference); no partial publication, no retroactive interval attachment; M1: only after strict B2 (closure, committed clock origin, initial actor presence) and before operative PC binding",
+  [
+    "Sovereign decision M1 @2026-12-18T07:29:45.045Z (https://app.notion.com/p/43a20af901e081119547eb4041520417); S1 v3 reviewed @2026-12-18T07:21:06.169Z, consensus-bearing @2026-12-18T07:25:35.852Z",
+    WS010_CORRIDOR_LINEAGE,
+  ],
+);
+
+/**
+ * Logistics' commitment of a corridor with an authored interval (B1): its delivery boundary is DERIVED, as the canonical basis of the
+ * first accepted read plus the authored amount in the committed clock unit; a declared boundary is not representable beside it.
+ */
+export const LOGISTICS_B1_RULE: SourceRef = act2Rule(
+  ACT2_BH_OVERLAY_SOURCE,
+  "B/H overlay v2 §§2-3 (B1): Logistics derives the delivery boundary of an author-qualified directed corridor from the first accepted canonical clock read plus the authored whole interval, checked in one unit; no caller-declared fallback; WS-010 §2.1 commitment ownership unchanged",
+  [
+    "B/H approval @2026-12-18T04:07:56.856Z (https://app.notion.com/p/43a20af901e081909a0cc097ae892863); v3 H3/H4 @2026-12-18T01:38:43.355Z",
+    WS010_CORRIDOR_LINEAGE,
+  ],
+);
+
+/**
  * SEALED: one directed corridor per (world, origin locus, destination locus), create-only. The key IS the ordered pair, so a second,
  * changed or duplicate corridor for the same ordered pair is a version conflict and never a sibling truth, and the reverse connection
  * is a different key that exists only when independently authored. It is the existing World-State owner's existing locus facet's
@@ -1157,6 +1217,25 @@ export const WORLD_CORRIDOR_FACT_KINDS: readonly FactKind[] = [
     keyPattern: new RegExp(`^world/${ID}/corridor/${ID}/${ID}$`),
     valueSchema: WorldCorridorSchema,
     rule: WORLD_CORRIDOR_RULE,
+    // ACT-2 M1: the same topology-only value, written as the first of the atomic interval-bearing pair, carries the pair's own citation
+    // (exclusively there: the owner's admission requires it for that group and refuses it for a lone corridor). `rule` is unchanged.
+    alternateRules: [
+      {
+        rule: WORLD_CORRIDOR_INTERVAL_RULE,
+        admits: (value) => WorldCorridorTopologySchema.safeParse(value).success,
+      },
+    ],
+  },
+  {
+    id: "world_corridor_interval",
+    owner: OWNER_WORLD_STATE,
+    facet: FACET_WORLD_LOCUS,
+    im: "IM-03",
+    rc: ["RC-02"],
+    lifecycle: "SEALED",
+    keyPattern: new RegExp(`^world/${ID}/corridor-interval/${ID}/${ID}$`),
+    valueSchema: WorldCorridorIntervalSchema,
+    rule: WORLD_CORRIDOR_INTERVAL_RULE,
   },
 ];
 
@@ -1881,13 +1960,26 @@ const logisticsKind = (
  * recurring-commitment, inventory or agentive kind exists.
  */
 export const LOGISTICS_FACT_KINDS: readonly FactKind[] = [
-  logisticsKind(
-    "logistics_commitment",
-    ["RC-02", "RC-07"],
-    "ADVANCING",
-    new RegExp(`^logistics/commitment/${ID}/${ID}$`),
-    LogisticsCommitmentSchema,
-  ),
+  {
+    ...logisticsKind(
+      "logistics_commitment",
+      ["RC-02", "RC-07"],
+      "ADVANCING",
+      new RegExp(`^logistics/commitment/${ID}/${ID}$`),
+      LogisticsCommitmentSchema,
+    ),
+    // ACT-2 B1: a commitment that pins an authored interval derives its delivery and is written under its own citation, exclusively;
+    // every earlier commitment keeps `LOGISTICS_RULE` byte for byte.
+    alternateRules: [
+      {
+        rule: LOGISTICS_B1_RULE,
+        admits: (value) => {
+          const c = LogisticsCommitmentSchema.safeParse(value);
+          return c.success && c.data.corridor_interval !== undefined;
+        },
+      },
+    ],
+  },
   logisticsKind(
     "logistics_transfer",
     ["RC-02", "RC-07", "RC-10"],
@@ -2119,6 +2211,18 @@ export const PC_MOVEMENT_RULE: SourceRef = rule(
   [PC_MOVEMENT_WS010_LINEAGE, PC_LOCUS_CONTRACT_LINEAGE, RUNTIME_TRANSLATION_LINEAGE],
 );
 
+/**
+ * The PC-side voluntary-movement commitment-of-record and its derived request of an ORIGINAL first-activation custody (D1 / A3): the
+ * original custody remains the immutable origin and provenance; Logistics is the exclusive current locus during transfer, then the
+ * destination custody; D1 grants no sensory authority. A different governing citation from the handover branch on purpose (an
+ * exclusive current rule for that value class, `FactKind.alternateRules`); the handover class keeps `PC_MOVEMENT_RULE` byte for byte.
+ */
+export const PC_MOVEMENT_ORIGINAL_RULE: SourceRef = act2Rule(
+  ACT2_D1_SOURCE,
+  "D1 ratification: an ORIGINAL first-activation PC's immutable physical-locus custody states origin and provenance only; the authored willingness to travel one directed, author-qualified journey is the PC owner's willingness record; Logistics is the exclusive current-locus authority during transfer and the destination custody follows; no sensory, route, duration or capability authority is granted",
+  [PC_MOVEMENT_WS010_LINEAGE, PC_LOCUS_CONTRACT_LINEAGE, ORIGINAL_PC_CUSTODY_LINEAGE],
+);
+
 const pcMovementKind = (
   id: (typeof PC_MOVEMENT_FACT_KIND_IDS)[number],
   keyPattern: RegExp,
@@ -2133,6 +2237,19 @@ const pcMovementKind = (
   keyPattern,
   valueSchema,
   rule: PC_MOVEMENT_RULE,
+  // ACT-2 A3: the ORIGINAL first-activation class is written under its own citation, exclusively; the handover class keeps `rule`
+  // unchanged. A commitment states its class; the request carries no class marker, so its class is the commitment's, read from the
+  // authenticated prestate by the owner's admission (`pcMovementRuleViolation`), never from the candidate.
+  alternateRules: [
+    {
+      rule: PC_MOVEMENT_ORIGINAL_RULE,
+      admits: (value) => {
+        const c = PcMovementCommitmentSchema.safeParse(value);
+        if (c.success) return c.data.basis.custody_basis === ORIGINAL_ACTIVATION;
+        return MovementServiceRequestSchema.safeParse(value).success;
+      },
+    },
+  ],
 });
 
 /**

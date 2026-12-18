@@ -26,8 +26,6 @@ import { FactRefSchema, worldLocusKey, worldProfileKey } from "./world-foundatio
  * owner checks them for consistency with the committing group (no engine-side external authentication exists or is implied).
  */
 
-export const FACET_WORLD_CORRIDOR_INTERVAL = "world_corridor_interval";
-
 export const worldCorridorIntervalKey = (
   worldId: string,
   fromLocusId: string,
