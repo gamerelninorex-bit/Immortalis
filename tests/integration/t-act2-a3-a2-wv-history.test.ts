@@ -30,16 +30,19 @@ import {
   bindTrustedConfirmedPcCorridorRelocationContext,
   commitConfirmedPcCorridorRelocation,
 } from "@immortalis/protocol";
-import { FIXTURE_WORLD_ID, prodAdvanceRequest } from "@immortalis/testkit";
+import { FIXTURE_WORLD_ID, fixtureDestinationLocus, prodAdvanceRequest } from "@immortalis/testkit";
 import { copyPackage, manifestOf } from "./b2-support.ts";
+import { attributingFs } from "../support/wait-4b2e-reopen-instrument.ts";
 import { movementProviders } from "../support/pc-movement.ts";
 import { observationAnswer } from "../support/observation.ts";
 import { mustMsReopen } from "../support/ms-setup.ts";
+import { must } from "../support/temporal.ts";
 import { RELOCATION_MATERIAL } from "../support/protocol-relocation.ts";
 import {
   DEST_LOCUS,
   PAIR_KEY,
   PC_ID,
+  open,
   strictOriginal,
   type StrictOriginal,
 } from "../support/t-act2-a3-a2-fixture.ts";
@@ -309,4 +312,93 @@ describe("WV4: a stale PREDECESSOR checkpoint marker is never trusted by a V1 op
     expect(strictOpen.value.verify()).toEqual([]);
     await strictOpen.value.close();
   }, 300000);
+});
+
+describe("WV5: matched full-operation cost — the fixed original journey and a warm reopen read the same few records whatever the unrelated history", () => {
+  /** the same strict campaign, with `padding` unrelated established loci behind it; the journey and the pair exist only when `journey` */
+  async function built(padding: number, journey: boolean) {
+    const s = await strictOriginal({ interval: journey });
+    for (let i = 0; i < padding; i++)
+      await must(
+        s.campaign.establishLocus({
+          ...open(`pad-${padding}-${journey}-${i}`),
+          locus: fixtureDestinationLocus(`locus-pad-${i}`),
+        }),
+      );
+    await s.campaign.close();
+    return s;
+  }
+  const instrumentedOpen = async (s: StrictOriginal) => {
+    const io = attributingFs();
+    try {
+      const opened = await must(
+        CanonicalCampaign.open(s.h.dir, { testkitFixtureAdmission: s.h.admission, fs: io.fs }),
+      );
+      return { opened, io };
+    } finally {
+      io.restore();
+    }
+  };
+  const mark = (io: ReturnType<typeof attributingFs>) => ({
+    addressed: io.journal.length,
+    index: io.index.length,
+    bulk: io.bulk.calls,
+  });
+  const measure = async (padding: number, journey: boolean) => {
+    const s = await built(padding, journey);
+    const manifest = manifestOf(s.h.dir);
+    const warm = await instrumentedOpen(s);
+    const afterOpen = mark(warm.io);
+    const reopen = {
+      addressed: afterOpen.addressed,
+      index: afterOpen.index,
+      bulk: afterOpen.bulk,
+      tail: manifest.head.revision - manifest.head.checkpoint.revision,
+    };
+    let action: { addressed: number; index: number; bulk: number } | undefined;
+    if (journey) {
+      const before = mark(warm.io);
+      const committed = await relocate({ campaign: warm.opened } as never);
+      expect(committed).toEqual({ ok: true, value: { status: "RELOCATION_COMMITTED" } });
+      const after = mark(warm.io);
+      action = {
+        addressed: after.addressed - before.addressed,
+        index: after.index - before.index,
+        bulk: after.bulk - before.bulk,
+      };
+    }
+    await warm.opened.close();
+    return { reopen, action, head: manifest.head.revision };
+  };
+
+  it("the added warm-reopen reads and the journey's own admission reads are the same at a small and a large unrelated history, and bounded", async () => {
+    // two histories 256 revisions apart: the checkpoint cadence is 128, so the tail past the checkpoint is the same at both
+    const [small, large] = [148, 404];
+    const withSmall = await measure(small, true);
+    const bareSmall = await measure(small, false);
+    const withLarge = await measure(large, true);
+    const bareLarge = await measure(large, false);
+    expect(withLarge.head - withSmall.head).toBe(large - small);
+    expect(withLarge.reopen.tail).toBe(withSmall.reopen.tail);
+    // what the pair and the journey add to a warm reopen: the same number of addressed journal reads at either history, never history-sized
+    const addedSmall = withSmall.reopen.addressed - bareSmall.reopen.addressed;
+    const addedLarge = withLarge.reopen.addressed - bareLarge.reopen.addressed;
+    expect(addedLarge).toBe(addedSmall);
+    expect(addedSmall).toBeGreaterThan(0);
+    expect(addedSmall).toBeLessThanOrEqual(32);
+    // the fixed action: its admission reads the same addressed entries at either history, and never a bulk range
+    expect(withLarge.action!.addressed).toBe(withSmall.action!.addressed);
+    expect(withLarge.action!.bulk).toBe(withSmall.action!.bulk);
+    expect(withLarge.action!.addressed).toBeLessThanOrEqual(24);
+    // index lookups follow the index depth, not the history length
+    expect(withLarge.action!.index).toBeLessThanOrEqual(2 * Math.max(1, withSmall.action!.index));
+    console.info(
+      `T-ACT2-A3-A2 COST ${JSON.stringify({
+        heads: [withSmall.head, withLarge.head],
+        tail: withSmall.reopen.tail,
+        reopenAddressedAdded: [addedSmall, addedLarge],
+        action: [withSmall.action, withLarge.action],
+      })}`,
+    );
+  }, 600000);
 });
