@@ -1,3 +1,4 @@
+import { S1_W_CATALOGUE, S1_W_SOURCE_PATHS } from "../support/s1-w-scoped-deltas.ts";
 import {
   T_ACT2_A1_APPS_PACKAGES_PATHS,
   T_ACT2_A1_CATALOGUE,
@@ -740,6 +741,7 @@ describe("ACT-1A.1 source custody", () => {
         CIVIC_P0_SOURCE_PATHS,
         T_ACT2_R1_SOURCE_PATHS,
         T_ACT2_A1_SOURCE_PATHS,
+        S1_W_SOURCE_PATHS,
         T_ACT2_R1_DOCUMENT_PATHS,
       ),
     );
@@ -771,6 +773,7 @@ describe("ACT-1A.1 source custody", () => {
         CIVIC_P0_SOURCE_PATHS,
         T_ACT2_R1_SOURCE_PATHS,
         T_ACT2_A1_SOURCE_PATHS,
+        S1_W_SOURCE_PATHS,
         T_ACT2_R1_DOCUMENT_PATHS,
       ),
     );
@@ -920,6 +923,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       CIVIC_P0_APPS_PACKAGES_PATHS,
       T_ACT2_R1_APPS_PACKAGES_PATHS,
       T_ACT2_A1_APPS_PACKAGES_PATHS,
+      S1_W_SOURCE_PATHS,
     ),
   );
 
@@ -989,6 +993,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       CIVIC_P0_APPS_PACKAGES_PATHS,
       T_ACT2_R1_APPS_PACKAGES_PATHS,
       T_ACT2_A1_APPS_PACKAGES_PATHS,
+      S1_W_SOURCE_PATHS,
     ),
   );
 
@@ -1053,6 +1058,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       CIVIC_P0_APPS_PACKAGES_PATHS,
       T_ACT2_R1_APPS_PACKAGES_PATHS,
       T_ACT2_A1_APPS_PACKAGES_PATHS,
+      S1_W_SOURCE_PATHS,
     ),
   );
 
@@ -1087,6 +1093,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       CIVIC_P0_CATALOGUE,
       T_ACT2_R1_CATALOGUE,
       T_ACT2_A1_CATALOGUE,
+      S1_W_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

@@ -1,5 +1,10 @@
 import {
-  T_ACT2_A1_CATALOGUE,
+  S1_W_CATALOGUE,
+  S1_W_MANIFEST,
+  S1_W_SOURCE_PATHS,
+  S1_W_TEST_PATHS,
+} from "../support/s1-w-scoped-deltas.ts";
+import {
   T_ACT2_A1_MANIFEST,
   T_ACT2_A1_SOURCE_PATHS,
   T_ACT2_A1_TEST_PATHS,
@@ -99,6 +104,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...CIVIC_P0_SOURCE_PATHS,
           ...T_ACT2_R1_SOURCE_PATHS,
           ...T_ACT2_A1_SOURCE_PATHS,
+          ...S1_W_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -151,6 +157,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...CIVIC_P0_TEST_PATHS,
           ...T_ACT2_R1_TEST_PATHS,
           ...T_ACT2_A1_TEST_PATHS,
+          ...S1_W_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -309,10 +316,11 @@ describe("P5 Package B1 catalogue chain", () => {
         CIVIC_P0_MANIFEST,
         T_ACT2_R1_MANIFEST,
         T_ACT2_A1_MANIFEST,
+        S1_W_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

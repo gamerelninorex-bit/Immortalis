@@ -1,3 +1,4 @@
+import { S1_W_BASE, S1_W_SOURCE_PATHS } from "./s1-w-scoped-deltas.ts";
 import { SET_1_RELAY_SOURCE_PATHS, beforeSet1Relay } from "./set-1-relay-scoped-deltas.ts";
 import { CIVIC_P0_SOURCE_PATHS, withoutCivicP0Kinds } from "./act-civic-p0-scoped-deltas.ts";
 import { T_ACT2_R1_DOCUMENT_PATHS, T_ACT2_R1_SOURCE_PATHS } from "./t-act2-r1-scoped-deltas.ts";
@@ -156,6 +157,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...T_ACT2_R1_SOURCE_PATHS,
     ...T_ACT2_R1_DOCUMENT_PATHS,
     ...T_ACT2_A1_SOURCE_PATHS,
+    ...S1_W_SOURCE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -180,7 +182,9 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
         ? HEALTH_G_BASE
         : P5_S0_CHANGED_SOURCE_PATHS.includes(path)
           ? P5_S0_BASE
-          : null;
+          : path === "packages/operator/src/additional-locality.ts"
+            ? S1_W_BASE
+            : null;
   return commit === null
     ? SET_1_STRICT_S1_PACKAGE_PATHS.includes(path)
       ? beforeStrictSetupS1(path)

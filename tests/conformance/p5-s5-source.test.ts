@@ -1,6 +1,11 @@
 import {
+  S1_W_CATALOGUE,
+  S1_W_MANIFEST,
+  S1_W_SOURCE_PATHS,
+  S1_W_TEST_PATHS,
+} from "../support/s1-w-scoped-deltas.ts";
+import {
   beforeTActA1Over,
-  T_ACT2_A1_CATALOGUE,
   T_ACT2_A1_MANIFEST,
   T_ACT2_A1_SOURCE_PATHS,
   T_ACT2_A1_TEST_PATHS,
@@ -239,6 +244,7 @@ describe("P5 S5 scoped source custody", () => {
           ...CIVIC_P0_SOURCE_PATHS,
           ...T_ACT2_R1_SOURCE_PATHS,
           ...T_ACT2_A1_SOURCE_PATHS,
+          ...S1_W_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -268,6 +274,7 @@ describe("P5 S5 scoped source custody", () => {
           ...CIVIC_P0_TEST_PATHS,
           ...T_ACT2_R1_TEST_PATHS,
           ...T_ACT2_A1_TEST_PATHS,
+          ...S1_W_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -352,11 +359,12 @@ describe("P5 S5 scoped source custody", () => {
         CIVIC_P0_MANIFEST,
         T_ACT2_R1_MANIFEST,
         T_ACT2_A1_MANIFEST,
+        S1_W_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S5_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S5_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
   });
 });
 

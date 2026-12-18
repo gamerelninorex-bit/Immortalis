@@ -1,4 +1,9 @@
 import {
+  S1_W_CATALOGUE,
+  S1_W_CHANGED_SOURCE_PATHS,
+  S1_W_MANIFEST,
+} from "../support/s1-w-scoped-deltas.ts";
+import {
   T_ACT2_A1_CATALOGUE,
   T_ACT2_A1_CHANGED_SOURCE_PATHS,
   T_ACT2_A1_NEW_SOURCE_PATHS,
@@ -119,6 +124,7 @@ describe("SET-1 strict setup S1 source custody", () => {
           ...T_ACT2_R1_CHANGED_SOURCE_PATHS,
           // and T-ACT2-A1-R's (tests/support/t-act2-a1-scoped-deltas.ts), policed live against its exact base by t-act2-a1-scope.test.ts
           ...T_ACT2_A1_CHANGED_SOURCE_PATHS,
+          ...S1_W_CHANGED_SOURCE_PATHS,
         ]
           .filter((path) => !alreadyAdded.has(path))
           .map((path) => `M\t${path}`),
@@ -148,6 +154,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...T_ACT2_R1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       // and T-ACT2-A1-R's: its one generated manifest (tests/support/t-act2-a1-scoped-deltas.ts)
       ...T_ACT2_A1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      `A\t${S1_W_MANIFEST}`,
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
       [...new Set(expected)].sort(),
@@ -184,6 +191,7 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(CIVIC_P0_CATALOGUE),
         manifestPath(T_ACT2_R1_CATALOGUE),
         manifestPath(T_ACT2_A1_CATALOGUE),
+        manifestPath(S1_W_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -194,7 +202,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
     // P5 Package B1 carries the current pointer, after P5 Package A, SET-1 strict setup S3 and P5 S6.
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });

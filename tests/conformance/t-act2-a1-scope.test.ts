@@ -1,3 +1,4 @@
+import { S1_W_BASE, S1_W_CATALOGUE } from "../support/s1-w-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -37,18 +38,21 @@ const lines = (text: string) => text.split("\n").filter(Boolean);
 const MANIFESTS = "packages/engine/gm-wait-catalogue/manifests";
 const DETERMINATIONS = "packages/engine/src/pc-collection/determinations.ts";
 
-/**
- * Every path that differs from the exact base, tracked or not, with its change kind. File modes are ignored (`core.fileMode=false`, as the
- * other scope guards do): `pnpm install` marks the operator `*-bin.ts` shims executable in a work tree, which is a mode change and not a
- * change of this construction.
- */
+/** The accepted A1 delta, with live successor scope checked separately by S1-W. */
 const changeKinds = (): string[] =>
-  [
-    ...lines(
-      git("-c", "core.fileMode=false", "diff", "--name-status", "--no-renames", T_ACT2_A1_BASE),
-    ).map((l) => l.replace(/\t/, " ")),
-    ...lines(git("ls-files", "--others", "--exclude-standard")).map((p) => `A ${p}`),
-  ].sort();
+  lines(
+    git(
+      "-c",
+      "core.fileMode=false",
+      "diff",
+      "--name-status",
+      "--no-renames",
+      T_ACT2_A1_BASE,
+      S1_W_BASE,
+    ),
+  )
+    .map((l) => l.replace(/\t/, " "))
+    .sort();
 
 const expectedKinds = (): string[] =>
   [
@@ -140,9 +144,9 @@ describe("T-ACT2-A1-R scope: the exact path set and change kind against the exac
 
 /** The exact added and removed lines of one file against the base (zero context lines, headers dropped). */
 const lineDelta = (path: string): { added: string[]; removed: string[] } => {
-  const body = lines(git("diff", "--no-color", "-U0", T_ACT2_A1_BASE, "--", path)).filter(
-    (l) => !l.startsWith("+++") && !l.startsWith("---") && !l.startsWith("@@"),
-  );
+  const body = lines(
+    git("diff", "--no-color", "-U0", T_ACT2_A1_BASE, S1_W_BASE, "--", path),
+  ).filter((l) => !l.startsWith("+++") && !l.startsWith("---") && !l.startsWith("@@"));
   return {
     added: body.filter((l) => l.startsWith("+")).map((l) => l.slice(1)),
     removed: body.filter((l) => l.startsWith("-")).map((l) => l.slice(1)),
@@ -197,7 +201,9 @@ describe("T-ACT2-A1-R scope: the amended shared support, formatter and rotation 
 
 describe("T-ACT2-A1-R scope: the generated catalogue", () => {
   it("adds exactly one manifest, retains every earlier manifest byte-for-byte and keeps the predecessor digest", () => {
-    const now = readdirSync(MANIFESTS).sort();
+    const now = lines(git("ls-tree", "--name-only", S1_W_BASE, `${MANIFESTS}/`))
+      .map((p) => p.slice(MANIFESTS.length + 1))
+      .sort();
     const base = lines(git("ls-tree", "--name-only", T_ACT2_A1_BASE, `${MANIFESTS}/`))
       .map((p) => p.slice(MANIFESTS.length + 1))
       .sort();
@@ -213,7 +219,7 @@ describe("T-ACT2-A1-R scope: the generated catalogue", () => {
   });
 
   it("points the current catalogue at the generated digest and retains the predecessor among the archived manifests", () => {
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_CATALOGUE);
   });
