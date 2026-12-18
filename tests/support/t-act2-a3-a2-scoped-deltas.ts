@@ -98,6 +98,7 @@ export const T_ACT2_A3_A2_NEW_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-a3-a2-scope.test.ts",
   "tests/integration/t-act2-a3-a2-wa-journey.test.ts",
   "tests/integration/t-act2-a3-a2-wb-logistics.test.ts",
+  "tests/integration/t-act2-a3-a2-wc-glance.test.ts",
   "tests/integration/t-act2-a3-a2-wm-pair.test.ts",
   "tests/integration/t-act2-a3-a2-wt-observation.test.ts",
   "tests/integration/t-act2-a3-a2-wv-history.test.ts",

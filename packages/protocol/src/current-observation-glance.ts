@@ -165,6 +165,13 @@ const step = <T>(fallback: T, fn: () => T): T => {
 };
 
 /**
+ * One of the five fixed locus reads, as taken. A read that throws is a FAILURE of the origin judgement, never an absence: the absent entity,
+ * transition, transfer and delivery facts of an original PC at its origin are the lawful answer, so a failed read must not be mistaken for one.
+ */
+type LocusRead = { readonly fact: OwnerFact | undefined; readonly failed: boolean };
+const FAILED_LOCUS_READ: LocusRead = { fact: undefined, failed: true };
+
+/**
  * The identity of the observation the recipient could have earned at the canonical basis NOW, or the sentinel. The basis is the
  * Temporal owner's committed canonical time, already read by identity; it is neither supplied nor altered here.
  */
@@ -276,19 +283,39 @@ export function readCurrentObservationGlance(
   const reserve = step(undefined, () => view.getFact(reserveFactKey));
 
   // -- five locus reads: always these, always in this order, whatever the custody or any earlier step found ----------------
-  const custodyFact = step(undefined, () => view.getFact(worldPcLocusCustodyKey(recipient_id)));
+  const custodyRead = step(FAILED_LOCUS_READ, () => ({
+    fact: view.getFact(worldPcLocusCustodyKey(recipient_id)),
+    failed: false,
+  }));
+  const custodyFact = custodyRead.fact;
   const custodyWorld = step(
     ABSENT_ID,
     () => PcPhysicalLocusCustodySchema.parse(custodyFact?.value).stationary_locus.world.entity_id,
   );
   const entityKey = step(ABSENT_ID, () => worldFallbackEntityKey(custodyWorld, recipient_id));
-  const entityFact = step(undefined, () => view.getFact(entityKey));
+  const entityRead = step(FAILED_LOCUS_READ, () => ({
+    fact: view.getFact(entityKey),
+    failed: false,
+  }));
+  const entityFact = entityRead.fact;
   const transitionKey = step(ABSENT_ID, () => worldEntityTransitionKey(custodyWorld, recipient_id));
-  const transitionFact = step(undefined, () => view.getFact(transitionKey));
+  const transitionRead = step(FAILED_LOCUS_READ, () => ({
+    fact: view.getFact(transitionKey),
+    failed: false,
+  }));
+  const transitionFact = transitionRead.fact;
   const transferKey = step(ABSENT_ID, () => logisticsTransferKey(custodyWorld, recipient_id));
-  const transferFact = step(undefined, () => view.getFact(transferKey));
+  const transferRead = step(FAILED_LOCUS_READ, () => ({
+    fact: view.getFact(transferKey),
+    failed: false,
+  }));
+  const transferFact = transferRead.fact;
   const deliveryKey = step(ABSENT_ID, () => logisticsDeliveryKey(custodyWorld, recipient_id));
-  const deliveryFact = step(undefined, () => view.getFact(deliveryKey));
+  const deliveryRead = step(FAILED_LOCUS_READ, () => ({
+    fact: view.getFact(deliveryKey),
+    failed: false,
+  }));
+  const deliveryFact = deliveryRead.fact;
   const locusFacts = new Map<string, OwnerFact | undefined>([
     [worldPcLocusCustodyKey(recipient_id), custodyFact],
     [entityKey, entityFact],
@@ -296,9 +323,16 @@ export function readCurrentObservationGlance(
     [transferKey, transferFact],
     [deliveryKey, deliveryFact],
   ]);
-  // an original PC beyond its lawful origin has no current Glance; any failure of this judgement refuses
-  const beyondOrigin = step(true, () =>
-    currentObservationRefused({ getFact: (k) => locusFacts.get(k) }, recipient_id),
+  // an original PC beyond its lawful origin has no current Glance; any failure of this judgement (a failed read included) refuses
+  const beyondOrigin = step(
+    true,
+    () =>
+      custodyRead.failed ||
+      entityRead.failed ||
+      transitionRead.failed ||
+      transferRead.failed ||
+      deliveryRead.failed ||
+      currentObservationRefused({ getFact: (k) => locusFacts.get(k) }, recipient_id),
   );
 
   // -- the owner's source qualification, over exactly those facts; it makes no read of its own ----------------------------
