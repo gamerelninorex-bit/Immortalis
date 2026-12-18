@@ -1,4 +1,9 @@
 import {
+  T_ACT2_A1_APPS_PACKAGES_PATHS,
+  T_ACT2_A1_CATALOGUE,
+  T_ACT2_A1_SOURCE_PATHS,
+} from "../support/t-act2-a1-scoped-deltas.ts";
+import {
   T_ACT2_R1_APPS_PACKAGES_PATHS,
   T_ACT2_R1_CATALOGUE,
   T_ACT2_R1_DOCUMENT_PATHS,
@@ -528,6 +533,7 @@ describe("RP-2 pins the four authorized production repairs", () => {
         B2_PACKAGE_PATHS,
         B3_PACKAGE_PATHS,
         ACT_1A1_PACKAGE_PATHS,
+        T_ACT2_A1_SOURCE_PATHS,
       ),
     );
     const lockPath = "spec/f027/spec-lock.json";
@@ -694,6 +700,7 @@ describe("ACT-1A.1 source custody", () => {
       [
         ...new Set([
           ...ACT_1A1_SOURCE_PATHS,
+          ...T_ACT2_A1_SOURCE_PATHS,
           ...WAIT_4B1_PACKAGE_PATHS,
           ...WAIT_4B2A_PACKAGE_PATHS,
           ...WAIT_4B2B_PACKAGE_PATHS,
@@ -732,6 +739,7 @@ describe("ACT-1A.1 source custody", () => {
         SET_1_RELAY_SOURCE_PATHS,
         CIVIC_P0_SOURCE_PATHS,
         T_ACT2_R1_SOURCE_PATHS,
+        T_ACT2_A1_SOURCE_PATHS,
         T_ACT2_R1_DOCUMENT_PATHS,
       ),
     );
@@ -762,6 +770,7 @@ describe("ACT-1A.1 source custody", () => {
         SET_1_RELAY_SOURCE_PATHS,
         CIVIC_P0_SOURCE_PATHS,
         T_ACT2_R1_SOURCE_PATHS,
+        T_ACT2_A1_SOURCE_PATHS,
         T_ACT2_R1_DOCUMENT_PATHS,
       ),
     );
@@ -910,6 +919,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       SET_1_RELAY_APPS_PACKAGES_PATHS,
       CIVIC_P0_APPS_PACKAGES_PATHS,
       T_ACT2_R1_APPS_PACKAGES_PATHS,
+      T_ACT2_A1_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -978,6 +988,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       SET_1_RELAY_APPS_PACKAGES_PATHS,
       CIVIC_P0_APPS_PACKAGES_PATHS,
       T_ACT2_R1_APPS_PACKAGES_PATHS,
+      T_ACT2_A1_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -1041,6 +1052,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       SET_1_RELAY_APPS_PACKAGES_PATHS,
       CIVIC_P0_APPS_PACKAGES_PATHS,
       T_ACT2_R1_APPS_PACKAGES_PATHS,
+      T_ACT2_A1_APPS_PACKAGES_PATHS,
     ),
   );
 
@@ -1074,6 +1086,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       SET_1_RELAY_CATALOGUE,
       CIVIC_P0_CATALOGUE,
       T_ACT2_R1_CATALOGUE,
+      T_ACT2_A1_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

@@ -1,3 +1,4 @@
+import { T_ACT2_A1_CATALOGUE, T_ACT2_A1_SOURCE_PATHS } from "../support/t-act2-a1-scoped-deltas.ts";
 import { T_ACT2_R1_SOURCE_PATHS, T_ACT2_R1_CATALOGUE } from "../support/t-act2-r1-scoped-deltas.ts";
 import {
   SET_1_RELAY_BASE,
@@ -73,6 +74,7 @@ describe("P5 S2 scoped source custody", () => {
           ...SET_1_RELAY_SOURCE_PATHS,
           ...CIVIC_P0_SOURCE_PATHS,
           ...T_ACT2_R1_SOURCE_PATHS,
+          ...T_ACT2_A1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -133,11 +135,12 @@ describe("P5 S2 scoped source custody", () => {
         `${directory}/${SET_1_RELAY_CATALOGUE}.json`,
         `${directory}/${CIVIC_P0_CATALOGUE}.json`,
         `${directory}/${T_ACT2_R1_CATALOGUE}.json`,
+        `${directory}/${T_ACT2_A1_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);
     // S2's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_R1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
   });
 });
 

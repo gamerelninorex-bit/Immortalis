@@ -1,18 +1,22 @@
 import {
   BoundaryIndexSchema,
+  EXISTING_ACTOR_HANDOVER,
   ExistenceContractSchema,
   ExistingActorCouplingSchema,
   OWNER_PC_EXISTENCE,
+  OWNER_WORLD_STATE,
   PC_CYCLE_MEANING,
   PC_REPRESENTATION_INCLUDED,
   PC_REPRESENTATION_OUTSIDE,
   PC_REPRESENTATION_UNKNOWN,
   PC_SCENE_VERDICT_ESTABLISHED,
+  PLAYER_CHARACTER_BINDING_KEY,
   PcCollectionCycleAnswerSchema,
   PcCollectionCycleTaskSchema,
   PcCollectionMechanismSchema,
   PcCollectionSceneEvidenceSchema,
   PcPhysicalLocusCustodySchema,
+  PlayerCharacterBindingSchema,
   PopulationWorkforceScopeSchema,
   SourceAccountSchema,
   WorldSceneClosureSchema,
@@ -34,6 +38,8 @@ import {
   popWorkforceScopeKey,
   productionExtractionObjectId,
   productionSourceAccountKey,
+  worldActorCouplingKey,
+  worldPcLocusCustodyKey,
   worldProfileKey,
   worldLocusKey,
   worldSceneClosureKey,
@@ -47,6 +53,7 @@ import {
   type PcCollectionCycleTask,
   type PcCollectionMechanism,
   type PcCollectionSceneEvidence,
+  type PlayerCharacterBinding,
   type PopulationBasis,
   type PopulationPcRepresentation,
   type PopulationWorkforceScope,
@@ -245,6 +252,93 @@ const locusRefOf = (worldId: string, locusId: string): LocusRef => ({
   locus: { fact_key: worldLocusKey(worldId, locusId), entity_id: locusId },
 });
 
+/** The operative binding, when it is a well-formed Existing-Actor → PC handover; null otherwise (so no actor can rest on it). */
+type HandoverBinding = {
+  readonly version: number;
+  readonly value: PlayerCharacterBinding;
+  /** the coupling version the handover consumed (its transition basis) */
+  readonly pinnedCoupling: number;
+};
+const operativeHandoverBinding = (facts: FactView): HandoverBinding | null => {
+  const fact = facts.get(PLAYER_CHARACTER_BINDING_KEY);
+  const parsed = fact ? PlayerCharacterBindingSchema.safeParse(fact.value) : undefined;
+  if (!fact || !parsed?.success) return null;
+  const transition = parsed.data.transition;
+  if (transition.type !== EXISTING_ACTOR_HANDOVER) return null;
+  return {
+    version: fact.version,
+    value: parsed.data,
+    pinnedCoupling: transition.basis.pinned_versions.coupling,
+  };
+};
+
+type FactRef = { fact_key: string; entity_id: string };
+const sameRef = (a: FactRef, b: FactRef) =>
+  a.fact_key === b.fact_key && a.entity_id === b.entity_id;
+/** A world or locus reference is the one derived slot of the entity it names, never another fact under the same identity. */
+const isDerivedSlot = (world: FactRef, locus: FactRef) =>
+  world.fact_key === worldProfileKey(world.entity_id) &&
+  locus.fact_key === worldLocusKey(world.entity_id, locus.entity_id);
+
+/**
+ * Is this coupled actor the ONE continuing Player Character of an OPERATIVE Existing-Actor → PC handover? Only then is its retained,
+ * consumed coupling provenance of the PC and not a second actor of the scene (PC-Control Handover Contract v1: the active PC is not
+ * another independent actor). Neither a retained custody record alone (it proves the handover was lawful at its cut, not that it is
+ * operative now) nor the operative binding alone (it holds before the custody record exists, when no scene lists the PC at all) is
+ * enough: the operative binding must name this identity and consume this exact coupling, and the custody record must rest on both,
+ * each by exact pin, with the one locus the coupling states. Anything missing, stale, foreign or malformed is NOT proof: the actor
+ * stays listed and a closure over it is stale or withheld exactly as before (fail closed). The world and locus are not re-judged at the
+ * version they once were: they may lawfully advance. A deactivation, succession or replacement the binding cannot yet represent leaves
+ * the binding naming another identity (or none), so the actor is listed again with no further rule.
+ */
+const isOperativeHandoverPc = (
+  actorId: string,
+  facts: FactView,
+  binding: HandoverBinding | null,
+): boolean => {
+  if (!binding) return false;
+  const b = binding.value;
+  // the operative binding names exactly this identity, at the one existence slot derived from it
+  if (!sameRef(b.active_pc, { fact_key: pcExistenceContractKey(actorId), entity_id: actorId }))
+    return false;
+  // the actor's own coupling, and the one the handover consumed: this very version, by the owner that holds it
+  const couplingKey = worldActorCouplingKey(actorId);
+  const couplingFact = facts.get(couplingKey);
+  const coupling = couplingFact
+    ? ExistingActorCouplingSchema.safeParse(couplingFact.value)
+    : undefined;
+  if (!couplingFact || !coupling?.success || coupling.data.actor_id !== actorId) return false;
+  if (binding.pinnedCoupling !== couplingFact.version) return false;
+  if (
+    !b.intrinsic_authority_migration.some(
+      (m) =>
+        m.owner === OWNER_WORLD_STATE &&
+        m.fact_key === couplingKey &&
+        m.version === couplingFact.version,
+    )
+  )
+    return false;
+  // the binding's coupled world and locus are the coupling's, by key and identity, each at its derived slot
+  const at = coupling.data.coupling;
+  if (!sameRef(b.coupling.world, at.world) || !sameRef(b.coupling.locus, at.locus)) return false;
+  if (!isDerivedSlot(at.world, at.locus)) return false;
+  // the custody record is this PC's, rests on the handover and on this very binding and coupling, and states the coupling's locus
+  const custodyFact = facts.get(worldPcLocusCustodyKey(actorId));
+  const custody = custodyFact
+    ? PcPhysicalLocusCustodySchema.safeParse(custodyFact.value)
+    : undefined;
+  if (!custodyFact || !custody?.success || custody.data.pc_id !== actorId) return false;
+  const basis = custody.data.basis;
+  if (basis.established_from !== EXISTING_ACTOR_HANDOVER) return false;
+  if (
+    basis.pinned_versions.binding !== binding.version ||
+    basis.pinned_versions.coupling !== couplingFact.version
+  )
+    return false;
+  const stationary = custody.data.stationary_locus;
+  return sameRef(stationary.world, at.world) && sameRef(stationary.locus, at.locus);
+};
+
 /**
  * What the owners hold NOW that bears on one locus: every Population ledger attached to it, every actor coupled to it and every
  * Player Character whose stationary physical locus it is. Derived, never supplied. Empty when the view cannot enumerate.
@@ -276,14 +370,22 @@ export function liveSceneCoverage(facts: ScanFacts, locality: LocusRef) {
       }
     }
   }
+  // read and parsed once per derivation, and only when a coupled actor has to be judged: no additional scan, at most the binding, that
+  // one PC's coupling and its custody record
+  let handover: HandoverBinding | null | undefined;
+  const isContinuingPc = (actor: string) => {
+    if (handover === undefined) handover = operativeHandoverBinding(facts);
+    return isOperativeHandoverPc(actor, facts, handover);
+  };
   return {
     population_ledgers: sortedPins(
       populationLedgers(facts)
         .filter((l) => atLocus(l.value, locality))
         .map((l) => pin(l.fact)),
     ),
-    // a Player Character that was an existing actor keeps its immutable coupling as provenance: it is the PC (listed below), not another actor
-    actors: [...new Set(actors)].filter((a) => !pcs.includes(a)).sort(),
+    // a Player Character that was an existing actor keeps its immutable coupling as provenance: it is the ONE continuing PC (listed below
+    // while it stands here), not another actor, wherever it now is: by OPERATIVE handover authority, never by a bare identity match
+    actors: [...new Set(actors)].filter((a) => !pcs.includes(a) && !isContinuingPc(a)).sort(),
     pcs: [...new Set(pcs)].sort(),
   };
 }

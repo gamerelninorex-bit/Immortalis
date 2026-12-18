@@ -1,7 +1,12 @@
 import {
+  T_ACT2_A1_CATALOGUE,
+  T_ACT2_A1_MANIFEST,
+  T_ACT2_A1_SOURCE_PATHS,
+  T_ACT2_A1_TEST_PATHS,
+} from "../support/t-act2-a1-scoped-deltas.ts";
+import {
   T_ACT2_R1_SOURCE_PATHS,
   T_ACT2_R1_TEST_PATHS,
-  T_ACT2_R1_CATALOGUE,
   T_ACT2_R1_MANIFEST,
 } from "../support/t-act2-r1-scoped-deltas.ts";
 import {
@@ -86,6 +91,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...SET_1_RELAY_SOURCE_PATHS,
           ...CIVIC_P0_SOURCE_PATHS,
           ...T_ACT2_R1_SOURCE_PATHS,
+          ...T_ACT2_A1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -101,6 +107,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...SET_1_RELAY_TEST_PATHS,
           ...CIVIC_P0_TEST_PATHS,
           ...T_ACT2_R1_TEST_PATHS,
+          ...T_ACT2_A1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -133,6 +140,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         SET_1_RELAY_MANIFEST,
         CIVIC_P0_MANIFEST,
         T_ACT2_R1_MANIFEST,
+        T_ACT2_A1_MANIFEST,
       ].sort(),
     );
     for (const path of prior)
@@ -140,7 +148,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         true,
       );
     // SET-1 strict setup S3's catalogue stays retained and byte-exact below; the current pointer is P5 Package A's, the later slice
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_R1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
     expect(createHash("sha256").update(readFileSync(SET_1_STRICT_S3_MANIFEST)).digest("hex")).toBe(
       SET_1_STRICT_S3_CATALOGUE,
     );
