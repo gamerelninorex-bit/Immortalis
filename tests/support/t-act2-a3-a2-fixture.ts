@@ -90,7 +90,7 @@ export interface StrictOriginal {
  * `bind: false` stops before the PC exists (the M1 window is still open).
  */
 export async function strictOriginal(
-  o: { interval?: boolean; bind?: boolean; extraLocus?: boolean } = {},
+  o: { interval?: boolean; bind?: boolean; extraLocus?: boolean; amount?: number } = {},
 ): Promise<StrictOriginal> {
   const h = await msHarness({ v2: {} });
   expect(h.setup).toMatchObject({ status: "COMPLETED" });
@@ -104,7 +104,11 @@ export async function strictOriginal(
       campaign.establishLocus({ ...open("other"), locus: fixtureDestinationLocus(OTHER_LOCUS) }),
     );
   if (o.interval !== false)
-    await must(campaign.establishCorridorWithInterval(pairPublication(h)));
+    await must(
+      campaign.establishCorridorWithInterval(
+        pairPublication(h, o.amount === undefined ? {} : { amount: o.amount }),
+      ),
+    );
   if (o.bind === false) return { h, campaign, store, pcId: PC_ID };
 
   const world_id = FIXTURE_WORLD_ID;

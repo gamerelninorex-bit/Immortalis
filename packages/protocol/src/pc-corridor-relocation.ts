@@ -41,6 +41,7 @@ import {
   StageProviderRegistry,
   TemporalCoordinator,
   corridorIntervalViolation,
+  intervalDeliveryAt,
   corridorReadViolation,
   logisticsTemporalObject,
   type CanonicalCampaign,
@@ -255,10 +256,14 @@ function sourcePreflight(
   const clockFact = store.getFact(TEMPORAL_STATE_KEY);
   const clock = clockFact ? TemporalStateSchema.safeParse(clockFact.value) : undefined;
   if (clock?.success !== true) return null;
-  // the boundary of an authored interval is derived from the clock; only a declared one is compared with it here
-  return deliveryAt === undefined || compareTime(deliveryAt, clock.data.canonical_time) === 1
-    ? route
-    : null;
+  // the boundary of an authored interval is derived from the clock by Logistics' own checked derivation: a pair whose derivation could
+  // not be lawful (another unit, an unsafe sum) is refused HERE, before the PC's one-time slot is consumed; only a declared boundary
+  // is compared with the clock
+  if (deliveryAt === undefined)
+    return interval?.success === true && intervalDeliveryAt(clock.data.canonical_time, interval.data).ok
+      ? route
+      : null;
+  return compareTime(deliveryAt, clock.data.canonical_time) === 1 ? route : null;
 }
 
 /**

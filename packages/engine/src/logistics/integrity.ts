@@ -217,7 +217,12 @@ export function verifyLogisticsIntegrity(store: CampaignStore): readonly Integri
         "a directed pair with a committed authored interval is committed only with that interval: no declared-time fallback",
       );
     }
-    if (canonicalEqual(cf.provenance.rule, LOGISTICS_B1_RULE) !== (interval !== undefined))
+    // the citation is the ESTABLISHING group's: a later version (dispatch, delivery, retirement) is written by its own stage under its own
+    // rule, and the establishing group is judged under its citation by historical admission at every strict replay
+    if (
+      cf.version === 1 &&
+      canonicalEqual(cf.provenance.rule, LOGISTICS_B1_RULE) !== (interval !== undefined)
+    )
       bad(
         cf.key,
         "a commitment cites the authored-interval Logistics rule exactly when it pins an authored interval",
