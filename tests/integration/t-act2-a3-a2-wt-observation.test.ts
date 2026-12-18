@@ -220,7 +220,10 @@ describe("WT1b: an origin that is actually unresolved, rival or unreadable is ne
     await must(arrive(twin, true, "tx-wt-twin"));
     const transitionKey = worldEntityTransitionKey(W, PC_ID);
     expect(
-      currentObservationRefused(over({ [transitionKey]: twin.store.getFact(transitionKey) }), PC_ID),
+      currentObservationRefused(
+        over({ [transitionKey]: twin.store.getFact(transitionKey) }),
+        PC_ID,
+      ),
     ).toBe(true);
     // not this guard's subject: a PC with no custody at all
     expect(currentObservationRefused(s.store, "pc-nobody")).toBe(false);

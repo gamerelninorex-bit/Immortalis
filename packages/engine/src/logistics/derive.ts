@@ -247,7 +247,8 @@ export function corridorIntervalViolation(
   if (interval.owner !== OWNER_WORLD_STATE)
     return "an authored interval is World-State's own fact, never another owner's";
   if (
-    interval.key !== worldCorridorIntervalKey(c.world.entity_id, c.from.entity_id, c.to.entity_id) ||
+    interval.key !==
+      worldCorridorIntervalKey(c.world.entity_id, c.from.entity_id, c.to.entity_id) ||
     i.world.entity_id !== c.world.entity_id ||
     i.from.entity_id !== c.from.entity_id ||
     i.to.entity_id !== c.to.entity_id

@@ -172,7 +172,8 @@ export function verifyLogisticsIntegrity(store: CampaignStore): readonly Integri
     // ACT-2 B1: the authored interval of this directed pair. A pinned interval is World-State's own committed fact, committed before the
     // commitment, read at exactly the pinned version with its group depended on; an interval committed before a commitment of the same
     // pair that does not pin it means a declared boundary was used where none is lawful.
-    let interval: { key: string; owner: string; version: number; value: WorldCorridorInterval } | undefined;
+    let interval:
+      { key: string; owner: string; version: number; value: WorldCorridorInterval } | undefined;
     const pairIntervalFact = byKey.get(
       worldCorridorIntervalKey(world, c.origin.locus.entity_id, c.destination.locus.entity_id),
     );

@@ -65,8 +65,8 @@ const relocate = (s: Pick<StrictOriginal, "campaign">) =>
     REQUEST,
   );
 const deliveryOf = (s: StrictOriginal) =>
-  LogisticsCommitmentSchema.parse(s.store.getFact(logisticsCommitmentKey(W, PC_ID))!.value)
-    .delivery.at;
+  LogisticsCommitmentSchema.parse(s.store.getFact(logisticsCommitmentKey(W, PC_ID))!.value).delivery
+    .at;
 /** move the canonical clock with the kernel's own target-only advance */
 const advanceTo = (s: StrictOriginal, value: number, id: string) =>
   must(

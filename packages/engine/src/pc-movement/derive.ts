@@ -94,7 +94,9 @@ export function pcMovementBasis(
 }
 
 /** The exact interval evidence a commitment must carry: the topology and authored-interval facts of the directed pair, by committed version. */
-export type PcJourneyIntervalEvidence = NonNullable<PcMovementCommitment["basis"]["corridor_interval"]>;
+export type PcJourneyIntervalEvidence = NonNullable<
+  PcMovementCommitment["basis"]["corridor_interval"]
+>;
 
 /**
  * ACT-2 A2: the authored-interval evidence the AUTHENTICATED PRESTATE determines for the journey custody-origin → destination, never
@@ -105,7 +107,10 @@ export type PcJourneyIntervalEvidence = NonNullable<PcMovementCommitment["basis"
 export function pcJourneyIntervalEvidence(
   facts: FactView,
   custody: PcPhysicalLocusCustody,
-  destination: { readonly world: { readonly entity_id: string }; readonly locus: { readonly entity_id: string } },
+  destination: {
+    readonly world: { readonly entity_id: string };
+    readonly locus: { readonly entity_id: string };
+  },
 ): PcJourneyIntervalEvidence | undefined | null {
   const world = custody.stationary_locus.world.entity_id;
   const from = custody.stationary_locus.locus.entity_id;
@@ -145,8 +150,12 @@ export function pcMovementExpectedRule(
       ? PC_MOVEMENT_ORIGINAL_RULE
       : PC_MOVEMENT_RULE;
   }
-  const binding = PlayerCharacterBindingSchema.safeParse(facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value);
-  const custody = PcPhysicalLocusCustodySchema.safeParse(facts.get(worldPcLocusCustodyKey(pcId))?.value);
+  const binding = PlayerCharacterBindingSchema.safeParse(
+    facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value,
+  );
+  const custody = PcPhysicalLocusCustodySchema.safeParse(
+    facts.get(worldPcLocusCustodyKey(pcId))?.value,
+  );
   if (!binding.success || !custody.success) return null;
   const basis = pcMovementBasis(binding.data, custody.data);
   return basis === null
@@ -177,7 +186,10 @@ export function derivePcMovementCommitment(
       ? pcJourneyIntervalEvidence(
           { get: (k) => source.getFact(k), has: (k) => source.getFact(k) !== undefined },
           custody.data,
-          { world: { entity_id: input.destination.world_id }, locus: { entity_id: input.destination.locus_id } },
+          {
+            world: { entity_id: input.destination.world_id },
+            locus: { entity_id: input.destination.locus_id },
+          },
         )
       : undefined;
   const value = PcMovementCommitmentSchema.safeParse({
@@ -435,7 +447,13 @@ export function pcMovementGroupCheck(group: CommitGroup, state: CampaignState): 
     }
     const violation = pcMovementRequestViolation(w.key, r, state.facts);
     if (violation) return reject("REFERENCE_INVALID", violation, { key: w.key });
-    return pcMovementRuleViolation(group, state.facts, r.subject.entity_id, "pc_movement_request", w.key);
+    return pcMovementRuleViolation(
+      group,
+      state.facts,
+      r.subject.entity_id,
+      "pc_movement_request",
+      w.key,
+    );
   }
   return reject("VALUE_INVALID", "the PC movement facet holds only the commitment and the request");
 }

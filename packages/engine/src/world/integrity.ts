@@ -340,7 +340,11 @@ export function verifyCanonicalIntegrity(
       // a corridor committed under the interval citation has its authored interval beside it, from the same group (never absent, never later)
       if (canonicalEqual(fact.provenance.rule, WORLD_CORRIDOR_INTERVAL_RULE)) {
         const interval = facts.get(
-          worldCorridorIntervalKey(corridor.world.entity_id, corridor.from.entity_id, corridor.to.entity_id),
+          worldCorridorIntervalKey(
+            corridor.world.entity_id,
+            corridor.from.entity_id,
+            corridor.to.entity_id,
+          ),
         );
         if (!interval || interval.provenance.group_id !== fact.provenance.group_id)
           bad(

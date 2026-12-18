@@ -271,7 +271,12 @@ function checkCorridor(group: CommitGroup, state: CampaignState, key: string, va
 }
 
 /** ACT-2 M1: an authored interval reads and depends on the world and both endpoint loci (never creating them). Its topology fact is in the SAME group. */
-function checkCorridorInterval(group: CommitGroup, state: CampaignState, key: string, value: unknown) {
+function checkCorridorInterval(
+  group: CommitGroup,
+  state: CampaignState,
+  key: string,
+  value: unknown,
+) {
   const i = WorldCorridorIntervalSchema.parse(value);
   for (const [pin, what] of [
     [i.world.fact_key, "the world profile"],
@@ -283,7 +288,9 @@ function checkCorridorInterval(group: CommitGroup, state: CampaignState, key: st
   }
   return key === worldCorridorIntervalKey(i.world.entity_id, i.from.entity_id, i.to.entity_id)
     ? null
-    : reject("REFERENCE_INVALID", "the authored interval is at the key of its own directed pair", { key });
+    : reject("REFERENCE_INVALID", "the authored interval is at the key of its own directed pair", {
+        key,
+      });
 }
 
 /**
@@ -292,7 +299,10 @@ function checkCorridorInterval(group: CommitGroup, state: CampaignState, key: st
  * here the group must also read and depend on the exact setup closure and committed clock origin it was judged against. A group that
  * neither writes the interval kind nor cites the pair rule returns null and is untouched.
  */
-export function corridorIntervalGroupCheck(group: CommitGroup, state: CampaignState): Rejection | null {
+export function corridorIntervalGroupCheck(
+  group: CommitGroup,
+  state: CampaignState,
+): Rejection | null {
   if (!isCorridorIntervalGroup(group)) return null;
   const violation = corridorIntervalPairViolation(group, state.facts);
   if (violation) return reject(violation.code, violation.message, violation.details);
@@ -776,7 +786,10 @@ export function act2WorkshopExclusion(group: CommitGroup): Rejection | null {
  * verifiers (deliberately unchanged) cannot see the prestate. An old record committed while the PC was at its origin is judged at
  * that prestate, so it keeps verifying.
  */
-function currentObservationHistoricalCheck(group: CommitGroup, state: CampaignState): Rejection | null {
+function currentObservationHistoricalCheck(
+  group: CommitGroup,
+  state: CampaignState,
+): Rejection | null {
   const is = (r: unknown) => canonicalEqual(group.rule, r);
   const first = group.writes[0];
   if (first === undefined) return null;
@@ -1009,7 +1022,9 @@ function buildCanonicalAdmission(
       return projectionPreconditions(group, state) ?? sceneClosureGroupCheck(group, state);
     // IM-03 S1-P1 W2b: an acoustic emission is the locus's own physical event, judged against its original typed profile.
     if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_LOCUS)
-      return corridorIntervalGroupCheck(group, state) ?? worldAcousticEmissionGroupCheck(group, state);
+      return (
+        corridorIntervalGroupCheck(group, state) ?? worldAcousticEmissionGroupCheck(group, state)
+      );
     return null;
   };
   const admission: WriteAdmission = {

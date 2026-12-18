@@ -106,16 +106,20 @@ const slotUnconsumed = (s: StrictOriginal) =>
 /** advance to (and stop after) the journey's own delivery boundary */
 const advanceToDelivery = (s: StrictOriginal, id = "tx-a3a2-arrival") =>
   coordinator(s).advance(
-    prodAdvanceRequest(id, { unit: "seconds", value: 100 }, {
-      requested: {
-        target: { unit: "seconds", value: 100 },
-        condition: {
-          kind: "STOP_AFTER_BOUNDARY",
-          object_id: logisticsObjectId(REQUEST_ID),
-          boundary_id: logisticsBoundaryId(REQUEST_ID),
+    prodAdvanceRequest(
+      id,
+      { unit: "seconds", value: 100 },
+      {
+        requested: {
+          target: { unit: "seconds", value: 100 },
+          condition: {
+            kind: "STOP_AFTER_BOUNDARY",
+            object_id: logisticsObjectId(REQUEST_ID),
+            boundary_id: logisticsBoundaryId(REQUEST_ID),
+          },
         },
       },
-    }),
+    ),
   );
 
 /** advance exactly TO the journey's derived boundary (target-only: the arrival resolves and no remainder is held) */
@@ -278,7 +282,9 @@ describe("WA3: an interrupted authored-interval journey is only ever retried to 
     expect(reopened.store.head()).toEqual(head);
     expect(reopened.verify()).toEqual([]);
     expect(
-      LogisticsCommitmentSchema.parse(reopened.store.getFact(logisticsCommitmentKey(W, PC_ID))!.value),
+      LogisticsCommitmentSchema.parse(
+        reopened.store.getFact(logisticsCommitmentKey(W, PC_ID))!.value,
+      ),
     ).toEqual(before);
     const again: any = await relocate({ campaign: reopened });
     // the same single journey, replayed: an idempotent answer, not a second slot
@@ -307,7 +313,7 @@ const targetAdvance = (s: StrictOriginal, value: number, id = "tx-a3a2-target") 
       campaign: s.campaign,
       pc_id: PC_ID,
       target: { unit: "seconds", value },
-      transaction: pcTargetTransaction(id),
+      transaction: pcTargetTransaction(id) as never,
     }),
     PC_TARGET_REQUEST(),
   );
@@ -328,8 +334,9 @@ describe("WA4: the original custody's target-only advance (G2): engaged mid-jour
     expect(await relocate(s)).toEqual(COMMITTED);
     await must(advanceToBoundary(s));
     expect(await targetAdvance(s, 60)).toEqual(PC_TARGET_COMMITTED);
-    expect(
-      (s.store.getFact(TEMPORAL_STATE_KEY)!.value as any).canonical_time,
-    ).toEqual({ unit: "seconds", value: 60 });
+    expect((s.store.getFact(TEMPORAL_STATE_KEY)!.value as any).canonical_time).toEqual({
+      unit: "seconds",
+      value: 60,
+    });
   }, 90000);
 });

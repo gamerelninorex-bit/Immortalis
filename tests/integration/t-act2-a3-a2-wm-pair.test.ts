@@ -129,9 +129,7 @@ describe("ACT-2 M1: the atomic corridor-with-interval publication", () => {
     const h = await b2Complete();
     for (const amount of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 2])
       await refused(h, () =>
-        h.campaign.establishCorridorWithInterval(
-          pair(h, { interval: { amount, unit: unit(h) } }),
-        ),
+        h.campaign.establishCorridorWithInterval(pair(h, { interval: { amount, unit: unit(h) } })),
       );
   });
 
@@ -181,7 +179,9 @@ describe("ACT-2 M1: the atomic corridor-with-interval publication", () => {
     const early = await msHarness({ v2: {} });
     expect(early.store.getFact(TEMPORAL_ORIGIN_KEY)).toBeUndefined();
     const head = JSON.stringify(early.store.head());
-    const before = await early.campaign.establishCorridorWithInterval(pair(early, { interval: { amount: 7, unit: "seconds" } }));
+    const before = await early.campaign.establishCorridorWithInterval(
+      pair(early, { interval: { amount: 7, unit: "seconds" } }),
+    );
     expect(before.ok).toBe(false);
     expect(JSON.stringify(early.store.head())).toBe(head);
     // after binding: the window is closed for good
@@ -192,7 +192,11 @@ describe("ACT-2 M1: the atomic corridor-with-interval publication", () => {
     );
     expect(after.ok).toBe(false);
     expect(JSON.stringify(bound.store.head())).toBe(afterHead);
-    expect(bound.store.getFact(worldCorridorIntervalKey(FIXTURE_WORLD_ID, FIXTURE_LOCUS_ID, OTHER_LOCUS))).toBeUndefined();
+    expect(
+      bound.store.getFact(
+        worldCorridorIntervalKey(FIXTURE_WORLD_ID, FIXTURE_LOCUS_ID, OTHER_LOCUS),
+      ),
+    ).toBeUndefined();
   }, 90000);
 
   it("interruption recovery: a crash before the commit writes nothing and a lost reply after it is reconciled by the identical retry; strict cold replay verifies", async () => {

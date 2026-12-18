@@ -92,7 +92,7 @@ describe("nothing outside the corridor and its one consumer is touched", () => {
 
 describe("the corridor reuses the existing World-State owner and facet and adds no owner", () => {
   it("is one sealed kind of the existing owner and the existing locus facet, and World-State registers exactly its previous facets", () => {
-    expect(WORLD_CORRIDOR_FACT_KIND_IDS).toEqual(["world_corridor"]);
+    expect(WORLD_CORRIDOR_FACT_KIND_IDS).toEqual(["world_corridor", "world_corridor_interval"]);
     const kind = factKind("world_corridor");
     expect(kind.owner).toBe(OWNER_WORLD_STATE);
     expect(kind.facet).toBe(FACET_WORLD_LOCUS);
@@ -115,9 +115,11 @@ describe("the corridor reuses the existing World-State owner and facet and adds 
         "world_workshop_pickup_possession",
       ].sort(),
     );
-    // exactly one kind was added to the registry (no owner, facet, route family, hub or carrier kind)
+    // exactly one kind was added to the registry by the corridor slice, and one more (the corridor interval, T-ACT2 A3→A2 M1) beside it
+    // (no owner, facet, route family, hub or carrier kind)
     expect(ALL_FACT_KINDS.filter((k) => /corridor/.test(k.id)).map((k) => k.id)).toEqual([
       "world_corridor",
+      "world_corridor_interval",
     ]);
     expect(ALL_FACT_KINDS.filter((k) => /route|carrier|(^|_)hub(_|$)/.test(k.id))).toEqual([]);
   });

@@ -25,7 +25,8 @@ import { WORLD_CORRIDOR_INTERVAL_RULE, resolveKey } from "../owners/registry.ts"
  * engine has no external signature oracle, so authorship authenticity is the Lane 2 intake's obligation.
  */
 export interface IntervalPairViolation {
-  readonly code: "VALUE_INVALID" | "VERSION_CONFLICT" | "REFERENCE_INVALID" | "PREREQUISITE_MISSING";
+  readonly code:
+    "VALUE_INVALID" | "VERSION_CONFLICT" | "REFERENCE_INVALID" | "PREREQUISITE_MISSING";
   readonly message: string;
   readonly details?: Record<string, unknown>;
 }
@@ -47,7 +48,8 @@ export function corridorIntervalPairViolation(
     code: IntervalPairViolation["code"],
     message: string,
     details?: Record<string, unknown>,
-  ): IntervalPairViolation => (details === undefined ? { code, message } : { code, message, details });
+  ): IntervalPairViolation =>
+    details === undefined ? { code, message } : { code, message, details };
   const intervalWrites = group.writes.filter((w) => kindOf(w.key) === "world_corridor_interval");
   const topologyWrites = group.writes.filter((w) => kindOf(w.key) === "world_corridor");
   if (
@@ -70,7 +72,10 @@ export function corridorIntervalPairViolation(
   const topology = WorldCorridorSchema.safeParse(topologyWrite.value);
   const interval = WorldCorridorIntervalSchema.safeParse(intervalWrite.value);
   if (!topology.success || !interval.success)
-    return bad("VALUE_INVALID", "the pair's values are the topology-only corridor and the authored interval");
+    return bad(
+      "VALUE_INVALID",
+      "the pair's values are the topology-only corridor and the authored interval",
+    );
   const c = topology.data;
   const i = interval.data;
   if (
@@ -79,7 +84,8 @@ export function corridorIntervalPairViolation(
     i.to.entity_id !== c.to.entity_id ||
     i.corridor.fact_key !== topologyWrite.key ||
     i.corridor.version !== 1 ||
-    intervalWrite.key !== worldCorridorIntervalKey(c.world.entity_id, c.from.entity_id, c.to.entity_id)
+    intervalWrite.key !==
+      worldCorridorIntervalKey(c.world.entity_id, c.from.entity_id, c.to.entity_id)
   )
     return bad(
       "VALUE_INVALID",
@@ -104,7 +110,9 @@ export function corridorIntervalPairViolation(
     );
   const closure = worldSetupClosureKey(c.world.entity_id);
   if (!facts.has(closure))
-    return bad("PREREQUISITE_MISSING", "the strict setup closure is not committed", { key: closure });
+    return bad("PREREQUISITE_MISSING", "the strict setup closure is not committed", {
+      key: closure,
+    });
   const originFact = facts.get(TEMPORAL_ORIGIN_KEY);
   if (!originFact)
     return bad("PREREQUISITE_MISSING", "the committed clock origin is not committed", {

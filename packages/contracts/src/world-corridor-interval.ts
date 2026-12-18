@@ -61,7 +61,9 @@ export const WorldCorridorIntervalSchema = z
     if (c.to.fact_key !== worldLocusKey(c.world.entity_id, c.to.entity_id))
       bad("the destination is an established locus of the world, by its own key", ["to"]);
     if (c.from.entity_id === c.to.entity_id) bad("a corridor connects two distinct loci", ["to"]);
-    if (c.corridor.fact_key !== worldCorridorKey(c.world.entity_id, c.from.entity_id, c.to.entity_id))
+    if (
+      c.corridor.fact_key !== worldCorridorKey(c.world.entity_id, c.from.entity_id, c.to.entity_id)
+    )
       bad("the corridor pin is this fact's own directed pair", ["corridor"]);
   });
 export type WorldCorridorInterval = z.infer<typeof WorldCorridorIntervalSchema>;
@@ -91,7 +93,10 @@ export const intervalOfInput = (i: EstablishCorridorWithIntervalInput): WorldCor
     world: t.world,
     from: t.from,
     to: t.to,
-    corridor: { fact_key: worldCorridorKey(c.world_id, c.from_locus_id, c.to_locus_id), version: 1 },
+    corridor: {
+      fact_key: worldCorridorKey(c.world_id, c.from_locus_id, c.to_locus_id),
+      version: 1,
+    },
     interval: i.interval,
     author: i.author,
   };

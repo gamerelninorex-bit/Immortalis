@@ -110,12 +110,12 @@ describe("WW2: a Workshop-parameterized composition refuses the V1 citations liv
       w.store.committedGroup(w.store.listFacts()[0]!.provenance.intent_id)!,
     );
     expect(act2WorkshopExclusion(ordinary)).toBeNull();
-    expect(((a.check(ordinary, emptyState()) as any)?.details?.reason)).not.toBe(EXCLUDED);
+    expect((a.check(ordinary, emptyState()) as any)?.details?.reason).not.toBe(EXCLUDED);
     // the Workshop identities keep their position: the workshop digest precedes ACT-1A.1, the V1 segment follows the P5 S2 occupancy segment
     const id = a.checkpointVerifierId!;
     expect(id.indexOf("WORKSHOP")).toBeGreaterThan(-1);
     expect(id.indexOf("WORKSHOP")).toBeLessThan(id.indexOf("+ACT-1A.1-V1@"));
     expect(id.endsWith(OCCUPANCY + V1)).toBe(true);
-    expect(a.historyVerificationId.includes(V1)).toBe(false);
+    expect(a.historyVerificationId!.includes(V1)).toBe(false);
   }, 300000);
 });

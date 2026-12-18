@@ -70,7 +70,7 @@ describe("WV1: the identities — recorded history byte-identical, the V1 segmen
     const s = await strictOriginal({ bind: false });
     const fixture = s.h.admission;
     // the RECORDED history identity is untouched (its digest is the predecessor's)
-    expect(sha(fixture.historyVerificationId)).toBe(
+    expect(sha(fixture.historyVerificationId!)).toBe(
       "4e38842bef27c49fe8c96fc9a4f73aff76909cde04467b6c37953311e811f778",
     );
     expect(sha(fixture.checkpointVerifierId!)).toBe(
@@ -78,19 +78,19 @@ describe("WV1: the identities — recorded history byte-identical, the V1 segmen
     );
     // the segment is the checkpoint identity's, after the P5 S2 occupancy segment and before every P5/civic/relay suffix
     expect(fixture.checkpointVerifierId!.endsWith(OCCUPANCY + V1)).toBe(true);
-    expect(fixture.historyVerificationId.includes(V1)).toBe(false);
+    expect(fixture.historyVerificationId!.includes(V1)).toBe(false);
     expect(fixture.checkpointVerifierId!.split(V1)).toHaveLength(2);
     const ids = new Set<string>();
     for (const [name, a, history, checkpoint] of [
       ["fixture", fixture, "4e38842b", "c6199506"],
       ["canonical", canonicalAdmission, "84d575cd", "6f37f63e"],
     ] as const) {
-      expect(sha(a.historyVerificationId).startsWith(history), name).toBe(true);
+      expect(sha(a.historyVerificationId!).startsWith(history), name).toBe(true);
       expect(sha(a.checkpointVerifierId!).startsWith(checkpoint), name).toBe(true);
       ids.add(a.checkpointVerifierId!);
     }
     const legacy = legacyContractAdmission(canonicalAdmission);
-    expect(sha(legacy.historyVerificationId).startsWith("c2f3b3c1")).toBe(true);
+    expect(sha(legacy.historyVerificationId!).startsWith("c2f3b3c1")).toBe(true);
     expect(sha(legacy.checkpointVerifierId!).startsWith("bf2a9e26")).toBe(true);
     ids.add(legacy.checkpointVerifierId!);
     expect(ids.size).toBe(3);
@@ -141,7 +141,10 @@ describe("WV2: strict replay (W8) of a real original journey under the CURRENT c
 });
 
 /** the facts as they stood BEFORE the group committed: a recorded write is judged at the time it was made */
-const prestateOf = (s: StrictOriginal, intentId: string): { state: CampaignState; receipt: any } => {
+const prestateOf = (
+  s: StrictOriginal,
+  intentId: string,
+): { state: CampaignState; receipt: any } => {
   const receipt = s.store.lookupReceipt(intentId)!;
   const facts = new Map<string, OwnerFact>();
   for (const f of s.store.listFacts()) {
@@ -182,7 +185,12 @@ describe("WV3: V1 rejudges each recorded group by its OWN citation and the ACTUA
     const s = await strictOriginal();
     expect(await relocate(s)).toEqual({ ok: true, value: { status: "RELOCATION_COMMITTED" } });
     // controls: every genuine group of the journey verifies at its own prestate
-    for (const intent of [PC_INTENT, REQ_INTENT, LOG_INTENT, PAIR_INTENT("locus-fixture-1", DEST_LOCUS)])
+    for (const intent of [
+      PC_INTENT,
+      REQ_INTENT,
+      LOG_INTENT,
+      PAIR_INTENT("locus-fixture-1", DEST_LOCUS),
+    ])
       expect(judged(s, intent), intent).toBeNull();
 
     // an ORIGINAL journey presented under the predecessor (handover) citation
@@ -253,7 +261,9 @@ describe("WV4: a stale PREDECESSOR checkpoint marker is never trusted by a V1 op
     // grow the history past one checkpoint interval with the kernel's own target-only advances (each its own committed group)
     const co = new TemporalCoordinator(s.store, movementProviders());
     for (let n = 10; s.store.head().revision < 130; n++)
-      expect((await co.advance(prodAdvanceRequest(`tx-wv-${n}`, { unit: "seconds", value: n }))).ok).toBe(true);
+      expect(
+        (await co.advance(prodAdvanceRequest(`tx-wv-${n}`, { unit: "seconds", value: n }))).ok,
+      ).toBe(true);
     const head = s.store.head();
     const facts = s.store.listFacts();
     await s.campaign.close();

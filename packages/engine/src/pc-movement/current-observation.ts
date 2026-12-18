@@ -28,11 +28,7 @@ export function currentObservationRefused(source: FactSource, pcId: string): boo
   const custody = PcPhysicalLocusCustodySchema.safeParse(custodyFact.value);
   if (!custody.success || custody.data.basis.established_from !== ORIGINAL_ACTIVATION) return false;
   try {
-    const at = resolveEntityLocus(
-      source,
-      custody.data.stationary_locus.world.entity_id,
-      pcId,
-    );
+    const at = resolveEntityLocus(source, custody.data.stationary_locus.world.entity_id, pcId);
     return !(
       at !== undefined &&
       at.phase === "STATIONARY_AT_ORIGIN" &&

@@ -248,7 +248,8 @@ function checkCommitment(group: CommitGroup, state: CampaignState, w: Write): Re
     c.destination.locus.entity_id,
   );
   const pairIntervalFact = state.facts.get(pairIntervalKey);
-  let interval: { key: string; owner: string; version: number; value: WorldCorridorInterval } | undefined;
+  let interval:
+    { key: string; owner: string; version: number; value: WorldCorridorInterval } | undefined;
   if (pairIntervalFact !== undefined) {
     if (corridor === undefined)
       return bad(

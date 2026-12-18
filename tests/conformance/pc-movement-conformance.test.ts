@@ -229,6 +229,7 @@ describe("IA-03 owner exclusivity: one facet and two kinds under the existing PC
       "world_profile",
       "world_locus",
       "world_corridor",
+      "world_corridor_interval",
       "world_fallback_entity",
       "world_entity_transition",
       "world_actor_coupling",
@@ -277,6 +278,7 @@ describe("IA-03 owner exclusivity: one facet and two kinds under the existing PC
   it("the module set added is exactly the contract, the rule, the verifier and the subject adapter: no new owner module, class, scheduler or journal", () => {
     for (const f of MODULES) expect(existsSync(f), f).toBe(true);
     expect(readdirSync("packages/engine/src/pc-movement").sort()).toEqual([
+      "current-observation.ts",
       "derive.ts",
       "integrity.ts",
     ]);

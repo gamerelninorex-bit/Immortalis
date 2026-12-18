@@ -199,8 +199,7 @@ function sourcePreflight(
     locus: { fact_key: worldLocusKey(worldId, destinationId), entity_id: destinationId },
   };
   // the corridor is derived from established source facts and the confirmed destination, never taken from the binding on trust
-  if (corridorKey !== worldCorridorKey(worldId, origin.locus.entity_id, destinationId))
-    return null;
+  if (corridorKey !== worldCorridorKey(worldId, origin.locus.entity_id, destinationId)) return null;
   const corridorFact = store.getFact(corridorKey);
   const corridor = corridorFact ? WorldCorridorSchema.safeParse(corridorFact.value) : undefined;
   if (!corridorFact || !corridor?.success) return null;
@@ -221,7 +220,9 @@ function sourcePreflight(
   const intervalFact = store.getFact(
     worldCorridorIntervalKey(worldId, origin.locus.entity_id, destinationId),
   );
-  const interval = intervalFact ? WorldCorridorIntervalSchema.safeParse(intervalFact.value) : undefined;
+  const interval = intervalFact
+    ? WorldCorridorIntervalSchema.safeParse(intervalFact.value)
+    : undefined;
   if (intervalFact && !interval?.success) return null;
   if (
     intervalFact &&
@@ -260,7 +261,8 @@ function sourcePreflight(
   // not be lawful (another unit, an unsafe sum) is refused HERE, before the PC's one-time slot is consumed; only a declared boundary
   // is compared with the clock
   if (deliveryAt === undefined)
-    return interval?.success === true && intervalDeliveryAt(clock.data.canonical_time, interval.data).ok
+    return interval?.success === true &&
+      intervalDeliveryAt(clock.data.canonical_time, interval.data).ok
       ? route
       : null;
   return compareTime(deliveryAt, clock.data.canonical_time) === 1 ? route : null;

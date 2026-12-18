@@ -225,7 +225,8 @@ const JOURNEY_STEPS: readonly string[] = [
   JOURNEY_KEYS[3]!,
   JOURNEY_TEMPORAL_KEYS[0]!,
 ];
-const isStep = (g: CommitGroup, step: number) => g.writes.some((w) => w.key === JOURNEY_STEPS[step]);
+const isStep = (g: CommitGroup, step: number) =>
+  g.writes.some((w) => w.key === JOURNEY_STEPS[step]);
 
 /** Swap the campaign's store for one that commits NOTHING (an unknown outcome) for the group of journey step `step`. */
 export function crashBeforeStep(s: { readonly campaign: any }, step: number): () => void {
@@ -235,7 +236,10 @@ export function crashBeforeStep(s: { readonly campaign: any }, step: number): ()
       if (prop === "commit")
         return async (g: CommitGroup) =>
           isStep(g, step)
-            ? ({ ok: false, error: { code: "UNKNOWN_OUTCOME", message: "crash before commit" } } as never)
+            ? ({
+                ok: false,
+                error: { code: "UNKNOWN_OUTCOME", message: "crash before commit" },
+              } as never)
             : target.commit(g);
       const v = Reflect.get(target, prop, target);
       return typeof v === "function" ? v.bind(target) : v;

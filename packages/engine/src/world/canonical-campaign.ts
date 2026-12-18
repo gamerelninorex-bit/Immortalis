@@ -530,7 +530,8 @@ export class CanonicalCampaign {
     if (!i.success) return Promise.resolve(inputInvalid("corridor interval", i.error));
     const topology = topologyOfIntervalInput(i.data);
     const interval = WorldCorridorIntervalSchema.safeParse(intervalOfInput(i.data));
-    if (!interval.success) return Promise.resolve(inputInvalid("corridor interval", interval.error));
+    if (!interval.success)
+      return Promise.resolve(inputInvalid("corridor interval", interval.error));
     const c = topology;
     return this.#publishGroup(
       input,
@@ -996,7 +997,9 @@ export class CanonicalCampaign {
         ...(evidence ? [evidence.corridor.fact_key, evidence.interval.fact_key] : []),
       ],
       // an original first-activation custody's commitment cites its own governing rule; a handover's is the predecessor's, unchanged
-      commitment.data.basis.custody_basis === ORIGINAL_ACTIVATION ? PC_MOVEMENT_ORIGINAL_RULE : undefined,
+      commitment.data.basis.custody_basis === ORIGINAL_ACTIVATION
+        ? PC_MOVEMENT_ORIGINAL_RULE
+        : undefined,
     );
   }
 
@@ -1038,7 +1041,9 @@ export class CanonicalCampaign {
         request.data.subject.fact_key,
         request.data.destination.locus.fact_key,
       ],
-      commitment.data.basis.custody_basis === ORIGINAL_ACTIVATION ? PC_MOVEMENT_ORIGINAL_RULE : undefined,
+      commitment.data.basis.custody_basis === ORIGINAL_ACTIVATION
+        ? PC_MOVEMENT_ORIGINAL_RULE
+        : undefined,
     );
   }
 
@@ -1230,7 +1235,11 @@ export class CanonicalCampaign {
     owner: FactKind["owner"],
     facet: FactKind["facet"],
     rule: SourceRef,
-    writes: readonly { readonly kindId: FactKindId; readonly key: string; readonly value: unknown }[],
+    writes: readonly {
+      readonly kindId: FactKindId;
+      readonly key: string;
+      readonly value: unknown;
+    }[],
     prerequisiteKeys: readonly string[],
   ): Promise<Result<CommitOutcome, CanonicalCommitCode>> {
     const publication = PublicationSchema.safeParse({

@@ -322,6 +322,7 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "auditory-premises-integrity.ts",
       "auditory-premises.ts",
       "canonical-campaign.ts",
+      "corridor-interval.ts",
       "corridor.ts",
       "entity-transition-integrity.ts",
       "entity-transition-provider.ts",

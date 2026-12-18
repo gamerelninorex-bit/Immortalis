@@ -88,8 +88,10 @@ export class LogisticsAdapter {
    * pins it (key, owner and exact committed version) together with the request and the entity's current origin and requested
    * destination, and refuses before committing anything when the corridor is missing, is not the connection of THIS ordered origin to
    * THIS destination in THIS world (a reverse, wrong-endpoint or wrong-world corridor), or is not World-State's own fact. The corridor
-   * is a topological prerequisite only: it supplies no delivery boundary (the declared one stays the caller's), no duration, access,
-   * capability or delivery, and no other engaged input is waived. A commitment of the route-less foundation path is a different,
+   * is a topological prerequisite only: it supplies no delivery boundary of its own (the declared one stays the caller's), no duration,
+   * access, capability or delivery, and no other engaged input is waived. The one exception is a corridor World-State published
+   * together with its interval fact (the corridor-interval pair): there the delivery boundary is derived by Logistics from the clock
+   * and that interval, a caller-declared boundary is refused, and the commitment pins the interval fact it was derived from. A commitment of the route-less foundation path is a different,
    * unchanged path, so a world with corridors does not retroactively change any historic commitment.
    */
   async commitCorridorMovement(
