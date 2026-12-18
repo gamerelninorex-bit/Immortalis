@@ -1,4 +1,8 @@
 import {
+  CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE,
+  currentObservationRefused,
+} from "../pc-movement/current-observation.ts";
+import {
   PLAYER_CHARACTER_BINDING_KEY,
   OBSERVATION_RESOLVER_AUTHORITY,
   PlayerCharacterBindingSchema,
@@ -137,6 +141,8 @@ export function refereeGroupCheck(group: CommitGroup, state: CampaignState): Rej
         "a viewing ruling is made at the current canonical basis: a changed basis is a different question",
         { key: w.key },
       );
+    if (currentObservationRefused({ getFact: (k) => state.facts.get(k) }, r.subject.pc_id))
+      return reject("REFERENCE_INVALID", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE, { key: w.key });
   }
   if (r.operation === REFEREE_OP_OBSERVATION) {
     const now = committedCanonicalTime((k) => state.facts.get(k));
@@ -146,6 +152,8 @@ export function refereeGroupCheck(group: CommitGroup, state: CampaignState): Rej
         "a direct-perception decision is made at the current canonical basis: a changed basis is a different question",
         { key: w.key },
       );
+    if (currentObservationRefused({ getFact: (k) => state.facts.get(k) }, r.subject.pc_id))
+      return reject("REFERENCE_INVALID", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE, { key: w.key });
   }
   const violation = recordContextViolation(r, (k) => state.facts.get(k));
   if (violation) {
