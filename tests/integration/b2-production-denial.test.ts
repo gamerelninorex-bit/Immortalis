@@ -159,7 +159,10 @@ describe("B2-T07 the production build declines every positive GM-wait custody wr
   });
 
   it("B2 added exactly the two Temporal kinds to its predecessor registry", async () => {
-    const ids = preDevelopmentKinds(ALL_FACT_KINDS).map((k) => k.id as string);
+    // (the T-ACT2 A3→A2 corridor-interval kind was registered after B2: it is a later slice's, not a B2 addition)
+    const ids = preDevelopmentKinds(ALL_FACT_KINDS)
+      .map((k) => k.id as string)
+      .filter((id) => id !== "world_corridor_interval");
     const added = ["temporal_gm_wait_marker", "temporal_gm_wait_pc_index"];
     for (const id of added) expect(ids).toContain(id);
     // the retained B1 v2 census names every kind that existed before B2: the registry is exactly that set plus the two

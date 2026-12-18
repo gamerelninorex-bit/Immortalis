@@ -245,7 +245,7 @@ export interface CommitPcVoluntaryMovementInput extends Publication {
   readonly destination: unknown;
   readonly authored_under: unknown;
   /** set only by the corridor route: the journey carries the authored-interval evidence its directed pair has committed */
-  readonly authored_interval?: true | undefined;
+  readonly interval_journey?: true | undefined;
 }
 
 /** What a PC-owned Movement Service Request establishment names: the canonical PC identity only. */

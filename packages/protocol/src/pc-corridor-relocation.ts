@@ -353,7 +353,7 @@ export async function commitConfirmedPcCorridorRelocation(
         campaign.commitPcVoluntaryMovement({
           ...publication("commitment"),
           ...choice,
-          authored_interval: true,
+          interval_journey: true,
         }),
       () => campaign.establishPcMovementRequest({ ...publication("request"), pc_id: pcId }),
       () =>

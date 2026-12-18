@@ -1,6 +1,8 @@
 import {
   ORIGINAL_ACTIVATION,
+  PLAYER_CHARACTER_BINDING_KEY,
   PcPhysicalLocusCustodySchema,
+  PlayerCharacterBindingSchema,
   worldPcLocusCustodyKey,
   type OwnerFact,
 } from "@immortalis/contracts";
@@ -41,4 +43,15 @@ export function currentObservationRefused(source: FactSource, pcId: string): boo
     // a resolution that cannot be read is never a lawful origin
     return true;
   }
+}
+
+/**
+ * The same refusal for the ACTIVE PC the committed binding names (an observation event names no PC of its own): a missing or unreadable
+ * binding is not this guard's subject, so it refuses nothing here (the event's own checks judge it).
+ */
+export function activePcCurrentObservationRefused(source: FactSource): boolean {
+  const binding = PlayerCharacterBindingSchema.safeParse(
+    source.getFact(PLAYER_CHARACTER_BINDING_KEY)?.value,
+  );
+  return binding.success && currentObservationRefused(source, binding.data.active_pc.entity_id);
 }

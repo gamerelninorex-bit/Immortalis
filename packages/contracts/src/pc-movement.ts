@@ -118,7 +118,7 @@ export const PcMovementCommitInputSchema = z.strictObject({
    * ACT-2 A2: set ONLY by the corridor-qualified route when the authenticated prestate holds an authored interval for its directed
    * pair. The route-less sibling cannot state it, so an interval-bearing pair or an original custody is refused for it with no write.
    */
-  authored_interval: z.literal(true).optional(),
+  interval_journey: z.literal(true).optional(),
 });
 export type PcMovementCommitInput = z.infer<typeof PcMovementCommitInputSchema>;
 

@@ -182,7 +182,7 @@ export function derivePcMovementCommitment(
     source.getFact(worldPcLocusCustodyKey(pcId))?.value,
   );
   const evidence =
-    input.authored_interval === true && custody.success
+    input.interval_journey === true && custody.success
       ? pcJourneyIntervalEvidence(
           { get: (k) => source.getFact(k), has: (k) => source.getFact(k) !== undefined },
           custody.data,

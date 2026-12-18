@@ -183,6 +183,8 @@ describe("the module composes the existing kernel and shipped owner providers on
       "economyRealizationProvider",
       "epistemicPacketProvider",
       "gipSunsetExpiryProvider",
+      // T-ACT2 A3: the one shared, PURE predicate that says whether a movement-willingness is the authored original journey's
+      "isAuthoredOriginalJourney",
       "isPostHandoverCustody",
       "ktiTransferResultCloseProvider",
       "logisticsDeliveryProvider",

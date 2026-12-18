@@ -446,30 +446,50 @@ describe("the referee seam fails closed for the physical question", () => {
 });
 
 describe("the post-handover consumers do not take an original-activation custody", () => {
-  it("voluntary movement and the stationary active-PC target advance stay limited to the handover branch", async () => {
+  it("voluntary movement and the stationary active-PC target advance take an original custody only for an author-qualified directed corridor (T-ACT2 A3): any other destination is refused", async () => {
     const dirs = await boundCampaign();
     await establishLocus(dirs, locusConsole());
     const { pcMovementCommitmentViolation, derivePcMovementCommitment } =
       await import("@immortalis/engine");
-    const { PLAYER_CHOICE_AUTHORITY } = await import("@immortalis/contracts");
+    const {
+      PLAYER_CHOICE_AUTHORITY,
+      PcPhysicalLocusCustodySchema,
+      worldLocusKey,
+      worldPcLocusCustodyKey,
+    } = await import("@immortalis/contracts");
     const c = await openOrdinary(dirs.campaignDir);
     try {
       const facts = new Map(c.store.listFacts().map((f) => [f.key, f]));
-      const commitment = derivePcMovementCommitment(
-        {
-          pc_id: PC_ID,
-          destination: { world_id: WORLD_ID, locus_id: "locus-elsewhere" },
-          authored_under: { ...PLAYER_CHOICE_AUTHORITY },
-        },
-        c.store,
+      const input = {
+        pc_id: PC_ID,
+        destination: { world_id: WORLD_ID, locus_id: "locus-elsewhere" },
+        authored_under: { ...PLAYER_CHOICE_AUTHORITY },
+      };
+      const derive = () => {
+        const commitment = derivePcMovementCommitment(input, { getFact: (k) => facts.get(k) });
+        if (!commitment.ok) throw new Error("unreachable");
+        return pcMovementCommitmentViolation(
+          pcMovementCommitmentKey(PC_ID),
+          commitment.value,
+          facts,
+        );
+      };
+      // a destination that is not an established locus is refused first (a commitment creates none)
+      expect(derive()).toMatch(/established lawful locus/);
+      // an ESTABLISHED destination changes nothing for an original custody that has no author-qualified interval for the directed pair:
+      // the commitment is refused as the original journey's own basis, never as a declared-time or handover movement
+      const custody = PcPhysicalLocusCustodySchema.parse(
+        facts.get(worldPcLocusCustodyKey(PC_ID))!.value,
       );
-      if (!commitment.ok) throw new Error("unreachable");
-      const why = pcMovementCommitmentViolation(
-        pcMovementCommitmentKey(PC_ID),
-        commitment.value,
-        facts,
-      );
-      expect(why).toMatch(/limited to the post-handover branch/);
+      const origin = facts.get(worldLocusKey(WORLD_ID, custody.stationary_locus.locus.entity_id))!;
+      const elsewhere = worldLocusKey(WORLD_ID, "locus-elsewhere");
+      facts.set(elsewhere, {
+        ...origin,
+        key: elsewhere,
+        version: 1,
+        value: { ...(origin.value as object), locus_id: "locus-elsewhere" },
+      });
+      expect(derive()).toMatch(/author-qualified interval/);
     } finally {
       await c.close();
     }

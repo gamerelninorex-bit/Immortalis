@@ -1,8 +1,7 @@
 import {
   CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE,
-  currentObservationRefused,
+  activePcCurrentObservationRefused,
 } from "../pc-movement/current-observation.ts";
-import { PLAYER_CHARACTER_BINDING_KEY, PlayerCharacterBindingSchema } from "@immortalis/contracts";
 import {
   ACCESS_CLASS_ACTOR_ACCESSIBLE,
   ACCESS_CLASS_ENGINE_SEALED,
@@ -190,16 +189,7 @@ function checkObservationEvent(
   const generic = checkEvent(group, state, w);
   if (generic) return generic;
   // ACT-2 D1: a NEW observation event of an original-custody PC beyond its lawful origin is not published (an already-earned one stays)
-  const binding = PlayerCharacterBindingSchema.safeParse(
-    state.facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value,
-  );
-  if (
-    binding.success &&
-    currentObservationRefused(
-      { getFact: (k) => state.facts.get(k) },
-      binding.data.active_pc.entity_id,
-    )
-  )
+  if (activePcCurrentObservationRefused({ getFact: (k) => state.facts.get(k) }))
     return ref(CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE, { key: w.key });
   const violation = observationEventViolation(
     {

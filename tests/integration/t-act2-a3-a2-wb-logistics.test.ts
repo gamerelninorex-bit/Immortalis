@@ -89,7 +89,7 @@ const pcCommitAndRequest = async (s: StrictOriginal) => {
       pc_id: PC_ID,
       destination: { world_id: W, locus_id: DEST_LOCUS },
       authored_under: { ...PLAYER_CHOICE_AUTHORITY },
-      authored_interval: true,
+      interval_journey: true,
     } as never),
   );
   await must(s.campaign.establishPcMovementRequest({ ...pub("request"), pc_id: PC_ID }));
