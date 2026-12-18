@@ -215,10 +215,21 @@ import { worldSourceGroupCheck } from "../world/source-condition.ts";
 import {
   CANONICAL_OWNER_REGISTRY,
   PC_LEDGER_BINDING_RULE,
+  EPISTEMIC_ACCESS_OBSERVATION_RULE,
+  LOGISTICS_B1_RULE,
+  PC_MOVEMENT_ORIGINAL_RULE,
+  REFEREE_OBSERVATION_RULE,
+  REFEREE_SCENE_RULE,
+  WORLD_CORRIDOR_INTERVAL_RULE,
+  WORLD_PC_CURRENT_VIEWING_RULE,
   resolveKey,
   type FactKind,
   type FREIGHT_FACT_KIND_IDS,
 } from "./registry.ts";
+import {
+  CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE,
+  currentObservationRefused,
+} from "../pc-movement/current-observation.ts";
 import { FREIGHT_HISTORY_POLICY_SUFFIX, freightIdentityMismatch } from "../freight/common.ts";
 import { freightGroupCheck } from "../freight/route.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "./rejection.ts";
@@ -732,6 +743,80 @@ function developmentCheck(
   return null;
 }
 
+/**
+ * ACT-2 D5: the identity segment of the V1 historical verification. It is appended to the CHECKPOINT verifier identity only (after the
+ * P5 S2 occupancy segment, before any P5, civic or relay suffix): the recorded `historyVerificationId` stays byte-identical, and a
+ * checkpoint earned under any predecessor verifier is never trusted by a V1 build, so its first open replays the journal strictly
+ * under `act2V1HistoricalCheck`. No marker persisted in a checkpoint selects whether the V1 law applies.
+ */
+export const T_ACT2_V1_CHECKPOINT_SEGMENT = "+T-ACT2-A3-D1-A2-B1-HISTORY-V1";
+
+/** The citations only the ACT-2 V1 original-journey and authored-interval publications carry. */
+const ACT2_V1_RULES = [WORLD_CORRIDOR_INTERVAL_RULE, PC_MOVEMENT_ORIGINAL_RULE, LOGISTICS_B1_RULE];
+
+/**
+ * ACT-2 D2: a Workshop-parameterized composition admits no V1 original-journey or authored-interval publication (a trusted
+ * composition parameter, never a persisted marker). Live admission and strict replay both apply it, so there is no broad Workshop
+ * disable and no new generation: the rule is simply that these citations are not available there.
+ */
+export function act2WorkshopExclusion(group: CommitGroup): Rejection | null {
+  return ACT2_V1_RULES.some((r) => canonicalEqual(group.rule, r))
+    ? reject(
+        "REFERENCE_INVALID",
+        "an original-journey or authored-interval publication is not admitted in a workshop composition",
+        { reason: "ACT2_V1_WORKSHOP_EXCLUDED" },
+      )
+    : null;
+}
+
+/**
+ * ACT-2 D1 (T1) at the ACTUAL incremental prestate: a NEW direct-perception or scene ruling, current-viewing circumstance, or
+ * observation-earned event of an original-custody PC is refused when that PC is not at its lawful origin at the moment the group
+ * committed. Live admission applies the same shared predicate at each owner; this holds it for strict replay, where the final-map
+ * verifiers (deliberately unchanged) cannot see the prestate. An old record committed while the PC was at its origin is judged at
+ * that prestate, so it keeps verifying.
+ */
+function currentObservationHistoricalCheck(group: CommitGroup, state: CampaignState): Rejection | null {
+  const is = (r: unknown) => canonicalEqual(group.rule, r);
+  const first = group.writes[0];
+  if (first === undefined) return null;
+  let pcId: string | undefined;
+  if (is(REFEREE_OBSERVATION_RULE) || is(REFEREE_SCENE_RULE)) {
+    const subject = (first.value as { subject?: { pc_id?: unknown } } | null)?.subject;
+    pcId = typeof subject?.pc_id === "string" ? subject.pc_id : undefined;
+  } else if (is(WORLD_PC_CURRENT_VIEWING_RULE)) {
+    const id = (first.value as { pc_id?: unknown } | null)?.pc_id;
+    pcId = typeof id === "string" ? id : undefined;
+  } else if (is(EPISTEMIC_ACCESS_OBSERVATION_RULE)) {
+    const binding = PlayerCharacterBindingSchema.safeParse(
+      state.facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value,
+    );
+    pcId = binding.success ? binding.data.active_pc.entity_id : undefined;
+  }
+  return pcId !== undefined &&
+    currentObservationRefused({ getFact: (k) => state.facts.get(k) }, pcId)
+    ? reject("REFERENCE_INVALID", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE, { key: first.key })
+    : null;
+}
+
+/**
+ * ACT-2 V1 strict-replay judgement, at the ACTUAL incremental prestate of each group (never the final state): the authored-interval
+ * pair (its exact citation, window, unit and author consistency), the PC-movement facet (the basis-selected citation, the original
+ * custody's author-qualified evidence, the exact pair state), and the D1 current-observation refusal. A group that is none of these
+ * returns null at once.
+ */
+export function act2V1HistoricalCheck(group: CommitGroup, state: CampaignState): Rejection | null {
+  const pair = corridorIntervalGroupCheck(group, state);
+  if (pair) return pair;
+  if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_VOLUNTARY_COMMITMENT) {
+    if (!group.writes.some((w) => resolveKey(w.key)?.kind.id.startsWith("pc_collection_"))) {
+      const movement = pcMovementGroupCheck(group, state);
+      if (movement) return movement;
+    }
+  }
+  return currentObservationHistoricalCheck(group, state);
+}
+
 function buildCanonicalAdmission(
   policy: InitialSetupPolicy,
   idSuffix: string,
@@ -966,6 +1051,8 @@ function buildCanonicalAdmission(
       PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
       PICKUP_RELEASE_CHECKPOINT_SEGMENT +
       PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
+      // ACT-2 A3/D1/A2/B1: the V1 historical verifier (checkpoint identity only; the recorded history identity is unchanged)
+      T_ACT2_V1_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +
@@ -987,6 +1074,9 @@ function buildCanonicalAdmission(
       // P5 S2: and for the dormant Population pickup occupancy surface, at the same point.
       const dormantOccupancy = dormantOccupancyViolation(group);
       if (dormantOccupancy) return dormantOccupancy;
+      // ACT-2 D2: a workshop composition admits no V1 original-journey or authored-interval citation, live or in strict replay.
+      const workshopExcluded = workshop ? act2WorkshopExclusion(group) : null;
+      if (workshopExcluded) return workshopExcluded;
       // P5 Package A: the original Q13 publication perimeter, judged at the ACTUAL incremental prestate before any lineage or owner rule.
       // The commit core applies the same function first; this is the same rule held at the admission's own seam, not a second one.
       const p5Replay = p5PerimeterViolation(group, state, admission, () => history);
@@ -1003,6 +1093,8 @@ function buildCanonicalAdmission(
       const judgedAdmission = judged.view;
       return (
         msFenceCheck(group, state) ??
+        // ACT-2 V1: the authored-interval pair, the movement basis/citation/evidence and the D1 observation refusal, at the actual prestate
+        act2V1HistoricalCheck(group, state) ??
         // F-014B B2 W2: the common fence and the custody transitions are judged at the ACTUAL incremental prestate, before any legacy
         // canonical dispatch. A group that touches no custody fact and meets no ACTIVE wait returns null here at once.
         gmWaitFenceViolation(group, gmWaitFenceOf(state), judgedAdmission, false, state) ??
@@ -1049,6 +1141,8 @@ function buildCanonicalAdmission(
       if (dormantRelease) return dormantRelease;
       const dormantOccupancy = dormantOccupancyViolation(group);
       if (dormantOccupancy) return dormantOccupancy;
+      const workshopExcludedLive = workshop ? act2WorkshopExclusion(group) : null;
+      if (workshopExcludedLive) return workshopExcludedLive;
       // P5 Package A: the original Q13 publication perimeter, ahead of every fence, lineage, key, value and owner rule (and so of any
       // extension early return that wraps this admission).
       const p5Live = p5PerimeterViolation(group, state, admission, () => history);
