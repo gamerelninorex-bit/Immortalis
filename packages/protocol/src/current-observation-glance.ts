@@ -5,12 +5,15 @@ import {
   FACET_PRODUCTION_STATE,
   OWNER_WORLD_STATE,
   OWNER_PRODUCTION,
+  PcPhysicalLocusCustodySchema,
   ProductionExtractionSchema,
   ProductionReserveSchema,
   WorldSourceConditionSchema,
   WorldSourceDeliverySchema,
   parseObservationRefsLayout,
   parseWorldSourceConditionKey,
+  logisticsDeliveryKey,
+  logisticsTransferKey,
   productionExtractionKey,
   productionReserveKey,
   worldSourceDeliveryKey,
@@ -23,11 +26,15 @@ import {
   TemporalStateSchema,
   accessEventKey,
   fail,
+  worldEntityTransitionKey,
+  worldFallbackEntityKey,
+  worldPcLocusCustodyKey,
   type EventSignalPresentation,
   type OwnerFact,
   type Result,
 } from "@immortalis/contracts";
 import {
+  currentObservationRefused,
   deriveEventSignalProjection,
   isObservationEarnedFact,
   observationEventId,
@@ -65,7 +72,7 @@ import {
  * a plain function over values; no model, provider, network or credential.
  *
  * RC-14 / IM-13 control-flow non-disclosure holds for the WHOLE gateway, not only inside the projection. The read has ONE fixed shape,
- * the same discipline as `deriveEventSignalProjection`: fourteen identity reads (thirteen `getFact`, one `committedGroup`).
+ * the same discipline as `deriveEventSignalProjection`: fourteen identity reads (thirteen `getFact`, one `committedGroup`), then (ACT-2) five locus reads.
  * The order is Temporal state, derived event, committing group, retained decision, five base premises, optional sixth cited fact,
  * optional seventh cited fact, and three collection qualification facts: its source condition, original Production extraction and
  * Reserve. The sixth citation is either a Source Condition or a completed delivery; the seventh, if any, is the owner-published current
@@ -80,6 +87,14 @@ import {
  * that step to "not satisfied" and the remaining steps still run. Only after every step has run is one verdict taken. A request that
  * fails its strict contract takes the same path as a valid one (a forged handle has no view to read). This is a deterministic bounded
  * shape, not a wall-clock constant-time claim: the cost of validating differently sized authored text is not equalized.
+ *
+ * ACT-2 D1: a current Glance is not served for an ORIGINAL first-activation PC that is not at its lawful origin (in transfer, destination
+ * committed or pending retirement, or whose locus cannot be resolved): D1 grants no current awareness beyond travel. The locus question
+ * adds an identical bounded set of FIVE identity reads for every bound request (the PC's custody, then its fallback entity, entity
+ * transition, Logistics transfer and delivery in the custody's world, or a sentinel world when none is known), read in this fixed order
+ * between the fourteen above and the projection's eight, and judged by the engine's own `resolveEntityLocus` semantics over exactly those
+ * prefetched facts: no conditional lookup, scan, early return or distinguishable refusal. The result is still the one opaque
+ * PROJECTION_UNAVAILABLE. Exact historic causal receipts (the event-keyed delivery) are not a current Glance and are untouched.
  */
 
 /** The opaque handle for one trusted campaign/player context. It carries and reveals nothing. */
@@ -260,6 +275,32 @@ export function readCurrentObservationGlance(
   const reserveFactKey = step(ABSENT_ID, () => reserveKey(extraction, extractionKey));
   const reserve = step(undefined, () => view.getFact(reserveFactKey));
 
+  // -- five locus reads: always these, always in this order, whatever the custody or any earlier step found ----------------
+  const custodyFact = step(undefined, () => view.getFact(worldPcLocusCustodyKey(recipient_id)));
+  const custodyWorld = step(ABSENT_ID, () => {
+    const parsed = PcPhysicalLocusCustodySchema.safeParse(custodyFact?.value);
+    return parsed.success ? parsed.data.stationary_locus.world.entity_id : ABSENT_ID;
+  });
+  const entityKey = step(ABSENT_ID, () => worldFallbackEntityKey(custodyWorld, recipient_id));
+  const entityFact = step(undefined, () => view.getFact(entityKey));
+  const transitionKey = step(ABSENT_ID, () => worldEntityTransitionKey(custodyWorld, recipient_id));
+  const transitionFact = step(undefined, () => view.getFact(transitionKey));
+  const transferKey = step(ABSENT_ID, () => logisticsTransferKey(custodyWorld, recipient_id));
+  const transferFact = step(undefined, () => view.getFact(transferKey));
+  const deliveryKey = step(ABSENT_ID, () => logisticsDeliveryKey(custodyWorld, recipient_id));
+  const deliveryFact = step(undefined, () => view.getFact(deliveryKey));
+  const locusFacts = new Map<string, OwnerFact | undefined>([
+    [worldPcLocusCustodyKey(recipient_id), custodyFact],
+    [entityKey, entityFact],
+    [transitionKey, transitionFact],
+    [transferKey, transferFact],
+    [deliveryKey, deliveryFact],
+  ]);
+  // an original PC beyond its lawful origin has no current Glance; any failure of this judgement refuses
+  const beyondOrigin = step(true, () =>
+    currentObservationRefused({ getFact: (k) => locusFacts.get(k) }, recipient_id),
+  );
+
   // -- the owner's source qualification, over exactly those facts; it makes no read of its own ----------------------------
   const prefetched = new Map<string, OwnerFact | undefined>([
     [TEMPORAL_STATE_KEY, stateFact],
@@ -325,5 +366,5 @@ export function readCurrentObservationGlance(
   const projection = derived?.ok ? derived.value : undefined;
   const presented = step(refusal(), () => presentEventSignal(projection));
 
-  return requestOk && qualified && presented.ok ? presented : refusal();
+  return requestOk && qualified && !beyondOrigin && presented.ok ? presented : refusal();
 }
