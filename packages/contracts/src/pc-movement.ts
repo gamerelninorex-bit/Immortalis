@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { Version } from "./ids.ts";
+import { Id, Version } from "./ids.ts";
+import { ORIGINAL_ACTIVATION } from "./pc-locus-custody.ts";
 import {
   EntityId,
   FactRefSchema,
@@ -81,6 +82,24 @@ export const PcMovementCommitmentSchema = z.strictObject({
       world: Version,
       locus: Version,
     }),
+    /**
+     * ACT-2 A3 (original first-activation travel eligibility). Present ONLY on a commitment authored against an ORIGINAL first-activation
+     * custody: it restates the basis the custody record was established from, so the value class is readable from the value while the
+     * owner still derives the expected basis from the authenticated prestate (a handover commitment never carries it, byte for byte).
+     */
+    custody_basis: z.literal(ORIGINAL_ACTIVATION).optional(),
+    /**
+     * ACT-2 A2 (author-qualified directed travel interval). The exact World-State topology fact and authored-interval fact of the one
+     * directed pair (custody origin to the destination) this commitment was authored against, by key and committed version. Present
+     * exactly when the authenticated prestate holds an interval fact for that pair (and always for an original custody); never
+     * supplied by a caller on trust, never copied, never a duration.
+     */
+    corridor_interval: z
+      .strictObject({
+        corridor: z.strictObject({ fact_key: Id, version: Version.min(1) }),
+        interval: z.strictObject({ fact_key: Id, version: Version.min(1) }),
+      })
+      .optional(),
   }),
   /** the committing PC-state owner: I-002's owner, as the PC-side holder of the player's commitment */
   committer: z.strictObject({
@@ -95,6 +114,11 @@ export const PcMovementCommitInputSchema = z.strictObject({
   pc_id: EntityId,
   destination: z.strictObject({ world_id: EntityId, locus_id: EntityId }),
   authored_under: AuthoredUnder,
+  /**
+   * ACT-2 A2: set ONLY by the corridor-qualified route when the authenticated prestate holds an authored interval for its directed
+   * pair. The route-less sibling cannot state it, so an interval-bearing pair or an original custody is refused for it with no write.
+   */
+  authored_interval: z.literal(true).optional(),
 });
 export type PcMovementCommitInput = z.infer<typeof PcMovementCommitInputSchema>;
 

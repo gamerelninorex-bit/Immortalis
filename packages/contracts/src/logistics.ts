@@ -169,6 +169,13 @@ export const LogisticsCommitmentSchema = z
      * delivery: it only records which source-owned connection Logistics read before it committed.
      */
     corridor: CorridorPin.optional(),
+    /**
+     * ACT-2 A2 / B1. Present ONLY when the corridor above has a World-State authored directed travel interval fact: that fact, pinned
+     * at the version read and never copied. When present, `delivery.at` is not a declaration: it is exactly `committed_at` plus the
+     * authored amount, in the committed clock unit, derived and re-derived by Logistics. Its absence is every earlier commitment
+     * (route-less, topology-only corridor, freight), byte for byte.
+     */
+    corridor_interval: CorridorPin.optional(),
     /** the moved entity, pinned at the version read: identity, quantity and condition stay with its owner */
     moved: z.strictObject({
       fact_key: Id,
@@ -307,7 +314,11 @@ export type CommitMovementInput = z.infer<typeof CommitMovementInputSchema>;
 export const CommitCorridorMovementInputSchema = z.strictObject({
   request_key: Id,
   corridor_key: Id,
-  delivery_at: CanonicalTimeSchema,
+  /**
+   * The caller's declared delivery boundary. REQUIRED for a topology-only corridor (unchanged) and REFUSED for a corridor with an
+   * authored interval, whose delivery Logistics derives from the first canonical clock read it accepts plus that interval (ACT-2 B1).
+   */
+  delivery_at: CanonicalTimeSchema.optional(),
 });
 export type CommitCorridorMovementInput = z.infer<typeof CommitCorridorMovementInputSchema>;
 

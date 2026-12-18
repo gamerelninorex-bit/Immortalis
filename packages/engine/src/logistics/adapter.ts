@@ -9,7 +9,9 @@ import {
   PublicationSchema,
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
+  WorldCorridorIntervalSchema,
   WorldCorridorSchema,
+  worldCorridorIntervalKey,
   fail,
   logisticsCommitmentKey,
   logisticsTransferKey,
@@ -107,7 +109,7 @@ export class LogisticsAdapter {
   async #commitMovement(
     p: Publication,
     requestKey: string,
-    deliveryAt: CanonicalTime,
+    deliveryAt: CanonicalTime | undefined,
     corridorKey: string | undefined,
   ): Promise<Result<CommitOutcome, LogisticsErrorCode>> {
     const requestFact = this.#store.getFact(requestKey);
@@ -152,6 +154,25 @@ export class LogisticsAdapter {
       }
       corridor = parsedCorridor.data;
     }
+    // ACT-2 B1: the authored interval of this exact directed pair, when World-State has committed one. Its existence is read from the
+    // committed facts; the declared boundary (if any) is then refused by the derivation, never combined with it.
+    const intervalKey =
+      corridorKey !== undefined
+        ? worldCorridorIntervalKey(
+            world,
+            physicalSubjectOf(entity).locality.locus.entity_id,
+            r.destination.locus.entity_id,
+          )
+        : undefined;
+    const intervalFact = intervalKey !== undefined ? this.#store.getFact(intervalKey) : undefined;
+    const parsedInterval = intervalFact
+      ? WorldCorridorIntervalSchema.safeParse(intervalFact.value)
+      : undefined;
+    if (intervalFact && !parsedInterval?.success) {
+      return fail("PREREQUISITE_MISSING", "the World-State authored interval is not readable", {
+        key: intervalFact.key,
+      });
+    }
     const prior = this.#store.committedGroup(p.intent_id);
     const priorW = prior?.writes.find((w) => w.key === slot);
     let now;
@@ -160,6 +181,7 @@ export class LogisticsAdapter {
     let requestVersion = requestFact.version;
     let entityVersion = entityFact.version;
     let corridorVersion = corridorFact?.version;
+    let intervalVersion = intervalFact?.version;
     let transitioned: boolean;
     if (prior && priorW) {
       // reconcile by identity: rebuild on the committed basis
@@ -169,6 +191,7 @@ export class LogisticsAdapter {
       requestVersion = was.data.request.version;
       entityVersion = was.data.moved.version;
       corridorVersion = was.data.corridor?.version ?? corridorVersion;
+      intervalVersion = was.data.corridor_interval?.version ?? intervalVersion;
       reads = prior.reads;
       depends_on = prior.depends_on;
       transitioned = false;
@@ -193,6 +216,7 @@ export class LogisticsAdapter {
         r.destination.world.fact_key,
         r.destination.locus.fact_key,
         ...(corridorKey !== undefined ? [origin.locus.fact_key, corridorKey] : []),
+        ...(intervalFact ? [intervalFact.key] : []),
         TEMPORAL_STATE_KEY,
       ];
       reads = pinned.map((k) => ({ key: k, version: this.#store.getFact(k)?.version ?? 0 }));
@@ -212,7 +236,17 @@ export class LogisticsAdapter {
       entity: { key: entityFact.key, version: entityVersion, value: entity },
       transitioned,
       now,
-      delivery_at: deliveryAt,
+      ...(deliveryAt !== undefined ? { delivery_at: deliveryAt } : {}),
+      ...(intervalFact && parsedInterval?.success && intervalVersion !== undefined
+        ? {
+            interval: {
+              key: intervalFact.key,
+              owner: intervalFact.owner,
+              version: intervalVersion,
+              value: parsedInterval.data,
+            },
+          }
+        : {}),
       ...(corridorFact && corridor && corridorVersion !== undefined
         ? {
             corridor: {

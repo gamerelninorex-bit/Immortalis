@@ -8,7 +8,9 @@ import {
   TEMPORAL_STATE_KEY,
   TemporalObjectSchema,
   TemporalStateSchema,
+  WorldCorridorIntervalSchema,
   WorldCorridorSchema,
+  worldCorridorIntervalKey,
   WorldLocusSchema,
   compareTime,
   economyFreightUseConsumptionKey,
@@ -28,6 +30,7 @@ import {
   type CanonicalTime,
   type CommitGroup,
   type WorldCorridor,
+  type WorldCorridorInterval,
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
@@ -236,6 +239,49 @@ function checkCommitment(group: CommitGroup, state: CampaignState, w: Write): Re
       value: parsedCorridor.data,
     };
   }
+  // ACT-2 B1: an authored directed travel interval of this exact origin→destination pair is World-State's own committed fact. Whether one
+  // exists is read from the authenticated prestate, never from the candidate's claim: with one, the commitment is corridor-qualified,
+  // pins it, and its delivery boundary is derived (a declared boundary, or a commitment that omits the pin, cannot be admitted).
+  const pairIntervalKey = worldCorridorIntervalKey(
+    world,
+    c.origin.locus.entity_id,
+    c.destination.locus.entity_id,
+  );
+  const pairIntervalFact = state.facts.get(pairIntervalKey);
+  let interval: { key: string; owner: string; version: number; value: WorldCorridorInterval } | undefined;
+  if (pairIntervalFact !== undefined) {
+    if (corridor === undefined)
+      return bad(
+        "a directed pair with an authored interval is committed only on the corridor-qualified path: no declared-time fallback exists",
+        { key: w.key },
+      );
+    const intervalP = requirePrerequisite(
+      group,
+      state,
+      pairIntervalKey,
+      "the World-State authored interval",
+    );
+    if (isRejection(intervalP)) return intervalP;
+    const parsedInterval = WorldCorridorIntervalSchema.safeParse(intervalP.fact.value);
+    if (
+      !parsedInterval.success ||
+      c.corridor_interval === undefined ||
+      intervalP.fact.owner !== c.corridor_interval.owner ||
+      intervalP.fact.key !== c.corridor_interval.fact_key ||
+      intervalP.fact.version !== c.corridor_interval.version
+    )
+      return ref("the authored interval is World-State's own fact, pinned at its current version", {
+        key: pairIntervalKey,
+      });
+    interval = {
+      key: intervalP.fact.key,
+      owner: intervalP.fact.owner,
+      version: intervalP.fact.version,
+      value: parsedInterval.data,
+    };
+  } else if (c.corridor_interval !== undefined) {
+    return bad("no authored interval of this directed pair is committed", { key: w.key });
+  }
   const now = pinnedNow(group, state);
   if ("code" in now) return now;
   if (compareTime(now, c.committed_at) !== 0)
@@ -251,7 +297,7 @@ function checkCommitment(group: CommitGroup, state: CampaignState, w: Write): Re
     entity: { key: entityP.fact.key, version: entityP.fact.version, value: entity },
     transitioned: state.facts.has(worldEntityTransitionKey(world, c.moved.entity_id)),
     now,
-    delivery_at: c.delivery.at,
+    ...(interval === undefined ? { delivery_at: c.delivery.at } : { interval }),
     ...(corridor !== undefined ? { corridor } : {}),
   });
   if (!derived.ok) return bad(derived.error.message, { key: w.key });

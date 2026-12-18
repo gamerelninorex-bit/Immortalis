@@ -5,7 +5,9 @@ import {
   LogisticsTransferSchema,
   ResolutionTransactionSchema,
   TemporalObjectSchema,
+  WorldCorridorIntervalSchema,
   WorldCorridorSchema,
+  worldCorridorIntervalKey,
   logisticsBoundaryId,
   logisticsCommitmentId,
   logisticsCommitmentKey,
@@ -20,6 +22,7 @@ import {
   type LogisticsTransfer,
   type OwnerFact,
   type WorldCorridor,
+  type WorldCorridorInterval,
 } from "@immortalis/contracts";
 import { canonicalEqual } from "../hash.ts";
 import { resolveKey } from "../owners/registry.ts";
@@ -166,6 +169,54 @@ export function verifyLogisticsIntegrity(store: CampaignStore): readonly Integri
           );
       }
     }
+    // ACT-2 B1: the authored interval of this directed pair. A pinned interval is World-State's own committed fact, committed before the
+    // commitment, read at exactly the pinned version with its group depended on; an interval committed before a commitment of the same
+    // pair that does not pin it means a declared boundary was used where none is lawful.
+    let interval: { key: string; owner: string; version: number; value: WorldCorridorInterval } | undefined;
+    const pairIntervalFact = byKey.get(
+      worldCorridorIntervalKey(world, c.origin.locus.entity_id, c.destination.locus.entity_id),
+    );
+    if (c.corridor_interval !== undefined) {
+      const intervalFact = byKey.get(c.corridor_interval.fact_key);
+      const intervalValue = parsed(intervalFact, WorldCorridorIntervalSchema);
+      if (
+        !intervalFact ||
+        !intervalValue ||
+        corridor === undefined ||
+        intervalFact.owner !== c.corridor_interval.owner ||
+        intervalFact.version !== c.corridor_interval.version
+      ) {
+        bad(cf.key, "a commitment pins a committed World-State authored interval of its corridor");
+        continue;
+      }
+      interval = {
+        key: intervalFact.key,
+        owner: intervalFact.owner,
+        version: intervalFact.version,
+        value: intervalValue,
+      };
+      if (cf.version === 1) {
+        if (revisionOf(cf) <= revisionOf(intervalFact))
+          bad(cf.key, "the commitment was not committed after the authored interval it pins");
+        const group = store.committedGroup(cf.provenance.intent_id);
+        if (
+          !group ||
+          !group.reads.some(
+            (r) => r.key === intervalFact.key && r.version === intervalFact.version,
+          ) ||
+          !group.depends_on.includes(intervalFact.provenance.group_id)
+        )
+          bad(
+            cf.key,
+            "an interval-qualified commitment read the exact pinned interval and depended on the group that committed it",
+          );
+      }
+    } else if (pairIntervalFact !== undefined && revisionOf(cf) > revisionOf(pairIntervalFact)) {
+      bad(
+        cf.key,
+        "a directed pair with a committed authored interval is committed only with that interval: no declared-time fallback",
+      );
+    }
     // Re-derived against the request and entity at the versions pinned. A pin is history: the sources keep their
     // own lifecycle, so the derivation is checked where each source is unchanged.
     if (requestFact.version === c.request.version && entityFact.version === c.moved.version) {
@@ -179,7 +230,7 @@ export function verifyLogisticsIntegrity(store: CampaignStore): readonly Integri
         entity: { key: entityFact.key, version: entityFact.version, value: entity },
         transitioned: false,
         now: c.committed_at,
-        delivery_at: c.delivery.at,
+        ...(interval === undefined ? { delivery_at: c.delivery.at } : { interval }),
         ...(corridor !== undefined ? { corridor } : {}),
       });
       const committed = { ...c, state: { status: "COMMITTED" as const } };
