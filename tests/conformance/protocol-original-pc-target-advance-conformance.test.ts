@@ -132,7 +132,11 @@ describe("the original branch is read as itself and widens nothing", () => {
     );
     expect(origin).not.toMatch(/handover|original/);
     const settled = src.match(/case "DESTINATION_COMMITTED":[\s\S]*?default:/)![0];
-    expect(settled).toMatch(/return \(\s*handover &&/);
+    // the handover's settled movement is the predecessor's; an original custody settles only its one author-qualified (authored-interval)
+    // journey, named as such by its own commitment — never any other original-custody destination commit
+    expect(settled).toMatch(
+      /return \(\s*\(handover \|\| \(original && isAuthoredOriginalJourney\(willingness\?\.value\)\)\) &&/,
+    );
     expect(src).toMatch(/default:\s*return false;/);
   });
 

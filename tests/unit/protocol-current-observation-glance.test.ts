@@ -63,8 +63,9 @@ describe("the trusted handle is opaque and the read is identity-only", () => {
       PROTOCOL_REFUSAL,
     );
     // the gateway's own thirteen identity reads (the sixth premise slot included: a sentinel for an observation that cites no source; the
-    // seventh is the GM-scene citation slot, a sentinel likewise) and one group read, then IM-13's fixed seven and one
-    expect(keys).toHaveLength(13 + 7);
+    // seventh is the GM-scene citation slot, a sentinel likewise) and one group read, then the five fixed locus-custody reads of the ACT-2 beyond-origin
+    // refusal, then IM-13's fixed seven and one
+    expect(keys).toHaveLength(13 + 5 + 7);
     expect(groups).toHaveLength(1 + 1);
     expect(keys[0]).toBe(TEMPORAL_STATE_KEY);
   });
@@ -100,7 +101,7 @@ describe("the trusted handle is opaque and the read is identity-only", () => {
     expect(JSON.stringify(readCurrentObservationGlance(ctx, GLANCE_REQUEST()))).toBe(
       PROTOCOL_REFUSAL,
     );
-    expect(attempts).toHaveLength(13 + 1 + 7 + 1);
+    expect(attempts).toHaveLength(13 + 1 + 5 + 7 + 1);
   });
 
   it("a forged context has no view: nothing is read and it is refused", () => {
