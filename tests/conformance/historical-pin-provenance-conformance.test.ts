@@ -1,5 +1,9 @@
 import { S1_W_CATALOGUE, S1_W_SOURCE_PATHS } from "../support/s1-w-scoped-deltas.ts";
 import {
+  T_ACT2_A3_A2_CATALOGUE,
+  T_ACT2_A3_A2_SOURCE_PATHS,
+} from "../support/t-act2-a3-a2-scoped-deltas.ts";
+import {
   T_ACT2_A1_APPS_PACKAGES_PATHS,
   T_ACT2_A1_CATALOGUE,
   T_ACT2_A1_SOURCE_PATHS,
@@ -742,6 +746,7 @@ describe("ACT-1A.1 source custody", () => {
         T_ACT2_R1_SOURCE_PATHS,
         T_ACT2_A1_SOURCE_PATHS,
         S1_W_SOURCE_PATHS,
+        T_ACT2_A3_A2_SOURCE_PATHS,
         T_ACT2_R1_DOCUMENT_PATHS,
       ),
     );
@@ -774,6 +779,7 @@ describe("ACT-1A.1 source custody", () => {
         T_ACT2_R1_SOURCE_PATHS,
         T_ACT2_A1_SOURCE_PATHS,
         S1_W_SOURCE_PATHS,
+        T_ACT2_A3_A2_SOURCE_PATHS,
         T_ACT2_R1_DOCUMENT_PATHS,
       ),
     );
@@ -924,6 +930,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       T_ACT2_R1_APPS_PACKAGES_PATHS,
       T_ACT2_A1_APPS_PACKAGES_PATHS,
       S1_W_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      T_ACT2_A3_A2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -994,6 +1001,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       T_ACT2_R1_APPS_PACKAGES_PATHS,
       T_ACT2_A1_APPS_PACKAGES_PATHS,
       S1_W_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      T_ACT2_A3_A2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1059,6 +1067,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       T_ACT2_R1_APPS_PACKAGES_PATHS,
       T_ACT2_A1_APPS_PACKAGES_PATHS,
       S1_W_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      T_ACT2_A3_A2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1094,6 +1103,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       T_ACT2_R1_CATALOGUE,
       T_ACT2_A1_CATALOGUE,
       S1_W_CATALOGUE,
+      T_ACT2_A3_A2_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

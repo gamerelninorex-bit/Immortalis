@@ -3,6 +3,11 @@ import {
   S1_W_CHANGED_SOURCE_PATHS,
   S1_W_RETAINED_TEST_PATHS,
 } from "../support/s1-w-scoped-deltas.ts";
+import {
+  T_ACT2_A3_A2_CATALOGUE,
+  T_ACT2_A3_A2_CHANGED_SOURCE_PATHS,
+  T_ACT2_A3_A2_RETAINED_TEST_PATHS,
+} from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -140,7 +145,13 @@ describe("T-ACT2-R1 scope: the exact path set and change kind against the exact 
       "packages/engine/src/temporal/integrity.ts",
       "packages/engine/src/persistence/history-index.ts",
     ])
-      expect(readFileSync(p).equals(atBase(p)), p).toBe(true);
+      // the accepted R1 delta, as committed in the main that accepted it (live successors are policed by their own scope guards)
+      expect(
+        execFileSync("git", ["show", `${T_ACT2_A1_BASE}:${p}`], { maxBuffer: 1 << 28 }).equals(
+          atBase(p),
+        ),
+        p,
+      ).toBe(true);
   });
 });
 
@@ -152,6 +163,8 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...T_ACT2_A1_RETAINED_TEST_PATHS,
       ...S1_W_CHANGED_SOURCE_PATHS,
       ...S1_W_RETAINED_TEST_PATHS,
+      ...T_ACT2_A3_A2_CHANGED_SOURCE_PATHS,
+      ...T_ACT2_A3_A2_RETAINED_TEST_PATHS,
     ]);
   const owned = (): string[] => [
     ...T_ACT2_R1_CHANGED_SOURCE_PATHS,
@@ -204,7 +217,7 @@ describe("T-ACT2-R1 scope: the generated catalogue", () => {
   });
 
   it("points the current catalogue at the generated digest and retains the predecessor among the archived manifests", () => {
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A3_A2_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_CATALOGUE);

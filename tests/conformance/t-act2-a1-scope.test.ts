@@ -1,4 +1,5 @@
 import { S1_W_BASE, S1_W_CATALOGUE } from "../support/s1-w-scoped-deltas.ts";
+import { T_ACT2_A3_A2_CATALOGUE } from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -138,7 +139,13 @@ describe("T-ACT2-A1-R scope: the exact path set and change kind against the exac
       "packages/contracts/src/world-foundation.ts",
       "packages/contracts/src/pc-locus-custody.ts",
     ])
-      expect(readFileSync(p).equals(atBase(p)), p).toBe(true);
+      // the accepted A1 delta, as committed (the live successor's scope is checked by its own guard)
+      expect(
+        execFileSync("git", ["show", `${S1_W_BASE}:${p}`], { maxBuffer: 1 << 28 }).equals(
+          atBase(p),
+        ),
+        p,
+      ).toBe(true);
   });
 });
 
@@ -219,7 +226,7 @@ describe("T-ACT2-A1-R scope: the generated catalogue", () => {
   });
 
   it("points the current catalogue at the generated digest and retains the predecessor among the archived manifests", () => {
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A3_A2_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_CATALOGUE);
   });

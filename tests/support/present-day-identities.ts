@@ -8,29 +8,29 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 
 export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
-    "08022ca580f5df7ace0f3e57add5db29b4d4e903ac19a25040d7ce6233b747c6",
+    "6dcd13ce4cc5ba3800825e4f659debff08c606f8c99219294070ab51e4e20596",
   "packages/contracts/src/referee.ts":
     "dd4a8a062d31e17ef5879edf8edf6be5ea625209910a70368a5d5a99fcf176f9",
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
-    "84182ad66c8127c6d32c18d8cee01a79d77359e0fed66eaea0883d01d7318ecb",
+    "cd97aa471b166e6fe85ceb346b9f3bf0540ebfc1c0fdfc1d5e2c4048446bf3ab",
   "packages/engine/src/owners/admission.ts":
-    "6bfed4a5c6adeef93939a9f297fa36436ddca65e790c5f386752d576c395f5e6",
+    "74687fb282a0d2b2e3ad5f3f5735656c7968fd5cfd05d8e58d70e31ffa2a59c3",
   "packages/engine/src/referee/adapter.ts":
-    "366444215f6558c8a407407b86a8a2332560e5093640ab30830d116e39a74314",
+    "3ebc0640f6cad202b506ecdc52382dc3c210dcb559ffa97f369ef71c6419b6a0",
   "packages/engine/src/referee/admission.ts":
-    "848f24a880dbab2e4f73eab5d5ce326d04255742d08c9f2b686b8461e3a7e079",
+    "6651f262271fd62dd8259e132a76dc7bcbbee07f7b6a767faf5121706b8ed485",
   "packages/engine/src/referee/derive.ts":
     "9dc9780ad928462b3761ff610db30437fe758a6cf3f50c51be524740a215f18a",
   "packages/engine/src/referee/integrity.ts":
     "b47e379af1de08aad6da77a491b277bfc6476a9c0c5e7b62f5cf874e530d235e",
   "packages/engine/src/world/canonical-campaign.ts":
-    "7a660bc40025c015224a06f1c9bb69ef82970c8832be080fb70da1d68f485495",
+    "15e6e044f875034cefdb834a10ff534a1e22630c7911d7a8b72ecbe6af17e0f6",
   "packages/engine/src/world/fallback-custody.ts":
     "89a02e4ef44529557c7eb5564e5a3b29b33eb2b11f1aaac1149151c9ef8cf49f",
   "packages/engine/src/world/integrity.ts":
-    "4991f3158b9dbd18805fd5282546399243ebab3423d2fc04bb0203232986c284",
+    "cc11fb78fefbcbfd520ee43a7e39aa6a9cb47b1d5600c3771d3a20d43cbe788d",
   "packages/operator/src/cli.ts":
     "16308641df121ebd22cce835dcfb1d6e72b7a73cbc382cefdb5d8e4bedcbfe73",
   "packages/operator/src/confirmation.ts":
@@ -48,13 +48,13 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/referee-session.ts":
     "9bcaac5ba355405becb2563f3257f68a7e8b0c50525d6ed3107cd720b1ca973b",
   "packages/protocol/src/current-observation-glance.ts":
-    "7c0354e4ecc73ff6329a5c781f3b273ede3f55ae67393bba3a814ea4bf6e633d",
+    "3cf1c9fa43f111af1f29d35ca60baaebfd585069e95ee9b04258968d4d12f6e8",
   // directory trees (sorted `path\0sha256(bytes)\n`, the algorithm auditory-premises-conformance uses)
   "packages/engine/src/epistemic":
-    "6ec2d8413006cc72e4f1e40d610602e7e07f4b04a4ae2298e753c84a9b5d53f0",
-  "packages/engine/src/referee": "fe497e9047e5477e2dfbe4787a8742c961028dc25e8f5a554ea60bf6e5589c8c",
+    "a6039c077f0f8977e8b1dcd0f7067b38a0aa7b71e2605b176e6318c982bcc8e9",
+  "packages/engine/src/referee": "38464f4285cbc6f737ef25750e08b2478efda376288165196039fa07537d9bf9",
   "packages/operator/src": "9f46a9e7518ec1d00d3ba188f3aba716a3fbd3717fe2d60c36edd52e660964bf",
-  "packages/protocol/src": "47e770e76dafd16c9c90fdf7ab83d059a680c61a8c79999407535aa9df779d9f",
+  "packages/protocol/src": "210d46b02a64d3ee2c87184dc7bb5061f473a8b7060ef7f88bd75a66f4a0006e",
 };
 
 const fileSha256 = (path: string): string =>

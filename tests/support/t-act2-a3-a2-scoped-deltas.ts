@@ -18,12 +18,19 @@ export const T_ACT2_A3_A2_BASE = "b4d21ff6ce12f9f221594df2312aa1c8b59fec6d";
  */
 export const T_ACT2_A3_A2_CHECKPOINT_SEGMENT = "+T-ACT2-A3-D1-A2-B1-HISTORY-V1";
 
+/** The generated GM-wait catalogue this construction rotated to (one combined successor of the S1-W catalogue; every earlier manifest byte-identical). */
+export const T_ACT2_A3_A2_PREDECESSOR_CATALOGUE =
+  "02d2c6ecf01de533a352e911406d8321f0b64d9c8d227f94989d7c6b5b2e9770";
+export const T_ACT2_A3_A2_CATALOGUE =
+  "2a58c594f7bc6ce3047b3d3ecbc381248a1240383259983681498b7528ada7eb";
+export const T_ACT2_A3_A2_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${T_ACT2_A3_A2_CATALOGUE}.json`;
 /** The pre-existing production paths the construction edits. */
 export const T_ACT2_A3_A2_CHANGED_SOURCE_PATHS: readonly string[] = [
   "packages/contracts/src/index.ts",
   "packages/contracts/src/logistics.ts",
   "packages/contracts/src/pc-movement.ts",
   "packages/engine/src/epistemic/admission.ts",
+  "packages/engine/src/gm-wait-catalogue-current.ts",
   "packages/engine/src/index.ts",
   "packages/engine/src/initial-setup/sunset-policy.ts",
   "packages/engine/src/logistics/adapter.ts",
@@ -47,6 +54,7 @@ export const T_ACT2_A3_A2_CHANGED_SOURCE_PATHS: readonly string[] = [
 /** The production paths the construction adds (no generated catalogue manifest: the catalogue rotation is held for the shared reserved set). */
 export const T_ACT2_A3_A2_NEW_SOURCE_PATHS: readonly string[] = [
   "packages/contracts/src/world-corridor-interval.ts",
+  "packages/engine/gm-wait-catalogue/manifests/2a58c594f7bc6ce3047b3d3ecbc381248a1240383259983681498b7528ada7eb.json",
   "packages/engine/src/pc-movement/current-observation.ts",
   "packages/engine/src/world/corridor-interval.ts",
 ];
@@ -65,8 +73,20 @@ export const T_ACT2_A3_A2_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/existing-actor-coupling-conformance.test.ts",
   "tests/conformance/existing-actor-handover-conformance.test.ts",
   "tests/conformance/freight-profile-conformance.test.ts",
+  "tests/conformance/gm-wait-catalogue-s2-census.test.ts",
+  "tests/conformance/health-g-source.test.ts",
+  "tests/conformance/historical-pin-provenance-conformance.test.ts",
   "tests/conformance/initial-completion-sunset.test.ts",
   "tests/conformance/ms-setup-source.test.ts",
+  "tests/conformance/p5-a-source.test.ts",
+  "tests/conformance/p5-b1-source.test.ts",
+  "tests/conformance/p5-s0-source.test.ts",
+  "tests/conformance/p5-s1-source.test.ts",
+  "tests/conformance/p5-s2-source.test.ts",
+  "tests/conformance/p5-s3-source.test.ts",
+  "tests/conformance/p5-s4-source.test.ts",
+  "tests/conformance/p5-s5-source.test.ts",
+  "tests/conformance/p5-s6-source.test.ts",
   "tests/conformance/pc-capability-carry-forward-conformance.test.ts",
   "tests/conformance/pc-collection-conformance.test.ts",
   "tests/conformance/pc-locus-custody-conformance.test.ts",
@@ -77,7 +97,12 @@ export const T_ACT2_A3_A2_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/protocol-pc-corridor-relocation-conformance.test.ts",
   "tests/conformance/protocol-pc-relocation-conformance.test.ts",
   "tests/conformance/protocol-pc-target-advance-conformance.test.ts",
+  "tests/conformance/set-1-strict-s1-source.test.ts",
+  "tests/conformance/set-1-strict-s2-source.test.ts",
+  "tests/conformance/set-1-strict-s3-source.test.ts",
   "tests/conformance/source-observation-conformance.test.ts",
+  "tests/conformance/t-act2-a1-scope.test.ts",
+  "tests/conformance/t-act2-r1-scope.test.ts",
   "tests/contract/world-corridor-schemas.test.ts",
   "tests/integration/b2-production-denial.test.ts",
   "tests/integration/collection-observation-glance.test.ts",
@@ -86,10 +111,15 @@ export const T_ACT2_A3_A2_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/integration/f014b-combined-history.test.ts",
   "tests/integration/health-1a-1-g.test.ts",
   "tests/integration/original-pc-locus-foundation.test.ts",
+  "tests/integration/p5-s0-inert-possession.test.ts",
+  "tests/integration/p5-s1-inert-release.test.ts",
+  "tests/integration/p5-s2-inert-occupancy.test.ts",
   "tests/integration/protocol-original-pc-target-advance.test.ts",
   "tests/security/protocol-current-observation-glance-control-flow.test.ts",
   "tests/security/source-observation-glance-control-flow.test.ts",
+  "tests/support/act-1a1-predecessor.ts",
   "tests/support/expected-surface.ts",
+  "tests/support/present-day-identities.ts",
   "tests/unit/protocol-current-observation-glance.test.ts",
 ];
 
