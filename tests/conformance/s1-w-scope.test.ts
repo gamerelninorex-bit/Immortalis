@@ -10,7 +10,6 @@ import {
   S1_W_BASE,
   S1_W_CATALOGUE,
   S1_W_CHANGED_SOURCE_PATHS,
-  S1_W_IMPLEMENTATION,
   S1_W_MANIFEST,
   S1_W_NEW_TEST_PATHS,
   S1_W_OPERATOR_PATHS,
@@ -38,7 +37,7 @@ it("accounts for exactly the S1-W implementation, generated files and recorded t
     ].sort(),
   );
   for (const path of [...S1_W_OPERATOR_PATHS, S1_W_ACCEPTANCE_TEST])
-    expect(readFileSync(path).equals(git("show", `${S1_W_IMPLEMENTATION}:${path}`)), path).toBe(
+    expect(readFileSync(path).equals(git("show", `${S1_W_ACCEPTED_MAIN}:${path}`)), path).toBe(
       true,
     );
 });
