@@ -1,4 +1,4 @@
-import { S1_W_BASE, S1_W_CATALOGUE } from "../support/s1-w-scoped-deltas.ts";
+import { S1_W_BASE } from "../support/s1-w-scoped-deltas.ts";
 import { T_ACT2_A3_A2_CATALOGUE } from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";

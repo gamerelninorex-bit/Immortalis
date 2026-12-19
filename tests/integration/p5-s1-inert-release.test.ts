@@ -1,4 +1,3 @@
-import { S1_W_CATALOGUE } from "../support/s1-w-scoped-deltas.ts";
 import {
   T_ACT2_A3_A2_CATALOGUE,
   T_ACT2_A3_A2_CHECKPOINT_SEGMENT,

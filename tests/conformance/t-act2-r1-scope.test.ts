@@ -1,5 +1,4 @@
 import {
-  S1_W_CATALOGUE,
   S1_W_CHANGED_SOURCE_PATHS,
   S1_W_RETAINED_TEST_PATHS,
 } from "../support/s1-w-scoped-deltas.ts";

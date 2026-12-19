@@ -7,7 +7,6 @@ import {
   LogisticsCommitmentSchema,
   PLAYER_CHOICE_AUTHORITY,
   PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION,
-  TEMPORAL_STATE_KEY,
   logisticsCommitmentKey,
   pcMovementRequestKey,
 } from "@immortalis/contracts";
@@ -44,11 +43,6 @@ const W = FIXTURE_WORLD_ID;
 const COMMITTED = { ok: true, value: { status: "RELOCATION_COMMITTED" } };
 const REFUSED = JSON.parse(RELOCATION_REFUSAL);
 const REQUEST = { operation: PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION };
-const clockAt = (s: StrictOriginal) =>
-  (s.store.getFact(TEMPORAL_STATE_KEY)!.value as any).canonical_time as {
-    unit: string;
-    value: number;
-  };
 const relocate = (s: Pick<StrictOriginal, "campaign">) =>
   commitConfirmedPcCorridorRelocation(
     bindTrustedConfirmedPcCorridorRelocationContext({

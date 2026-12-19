@@ -20,7 +20,7 @@ import {
   pcMovementRequestKey,
   worldCorridorIntervalKey,
 } from "@immortalis/contracts";
-import { GipAdapter, LogisticsAdapter, TemporalCoordinator } from "@immortalis/engine";
+import { GipAdapter, TemporalCoordinator } from "@immortalis/engine";
 import {
   advanceActivePcToTarget,
   bindTrustedActivePcTargetAdvanceContext,
@@ -94,7 +94,6 @@ const relocate = (
     REQUEST,
   );
 
-const logistics = (s: StrictOriginal) => new LogisticsAdapter(s.store);
 const coordinator = (s: StrictOriginal) => new TemporalCoordinator(s.store, movementProviders());
 const commitmentOf = (s: StrictOriginal) =>
   LogisticsCommitmentSchema.parse(s.store.getFact(logisticsCommitmentKey(W, PC_ID))!.value);
