@@ -923,7 +923,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       CIVIC_P0_APPS_PACKAGES_PATHS,
       T_ACT2_R1_APPS_PACKAGES_PATHS,
       T_ACT2_A1_APPS_PACKAGES_PATHS,
-      S1_W_SOURCE_PATHS,
+      S1_W_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -993,7 +993,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       CIVIC_P0_APPS_PACKAGES_PATHS,
       T_ACT2_R1_APPS_PACKAGES_PATHS,
       T_ACT2_A1_APPS_PACKAGES_PATHS,
-      S1_W_SOURCE_PATHS,
+      S1_W_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1058,7 +1058,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       CIVIC_P0_APPS_PACKAGES_PATHS,
       T_ACT2_R1_APPS_PACKAGES_PATHS,
       T_ACT2_A1_APPS_PACKAGES_PATHS,
-      S1_W_SOURCE_PATHS,
+      S1_W_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 

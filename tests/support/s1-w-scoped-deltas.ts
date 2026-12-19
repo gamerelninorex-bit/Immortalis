@@ -12,6 +12,7 @@ export const S1_W_OPERATOR_PATHS: readonly string[] = [
   "packages/operator/src/strict-setup-conductor.ts",
 ];
 export const S1_W_CHANGED_SOURCE_PATHS: readonly string[] = [
+  ".github/workflows/ci.yml",
   "packages/engine/src/gm-wait-catalogue-current.ts",
   ...S1_W_OPERATOR_PATHS,
 ];
