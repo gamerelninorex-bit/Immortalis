@@ -9,7 +9,7 @@ import { beforeTActA1 } from "./t-act2-a1-scoped-deltas.ts";
  * set of the construction, policed live (path and change kind) by tests/conformance/t-act2-a3-a2-scope.test.ts against the exact base,
  * never by an exception that a later edit could ride.
  */
-export const T_ACT2_A3_A2_BASE = "508211b7e3ca2fd9bc2f524d934cb14d74d1bd42";
+export const T_ACT2_A3_A2_BASE = "b4d21ff6ce12f9f221594df2312aa1c8b59fec6d";
 
 /**
  * The checkpoint verifier segment of the construction's one combined V1 history verifier, stated here from the brief and NOT imported from
