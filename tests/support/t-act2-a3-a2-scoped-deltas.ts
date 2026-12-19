@@ -97,6 +97,7 @@ export const T_ACT2_A3_A2_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/protocol-pc-corridor-relocation-conformance.test.ts",
   "tests/conformance/protocol-pc-relocation-conformance.test.ts",
   "tests/conformance/protocol-pc-target-advance-conformance.test.ts",
+  "tests/conformance/s1-w-scope.test.ts",
   "tests/conformance/set-1-strict-s1-source.test.ts",
   "tests/conformance/set-1-strict-s2-source.test.ts",
   "tests/conformance/set-1-strict-s3-source.test.ts",
