@@ -21,6 +21,8 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   BUILD_SPEC_IDENTITY,
+  PLAYER_CHARACTER_BINDING_KEY,
+  worldSetupClosureKey,
   TEMPORAL_ORIGIN_KEY,
   TemporalOriginSchema,
   type JournalEntry,
@@ -50,6 +52,7 @@ import {
   resolveKey,
   sha256Bytes,
 } from "@immortalis/engine";
+import { MsSetupPublisher } from "../../packages/engine/src/ms-setup/publisher.ts";
 import { bindHost, MsActorRunner, PrivateRunner, runCli } from "@immortalis/operator";
 import {
   delegatedSelection,
@@ -98,12 +101,23 @@ import {
 import { observationPolicy, observe, PC_WORDS, redScene } from "../support/observation.ts";
 import { authorArgs, HOST_ID, PC_ID, startScriptedHost, WORDS } from "../support/original-pc.ts";
 import { locusArgs } from "../support/original-pc-locus.ts";
+import {
+  localityArgs,
+  localityDoc,
+  NEW_LOCUS_ID,
+  NEW_SOURCE_KEY,
+  writeLocality,
+} from "../support/additional-locality.ts";
+import { scriptedTerminal } from "../support/operator.ts";
 import { must } from "../support/temporal.ts";
 import { snapshotDir, tempDir } from "../support/tmp.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
-async function openingFixture(cut: "B2" | "pre-B2" | "relay-restarts", relay = false) {
+async function openingFixture(
+  cut: "B2" | "pre-B2" | "relay-restarts" | "pre-input" | "pre-presence",
+  relay = false,
+) {
   const { campaignDir } = freshDirs();
   const dirs = { campaignDir, operatorDir: defaultOperatorDir(campaignDir) };
   mkdirSync(dirs.operatorDir, { mode: 0o700, recursive: true });
@@ -352,6 +366,27 @@ async function openingFixture(cut: "B2" | "pre-B2" | "relay-restarts", relay = f
       expect((await enrol().resume(request)).status).toBe("B2");
       expect(driver.calls.map(({ phase }) => phase)).toEqual(["SCOPE", "SCENE"]);
       expect(relayInputs()).toEqual(input);
+    } else if (cut === "pre-input") {
+      const pause = vi.spyOn(InitialSetupService.prototype, "intake").mockResolvedValueOnce({
+        status: "REFUSED",
+        message: "test interruption before Input",
+      });
+      try {
+        expect((await enrol().start(request)).status).toBe("REFUSED");
+        expect(pause).toHaveBeenCalledTimes(1);
+      } finally {
+        pause.mockRestore();
+      }
+    } else if (cut === "pre-presence") {
+      const pause = vi.spyOn(MsSetupPublisher.prototype, "presence").mockImplementationOnce(() => {
+        throw new Error("test interruption before actor presence");
+      });
+      try {
+        expect((await enrol().start(request)).status).toBe("PARKED_UNKNOWN");
+        expect(pause).toHaveBeenCalledTimes(1);
+      } finally {
+        pause.mockRestore();
+      }
     } else if (cut === "B2") {
       expect(await enrol().start(request)).toEqual({ status: "B2" });
     } else {
@@ -1122,3 +1157,189 @@ it("SET-1-R1 simulated receipt custody reopens the strict Input and B2 and compl
     await f.host.stop();
   }
 });
+
+async function auditDestination(f: OpeningFixture) {
+  const campaign = await must(CanonicalCampaign.open(f.dirs.campaignDir, { audit: true }));
+  try {
+    expect(campaign.verify()).toEqual([]);
+    const cut = inspectMsFenceView(campaign.store.canonicalState());
+    return {
+      cut,
+      facts: campaign.store.listFacts(),
+      revision: campaign.store.head().revision,
+      existence: campaign.store.getFact(pcExistenceContractKey(PC_ID)),
+      binding: campaign.store.getFact(PLAYER_CHARACTER_BINDING_KEY),
+      closure: campaign.store.getFact(worldSetupClosureKey(WORLD_ID)),
+      origin: campaign.store.getFact(TEMPORAL_ORIGIN_KEY),
+      locus: campaign.locus(WORLD_ID, NEW_LOCUS_ID)?.fact,
+      source: campaign.sourceCondition(WORLD_ID, NEW_SOURCE_KEY)?.fact,
+    };
+  } finally {
+    await campaign.close();
+  }
+}
+
+it("S1-W adds only the destination facts after B2 and reopens under the same enrolled admission", async () => {
+  const f = await openingFixture("B2", true);
+  try {
+    const before = await auditDestination(f);
+    const journal = f.journal();
+    const file = writeLocality(localityDoc());
+    expect(before.cut).toMatchObject({ hasMs: true, released: true });
+    expect(before.existence).toBeDefined();
+    expect(before.binding).toBeUndefined();
+    expect(before.closure).toBeDefined();
+    expect(before.origin).toBeDefined();
+
+    const ordinary = scriptedTerminal("confirm");
+    const output: string[] = [];
+    expect(
+      await runCli(localityArgs(f.dirs, file), {
+        terminal: ordinary,
+        out: (line) => output.push(line),
+      }),
+    ).toBe(3);
+    expect(output).toContain("STATUS SESSION_UNAVAILABLE");
+    expect(ordinary.asked()).toBe(0);
+
+    const changedRequest = {
+      ...f.request,
+      character: { ...f.request.character, pcId: "different-pc" },
+    };
+    expect((await f.enrol().establishDestination(changedRequest, file, ordinary)).status).toBe(
+      "SESSION_UNAVAILABLE",
+    );
+    expect(ordinary.asked()).toBe(0);
+    expect(f.journal()).toBe(journal);
+
+    const opening = vi.mocked(CanonicalCampaign.open);
+    opening.mockClear();
+    const terminal = scriptedTerminal("confirm");
+    const result = await f.enrol().establishDestination(f.request, file, terminal);
+    expect(result.status).toBe("ADDITIONAL_LOCALITY_READY");
+    expect(terminal.asked()).toBe(1);
+    const opens = opening.mock.calls.filter(([dir]) => dir === f.dirs.campaignDir);
+    expect(opens).toHaveLength(2);
+    expect(opens[0]?.[1]?.msActorBinding).toBeDefined();
+    expect(opens[1]?.[1]?.msActorBinding).toEqual(opens[0]?.[1]?.msActorBinding);
+
+    const after = await auditDestination(f);
+    expect(f.journal().startsWith(journal)).toBe(true);
+    expect(after.revision).toBe(before.revision + 2);
+    expect(
+      after.facts.filter(({ key }) => key !== after.locus?.key && key !== after.source?.key),
+    ).toEqual(before.facts);
+    expect(after.locus?.version).toBe(1);
+    expect(after.source?.version).toBe(1);
+    expect(after.binding).toBeUndefined();
+
+    expect(
+      await f
+        .enrol()
+        .completeOpening(f.request, async (stage) => (stage === "PLACE" ? f.accepted : null)),
+    ).toEqual({ status: "REVIEW_BLOCKED" });
+    expect((await auditDestination(f)).binding).toBeDefined();
+
+    const boundJournal = f.journal();
+    const different = localityDoc();
+    different.locus.locus_id += "-second";
+    different.source.locus_id = different.locus.locus_id;
+    different.source.source_key += "-second";
+    const later = scriptedTerminal();
+    expect(
+      (await f.enrol().establishDestination(f.request, writeLocality(different), later)).status,
+    ).toBe("PRE_PLAY_CLOSED");
+    expect((await f.enrol().establishDestination(f.request, file, later)).status).toBe(
+      "ADDITIONAL_LOCALITY_READY",
+    );
+    expect(later.asked()).toBe(0);
+    expect(f.journal()).toBe(boundJournal);
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it.each(["pre-input", "pre-B2", "pre-presence"] as const)(
+  "S1-W refuses at %s without touching the strict journal",
+  async (cut) => {
+    const f = await openingFixture(cut, true);
+    try {
+      const held = await auditDestination(f);
+      expect(held.existence).toBeDefined();
+      expect(held.binding).toBeUndefined();
+      expect(held.cut).toMatchObject({ hasMs: cut !== "pre-input", released: false });
+      if (cut === "pre-presence") {
+        expect(held.closure).toBeDefined();
+        expect(held.origin).toBeDefined();
+        expect(
+          held.facts.some(({ key }) => resolveKey(key)?.kind.id === "actor_physical_presence"),
+        ).toBe(false);
+      }
+
+      const journal = f.journal();
+      const file = writeLocality(localityDoc());
+      const terminal = scriptedTerminal("confirm");
+      const output: string[] = [];
+      expect(
+        await runCli(localityArgs(f.dirs, file), {
+          terminal,
+          out: (line) => output.push(line),
+        }),
+      ).toBe(3);
+      expect(output).toContain("STATUS SESSION_UNAVAILABLE");
+      expect((await f.enrol().establishDestination(f.request, file, terminal)).status).toBe(
+        "SESSION_UNAVAILABLE",
+      );
+      expect(terminal.asked()).toBe(0);
+      expect(f.journal()).toBe(journal);
+      if (cut !== "pre-B2") {
+        expect((await f.enrol().resume(f.request)).status).toBe("B2");
+        expect((await f.enrol().establishDestination(f.request, file, terminal)).status).toBe(
+          "ADDITIONAL_LOCALITY_READY",
+        );
+      }
+    } finally {
+      await f.host.stop();
+    }
+  },
+);
+
+it.each(["locus", "source"] as const)(
+  "S1-W recovers the same proposal after interruption following the durable %s",
+  async (cut) => {
+    const f = await openingFixture("B2", true);
+    try {
+      const before = await auditDestination(f);
+      const journal = f.journal();
+      const file = writeLocality(localityDoc());
+      const terminal = scriptedTerminal("confirm");
+      const interrupted = await f.enrol().establishDestination(f.request, file, {
+        ...terminal,
+        say(line) {
+          terminal.say(line);
+          if (line.startsWith(`PROGRESS ${cut} COMMITTED `))
+            throw new Error("test interruption after a durable publication");
+        },
+      });
+      expect(interrupted.status).toBe("ADDITIONAL_LOCALITY_OUTCOME_UNKNOWN");
+      const partial = await auditDestination(f);
+      expect(partial.locus?.version).toBe(1);
+      expect(partial.source?.version).toBe(cut === "source" ? 1 : undefined);
+      expect(partial.revision).toBe(before.revision + (cut === "source" ? 2 : 1));
+
+      const retry = scriptedTerminal(...(cut === "locus" ? (["confirm"] as const) : []));
+      expect((await f.enrol().establishDestination(f.request, file, retry)).status).toBe(
+        "ADDITIONAL_LOCALITY_READY",
+      );
+      expect(retry.asked()).toBe(cut === "locus" ? 1 : 0);
+      if (cut === "locus") expect(retry.said).toContain("  to commit, in this order: source");
+      const completed = await auditDestination(f);
+      expect(completed.locus).toEqual(partial.locus);
+      expect(completed.source?.version).toBe(1);
+      expect(completed.revision).toBe(before.revision + 2);
+      expect(f.journal().startsWith(journal)).toBe(true);
+    } finally {
+      await f.host.stop();
+    }
+  },
+);

@@ -1,3 +1,4 @@
+import { S1_W_CATALOGUE } from "../support/s1-w-scoped-deltas.ts";
 import { T_ACT2_A1_CATALOGUE } from "../support/t-act2-a1-scoped-deltas.ts";
 import { CIVIC_P0_CATALOGUE } from "../support/act-civic-p0-scoped-deltas.ts";
 import { T_ACT2_R1_CATALOGUE, r1CheckpointId } from "../support/t-act2-r1-scoped-deltas.ts";
@@ -599,8 +600,10 @@ describe("S0 catalogue rotation: histories recorded under the previous catalogue
   it("rotated the current catalogue once, to the one S0 names, and keeps every retained manifest (later P5 and SET-1 rotations follow)", () => {
     expect(P5_S0_PREVIOUS_CATALOGUE).not.toBe(P5_S0_CATALOGUE);
     // S0's catalogue is retained and byte-identical; the latest rotation (SET-1 strict setup S2's) is the current one, and S2's and SET-1's are retained
-    // the Civic P0 and T-ACT2-R1 catalogues are retained predecessors; the T-ACT2-A1-R generated catalogue is the current pointer
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
+    expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
+      `${T_ACT2_A1_CATALOGUE}.json`,
+    );
     expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
       `${T_ACT2_R1_CATALOGUE}.json`,
     );

@@ -36,6 +36,10 @@ import {
   InitialSetupService,
   type IntakeRequest,
 } from "./initial-setup.ts";
+import {
+  establishAdditionalLocality,
+  type AdditionalLocalityResult,
+} from "./additional-locality.ts";
 import { establishLocality } from "./locality.ts";
 import { verifyLocalOperator } from "./local-operator.ts";
 import type { MsActorRunner } from "./ms-actor-runner.ts";
@@ -206,6 +210,28 @@ export class StrictSetupConductor {
     } catch {
       return outcome("PARKED_UNKNOWN");
     }
+  }
+
+  /** Operator-authored destination between strict B2 and PLACE. */
+  async establishDestination(
+    request: StrictSetupRequest,
+    localityFile: string,
+    terminal: OperatorTerminal,
+  ): Promise<AdditionalLocalityResult> {
+    const ctx = this.#context(request);
+    if (!ctx || !originalSourceMatches(request.original) || !(await this.#verifyRelay(ctx)))
+      return { status: "SESSION_UNAVAILABLE", message: "no such action is available", details: [] };
+    return establishAdditionalLocality(
+      { campaignDir: request.campaignDir, campaignId: request.campaignId, localityFile, terminal },
+      {
+        selectionMacKey: this.#enrollment.selectionMacKey,
+        openCampaign: () => this.#open(ctx),
+        matchesInput: ({ store }) => {
+          const input = inspectMsFenceView(store.canonicalState())?.input;
+          return !!input && this.#matchesInput(ctx, store.getFact(input.fact_key)?.value);
+        },
+      },
+    );
   }
 
   /** Resume a verified B2 campaign at its first outstanding owner step. Never start or advance S2 here. */

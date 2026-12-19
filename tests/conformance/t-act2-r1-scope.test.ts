@@ -1,3 +1,8 @@
+import {
+  S1_W_CATALOGUE,
+  S1_W_CHANGED_SOURCE_PATHS,
+  S1_W_RETAINED_TEST_PATHS,
+} from "../support/s1-w-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -42,7 +47,7 @@ const MANIFESTS = "packages/engine/gm-wait-catalogue/manifests";
 
 /**
  * Every path T-ACT2-R1 changed, with its change kind: the committed delta from its exact base to the main that accepted it (the exact base
- * of the next construction, T-ACT2-A1-R, whose own delta tests/conformance/t-act2-a1-scope.test.ts polices against the work tree and whose
+ * of the next construction, T-ACT2-A1-R, whose own accepted delta tests/conformance/t-act2-a1-scope.test.ts pins and whose
  * paths are therefore never counted here). The R1 delta is history; it is read from the two commits, never from a work tree that a later
  * construction edits. File modes are ignored (`core.fileMode=false`, as the other scope guards do).
  */
@@ -142,7 +147,12 @@ describe("T-ACT2-R1 scope: the exact path set and change kind against the exact 
 describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delta", () => {
   /** The paths a later construction (T-ACT2-A1-R) declares it edits again, each policed by that construction's own scope guard. */
   const editedLater = (): Set<string> =>
-    new Set([...T_ACT2_A1_CHANGED_SOURCE_PATHS, ...T_ACT2_A1_RETAINED_TEST_PATHS]);
+    new Set([
+      ...T_ACT2_A1_CHANGED_SOURCE_PATHS,
+      ...T_ACT2_A1_RETAINED_TEST_PATHS,
+      ...S1_W_CHANGED_SOURCE_PATHS,
+      ...S1_W_RETAINED_TEST_PATHS,
+    ]);
   const owned = (): string[] => [
     ...T_ACT2_R1_CHANGED_SOURCE_PATHS,
     ...T_ACT2_R1_NEW_SOURCE_PATHS,
@@ -194,8 +204,8 @@ describe("T-ACT2-R1 scope: the generated catalogue", () => {
   });
 
   it("points the current catalogue at the generated digest and retains the predecessor among the archived manifests", () => {
-    // the current pointer is the later construction's (T-ACT2-A1-R, policed by its own scope); this construction's digest stays retained
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_CATALOGUE);
     // the manifest's own name is the digest of its bytes' canonical form: a renamed or edited manifest is told apart

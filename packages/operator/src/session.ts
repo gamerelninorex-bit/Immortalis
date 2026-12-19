@@ -80,6 +80,7 @@ export class LocalOperatorSession {
 
   static async open(
     params: SessionParams,
+    openCampaign: typeof CanonicalCampaign.open = CanonicalCampaign.open,
   ): Promise<Result<LocalOperatorSession, SessionErrorCode>> {
     const operator = verifyLocalOperator(params.campaignDir, "campaign");
     if (!operator.ok) return unverified(operator.error.code);
@@ -101,7 +102,7 @@ export class LocalOperatorSession {
       ...(params.reclaimStaleLock ? { reclaimStaleLock: true } : {}),
       ...(params.extension ? { extension: params.extension } : {}),
     };
-    const opened = await CanonicalCampaign.open(params.campaignDir, options);
+    const opened = await openCampaign(params.campaignDir, options);
     if (!opened.ok)
       return fail("CAMPAIGN_UNAVAILABLE", "the campaign cannot be opened", {
         code: opened.error.code,

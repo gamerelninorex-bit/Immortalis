@@ -53,7 +53,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "6ec2d8413006cc72e4f1e40d610602e7e07f4b04a4ae2298e753c84a9b5d53f0",
   "packages/engine/src/referee": "fe497e9047e5477e2dfbe4787a8742c961028dc25e8f5a554ea60bf6e5589c8c",
-  "packages/operator/src": "036bc70ffe6cfa9e120d8cd25c9a87c7e188093c8d9d0b1771dec2e38d6758aa",
+  "packages/operator/src": "9f46a9e7518ec1d00d3ba188f3aba716a3fbd3717fe2d60c36edd52e660964bf",
   "packages/protocol/src": "47e770e76dafd16c9c90fdf7ab83d059a680c61a8c79999407535aa9df779d9f",
 };
 
