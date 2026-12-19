@@ -120,6 +120,7 @@ describe("IA-03 owner exclusivity: no new owner, facet, fact kind, key space, ad
       "auditory-premises-integrity.ts",
       "auditory-premises.ts",
       "canonical-campaign.ts",
+      "corridor-interval.ts",
       "corridor.ts",
       "entity-transition-integrity.ts",
       "entity-transition-provider.ts",

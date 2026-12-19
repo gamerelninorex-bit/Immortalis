@@ -497,7 +497,8 @@ describe("the registry, rules and sunset row are exactly what the lock declares"
         Object.fromEntries(BOOTSTRAP_SUNSET_POLICY_CLOCK_ORIGIN_V1.map((r) => [r.kind, r.policy])),
       ),
     ).toEqual([]);
-    expect(atA0).toHaveLength(122);
+    // (123 with the T-ACT2 A3→A2 corridor-interval row the one shared V9 table now carries after the corridor row)
+    expect(atA0).toHaveLength(123);
   });
 });
 

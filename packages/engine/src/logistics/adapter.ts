@@ -9,7 +9,9 @@ import {
   PublicationSchema,
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
+  WorldCorridorIntervalSchema,
   WorldCorridorSchema,
+  worldCorridorIntervalKey,
   fail,
   logisticsCommitmentKey,
   logisticsTransferKey,
@@ -22,9 +24,10 @@ import {
   type Publication,
   type Result,
   type SchemaIssues,
+  type SourceRef,
   type WorldCorridor,
 } from "@immortalis/contracts";
-import { factKind } from "../owners/registry.ts";
+import { LOGISTICS_B1_RULE, factKind } from "../owners/registry.ts";
 import { parsePhysicalSubject, physicalSubjectOf } from "../world/physical-subject.ts";
 import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../persistence/store.ts";
 import { deriveCommitment, deriveTransfer } from "./derive.ts";
@@ -85,8 +88,10 @@ export class LogisticsAdapter {
    * pins it (key, owner and exact committed version) together with the request and the entity's current origin and requested
    * destination, and refuses before committing anything when the corridor is missing, is not the connection of THIS ordered origin to
    * THIS destination in THIS world (a reverse, wrong-endpoint or wrong-world corridor), or is not World-State's own fact. The corridor
-   * is a topological prerequisite only: it supplies no delivery boundary (the declared one stays the caller's), no duration, access,
-   * capability or delivery, and no other engaged input is waived. A commitment of the route-less foundation path is a different,
+   * is a topological prerequisite only: it supplies no delivery boundary of its own (the declared one stays the caller's), no duration,
+   * access, capability or delivery, and no other engaged input is waived. The one exception is a corridor World-State published
+   * together with its interval fact (the corridor-interval pair): there the delivery boundary is derived by Logistics from the clock
+   * and that interval, a caller-declared boundary is refused, and the commitment pins the interval fact it was derived from. A commitment of the route-less foundation path is a different,
    * unchanged path, so a world with corridors does not retroactively change any historic commitment.
    */
   async commitCorridorMovement(
@@ -107,7 +112,7 @@ export class LogisticsAdapter {
   async #commitMovement(
     p: Publication,
     requestKey: string,
-    deliveryAt: CanonicalTime,
+    deliveryAt: CanonicalTime | undefined,
     corridorKey: string | undefined,
   ): Promise<Result<CommitOutcome, LogisticsErrorCode>> {
     const requestFact = this.#store.getFact(requestKey);
@@ -152,6 +157,25 @@ export class LogisticsAdapter {
       }
       corridor = parsedCorridor.data;
     }
+    // ACT-2 B1: the authored interval of this exact directed pair, when World-State has committed one. Its existence is read from the
+    // committed facts; the declared boundary (if any) is then refused by the derivation, never combined with it.
+    const intervalKey =
+      corridorKey !== undefined
+        ? worldCorridorIntervalKey(
+            world,
+            physicalSubjectOf(entity).locality.locus.entity_id,
+            r.destination.locus.entity_id,
+          )
+        : undefined;
+    const intervalFact = intervalKey !== undefined ? this.#store.getFact(intervalKey) : undefined;
+    const parsedInterval = intervalFact
+      ? WorldCorridorIntervalSchema.safeParse(intervalFact.value)
+      : undefined;
+    if (intervalFact && !parsedInterval?.success) {
+      return fail("PREREQUISITE_MISSING", "the World-State authored interval is not readable", {
+        key: intervalFact.key,
+      });
+    }
     const prior = this.#store.committedGroup(p.intent_id);
     const priorW = prior?.writes.find((w) => w.key === slot);
     let now;
@@ -160,6 +184,7 @@ export class LogisticsAdapter {
     let requestVersion = requestFact.version;
     let entityVersion = entityFact.version;
     let corridorVersion = corridorFact?.version;
+    let intervalVersion = intervalFact?.version;
     let transitioned: boolean;
     if (prior && priorW) {
       // reconcile by identity: rebuild on the committed basis
@@ -169,6 +194,7 @@ export class LogisticsAdapter {
       requestVersion = was.data.request.version;
       entityVersion = was.data.moved.version;
       corridorVersion = was.data.corridor?.version ?? corridorVersion;
+      intervalVersion = was.data.corridor_interval?.version ?? intervalVersion;
       reads = prior.reads;
       depends_on = prior.depends_on;
       transitioned = false;
@@ -193,6 +219,7 @@ export class LogisticsAdapter {
         r.destination.world.fact_key,
         r.destination.locus.fact_key,
         ...(corridorKey !== undefined ? [origin.locus.fact_key, corridorKey] : []),
+        ...(intervalFact ? [intervalFact.key] : []),
         TEMPORAL_STATE_KEY,
       ];
       reads = pinned.map((k) => ({ key: k, version: this.#store.getFact(k)?.version ?? 0 }));
@@ -212,7 +239,17 @@ export class LogisticsAdapter {
       entity: { key: entityFact.key, version: entityVersion, value: entity },
       transitioned,
       now,
-      delivery_at: deliveryAt,
+      ...(deliveryAt !== undefined ? { delivery_at: deliveryAt } : {}),
+      ...(intervalFact && parsedInterval?.success && intervalVersion !== undefined
+        ? {
+            interval: {
+              key: intervalFact.key,
+              owner: intervalFact.owner,
+              version: intervalVersion,
+              value: parsedInterval.data,
+            },
+          }
+        : {}),
       ...(corridorFact && corridor && corridorVersion !== undefined
         ? {
             corridor: {
@@ -233,6 +270,7 @@ export class LogisticsAdapter {
       [{ key: slot, value: derived.value, expected_version: 0 }],
       reads,
       depends_on,
+      derived.value.corridor_interval !== undefined ? LOGISTICS_B1_RULE : undefined,
     );
   }
 
@@ -365,6 +403,7 @@ export class LogisticsAdapter {
     writes: readonly { key: string; value: unknown; expected_version: number }[],
     reads: CommitGroup["reads"],
     depends_on: readonly string[],
+    rule?: SourceRef,
   ): Promise<Result<CommitOutcome, LogisticsErrorCode>> {
     const kind = factKind(kindId);
     const group: CommitGroup = {
@@ -374,7 +413,7 @@ export class LogisticsAdapter {
       owner: kind.owner,
       facet: kind.facet,
       cause: p.cause,
-      rule: kind.rule,
+      rule: rule ?? kind.rule,
       authority: { ...CANON_WRITE_AUTHORITY },
       reads,
       depends_on: [...depends_on],

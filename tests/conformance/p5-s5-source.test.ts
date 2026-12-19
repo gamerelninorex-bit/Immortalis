@@ -1,9 +1,15 @@
 import {
-  S1_W_CATALOGUE,
   S1_W_MANIFEST,
   S1_W_SOURCE_PATHS,
   S1_W_TEST_PATHS,
 } from "../support/s1-w-scoped-deltas.ts";
+import {
+  T_ACT2_A3_A2_CATALOGUE,
+  T_ACT2_A3_A2_MANIFEST,
+  T_ACT2_A3_A2_SOURCE_PATHS,
+  T_ACT2_A3_A2_TEST_PATHS,
+  beforeTActA3A2Over,
+} from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import {
   beforeTActA1Over,
   T_ACT2_A1_MANIFEST,
@@ -245,6 +251,7 @@ describe("P5 S5 scoped source custody", () => {
           ...T_ACT2_R1_SOURCE_PATHS,
           ...T_ACT2_A1_SOURCE_PATHS,
           ...S1_W_SOURCE_PATHS,
+          ...T_ACT2_A3_A2_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -275,6 +282,7 @@ describe("P5 S5 scoped source custody", () => {
           ...T_ACT2_R1_TEST_PATHS,
           ...T_ACT2_A1_TEST_PATHS,
           ...S1_W_TEST_PATHS,
+          ...T_ACT2_A3_A2_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -333,7 +341,7 @@ describe("P5 S5 scoped source custody", () => {
       "packages/engine/src/owners/pickup-release.ts",
       "packages/engine/src/owners/pickup-occupancy.ts",
     ])
-      expect(beforeTActA1Over(beforeSet1RelayOrP5B1)(file), file).toEqual(
+      expect(beforeTActA3A2Over(beforeTActA1Over(beforeSet1RelayOrP5B1))(file), file).toEqual(
         git("show", `${P5_S5_BASE}:${file}`),
       );
   });
@@ -360,11 +368,12 @@ describe("P5 S5 scoped source custody", () => {
         T_ACT2_R1_MANIFEST,
         T_ACT2_A1_MANIFEST,
         S1_W_MANIFEST,
+        T_ACT2_A3_A2_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S5_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S5_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A3_A2_CATALOGUE);
   });
 });
 

@@ -14,11 +14,14 @@ import {
   type PcStandingLedgerVersion,
   type SourceRef,
   EXISTING_ACTOR_HANDOVER,
+  ORIGINAL_ACTIVATION,
   EstablishCorridorInputSchema,
+  EstablishCorridorWithIntervalInputSchema,
   EstablishSourceConditionInputSchema,
   ExistenceContractSchema,
   InsertionFactSchema,
   OWNER_WORLD_STATE,
+  FACET_WORLD_LOCUS,
   BindingTargetSchema,
   ExistingActorCouplingSchema,
   ExistingActorCouplingTargetSchema,
@@ -34,10 +37,16 @@ import {
   PlayerCharacterBindingSchema,
   PublicationSchema,
   WorldCorridorSchema,
+  WorldCorridorIntervalSchema,
   WorldLocusSchema,
   WorldProfileSchema,
   WorldSourceConditionSchema,
   corridorOfInput,
+  intervalOfInput,
+  topologyOfIntervalInput,
+  TEMPORAL_ORIGIN_KEY,
+  worldCorridorIntervalKey,
+  worldSetupClosureKey,
   fail,
   ok,
   pcExistenceContractKey,
@@ -84,7 +93,10 @@ import {
   PC_LEDGER_BINDING_RULE,
   PC_LEDGER_RULE,
   WORLD_PC_LOCUS_ORIGINAL_ACTIVATION_RULE,
+  PC_MOVEMENT_ORIGINAL_RULE,
+  WORLD_CORRIDOR_INTERVAL_RULE,
   factKind,
+  type FactKind,
 } from "../owners/registry.ts";
 import {
   PC_LEDGER_BASIS,
@@ -149,6 +161,12 @@ export const CANONICAL_STORE_BINDINGS = {
 export type EstablishWorldInput = Publication & { readonly world: unknown };
 export type EstablishLocusInput = Publication & { readonly locus: unknown };
 export type EstablishCorridorPublication = Publication & { readonly corridor: unknown };
+/** ACT-2 M1: the one atomic act that establishes a corridor together with its authored travel interval. */
+export type EstablishCorridorWithIntervalPublication = Publication & {
+  readonly corridor: unknown;
+  readonly interval: unknown;
+  readonly author: unknown;
+};
 export type EstablishSourceConditionPublication = Publication & { readonly source: unknown };
 export type ReleasePcInput = Publication & {
   readonly contract: unknown;
@@ -226,6 +244,8 @@ export interface CommitPcVoluntaryMovementInput extends Publication {
   readonly pc_id: string;
   readonly destination: unknown;
   readonly authored_under: unknown;
+  /** set only by the corridor route: the journey carries the authored-interval evidence its directed pair has committed */
+  readonly interval_journey?: true | undefined;
 }
 
 /** What a PC-owned Movement Service Request establishment names: the canonical PC identity only. */
@@ -488,6 +508,55 @@ export class CanonicalCampaign {
       worldCorridorKey(c.world.entity_id, c.from.entity_id, c.to.entity_id),
       c,
       [c.world.fact_key, c.from.fact_key, c.to.fact_key],
+    );
+  }
+
+  /**
+   * ACT-2 M1 (S1 v3 §3): ONE atomic World-State group of exactly two create-only writes — the unchanged topology-only corridor and its
+   * separate authored-interval fact — under the interval citation. It is the only way an authored interval comes to exist: there is no
+   * attach-to-existing or interval-only act, and `establishCorridor` stays topology-only. The group's cause and basis are the original
+   * author receipt and source version, so the owner can check the interval's cited authorship against its own committing group (a
+   * trusted-boundary consistency check, not authentication). Admission refuses it outside the window between strict B2 and the
+   * operative PC binding, or in any unit but the committed clock origin's.
+   */
+  establishCorridorWithInterval(
+    input: EstablishCorridorWithIntervalPublication,
+  ): Promise<Result<CommitOutcome, CanonicalCommitCode>> {
+    const i = EstablishCorridorWithIntervalInputSchema.safeParse({
+      corridor: input.corridor,
+      interval: input.interval,
+      author: input.author,
+    });
+    if (!i.success) return Promise.resolve(inputInvalid("corridor interval", i.error));
+    const topology = topologyOfIntervalInput(i.data);
+    const interval = WorldCorridorIntervalSchema.safeParse(intervalOfInput(i.data));
+    if (!interval.success)
+      return Promise.resolve(inputInvalid("corridor interval", interval.error));
+    const c = topology;
+    return this.#publishGroup(
+      input,
+      OWNER_WORLD_STATE,
+      FACET_WORLD_LOCUS,
+      WORLD_CORRIDOR_INTERVAL_RULE,
+      [
+        {
+          kindId: "world_corridor",
+          key: worldCorridorKey(c.world.entity_id, c.from.entity_id, c.to.entity_id),
+          value: c,
+        },
+        {
+          kindId: "world_corridor_interval",
+          key: worldCorridorIntervalKey(c.world.entity_id, c.from.entity_id, c.to.entity_id),
+          value: interval.data,
+        },
+      ],
+      [
+        c.world.fact_key,
+        c.from.fact_key,
+        c.to.fact_key,
+        worldSetupClosureKey(c.world.entity_id),
+        TEMPORAL_ORIGIN_KEY,
+      ],
     );
   }
 
@@ -913,6 +982,7 @@ export class CanonicalCampaign {
     const commitment = PcMovementCommitmentSchema.safeParse(derived.value);
     if (!commitment.success) return Promise.resolve(inputInvalid("commitment", commitment.error));
     const d = commitment.data.intent.destination;
+    const evidence = commitment.data.basis.corridor_interval;
     return this.#publish(
       { group_id, intent_id, cause, basis, secrecy },
       "pc_movement_commitment",
@@ -924,7 +994,12 @@ export class CanonicalCampaign {
         worldPcLocusCustodyKey(target.data.pc_id),
         d.world.fact_key,
         d.locus.fact_key,
+        ...(evidence ? [evidence.corridor.fact_key, evidence.interval.fact_key] : []),
       ],
+      // an original first-activation custody's commitment cites its own governing rule; a handover's is the predecessor's, unchanged
+      commitment.data.basis.custody_basis === ORIGINAL_ACTIVATION
+        ? PC_MOVEMENT_ORIGINAL_RULE
+        : undefined,
     );
   }
 
@@ -966,6 +1041,9 @@ export class CanonicalCampaign {
         request.data.subject.fact_key,
         request.data.destination.locus.fact_key,
       ],
+      commitment.data.basis.custody_basis === ORIGINAL_ACTIVATION
+        ? PC_MOVEMENT_ORIGINAL_RULE
+        : undefined,
     );
   }
 
@@ -1140,6 +1218,30 @@ export class CanonicalCampaign {
     prerequisiteKeys: readonly string[],
     governingRule?: SourceRef,
   ): Promise<Result<CommitOutcome, CanonicalCommitCode>> {
+    const kind = factKind(kindId);
+    return this.#publishGroup(
+      input,
+      kind.owner,
+      kind.facet,
+      governingRule ?? kind.rule,
+      [{ kindId, key, value }],
+      prerequisiteKeys,
+    );
+  }
+
+  /** The one group-building path: every write is create-only and shares the publication's basis and secrecy. */
+  async #publishGroup(
+    input: Publication,
+    owner: FactKind["owner"],
+    facet: FactKind["facet"],
+    rule: SourceRef,
+    writes: readonly {
+      readonly kindId: FactKindId;
+      readonly key: string;
+      readonly value: unknown;
+    }[],
+    prerequisiteKeys: readonly string[],
+  ): Promise<Result<CommitOutcome, CanonicalCommitCode>> {
     const publication = PublicationSchema.safeParse({
       group_id: input.group_id,
       intent_id: input.intent_id,
@@ -1149,7 +1251,6 @@ export class CanonicalCampaign {
     });
     if (!publication.success) return inputInvalid("publication", publication.error);
     const p = publication.data;
-    const kind = factKind(kindId);
     // Foreign facts are pinned, not copied: read at the current version, depend on the committing
     // group. A missing prerequisite is pinned at version 0 with no dependency, and admission then
     // rejects the group as PREREQUISITE_MISSING (this service never creates it).
@@ -1165,25 +1266,26 @@ export class CanonicalCampaign {
       campaign_id: this.store.head().campaign_id,
       group_id: p.group_id,
       intent_id: p.intent_id,
-      owner: kind.owner,
-      facet: kind.facet,
+      owner,
+      facet,
       cause: p.cause,
-      rule: governingRule ?? kind.rule,
+      rule,
       authority: { ...CANON_WRITE_AUTHORITY },
       reads,
       depends_on: [...new Set(depends_on)],
-      writes: [
-        {
-          key,
+      writes: writes.map((w) => {
+        const kind = factKind(w.kindId);
+        return {
+          key: w.key,
           owner: kind.owner,
           facet: kind.facet,
-          value: value as CommitGroup["writes"][number]["value"],
+          value: w.value as CommitGroup["writes"][number]["value"],
           unit: null,
           basis: p.basis,
           secrecy: p.secrecy,
           expected_version: 0,
-        },
-      ],
+        };
+      }),
     };
     return this.store.commit(group);
   }

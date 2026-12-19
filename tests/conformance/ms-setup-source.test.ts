@@ -59,10 +59,12 @@ describe("M-S exact ratified source and additive registration", () => {
     expect(head.snapshot_files).toEqual(base.snapshot_files);
   });
   it("retains all ninety policy rows verbatim and covers exactly ninety-three registered kinds with the restrictive delta", () => {
-    expect(engine.BOOTSTRAP_SUNSET_POLICY_V9).toEqual(
+    // T-ACT2 A3→A2 (D3) added exactly one later row to the shared V9 table, beside the corridor row: the ninety frozen rows are otherwise verbatim
+    const later = (r: { readonly kind: string }) => r.kind !== "world_corridor_interval";
+    expect(engine.BOOTSTRAP_SUNSET_POLICY_V9.filter(later)).toEqual(
       json("tests/fixtures/ms-setup-v08/base-sunset-policy.json"),
     );
-    const rows = engine.BOOTSTRAP_SUNSET_POLICY_MS_V08;
+    const rows = engine.BOOTSTRAP_SUNSET_POLICY_MS_V08.filter(later);
     expect(rows).toHaveLength(93);
     // ROADBED R3-T25 freight registered 26 further kinds after M-S (reviewed in its own sunset delta, tests/conformance/freight-profile-conformance):
     // the M-S table covers exactly the ninety-three kinds registered at M-S
@@ -78,11 +80,12 @@ describe("M-S exact ratified source and additive registration", () => {
         k.id !== "temporal_gm_wait_marker" &&
         k.id !== "temporal_gm_wait_pc_index",
     );
-    expect(msKinds).toHaveLength(93);
-    expect(rows.slice(0, 90)).toEqual(engine.BOOTSTRAP_SUNSET_POLICY_V9);
+    const msKindsThen = msKinds.filter((k) => k.id !== "world_corridor_interval");
+    expect(msKindsThen).toHaveLength(93);
+    expect(rows.slice(0, 90)).toEqual(engine.BOOTSTRAP_SUNSET_POLICY_V9.filter(later));
     expect(rows.slice(90).map((r) => r.kind)).toEqual([...MS_FACT_KIND_IDS]);
     expect(rows.slice(90).every((r) => r.policy === "UNREVIEWED_BLOCK")).toBe(true);
-    expect(rows.map((r) => r.kind).sort()).toEqual(msKinds.map((k) => k.id).sort());
+    expect(rows.map((r) => r.kind).sort()).toEqual(msKindsThen.map((k) => k.id).sort());
     expect(new Set(rows.map((r) => r.kind)).size).toBe(93);
     expect(canonicalJson(engine.MS_RUNTIME_COMPATIBILITY)).toContain(
       "STRICT_REPLAY_ON_POLICY_CHANGE",

@@ -96,7 +96,7 @@ describe("completed-collection qualification through the fixed Glance consumer",
       CAUSAL_REQUEST(),
     );
     expect(a.out).toEqual(causal);
-    expect(a.calls).toHaveLength(22); // fourteen gateway reads (one fixed citation slot for the viewing circumstance), unchanged eight projection reads
+    expect(a.calls).toHaveLength(27); // fourteen gateway reads (one fixed citation slot for the viewing circumstance), five fixed locus reads (ACT-2 D1), unchanged eight projection reads
     // the sixth citation (the delivery), then the one fixed GM-scene citation slot (a sentinel here), then the delivery's own source and its owners
     expect(a.calls.slice(9, 14).map((r) => r.key)).toEqual([delivery, "-", ...keys]);
     expect(read().out).toEqual(causal);

@@ -40,6 +40,8 @@ import {
   type MovementServiceRequest,
   type Result,
   type WorldCorridor,
+  type WorldCorridorInterval,
+  worldCorridorIntervalKey,
 } from "@immortalis/contracts";
 import { canonicalEqual } from "../hash.ts";
 import { resolveKey } from "../owners/registry.ts";
@@ -201,13 +203,60 @@ export interface CommitmentPrior {
   readonly transitioned: boolean;
   /** the canonical basis the commitment is established at */
   readonly now: CanonicalTime;
-  /** the explicit, declared delivery boundary */
-  readonly delivery_at: CanonicalTime;
+  /** the explicit, declared delivery boundary (required unless an authored interval derives it; never accepted beside one) */
+  readonly delivery_at?: CanonicalTime;
   /**
    * The World-State corridor read on the explicitly source-qualified path (pinned at the version read), or absent for the route-less
    * foundation commitment, which is unchanged. It is a topological prerequisite only: it never supplies the delivery boundary.
    */
   readonly corridor?: LogisticsFact<WorldCorridor>;
+  /**
+   * ACT-2 B1: the World-State authored directed travel interval of that same corridor, pinned at the version read. When present the
+   * delivery boundary is DERIVED here, as the canonical basis plus the authored amount in the committed clock unit; a declared
+   * boundary has no representation beside it.
+   */
+  readonly interval?: LogisticsFact<WorldCorridorInterval>;
+}
+
+/**
+ * The delivery boundary an authored interval determines: `now` plus the authored whole amount, in the one canonical clock unit. Pure
+ * and checked: a unit that is not the clock's, a non-positive or unsafe amount, or a sum beyond the safe integers has no boundary.
+ */
+export function intervalDeliveryAt(
+  now: CanonicalTime,
+  interval: WorldCorridorInterval,
+): Result<CanonicalTime, "NOT_COMMITTABLE"> {
+  const refuse = (message: string) => fail("NOT_COMMITTABLE", message);
+  const { amount, unit } = interval.interval;
+  if (unit !== now.unit)
+    return refuse("the authored interval is in the committed clock unit: no unit is substituted");
+  if (!Number.isSafeInteger(amount) || amount <= 0)
+    return refuse("the authored interval is a strictly positive whole safe integer");
+  if (now.value > Number.MAX_SAFE_INTEGER - amount)
+    return refuse("the derived delivery boundary overflows the safe integers");
+  return ok({ unit: now.unit, value: now.value + amount });
+}
+
+/** Whether an authored interval fact is exactly the interval of this corridor fact and this directed pair, at the versions read. */
+export function corridorIntervalViolation(
+  interval: LogisticsFact<WorldCorridorInterval>,
+  corridor: LogisticsFact<WorldCorridor>,
+): string | null {
+  const i = interval.value;
+  const c = corridor.value;
+  if (interval.owner !== OWNER_WORLD_STATE)
+    return "an authored interval is World-State's own fact, never another owner's";
+  if (
+    interval.key !==
+      worldCorridorIntervalKey(c.world.entity_id, c.from.entity_id, c.to.entity_id) ||
+    i.world.entity_id !== c.world.entity_id ||
+    i.from.entity_id !== c.from.entity_id ||
+    i.to.entity_id !== c.to.entity_id
+  )
+    return "the authored interval is the interval of this directed corridor, by its own key";
+  if (i.corridor.fact_key !== corridor.key || i.corridor.version !== corridor.version)
+    return "the authored interval pins exactly the corridor fact read, at its committed version";
+  return null;
 }
 
 /**
@@ -261,6 +310,23 @@ export function deriveCommitment(
     const violation = corridorReadViolation(p.corridor, e.locality, to);
     if (violation) return refuse(violation);
   }
+  // ACT-2 B1: with an authored interval the boundary is derived (never declared); without one a declared boundary is required (unchanged)
+  let deliveryAt: CanonicalTime;
+  if (p.interval !== undefined) {
+    if (p.corridor === undefined)
+      return refuse("an authored interval qualifies a corridor commitment only");
+    if (p.delivery_at !== undefined)
+      return refuse("a corridor with an authored interval accepts no declared delivery boundary");
+    const holds = corridorIntervalViolation(p.interval, p.corridor);
+    if (holds) return refuse(holds);
+    const derived = intervalDeliveryAt(p.now, p.interval.value);
+    if (!derived.ok) return refuse(derived.error.message);
+    deliveryAt = derived.value;
+  } else {
+    if (p.delivery_at === undefined)
+      return refuse("a corridor without an authored interval needs the declared delivery boundary");
+    deliveryAt = p.delivery_at;
+  }
   const rid = r.request_id;
   const value = LogisticsCommitmentSchema.safeParse({
     commitment_id: logisticsCommitmentId(rid),
@@ -280,6 +346,15 @@ export function deriveCommitment(
           },
         }
       : {}),
+    ...(p.interval !== undefined
+      ? {
+          corridor_interval: {
+            owner: OWNER_WORLD_STATE,
+            fact_key: p.interval.key,
+            version: p.interval.version,
+          },
+        }
+      : {}),
     moved: {
       fact_key: entity.key,
       entity_id: e.entity_id,
@@ -290,7 +365,7 @@ export function deriveCommitment(
     destination: to,
     service_basis: "NON_AGENTIVE_SINGLE_LEG_UNCONTENDED",
     committed_at: p.now,
-    delivery: { boundary_id: logisticsBoundaryId(rid), at: p.delivery_at },
+    delivery: { boundary_id: logisticsBoundaryId(rid), at: deliveryAt },
     release_condition: "AFTER_DESTINATION_OWNER_COMMIT",
     state: { status: "COMMITTED" },
   });

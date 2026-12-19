@@ -1,4 +1,8 @@
 import {
+  CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE,
+  currentObservationRefused,
+} from "../pc-movement/current-observation.ts";
+import {
   AuthoritySchema,
   CANON_WRITE_AUTHORITY,
   I002HostDecisionSchema,
@@ -346,6 +350,8 @@ export class RefereeAdjudicationAdapter {
     const facts = (k: string) => this.#store.getFact(k);
     const at = committedCanonicalTime(facts);
     if (!at) return fail("CONTEXT_UNAVAILABLE", "no canonical temporal basis is established");
+    if (currentObservationRefused(this.#store, input.pc_id))
+      return fail("CONTEXT_UNAVAILABLE", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE);
     const built = observationContext(facts, {
       campaign_id: this.#store.head().campaign_id,
       observed_at: at,
@@ -363,6 +369,9 @@ export class RefereeAdjudicationAdapter {
   ): Result<{ verdict: RefereeVerdict; decision: ObservationHostDecision }, RefereeErrorCode> {
     const parsed = parseAnswer(ObservationHostDecisionSchema, answer);
     if (!parsed.ok) return parsed;
+    // a direct evaluation is a new observation too: the same guard at the actual prestate, not only at task creation
+    if (currentObservationRefused(this.#store, context.subject.pc_id))
+      return fail("CONTEXT_UNAVAILABLE", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE);
     // the values a source-scoped appearance may never carry are re-read from the committed Source Condition the question pins
     const withheld = observationWithheld((k) => this.#store.getFact(k), context);
     if (!withheld) return fail("CONTEXT_UNAVAILABLE", "no source is available to this observation");
@@ -433,6 +442,8 @@ export class RefereeAdjudicationAdapter {
     const facts = (k: string) => this.#store.getFact(k);
     const at = committedCanonicalTime(facts);
     if (!at) return fail("CONTEXT_UNAVAILABLE", "no canonical temporal basis is established");
+    if (currentObservationRefused(this.#store, input.pc_id))
+      return fail("CONTEXT_UNAVAILABLE", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE);
     const built = viewingContext(facts, {
       campaign_id: this.#store.head().campaign_id,
       observed_at: at,
@@ -450,6 +461,8 @@ export class RefereeAdjudicationAdapter {
   ): Result<{ verdict: RefereeVerdict; decision: SceneHostDecision }, RefereeErrorCode> {
     const parsed = parseAnswer(SceneHostDecisionSchema, answer);
     if (!parsed.ok) return parsed;
+    if (currentObservationRefused(this.#store, context.subject.pc_id))
+      return fail("CONTEXT_UNAVAILABLE", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE);
     const derived = deriveScene(context, parsed.value);
     return derived.ok
       ? ok({ verdict: derived.verdict, decision: parsed.value })

@@ -1,4 +1,5 @@
 import { r1CheckpointId } from "../support/t-act2-r1-scoped-deltas.ts";
+import { T_ACT2_A3_A2_CHECKPOINT_SEGMENT } from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -47,11 +48,16 @@ import {
 const lockMessage = "reserved condition enrollment surface";
 const base = "health-guard-g4";
 const verifierSegment = "+HEALTH-1A-1-G-CHECKPOINT-V1";
-// P5 S0, S1 and S2 append their own additive checkpoint-only segments after G's, in slice order; the pre-G policy these tests rewrite to carries none
+// P5 S0, S1 and S2, then the T-ACT2 A3→A2 combined V1 history verifier, append their own additive checkpoint-only segments after G's, in slice order; the pre-G policy these tests rewrite to carries none
 const possessionSegment = "+P5-S0-INERT-POSSESSION-V1";
 const releaseSegment = "+P5-S1-INERT-RELEASE-V1";
 const occupancySegment = "+P5-S2-INERT-OCCUPANCY-V1";
-const laterSegments = verifierSegment + possessionSegment + releaseSegment + occupancySegment;
+const laterSegments =
+  verifierSegment +
+  possessionSegment +
+  releaseSegment +
+  occupancySegment +
+  T_ACT2_A3_A2_CHECKPOINT_SEGMENT;
 const reserved = [
   ["health/actor/pc bad/hearing/condition/condition", false],
   ["world/w/locus/l/acoustic-emission/a", { emission_class_id: null }],

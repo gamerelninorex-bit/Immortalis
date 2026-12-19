@@ -1,4 +1,8 @@
 import { S1_W_CATALOGUE, S1_W_SOURCE_PATHS } from "../support/s1-w-scoped-deltas.ts";
+import {
+  T_ACT2_A3_A2_CATALOGUE,
+  T_ACT2_A3_A2_SOURCE_PATHS,
+} from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { T_ACT2_A1_CATALOGUE, T_ACT2_A1_SOURCE_PATHS } from "../support/t-act2-a1-scoped-deltas.ts";
 import { T_ACT2_R1_SOURCE_PATHS, T_ACT2_R1_CATALOGUE } from "../support/t-act2-r1-scoped-deltas.ts";
 import {
@@ -78,6 +82,7 @@ describe("R4-G3a scoped source custody", () => {
           ...T_ACT2_R1_SOURCE_PATHS,
           ...T_ACT2_A1_SOURCE_PATHS,
           ...S1_W_SOURCE_PATHS,
+          ...T_ACT2_A3_A2_SOURCE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),
@@ -127,10 +132,11 @@ describe("R4-G3a scoped source custody", () => {
         `${T_ACT2_R1_CATALOGUE}.json`,
         `${T_ACT2_A1_CATALOGUE}.json`,
         `${S1_W_CATALOGUE}.json`,
+        `${T_ACT2_A3_A2_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A3_A2_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");

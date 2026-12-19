@@ -10,13 +10,16 @@ import {
   PLAYER_CHARACTER_BINDING_KEY,
   PcStandingLedgerVersionSchema,
   PlayerCharacterBindingSchema,
+  TEMPORAL_ORIGIN_KEY,
   WorldCorridorSchema,
+  WorldCorridorIntervalSchema,
   WorldLocusSchema,
   isReservedPopulationWorkshopPickupOccupancyWrite,
   pcExistenceContractKey,
   pcStandingLedgerHeadKey,
   pcStandingLedgerVersionKey,
   worldActorCouplingKey,
+  worldCorridorIntervalKey,
   worldLocusKey,
   worldProfileKey,
   worldSetupClosureKey,
@@ -29,7 +32,7 @@ import {
   existingActorHandoverViolation,
   identityMismatch,
 } from "../owners/admission.ts";
-import { resolveKey, type FactKind } from "../owners/registry.ts";
+import { WORLD_CORRIDOR_INTERVAL_RULE, resolveKey, type FactKind } from "../owners/registry.ts";
 import { classifyGoverningRule } from "../owners/governing-rule.ts";
 import {
   bindingLedgerViolation,
@@ -40,6 +43,7 @@ import {
 } from "../owners/pc-standing-ledger.ts";
 import { couplingActorStillNonPcViolation } from "./actor-coupling.ts";
 import { worldCorridorViolation } from "./corridor.ts";
+import { corridorIntervalPairViolation } from "./corridor-interval.ts";
 import type { CampaignStore } from "../persistence/store.ts";
 
 export interface IntegrityViolation {
@@ -333,6 +337,54 @@ export function verifyCanonicalIntegrity(
         factsBefore(revisionOf(fact), facts, revisionOf),
       );
       if (violation) bad(fact.key, "REFERENCE_INVALID", violation);
+      // a corridor committed under the interval citation has its authored interval beside it, from the same group (never absent, never later)
+      if (canonicalEqual(fact.provenance.rule, WORLD_CORRIDOR_INTERVAL_RULE)) {
+        const interval = facts.get(
+          worldCorridorIntervalKey(
+            corridor.world.entity_id,
+            corridor.from.entity_id,
+            corridor.to.entity_id,
+          ),
+        );
+        if (!interval || interval.provenance.group_id !== fact.provenance.group_id)
+          bad(
+            fact.key,
+            "REFERENCE_INVALID",
+            "a corridor committed under the interval citation carries its authored interval from the same group",
+          );
+      }
+    } else if (kind.id === "world_corridor_interval") {
+      // an authored interval is re-verified from committed state: the ONE atomic pair, judged against the facts as they stood before it
+      const interval = WorldCorridorIntervalSchema.parse(parsed.data);
+      const group = store.committedGroup(fact.provenance.intent_id);
+      const before = factsBefore(revisionOf(fact), facts, revisionOf);
+      const pair = group ? corridorIntervalPairViolation(group, before) : null;
+      if (!group || pair)
+        bad(
+          fact.key,
+          "REFERENCE_INVALID",
+          pair?.message ?? "an authored interval's committing group is not in the journal",
+        );
+      for (const pinKey of [
+        interval.world.fact_key,
+        interval.from.fact_key,
+        interval.to.fact_key,
+        worldSetupClosureKey(interval.world.entity_id),
+        TEMPORAL_ORIGIN_KEY,
+      ]) {
+        const target = needs(fact, pinKey);
+        if (
+          target &&
+          group &&
+          (!group.reads.some((r) => r.key === target.key && r.version === target.version) ||
+            !group.depends_on.includes(target.provenance.group_id))
+        )
+          bad(
+            fact.key,
+            "REFERENCE_INVALID",
+            `an authored interval read the exact world, endpoint loci, setup closure and clock origin and depended on the groups that committed them: ${pinKey}`,
+          );
+      }
     } else if (kind.id === "pc_existence_contract") {
       const contract = ExistenceContractSchema.parse(parsed.data);
       if (contract.existing_actor_compilation !== undefined) {

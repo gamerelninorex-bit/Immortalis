@@ -530,6 +530,12 @@ export const BOOTSTRAP_SUNSET_POLICY_V9: readonly SunsetPolicyRow[] = [
       "A post-Completion admission conservatively withholds this bounded exception until its effect has an explicitly reviewed policy. Existing canon is retained; this is not rejection of the other owner's lawful write.",
   },
   {
+    kind: "world_corridor_interval",
+    policy: "UNREVIEWED_BLOCK",
+    effect:
+      "A post-Completion admission conservatively withholds this bounded exception until its effect has an explicitly reviewed policy. Existing canon is retained; this is not rejection of the other owner's lawful write.",
+  },
+  {
     kind: "world_entity_transition",
     policy: "UNREVIEWED_BLOCK",
     effect:

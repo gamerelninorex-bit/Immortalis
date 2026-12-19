@@ -10,6 +10,7 @@ import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../../packages/engine/src/tempo
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-possession.ts";
 import { PICKUP_RELEASE_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-release.ts";
 import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-occupancy.ts";
+import { T_ACT2_A3_A2_CHECKPOINT_SEGMENT } from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { describe, expect, it } from "vitest";
 import {
   GmWaitCustody,
@@ -271,7 +272,8 @@ describe("every accepted generation is frozen history, and nothing unaccepted is
       HEALTH_GUARD_CHECKPOINT_SEGMENT +
       PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
       PICKUP_RELEASE_CHECKPOINT_SEGMENT +
-      PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT;
+      PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
+      T_ACT2_A3_A2_CHECKPOINT_SEGMENT;
     expect(id.slice(0, -checkpointSuffix.length)).toMatch(
       /\+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V11:[0-9a-f]{64}$/,
     );

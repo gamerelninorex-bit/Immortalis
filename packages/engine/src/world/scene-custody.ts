@@ -1,4 +1,8 @@
 import {
+  CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE,
+  currentObservationRefused,
+} from "../pc-movement/current-observation.ts";
+import {
   PLAYER_CHARACTER_BINDING_KEY,
   PcCurrentViewingSchema,
   REFEREE_OP_SCENE,
@@ -148,6 +152,9 @@ export function pcCurrentViewingViolation(
     const now = committedCanonicalTime((k) => facts.get(k));
     if (!now || compareTime(now, v.observed_at) !== 0)
       return "a viewing circumstance is published at the canonical basis of its look only: a changed basis requires a new ruling";
+    // ACT-2 D1: a NEW circumstance of an original-custody PC is published only where its custody stationarily states it is
+    if (currentObservationRefused({ getFact: (k) => facts.get(k) }, v.pc_id))
+      return CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE;
   }
   return null;
 }

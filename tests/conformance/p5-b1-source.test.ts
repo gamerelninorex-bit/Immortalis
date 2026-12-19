@@ -1,9 +1,15 @@
 import {
-  S1_W_CATALOGUE,
   S1_W_MANIFEST,
   S1_W_SOURCE_PATHS,
   S1_W_TEST_PATHS,
 } from "../support/s1-w-scoped-deltas.ts";
+import {
+  beforeTActA3A2Over,
+  T_ACT2_A3_A2_CATALOGUE,
+  T_ACT2_A3_A2_MANIFEST,
+  T_ACT2_A3_A2_SOURCE_PATHS,
+  T_ACT2_A3_A2_TEST_PATHS,
+} from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import {
   T_ACT2_A1_MANIFEST,
   T_ACT2_A1_SOURCE_PATHS,
@@ -105,6 +111,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...T_ACT2_R1_SOURCE_PATHS,
           ...T_ACT2_A1_SOURCE_PATHS,
           ...S1_W_SOURCE_PATHS,
+          ...T_ACT2_A3_A2_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -158,6 +165,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...T_ACT2_R1_TEST_PATHS,
           ...T_ACT2_A1_TEST_PATHS,
           ...S1_W_TEST_PATHS,
+          ...T_ACT2_A3_A2_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -218,7 +226,9 @@ describe("P5 Package B1 scoped source custody", () => {
       "packages/engine/src/world/integrity.ts",
       "packages/engine/src/hash.ts",
     ])
-      expect(beforeSet1Relay(file), file).toEqual(git("show", `${P5_B1_BASE}:${file}`));
+      expect(beforeTActA3A2Over(beforeSet1Relay)(file), file).toEqual(
+        git("show", `${P5_B1_BASE}:${file}`),
+      );
   }, 60_000); // one `git show` per file: a loaded runner must not turn the default 5 s into a false failure
 
   it("the adoption table is still EMPTY and frozen, and adds no allowlist entry", () => {
@@ -236,6 +246,8 @@ describe("P5 Package B1 scoped source custody", () => {
     expect(added("packages/contracts/src/index.ts")).toEqual([
       // ACT-1B / CIVIC-1A P0: the one additive export of the civic contracts (the later slice's declared seam)
       '+export * from "./civic-p0.ts";',
+      // T-ACT2 A3→A2: the one additive export of the author-qualified corridor interval (the later slice's declared seam)
+      '+export * from "./world-corridor-interval.ts";',
       '+export * from "./workshop-release-message.ts";',
     ]);
     // the generator gains exactly one additive root and nothing else
@@ -317,10 +329,11 @@ describe("P5 Package B1 catalogue chain", () => {
         T_ACT2_R1_MANIFEST,
         T_ACT2_A1_MANIFEST,
         S1_W_MANIFEST,
+        T_ACT2_A3_A2_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_W_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A3_A2_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

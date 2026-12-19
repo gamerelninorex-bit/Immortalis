@@ -78,11 +78,13 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
     // tests/integration/p5-s2-inert-occupancy.test.ts); it adds no owner and no SEALED kind
     // 130 = those 128 plus ACT-1B / CIVIC-1A P0's two sealed civic kinds (the Named-Actor civic initial profile and the GIP civic initial competence, each
     // SEALED, each under an EXISTING facet of an existing owner, UNDECLARED): it adds no owner, no facet and no ADVANCING kind
-    expect(manifest.kinds.length).toBe(130);
-    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(130);
+    // 131 = those 130 plus T-ACT2 A3→A2's one sealed author-qualified corridor interval kind (world_corridor_interval, SEALED, under the EXISTING
+    // world_locus facet of the World-State owner, UNDECLARED): it adds no owner, no facet and no ADVANCING kind
+    expect(manifest.kinds.length).toBe(131);
+    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(131);
     expect(new Set(manifest.kinds.map((k) => k.owner)).size).toBe(17);
     expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(40);
-    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(88);
+    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(89);
     expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(42);
     // the owner policy is a second structure (the owner registry) and must agree with the kinds
     const pairs = manifest.policy.owner_policy.owners
@@ -131,8 +133,10 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
     // F-014B B2: the durable opening authority gains ONE alternate (the strict prospective GM variant): 22 carriers, 34 alternates
     // P5 Package A: the ORIGINAL Q13 Population rule is registered as ONE additive alternate on each of exactly two kinds (the workforce
     // scope, already a carrier, and the PC representation, which becomes one): 24 carriers, 38 alternates, and no other count moves
-    expect(withAlt.length).toBe(24);
-    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(39);
+    // T-ACT2 A3→A2: ONE additive alternate on each of four kinds (the Logistics commitment, already a carrier, the PC movement request and
+    // commitment, and the World-State corridor): 27 carriers, 43 alternates, and no other count moves
+    expect(withAlt.length).toBe(27);
+    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(43);
     expect(manifest.kinds.find((k) => k.id === "initial_setup_input")!.alternate_refs).toHaveLength(
       4,
     );

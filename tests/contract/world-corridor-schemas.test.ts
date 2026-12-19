@@ -208,7 +208,11 @@ describe("the Logistics commitment pin", () => {
     for (const missing of Object.keys(ok)) {
       const i = { ...ok } as any;
       delete i[missing];
-      expect(CommitCorridorMovementInputSchema.safeParse(i).success).toBe(false);
+      // the declared boundary is optional ONLY for the pair whose corridor carries an authored interval (ACT-2 B1): the owner then derives it
+      // from the interval and refuses a declared one; the owner's derivation refuses its absence where the corridor has no interval
+      expect(CommitCorridorMovementInputSchema.safeParse(i).success).toBe(
+        missing === "delivery_at",
+      );
     }
     for (const extra of ["duration", "route", "feasible", "travel_time"])
       expect(CommitCorridorMovementInputSchema.safeParse({ ...ok, [extra]: 1 }).success).toBe(

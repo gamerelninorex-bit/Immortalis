@@ -269,7 +269,8 @@ describe("the registry, the rules and the sunset rows are exactly what the brief
         Object.fromEntries(BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1.map((r) => [r.kind, r.policy])),
       ),
     ).toEqual([]);
-    expect(preDevelopmentKinds(ALL_FACT_KINDS)).toHaveLength(124);
+    // (125 with the T-ACT2 A3→A2 corridor-interval kind and its one row)
+    expect(preDevelopmentKinds(ALL_FACT_KINDS)).toHaveLength(125);
   });
 
   it("the historical-verification identity gains the W2 custody segment last, in the production and the fixture admission alike; nothing else moves", () => {

@@ -28,7 +28,8 @@ import {
   type GovernanceInstrument,
 } from "@immortalis/contracts";
 import { advanceActivePcToTarget } from "@immortalis/protocol";
-import { INSTRUMENT_A } from "@immortalis/testkit";
+import { INSTRUMENT_A, publication } from "@immortalis/testkit";
+import { must } from "../support/temporal.ts";
 import { SUNSET_AT, SUNSET_LATER, SUNSET_MID, at } from "../support/gip-sunset.ts";
 import { gipOf, instrumentFact, lifecycleOf } from "../support/pc-gip-sunset.ts";
 import {
@@ -498,16 +499,26 @@ describe("the original custody states where the PC IS and nothing more: any move
   };
   const stray = { fact: {}, value: {} } as never;
 
-  it("the owners themselves admit no movement for an original custody (voluntary movement stays handover-only)", async () => {
+  it("the owners admit an original custody's movement only along an author-qualified directed corridor: a plain commitment is refused (ACT-2 A3)", async () => {
     const { derivePcMovementCommitment, pcMovementCommitmentViolation } =
       await import("@immortalis/engine");
     const { PLAYER_CHOICE_AUTHORITY, pcMovementCommitmentKey } =
       await import("@immortalis/contracts");
     const s = await originalSunsetCampaign(SUNSET_MID);
+    // a real, established, distinct destination locus of the PC's own world (a corridor or interval is never a way to create one)
+    const custody = s.campaign.pcPhysicalLocusCustody(PC_ID)!.value;
+    const worldId = custody.stationary_locus.world.entity_id;
+    const origin = s.campaign.locus(worldId, custody.stationary_locus.locus.entity_id)!.value;
+    await must(
+      s.campaign.establishLocus({
+        ...publication(7001),
+        locus: { ...origin, locus_id: "locus-elsewhere", designation: "A second stone hall" },
+      }),
+    );
     const commitment = derivePcMovementCommitment(
       {
         pc_id: PC_ID,
-        destination: { world_id: "world-ashfall", locus_id: "locus-elsewhere" },
+        destination: { world_id: worldId, locus_id: "locus-elsewhere" },
         authored_under: { ...PLAYER_CHOICE_AUTHORITY },
       },
       s.campaign.store,
@@ -516,7 +527,7 @@ describe("the original custody states where the PC IS and nothing more: any move
     const facts = new Map(s.campaign.store.listFacts().map((f) => [f.key, f]));
     expect(
       pcMovementCommitmentViolation(pcMovementCommitmentKey(PC_ID), commitment.value, facts),
-    ).toMatch(/limited to the post-handover branch/);
+    ).toMatch(/author-qualified interval/);
   });
 
   const phaseOf = (s: OriginalSeeded, phase: string) => ({

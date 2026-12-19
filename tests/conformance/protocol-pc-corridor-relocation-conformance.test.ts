@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { beforeTActR1 } from "../support/t-act2-r1-scoped-deltas.ts";
+import { beforeTActA3A2Over } from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { code, gates, lock, register } from "../support/f027.ts";
 import { protocolIndexExports, PROTOCOL_ONLY_EVENT_SIGNAL_READ } from "../support/protocol.ts";
 import { expectNotALockPin } from "../support/lock.ts";
@@ -18,10 +19,11 @@ const MODULE = "packages/protocol/src/pc-corridor-relocation.ts";
 const CONTRACT = "packages/contracts/src/protocol-corridor-relocation.ts";
 const DOC = "docs/protocol-pc-corridor-relocation-foundation.md";
 // the pinned bytes are the file as it stood at the base when the T-ACT2-R1 construction changed it (a declared successor treatment,
-// policed live by tests/conformance/t-act2-r1-scope.test.ts); every other file is read as it stands
+// policed live by tests/conformance/t-act2-r1-scope.test.ts); the T-ACT2 A3→A2 construction's changed paths are likewise read as accepted
+// main had them (policed live by tests/conformance/t-act2-a3-a2-scope.test.ts); every other file is read as it stands
 const sha = (file: string) =>
   createHash("sha256")
-    .update(beforeTActR1(file).toString("utf8").replace(/\r\n/g, "\n"), "utf8")
+    .update(beforeTActA3A2Over(beforeTActR1)(file).toString("utf8").replace(/\r\n/g, "\n"), "utf8")
     .digest("hex");
 /** Source with comments AND string literals removed: only the identifiers and operators of the code remain. */
 const identifiers = (file: string): string =>
@@ -147,7 +149,7 @@ describe("existing owners and predecessors are untouched: the gateway consumes t
 });
 
 describe("the module composes the existing owner paths only, takes no authority from the host, and does its source check before any write", () => {
-  it("imports the contracts, the engine and only the sibling's result TYPE; from the engine only the Logistics adapter, the existing Temporal coordinator and helper, the one corridor violation and the campaign type", () => {
+  it("imports the contracts, the engine and only the sibling's result TYPE; from the engine only the Logistics adapter, the existing Temporal coordinator and helper, the one corridor violation, the interval-pair read check and the Logistics interval-boundary derivation (both pure, the same ones the owners use) and the campaign type", () => {
     expect(specifiersOf(MODULE).sort()).toEqual([
       "./pc-relocation.ts",
       "@immortalis/contracts",
@@ -169,7 +171,9 @@ describe("the module composes the existing owner paths only, takes no authority 
       "LogisticsAdapter",
       "StageProviderRegistry",
       "TemporalCoordinator",
+      "corridorIntervalViolation",
       "corridorReadViolation",
+      "intervalDeliveryAt",
       "logisticsTemporalObject",
       "type CanonicalCampaign",
     ]);

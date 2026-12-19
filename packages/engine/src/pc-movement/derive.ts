@@ -13,6 +13,7 @@ import {
   PlayerCharacterBindingSchema,
   TemporalObjectSchema,
   WorldLocusSchema,
+  WorldCorridorIntervalSchema,
   fail,
   ok,
   logisticsCommitmentKey,
@@ -28,6 +29,8 @@ import {
   worldLocusKey,
   worldPcLocusCustodyKey,
   worldProfileKey,
+  worldCorridorKey,
+  worldCorridorIntervalKey,
   PC_MOVEMENT_INTENT_KIND,
   TEMPORAL_STATE_KEY,
   temporalTransactionAuthorityKey,
@@ -44,7 +47,7 @@ import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
 import { resolveEntityLocus } from "../logistics/locus.ts";
 import { pcHasOpenOccupancy } from "../pc-collection/state.ts";
-import { resolveKey } from "../owners/registry.ts";
+import { PC_MOVEMENT_ORIGINAL_RULE, PC_MOVEMENT_RULE, resolveKey } from "../owners/registry.ts";
 import {
   issueStationaryTargetBasis,
   type StationaryTargetBasis,
@@ -72,6 +75,97 @@ import {
 const refuse = (message: string) => fail("PREREQUISITE_MISSING", message);
 
 /**
+ * ACT-2 A3: the ONE basis predicate every movement gate shares (the commitment admission, the stationary-target mirror and the active-PC
+ * target advance), so the three cannot drift. A custody record is movement-eligible on exactly two bases: the predecessor
+ * EXISTING_ACTOR_HANDOVER, and the ORIGINAL first-activation custody whose operative binding is that same first ACTIVATION. Anything else
+ * (an original custody under any other binding, a malformed pairing) is not eligible. It names a basis only: it grants no route,
+ * duration, perception or capability, and the custody record stays the immutable origin/provenance.
+ */
+export type PcMovementBasis = "HANDOVER" | "ORIGINAL";
+export function pcMovementBasis(
+  binding: PlayerCharacterBinding,
+  custody: PcPhysicalLocusCustody,
+): PcMovementBasis | null {
+  if (isPostHandoverCustody(custody)) return "HANDOVER";
+  return custody.basis.established_from === ORIGINAL_ACTIVATION &&
+    binding.transition.type === ORIGINAL_ACTIVATION
+    ? "ORIGINAL"
+    : null;
+}
+
+/** The exact interval evidence a commitment must carry: the topology and authored-interval facts of the directed pair, by committed version. */
+export type PcJourneyIntervalEvidence = NonNullable<
+  PcMovementCommitment["basis"]["corridor_interval"]
+>;
+
+/**
+ * ACT-2 A2: the authored-interval evidence the AUTHENTICATED PRESTATE determines for the journey custody-origin → destination, never
+ * the candidate's claim. `undefined` when World-State holds no authored interval for that directed pair (a topology-only or absent
+ * corridor: the predecessor route, unchanged); `null` when one is present but is not a readable, consistent pair; otherwise the exact
+ * pins. The reverse direction is a different key and is never consulted.
+ */
+export function pcJourneyIntervalEvidence(
+  facts: FactView,
+  custody: PcPhysicalLocusCustody,
+  destination: {
+    readonly world: { readonly entity_id: string };
+    readonly locus: { readonly entity_id: string };
+  },
+): PcJourneyIntervalEvidence | undefined | null {
+  const world = custody.stationary_locus.world.entity_id;
+  const from = custody.stationary_locus.locus.entity_id;
+  const to = destination.locus.entity_id;
+  const intervalFact = facts.get(worldCorridorIntervalKey(world, from, to));
+  if (!intervalFact) return undefined;
+  const interval = WorldCorridorIntervalSchema.safeParse(intervalFact.value);
+  const corridorKey = worldCorridorKey(world, from, to);
+  const corridorFact = facts.get(corridorKey);
+  if (
+    !interval.success ||
+    !corridorFact ||
+    interval.data.corridor.fact_key !== corridorKey ||
+    interval.data.corridor.version !== corridorFact.version
+  )
+    return null;
+  return {
+    corridor: { fact_key: corridorKey, version: corridorFact.version },
+    interval: { fact_key: intervalFact.key, version: intervalFact.version },
+  };
+}
+
+/**
+ * ACT-2 D1/W8: the exact governing citation the AUTHENTICATED PRESTATE determines for a PC movement group: the predecessor
+ * `PC_MOVEMENT_RULE` for a handover custody (unchanged), the D1 original-activation citation for an original custody. Derived from
+ * the committed custody and binding (for the request, from the committed commitment's own recorded basis), never from the candidate.
+ */
+export function pcMovementExpectedRule(
+  facts: FactView,
+  pcId: string,
+  kind: "pc_movement_commitment" | "pc_movement_request",
+) {
+  if (kind === "pc_movement_request") {
+    const c = PcMovementCommitmentSchema.safeParse(facts.get(pcMovementCommitmentKey(pcId))?.value);
+    if (!c.success) return null;
+    return c.data.basis.custody_basis === ORIGINAL_ACTIVATION
+      ? PC_MOVEMENT_ORIGINAL_RULE
+      : PC_MOVEMENT_RULE;
+  }
+  const binding = PlayerCharacterBindingSchema.safeParse(
+    facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value,
+  );
+  const custody = PcPhysicalLocusCustodySchema.safeParse(
+    facts.get(worldPcLocusCustodyKey(pcId))?.value,
+  );
+  if (!binding.success || !custody.success) return null;
+  const basis = pcMovementBasis(binding.data, custody.data);
+  return basis === null
+    ? null
+    : basis === "ORIGINAL"
+      ? PC_MOVEMENT_ORIGINAL_RULE
+      : PC_MOVEMENT_RULE;
+}
+
+/**
  * The commitment-of-record a structured lawful player commitment determines. Pure and mechanical: the caller names identities and
  * its authored authority only; every pin is a version read from committed state. Refused when a prerequisite is not committed (a
  * missing referent is never invented; it is pinned at 0 only for the caller to surface as PREREQUISITE_MISSING at admission).
@@ -84,6 +178,20 @@ export function derivePcMovementCommitment(
   const pcId = input.pc_id;
   const worldKey = worldProfileKey(input.destination.world_id);
   const locusKey = worldLocusKey(input.destination.world_id, input.destination.locus_id);
+  const custody = PcPhysicalLocusCustodySchema.safeParse(
+    source.getFact(worldPcLocusCustodyKey(pcId))?.value,
+  );
+  const evidence =
+    input.interval_journey === true && custody.success
+      ? pcJourneyIntervalEvidence(
+          { get: (k) => source.getFact(k), has: (k) => source.getFact(k) !== undefined },
+          custody.data,
+          {
+            world: { entity_id: input.destination.world_id },
+            locus: { entity_id: input.destination.locus_id },
+          },
+        )
+      : undefined;
   const value = PcMovementCommitmentSchema.safeParse({
     commitment_id: pcMovementCommitmentId(pcId),
     pc_id: pcId,
@@ -103,6 +211,13 @@ export function derivePcMovementCommitment(
         world: version(worldKey),
         locus: version(locusKey),
       },
+      // ACT-2 A3: an original custody's commitment restates its basis (absent for a handover: its serialization is unchanged)
+      ...(custody?.success && custody.data.basis.established_from === ORIGINAL_ACTIVATION
+        ? { custody_basis: ORIGINAL_ACTIVATION }
+        : {}),
+      // ACT-2 A2: exact authored-interval evidence, only on the corridor-qualified route that asked for it and only when the
+      // authenticated prestate holds one for this directed pair
+      ...(evidence ? { corridor_interval: evidence } : {}),
     },
     committer: { owner: OWNER_PC_EXISTENCE, facet: FACET_PC_VOLUNTARY_COMMITMENT },
   });
@@ -167,8 +282,9 @@ export function pcMovementCommitmentViolation(
   if (!custodyFact || !custody?.success) {
     return "the PC's physical-locus custody record is committed: nothing is moved from an invented or inferred locus";
   }
-  if (!isPostHandoverCustody(custody.data)) {
-    return "voluntary movement is limited to the post-handover branch: an original-activation custody states where the PC stationarily is and implies no movement";
+  const movementBasis = pcMovementBasis(binding.data, custody.data);
+  if (movementBasis === null) {
+    return "voluntary movement is limited to its two lawful bases (an Existing-Actor handover, or an original first-activation custody under its own first ACTIVATION binding): any other custody states where the PC stationarily is and implies no movement";
   }
   const custodyViolation = pcPhysicalLocusCustodyViolation(custodyKey, custody.data, facts);
   if (custodyViolation)
@@ -206,6 +322,31 @@ export function pcMovementCommitmentViolation(
   if (d.locus.entity_id === custody.data.stationary_locus.locus.entity_id) {
     return "a relocation changes the PC's locus: the destination is not where the PC already is";
   }
+  // ACT-2 A3/A2: the basis the commitment states and the authored-interval evidence it carries are what the AUTHENTICATED PRESTATE
+  // determines (the custody's own basis; the directed pair's committed interval), never what the candidate presents. An interval-bearing
+  // pair cannot be committed without exactly its evidence (no declared-time fallback, even for a handover), and an original custody
+  // travels only an author-qualified directed pair.
+  const evidence = pcJourneyIntervalEvidence(facts, custody.data, d);
+  if (evidence === null) {
+    return "the authored interval of this directed pair is not a readable committed fact consistent with its corridor";
+  }
+  const stated = c.basis.corridor_interval;
+  if (movementBasis === "ORIGINAL") {
+    if (c.basis.custody_basis !== ORIGINAL_ACTIVATION) {
+      return "an original first-activation custody's commitment states its own basis";
+    }
+    if (evidence === undefined) {
+      return "an original first-activation PC travels only a directed corridor with an author-qualified interval: none is committed for this pair";
+    }
+  } else if (c.basis.custody_basis !== undefined) {
+    return "a handover commitment states no original basis";
+  }
+  if (
+    (evidence === undefined) !== (stated === undefined) ||
+    (evidence !== undefined && !canonicalEqual(evidence, stated))
+  ) {
+    return "the commitment carries exactly the authored-interval evidence its directed pair has committed: an interval-bearing pair cannot use a declared-time commitment, and no evidence is invented";
+  }
   return null;
 }
 
@@ -238,6 +379,24 @@ export function pcMovementRequestViolation(
   return null;
 }
 
+/** The one refusal when a PC movement group's governing citation is not the one its authenticated prestate selects (live and history). */
+export function pcMovementRuleViolation(
+  group: { readonly rule: unknown },
+  facts: FactView,
+  pcId: string,
+  kind: "pc_movement_commitment" | "pc_movement_request",
+  key: string,
+): Rejection | null {
+  const expected = pcMovementExpectedRule(facts, pcId, kind);
+  return expected !== null && canonicalEqual(group.rule, expected)
+    ? null
+    : reject(
+        "REFERENCE_INVALID",
+        "the group's governing citation is the one the committed custody basis selects: the predecessor citation for a handover, the original-activation citation for an original custody",
+        { key },
+      );
+}
+
 /**
  * IM-11 admission of the PC-movement facet (a third facet of the one PC owner). Exactly one write: the commitment-of-record, or the
  * PC-owned request. Each reads and depends on every foreign fact it references at its current version (never copied) and
@@ -260,12 +419,20 @@ export function pcMovementGroupCheck(group: CommitGroup, state: CampaignState): 
       [d.world.fact_key, "the destination world profile"],
       [d.locus.fact_key, "the destination locus"],
     ];
-    for (const [key, what] of prerequisites) {
+    const evidencePins = c.basis.corridor_interval;
+    const evidencePrerequisites: readonly (readonly [string, string])[] = evidencePins
+      ? [
+          [evidencePins.corridor.fact_key, "the directed pair's World-State corridor"],
+          [evidencePins.interval.fact_key, "the directed pair's authored interval"],
+        ]
+      : [];
+    for (const [key, what] of [...prerequisites, ...evidencePrerequisites]) {
       const p = need(key, what);
       if (isRejection(p)) return p;
     }
     const violation = pcMovementCommitmentViolation(w.key, c, state.facts);
-    return violation ? reject("REFERENCE_INVALID", violation, { key: w.key }) : null;
+    if (violation) return reject("REFERENCE_INVALID", violation, { key: w.key });
+    return pcMovementRuleViolation(group, state.facts, c.pc_id, "pc_movement_commitment", w.key);
   }
   if (kind === "pc_movement_request") {
     const r = MovementServiceRequestSchema.parse(w.value);
@@ -279,7 +446,14 @@ export function pcMovementGroupCheck(group: CommitGroup, state: CampaignState): 
       if (isRejection(p)) return p;
     }
     const violation = pcMovementRequestViolation(w.key, r, state.facts);
-    return violation ? reject("REFERENCE_INVALID", violation, { key: w.key }) : null;
+    if (violation) return reject("REFERENCE_INVALID", violation, { key: w.key });
+    return pcMovementRuleViolation(
+      group,
+      state.facts,
+      r.subject.entity_id,
+      "pc_movement_request",
+      w.key,
+    );
   }
   return reject("VALUE_INVALID", "the PC movement facet holds only the commitment and the request");
 }
@@ -350,6 +524,19 @@ export function deriveStationaryTargetBasis(
 }
 
 /**
+ * ACT-2 A3: an ORIGINAL first-activation custody's one lawful journey is an author-qualified one: its commitment states the original
+ * basis and the exact authored-interval evidence of its directed pair. Only such a journey, once settled, returns the PC to stationary
+ * eligibility; any other original-custody movement record is not recognised (never settled).
+ */
+export const isAuthoredOriginalJourney = (
+  commitment: PcMovementCommitment | null | undefined,
+): boolean =>
+  commitment !== undefined &&
+  commitment !== null &&
+  commitment.basis.custody_basis === ORIGINAL_ACTIVATION &&
+  commitment.basis.corridor_interval !== undefined;
+
+/**
  * The ordinary stationary eligibility of the bound PC, rederived from the pinned facts alone. It is the protocol gateway's own
  * predicate and states nothing broader: an ORIGINAL first-activation custody at its origin, or a handover at its origin or at a
  * committed destination whose Logistics transfer is retired, with the PC's own transfer object holding no pending earned boundary.
@@ -366,10 +553,9 @@ function stationaryEligible(
     const worldId = custody.stationary_locus.world.entity_id;
     const locus = resolveEntityLocus({ getFact: get }, worldId, pcId);
     if (!locus || locus.stationary === null) return false;
-    const handover = isPostHandoverCustody(custody);
-    const original =
-      custody.basis.established_from === ORIGINAL_ACTIVATION &&
-      binding.transition.type === ORIGINAL_ACTIVATION;
+    const movementBasis = pcMovementBasis(binding, custody);
+    const handover = movementBasis === "HANDOVER";
+    const original = movementBasis === "ORIGINAL";
     if (!handover && !original) return false;
     // present-and-readable (the value), absent (undefined), or present-and-unreadable (null: never eligible)
     const read = <T>(
@@ -396,9 +582,10 @@ function stationaryEligible(
         // no movement of any kind has been started: no willingness, request, Logistics commitment, transfer or registered object
         return !willingness && !request && !commitment && !transfer && !object;
       case "DESTINATION_COMMITTED":
-        // the one single-leg movement is fully settled; an original custody has no movement branch, so it is never settled
+        // the one single-leg movement is fully settled. A handover, or (ACT-2 A3) an original custody whose commitment carries its
+        // author-qualified interval evidence, can be settled; an original custody without that evidence never is.
         return (
-          handover &&
+          (handover || (original && isAuthoredOriginalJourney(willingness))) &&
           willingness !== undefined &&
           request !== undefined &&
           commitment !== undefined &&

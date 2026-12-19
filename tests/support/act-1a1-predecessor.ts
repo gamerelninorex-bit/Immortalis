@@ -3,6 +3,7 @@ import { SET_1_RELAY_SOURCE_PATHS, beforeSet1Relay } from "./set-1-relay-scoped-
 import { CIVIC_P0_SOURCE_PATHS, withoutCivicP0Kinds } from "./act-civic-p0-scoped-deltas.ts";
 import { T_ACT2_R1_DOCUMENT_PATHS, T_ACT2_R1_SOURCE_PATHS } from "./t-act2-r1-scoped-deltas.ts";
 import { T_ACT2_A1_SOURCE_PATHS } from "./t-act2-a1-scoped-deltas.ts";
+import { T_ACT2_A3_A2_SOURCE_PATHS, beforeTActA3A2Over } from "./t-act2-a3-a2-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { PEOPLE_1B_PRODUCTION_PATHS } from "./people-1b-scoped-delta.ts";
@@ -158,6 +159,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...T_ACT2_R1_DOCUMENT_PATHS,
     ...T_ACT2_A1_SOURCE_PATHS,
     ...S1_W_SOURCE_PATHS,
+    ...T_ACT2_A3_A2_SOURCE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -195,7 +197,7 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
           : // P5 Package B1: a shared file it edits (and Package A did not) is read as it was before Package B1
             P5_B1_CHANGED_SOURCE_PATHS.includes(path)
             ? beforeP5B1(path)
-            : beforeSet1Relay(path)))
+            : beforeTActA3A2Over(beforeSet1Relay)(path)))
     : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
 }
 

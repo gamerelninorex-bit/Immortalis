@@ -121,7 +121,8 @@ describe("B3 catalogue and historical source custody", () => {
         kind.id === staged.id ? { ...kind, value_schema_fp: staged.value_schema_fp } : kind,
       ),
     );
-    expect(preDevelopmentKinds(ALL_FACT_KINDS)).toHaveLength(124);
+    // (125 with the T-ACT2 A3→A2 corridor-interval kind and its one row)
+    expect(preDevelopmentKinds(ALL_FACT_KINDS)).toHaveLength(125);
     const qualification = JSON.parse(
       readFileSync(new URL("../fixtures/b3-qualification-registry.json", import.meta.url), "utf8"),
     );
