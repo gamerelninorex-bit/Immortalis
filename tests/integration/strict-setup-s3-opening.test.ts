@@ -32,6 +32,8 @@ import {
   pcExistenceContractKey,
   PROTOCOL_OP_READ_CURRENT_OBSERVATION_GLANCE,
   worldActorCouplingKey,
+  worldCorridorIntervalKey,
+  worldCorridorKey,
   worldLocusKey,
   worldProfileKey,
   type PlayerCharacterBinding,
@@ -109,6 +111,7 @@ import {
   writeLocality,
 } from "../support/additional-locality.ts";
 import { scriptedTerminal } from "../support/operator.ts";
+import { corridorArgs, CORRIDOR_STATEMENT_TEXT, writeCorridor } from "../support/corridor.ts";
 import { must } from "../support/temporal.ts";
 import { snapshotDir, tempDir } from "../support/tmp.ts";
 
@@ -1290,6 +1293,13 @@ it.each(["pre-input", "pre-B2", "pre-presence"] as const)(
       expect((await f.enrol().establishDestination(f.request, file, terminal)).status).toBe(
         "SESSION_UNAVAILABLE",
       );
+      expect(
+        (
+          await f
+            .enrol()
+            .establishCorridorWithInterval(f.request, writeCorridor(intervalDoc()), terminal)
+        ).status,
+      ).toBe("SESSION_UNAVAILABLE");
       expect(terminal.asked()).toBe(0);
       expect(f.journal()).toBe(journal);
       if (cut !== "pre-B2") {
@@ -1338,6 +1348,289 @@ it.each(["locus", "source"] as const)(
       expect(completed.source?.version).toBe(1);
       expect(completed.revision).toBe(before.revision + 2);
       expect(f.journal().startsWith(journal)).toBe(true);
+    } finally {
+      await f.host.stop();
+    }
+  },
+);
+
+const intervalDoc = () => ({
+  format: "immortalis-corridor-with-interval",
+  format_version: 1,
+  corridor: {
+    world_id: WORLD_ID,
+    from_locus_id: LOCUS_ID,
+    to_locus_id: NEW_LOCUS_ID,
+    statement: CORRIDOR_STATEMENT_TEXT,
+  },
+  interval: { amount: 7, unit: "seconds" },
+});
+
+async function addIntervalDestination(f: OpeningFixture, suffix = "") {
+  const doc = localityDoc();
+  doc.locus.locus_id += suffix;
+  doc.source.locus_id += suffix;
+  doc.source.source_key += suffix;
+  expect(
+    (
+      await f
+        .enrol()
+        .establishDestination(f.request, writeLocality(doc), scriptedTerminal("confirm"))
+    ).status,
+  ).toBe("ADDITIONAL_LOCALITY_READY");
+}
+
+it("S1-b excludes ordinary v1 on strict selection, then commits one fully confirmed pair and audits it", async () => {
+  const f = await openingFixture("B2", true);
+  try {
+    await addIntervalDestination(f);
+    const before = await auditDestination(f);
+    const prefix = f.journal();
+    expect(before.cut?.released).toBe(true);
+    expect(before.existence).toBeDefined();
+    expect(before.binding).toBeUndefined();
+    expect(before.origin).toBeDefined();
+    expect(before.locus).toBeDefined();
+
+    const doc = intervalDoc();
+    const ordinary = scriptedTerminal("confirm");
+    const output: string[] = [];
+    expect(
+      await runCli(
+        corridorArgs(
+          f.dirs,
+          writeCorridor({
+            format: "immortalis-corridor",
+            format_version: 1,
+            corridor: doc.corridor,
+          }),
+        ),
+        { terminal: ordinary, out: (line) => output.push(line) },
+      ),
+    ).toBe(3);
+    expect(output).toContain("STATUS SESSION_UNAVAILABLE");
+    expect(ordinary.asked()).toBe(0);
+    expect(f.journal()).toBe(prefix);
+
+    const file = writeCorridor(doc);
+    const terminal = scriptedTerminal("confirm");
+    const changedRequest = {
+      ...f.request,
+      character: { ...f.request.character, pcId: "different-pc" },
+    };
+    expect(
+      (await f.enrol().establishCorridorWithInterval(changedRequest, file, terminal)).status,
+    ).toBe("SESSION_UNAVAILABLE");
+    expect(terminal.asked()).toBe(0);
+
+    const opening = vi.mocked(CanonicalCampaign.open);
+    opening.mockClear();
+    const review = vi.fn();
+    const first = await f.enrol().establishCorridorWithInterval(f.request, file, {
+      ...terminal,
+      review,
+    });
+    if (first.status !== "CORRIDOR_INTERVAL_READY") throw new Error(JSON.stringify(first));
+    expect(first.replayed).toBe(false);
+    expect(terminal.asked()).toBe(1);
+    expect(terminal.said).toContain(JSON.stringify(doc, null, 2));
+    expect(review).not.toHaveBeenCalled();
+    const opens = opening.mock.calls.filter(([dir]) => dir === f.dirs.campaignDir);
+    expect(opens).toHaveLength(2);
+    expect(opens[0]?.[1]?.msActorBinding).toBeDefined();
+    expect(opens[1]?.[1]).toMatchObject({
+      audit: true,
+      msActorBinding: opens[0]?.[1]?.msActorBinding,
+    });
+
+    const journal = f.journal();
+    expect(journal.startsWith(prefix)).toBe(true);
+    const appended = journal.slice(prefix.length).trim().split("\n");
+    expect(appended).toHaveLength(1);
+    const entry = JSON.parse(appended[0]!) as JournalEntry;
+    expect(entry.receipt).toEqual(first.receipt);
+    const corridorKey = worldCorridorKey(WORLD_ID, LOCUS_ID, NEW_LOCUS_ID);
+    const intervalKey = worldCorridorIntervalKey(WORLD_ID, LOCUS_ID, NEW_LOCUS_ID);
+    expect(entry.group.writes.map(({ key }) => key).sort()).toEqual(
+      [corridorKey, intervalKey].sort(),
+    );
+    const after = await auditDestination(f);
+    expect(after.revision).toBe(before.revision + 1);
+    expect(after.facts.filter(({ key }) => key !== corridorKey && key !== intervalKey)).toEqual(
+      before.facts,
+    );
+    const topology = after.facts.find(({ key }) => key === corridorKey);
+    const interval = after.facts.find(({ key }) => key === intervalKey);
+    expect(topology).toMatchObject({ version: 1, value: { statement: doc.corridor.statement } });
+    expect(topology?.value).not.toHaveProperty("interval");
+    expect(interval).toMatchObject({
+      version: 1,
+      value: {
+        corridor: { fact_key: corridorKey, version: 1 },
+        interval: doc.interval,
+        author: { receipt_id: entry.group.cause, source_version: entry.group.writes[0]?.basis },
+      },
+    });
+    expect(entry.group.writes[0]?.basis).toBe(entry.group.writes[1]?.basis);
+    expect(entry.group.writes[0]?.basis).not.toBe("local-operator-confirmed-choice");
+
+    const retryTerminal = scriptedTerminal();
+    for (const same of [
+      file,
+      writeCorridor(
+        JSON.stringify({
+          interval: { unit: doc.interval.unit, amount: doc.interval.amount },
+          corridor: doc.corridor,
+          format_version: doc.format_version,
+          format: doc.format,
+        }),
+      ),
+    ]) {
+      expect(await f.enrol().establishCorridorWithInterval(f.request, same, retryTerminal)).toEqual(
+        {
+          status: "CORRIDOR_INTERVAL_READY",
+          receipt: first.receipt,
+          replayed: true,
+        },
+      );
+    }
+    expect(retryTerminal.asked()).toBe(0);
+    expect(f.journal()).toBe(journal);
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it("S1-b refuses wrong or missing unit and new publication after binding with the journal unchanged", async () => {
+  const f = await openingFixture("B2", true);
+  try {
+    await addIntervalDestination(f);
+    const doc = intervalDoc();
+    const journal = f.journal();
+    expect(
+      await f
+        .enrol()
+        .establishCorridorWithInterval(
+          f.request,
+          writeCorridor({ ...doc, interval: { amount: 7 } }),
+          scriptedTerminal(),
+        ),
+    ).toMatchObject({ status: "INPUT_INVALID", code: "INPUT_INVALID" });
+    expect(
+      await f
+        .enrol()
+        .establishCorridorWithInterval(
+          f.request,
+          writeCorridor({ ...doc, interval: { amount: 7, unit: "fortnights" } }),
+          scriptedTerminal("confirm"),
+        ),
+    ).toMatchObject({ status: "CORRIDOR_INTERVAL_REFUSED", code: "VALUE_INVALID" });
+    expect(f.journal()).toBe(journal);
+
+    expect(
+      await f
+        .enrol()
+        .completeOpening(f.request, async (stage) => (stage === "PLACE" ? f.accepted : null)),
+    ).toEqual({ status: "REVIEW_BLOCKED" });
+    expect((await auditDestination(f)).binding).toBeDefined();
+    const boundJournal = f.journal();
+    expect(
+      await f
+        .enrol()
+        .establishCorridorWithInterval(f.request, writeCorridor(doc), scriptedTerminal("confirm")),
+    ).toMatchObject({ status: "CORRIDOR_INTERVAL_REFUSED", code: "REFERENCE_INVALID" });
+    expect(f.journal()).toBe(boundJournal);
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it("S1-b refuses a reverse, another held destination and a changed same-pair identity", async () => {
+  const f = await openingFixture("B2", true);
+  try {
+    await addIntervalDestination(f);
+    await addIntervalDestination(f, "-other");
+    const doc = intervalDoc();
+    const reverse = writeCorridor({
+      ...doc,
+      corridor: { ...doc.corridor, from_locus_id: NEW_LOCUS_ID, to_locus_id: LOCUS_ID },
+    });
+    const terminal = scriptedTerminal();
+    const prefix = f.journal();
+    expect(
+      (await f.enrol().establishCorridorWithInterval(f.request, reverse, terminal)).status,
+    ).toBe("CORRIDOR_INTERVAL_REFUSED");
+    expect(f.journal()).toBe(prefix);
+    expect(
+      (
+        await f
+          .enrol()
+          .establishCorridorWithInterval(f.request, writeCorridor(doc), scriptedTerminal("confirm"))
+      ).status,
+    ).toBe("CORRIDOR_INTERVAL_READY");
+    const journal = f.journal();
+    const other = writeCorridor({
+      ...doc,
+      corridor: { ...doc.corridor, to_locus_id: NEW_LOCUS_ID + "-other" },
+    });
+    for (const file of [reverse, other])
+      expect(
+        (await f.enrol().establishCorridorWithInterval(f.request, file, terminal)).status,
+      ).toBe("CORRIDOR_INTERVAL_REFUSED");
+    expect(terminal.asked()).toBe(0);
+    expect(
+      await f
+        .enrol()
+        .establishCorridorWithInterval(
+          f.request,
+          writeCorridor({ ...doc, interval: { ...doc.interval, amount: 8 } }),
+          scriptedTerminal("confirm"),
+        ),
+    ).toMatchObject({ status: "CORRIDOR_INTERVAL_REFUSED", code: "VERSION_CONFLICT" });
+    expect(f.journal()).toBe(journal);
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it.each(["before durability", "after durability"] as const)(
+  "S1-b converges through an interruption %s with the original receipt and a verified cold reopen",
+  async (cut) => {
+    const f = await openingFixture("B2", true);
+    try {
+      await addIntervalDestination(f);
+      const file = writeCorridor(intervalDoc());
+      const prefix = f.journal();
+      const publish = CanonicalCampaign.prototype.establishCorridorWithInterval;
+      const publication = vi.spyOn(CanonicalCampaign.prototype, "establishCorridorWithInterval");
+      publication.mockImplementationOnce(async function (this: CanonicalCampaign, input) {
+        if (cut === "after durability") await must(publish.call(this, input));
+        throw new Error(`interrupted ${cut}`);
+      });
+      expect(
+        (
+          await f
+            .enrol()
+            .establishCorridorWithInterval(f.request, file, scriptedTerminal("confirm"))
+        ).status,
+      ).toBe("CORRIDOR_INTERVAL_OUTCOME_UNKNOWN");
+      const interrupted = f.journal();
+      if (cut === "before durability") expect(interrupted).toBe(prefix);
+      else expect(interrupted.startsWith(prefix) && interrupted.length > prefix.length).toBe(true);
+
+      const terminal =
+        cut === "before durability" ? scriptedTerminal("confirm") : scriptedTerminal();
+      const recovered = await f.enrol().establishCorridorWithInterval(f.request, file, terminal);
+      if (recovered.status !== "CORRIDOR_INTERVAL_READY")
+        throw new Error(JSON.stringify(recovered));
+      expect(recovered.replayed).toBe(cut === "after durability");
+      expect(terminal.asked()).toBe(cut === "before durability" ? 1 : 0);
+      const journal = f.journal();
+      if (cut === "after durability") expect(journal).toBe(interrupted);
+      const appended = journal.slice(prefix.length).trim().split("\n");
+      expect(appended).toHaveLength(1);
+      expect(recovered.receipt).toEqual((JSON.parse(appended[0]!) as JournalEntry).receipt);
+      expect((await auditDestination(f)).revision).toBe(recovered.receipt.revision);
     } finally {
       await f.host.stop();
     }

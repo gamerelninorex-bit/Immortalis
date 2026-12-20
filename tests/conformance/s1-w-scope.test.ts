@@ -1,3 +1,4 @@
+import { beforeS1BOver } from "../support/s1-b-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -37,9 +38,10 @@ it("accounts for exactly the S1-W implementation, generated files and recorded t
     ].sort(),
   );
   for (const path of [...S1_W_OPERATOR_PATHS, S1_W_ACCEPTANCE_TEST])
-    expect(readFileSync(path).equals(git("show", `${S1_W_ACCEPTED_MAIN}:${path}`)), path).toBe(
-      true,
-    );
+    expect(
+      beforeS1BOver(readFileSync)(path).equals(git("show", `${S1_W_ACCEPTED_MAIN}:${path}`)),
+      path,
+    ).toBe(true);
 });
 
 it("retains the prior operator tree pin with the pre-S1-W versions of the three changed files", () => {
@@ -49,7 +51,7 @@ it("retains the prior operator tree pin with the pre-S1-W versions of the three 
   ).sort()) {
     const bytes = S1_W_OPERATOR_PATHS.includes(path)
       ? git("show", `${S1_W_BASE}:${path}`)
-      : readFileSync(path);
+      : git("show", `${S1_W_ACCEPTED_MAIN}:${path}`);
     tree.update(`${path}\0${sha256(bytes)}\n`);
   }
   expect(tree.digest("hex")).toBe(S1_W_PREDECESSOR_OPERATOR_TREE);

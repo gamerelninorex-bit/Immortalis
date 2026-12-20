@@ -1,10 +1,15 @@
 import {
+  S1_B_CATALOGUE,
+  S1_B_MANIFEST,
+  S1_B_SOURCE_PATHS,
+  S1_B_TEST_PATHS,
+} from "../support/s1-b-scoped-deltas.ts";
+import {
   S1_W_MANIFEST,
   S1_W_SOURCE_PATHS,
   S1_W_TEST_PATHS,
 } from "../support/s1-w-scoped-deltas.ts";
 import {
-  T_ACT2_A3_A2_CATALOGUE,
   T_ACT2_A3_A2_MANIFEST,
   T_ACT2_A3_A2_SOURCE_PATHS,
   T_ACT2_A3_A2_TEST_PATHS,
@@ -114,6 +119,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...T_ACT2_A1_SOURCE_PATHS,
           ...S1_W_SOURCE_PATHS,
           ...T_ACT2_A3_A2_SOURCE_PATHS,
+          ...S1_B_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -132,6 +138,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...T_ACT2_A1_TEST_PATHS,
           ...S1_W_TEST_PATHS,
           ...T_ACT2_A3_A2_TEST_PATHS,
+          ...S1_B_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -166,13 +173,14 @@ describe("SET-1 strict setup S2 source custody", () => {
         T_ACT2_A1_MANIFEST,
         S1_W_MANIFEST,
         T_ACT2_A3_A2_MANIFEST,
+        S1_B_MANIFEST,
       ].sort(),
     );
     for (const path of prior) {
       const predecessor = git("show", `${SET_1_STRICT_S2_BASE}:${path}`);
       expect(readFileSync(path).equals(predecessor), path).toBe(true);
     }
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A3_A2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_B_CATALOGUE);
     expect(sha256(readFileSync(SET_1_STRICT_S2_MANIFEST))).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
 

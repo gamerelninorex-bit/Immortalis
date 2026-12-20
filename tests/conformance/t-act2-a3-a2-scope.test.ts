@@ -1,6 +1,7 @@
+import { S1_B_BASE, S1_B_CATALOGUE } from "../support/s1-b-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   T_ACT2_A3_A2_BASE,
@@ -36,14 +37,11 @@ const atBase = (path: string) =>
   execFileSync("git", ["show", `${T_ACT2_A3_A2_BASE}:${path}`], { maxBuffer: 1 << 28 });
 const lines = (text: string) => text.split("\n").filter(Boolean);
 
-/** Every path that differs from the exact base, tracked or not, with its change kind (file modes ignored, as the other scope guards do). */
+/** The accepted V1 change set, with its change kinds, against its own exact base. */
 const changeKinds = (): string[] =>
-  [
-    ...lines(git("diff", "--name-status", "--no-renames", T_ACT2_A3_A2_BASE)).map((l) =>
-      l.replace(/\t/, " "),
-    ),
-    ...lines(git("ls-files", "--others", "--exclude-standard")).map((p) => `A ${p}`),
-  ].sort();
+  lines(git("diff", "--name-status", "--no-renames", T_ACT2_A3_A2_BASE, S1_B_BASE))
+    .map((line) => line.replace("\t", " "))
+    .sort();
 
 const expectedKinds = (): string[] =>
   [
@@ -108,10 +106,10 @@ describe("T-ACT2 A3→A2 scope: the exact path set and change kind against the e
 describe("T-ACT2 A3→A2 scope: what the construction must not change is byte-identical to the base", () => {
   it("preserves the F-027 specification lock and the specification tree", () => {
     expect(
-      git("hash-object", "spec/f027/spec-lock.json").trim(),
-      "the working specification lock",
+      git("rev-parse", `${S1_B_BASE}:spec/f027/spec-lock.json`).trim(),
+      "the accepted V1 specification lock",
     ).toBe(git("rev-parse", `${T_ACT2_A3_A2_BASE}:spec/f027/spec-lock.json`).trim());
-    expect(git("diff", "--name-only", T_ACT2_A3_A2_BASE, "--", "spec/")).toBe("");
+    expect(git("diff", "--name-only", T_ACT2_A3_A2_BASE, S1_B_BASE, "--", "spec/")).toBe("");
   });
 
   it("leaves the handover machinery, the sibling gateways, the checkpoint package and every other owner module as accepted main had them", () => {
@@ -140,11 +138,9 @@ describe("T-ACT2 A3→A2 scope: the generated catalogue is rotated once and ever
     const prior = git("ls-tree", "-r", "--name-only", T_ACT2_A3_A2_BASE, directory)
       .split("\n")
       .filter(Boolean);
-    expect(
-      readdirSync(directory)
-        .map((name) => `${directory}/${name}`)
-        .sort(),
-    ).toEqual([...prior, T_ACT2_A3_A2_MANIFEST].sort());
+    expect(lines(git("ls-tree", "-r", "--name-only", S1_B_BASE, directory)).sort()).toEqual(
+      [...prior, T_ACT2_A3_A2_MANIFEST].sort(),
+    );
     // every manifest of the accepted main, the previous construction's included, is the exact bytes it was
     for (const path of prior)
       expect(readFileSync(path).equals(blob(T_ACT2_A3_A2_BASE, path)), path).toBe(true);
@@ -152,7 +148,10 @@ describe("T-ACT2 A3→A2 scope: the generated catalogue is rotated once and ever
     expect(createHash("sha256").update(readFileSync(T_ACT2_A3_A2_MANIFEST)).digest("hex")).toBe(
       T_ACT2_A3_A2_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(T_ACT2_A3_A2_CATALOGUE);
+    expect(
+      blob(S1_B_BASE, "packages/engine/src/gm-wait-catalogue-current.ts").toString(),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${T_ACT2_A3_A2_CATALOGUE}"`);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_B_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A3_A2_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A3_A2_CATALOGUE);
     expect(
