@@ -1545,6 +1545,52 @@ it("S1-b refuses wrong or missing unit and new publication after binding with th
   }
 });
 
+it("S1-b replays the original receipt after PC binding without a confirmation or journal write", async () => {
+  const f = await openingFixture("B2", true);
+  try {
+    await addIntervalDestination(f);
+    const doc = intervalDoc();
+    const file = writeCorridor(doc);
+    const first = await f
+      .enrol()
+      .establishCorridorWithInterval(f.request, file, scriptedTerminal("confirm"));
+    if (first.status !== "CORRIDOR_INTERVAL_READY") throw new Error(JSON.stringify(first));
+    expect(first.replayed).toBe(false);
+    expect((await auditDestination(f)).binding).toBeUndefined();
+
+    expect(
+      await f
+        .enrol()
+        .completeOpening(f.request, async (stage) => (stage === "PLACE" ? f.accepted : null)),
+    ).toEqual({ status: "REVIEW_BLOCKED" });
+    expect((await auditDestination(f)).binding).toBeDefined();
+
+    const equivalent = writeCorridor(
+      JSON.stringify({
+        interval: { unit: doc.interval.unit, amount: doc.interval.amount },
+        corridor: doc.corridor,
+        format_version: doc.format_version,
+        format: doc.format,
+      }),
+    );
+    expect(readFileSync(equivalent).equals(readFileSync(file))).toBe(false);
+    const journal = join(f.dirs.campaignDir, "journal.jsonl");
+    const before = readFileSync(journal);
+    for (const retry of [file, equivalent]) {
+      const terminal = scriptedTerminal();
+      expect(await f.enrol().establishCorridorWithInterval(f.request, retry, terminal)).toEqual({
+        status: "CORRIDOR_INTERVAL_READY",
+        receipt: first.receipt,
+        replayed: true,
+      });
+      expect(terminal.asked()).toBe(0);
+      expect(readFileSync(journal).equals(before)).toBe(true);
+    }
+  } finally {
+    await f.host.stop();
+  }
+});
+
 it("S1-b refuses a reverse, another held destination and a changed same-pair identity", async () => {
   const f = await openingFixture("B2", true);
   try {
