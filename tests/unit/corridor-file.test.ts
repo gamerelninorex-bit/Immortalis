@@ -6,6 +6,10 @@ import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { corridorId, readCorridorFile } from "@immortalis/operator";
+import {
+  intervalCorridorIdentity,
+  readIntervalCorridorFile,
+} from "../../packages/operator/src/corridor-interval.ts";
 import { corridorDoc, writeCorridor } from "../support/corridor.ts";
 import { tempDir } from "../support/tmp.ts";
 
@@ -146,5 +150,85 @@ describe("readCorridorFile", () => {
     writeFileSync(big, JSON.stringify({ ...corridorDoc(), pad: "x".repeat(40_000) }));
     chmodSync(big, 0o600);
     expect(readCorridorFile(big)).toMatchObject({ ok: false, error: { code: "INVALID_CORRIDOR" } });
+  });
+});
+
+describe("strict interval corridor file", () => {
+  const doc = () => ({
+    ...corridorDoc(),
+    format: "immortalis-corridor-with-interval",
+    interval: { amount: 7, unit: "seconds" },
+  });
+  const parsed = (value: unknown) => {
+    const result = readIntervalCorridorFile(writeCorridor(value));
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value;
+  };
+
+  it("keeps v1 topology-only and strictly distinguishes the new format and version", () => {
+    const value = doc();
+    expect(parsed(value)).toEqual(value);
+    expect(refused(value)).toBe("INVALID_CORRIDOR");
+    for (const invalid of [
+      corridorDoc(),
+      { ...value, format_version: 2 },
+      { ...value, author: { receipt_id: "authored", source_version: "authored" } },
+      { ...value, interval: { amount: 7 } },
+      { ...value, interval: { amount: 0, unit: "seconds" } },
+      { ...value, interval: { amount: 1.5, unit: "seconds" } },
+      { ...value, interval: { amount: Number.MAX_SAFE_INTEGER + 1, unit: "seconds" } },
+      { ...value, interval: { amount: 7, unit: " seconds " } },
+    ]) {
+      expect(readIntervalCorridorFile(writeCorridor(invalid))).toMatchObject({
+        ok: false,
+        error: { code: "INPUT_INVALID" },
+      });
+    }
+    expect(readIntervalCorridorFile(writeCorridor(value, 0o666))).toMatchObject({
+      ok: false,
+      error: { code: "CORRIDOR_FILE_UNTRUSTED" },
+    });
+  });
+
+  it("hashes the campaign and every validated authored field, regardless of whitespace or key order", () => {
+    const value = doc();
+    const identity = intervalCorridorIdentity("c1", parsed(value));
+    expect(identity).toMatch(/^[0-9a-f]{64}$/);
+    expect(intervalCorridorIdentity("c2", parsed(value))).not.toBe(identity);
+    expect(
+      intervalCorridorIdentity(
+        "c1",
+        parsed(
+          JSON.stringify({
+            interval: { unit: "seconds", amount: 7 },
+            corridor: value.corridor,
+            format_version: 1,
+            format: value.format,
+          }),
+        ),
+      ),
+    ).toBe(identity);
+
+    for (const [field, changed] of Object.entries({
+      world_id: "another-world",
+      from_locus_id: "another-origin",
+      to_locus_id: "another-destination",
+      statement: "A different path.",
+    })) {
+      expect(
+        intervalCorridorIdentity(
+          "c1",
+          parsed({
+            ...value,
+            corridor: { ...value.corridor, [field]: changed },
+          }),
+        ),
+      ).not.toBe(identity);
+    }
+    for (const interval of [
+      { amount: 8, unit: "seconds" },
+      { amount: 7, unit: "minutes" },
+    ])
+      expect(intervalCorridorIdentity("c1", parsed({ ...value, interval }))).not.toBe(identity);
   });
 });

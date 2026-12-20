@@ -112,6 +112,7 @@ describe("existing owners, the gateway, the referee surface and the specificatio
     expect(readdirSync("packages/operator/src").sort()).toEqual(
       [
         "additional-locality.ts",
+        "corridor-interval.ts",
         // ROADBED GM freight bridge: the six modules of the GM freight transport (added mechanically; the lane modules below are unchanged)
         "gm-freight-bin.ts",
         "gm-freight-bind-bin.ts",

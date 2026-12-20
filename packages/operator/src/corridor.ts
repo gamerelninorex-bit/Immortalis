@@ -34,6 +34,7 @@ import { OPERATOR_PUBLICATION_BASIS, OPERATOR_PUBLICATION_SECRECY } from "./comm
 import { consumeConfirmation, requestOperatorConfirmation, subjectOf } from "./confirmation.ts";
 import { OOC_BANNER } from "./ooc.ts";
 import { LocalOperatorSession } from "./session.ts";
+import { strictSetupRefuses } from "./strict-setup-selection.ts";
 import type { OperatorTerminal } from "./terminal.ts";
 
 /**
@@ -81,7 +82,7 @@ export type CorridorFileErrorCode =
  * Reads the operator's file once, from one open descriptor: a regular file (not a link), owned by the invoking operating-system user,
  * not writable by anyone else, of bounded size, strictly valid. What was read is what is shown, confirmed and used.
  */
-export function readCorridorFile(path: string): Result<CorridorFile, CorridorFileErrorCode> {
+export function readCorridorJson(path: string): Result<unknown, CorridorFileErrorCode> {
   const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
   if (uid === undefined)
     return fail("CORRIDOR_FILE_UNTRUSTED", "no local operating-system user can be verified here");
@@ -104,13 +105,17 @@ export function readCorridorFile(path: string): Result<CorridorFile, CorridorFil
   } catch {
     return fail("CORRIDOR_FILE_UNREADABLE", "the corridor file cannot be read");
   }
-  let json: unknown;
   try {
-    json = JSON.parse(text);
+    return ok(JSON.parse(text) as unknown);
   } catch {
     return fail("INVALID_CORRIDOR", "the corridor file is not valid JSON");
   }
-  const parsed = CorridorFileSchema.safeParse(json);
+}
+
+export function readCorridorFile(path: string): Result<CorridorFile, CorridorFileErrorCode> {
+  const read = readCorridorJson(path);
+  if (!read.ok) return read;
+  const parsed = CorridorFileSchema.safeParse(read.value);
   if (!parsed.success)
     return fail("INVALID_CORRIDOR", "the corridor file is not a complete, valid corridor", {
       issues: parsed.error.issues.slice(0, 8).map((i) => `${i.path.join(".")}: ${i.message}`),
@@ -379,6 +384,8 @@ export async function establishCorridor(params: EstablishCorridorParams): Promis
   }
   const session = opened.value;
   try {
+    if (await strictSetupRefuses(session.campaign, params.campaignDir))
+      return result("SESSION_UNAVAILABLE", ["no such action is available"]);
     return await run({ params, session, doc, plan, buildId });
   } catch {
     // an unexpected failure is never a success and never a clean refusal

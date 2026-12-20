@@ -1,3 +1,4 @@
+import { S1_B_NEW_SOURCE_PATHS } from "../support/s1-b-scoped-deltas.ts";
 import {
   SET_1_RELAY_BASE,
   SET_1_RELAY_CHANGED_SOURCE_PATHS,
@@ -289,7 +290,7 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
   );
 
   it.skipIf(!baseReachable)(
-    "B0 refusal-only: the protocol source tree is that of the base commit, and the operator tree differs from it by exactly the declared A1-1 files, with no file added or removed",
+    "B0 refusal-only: the protocol source tree is that of the base commit, and the operator tree differs only by the declared successors",
     () => {
       for (const tree of SECTION_5_1_TREES) {
         // content only: a package manager may mark bin scripts executable in a working tree, which is a mode change, not a change of content
@@ -311,7 +312,7 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
         expect(atBase.length, `${tree} is not empty at the base`).toBeGreaterThan(0);
         expect(changed, `${tree} changed`).toEqual(declared);
         expect(untracked, `${tree} untracked`).toEqual([]);
-        // the file list is the base's, plus exactly the new files F-014B A1-2a declares inside this tree
+        // the file list is the base's, plus exactly the declared successor additions inside this tree
         const added = [
           ...A1_2A_NEW_PRODUCTION_PATHS,
           ...SET_1_STRICT_S1_NEW_SOURCE_PATHS,
@@ -319,6 +320,7 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
           // P5 Package B1: the isolated, manual-only release-key initializer and its explicit-confirmation command (operator package, new files only)
           ...P5_B1_NEW_SOURCE_PATHS,
           ...SET_1_RELAY_NEW_SOURCE_PATHS,
+          ...S1_B_NEW_SOURCE_PATHS,
         ].filter((p) => p.startsWith(`${tree}/`));
         expect(tracked, `${tree} file list`).toEqual([...atBase, ...added].sort());
       }

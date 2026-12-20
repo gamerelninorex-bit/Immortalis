@@ -44,6 +44,7 @@ export type ConfirmationVerb =
   | "establish-additional-source"
   | "establish-additional-locality"
   | "establish-corridor"
+  | "establish-corridor-with-interval"
   | "establish-reserve"
   | "establish-population"
   | "establish-timed-governance"

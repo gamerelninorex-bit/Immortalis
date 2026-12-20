@@ -40,6 +40,11 @@ import {
   establishAdditionalLocality,
   type AdditionalLocalityResult,
 } from "./additional-locality.ts";
+import {
+  establishIntervalCorridor,
+  intervalCorridorUnavailable,
+  type IntervalCorridorResult,
+} from "./corridor-interval.ts";
 import { establishLocality } from "./locality.ts";
 import { verifyLocalOperator } from "./local-operator.ts";
 import type { MsActorRunner } from "./ms-actor-runner.ts";
@@ -232,6 +237,30 @@ export class StrictSetupConductor {
         },
       },
     );
+  }
+
+  /** One authored corridor and interval after strict B2, before PLACE. */
+  async establishCorridorWithInterval(
+    request: StrictSetupRequest,
+    corridorFile: string,
+    terminal: OperatorTerminal,
+  ): Promise<IntervalCorridorResult> {
+    const ctx = this.#context(request);
+    if (!ctx || !originalSourceMatches(request.original) || !(await this.#verifyRelay(ctx)))
+      return intervalCorridorUnavailable();
+    return establishIntervalCorridor({
+      campaignDir: request.campaignDir,
+      campaignId: request.campaignId,
+      origin: request.character,
+      corridorFile,
+      terminal,
+      selectionMacKey: this.#enrollment.selectionMacKey,
+      openCampaign: (_dir, options) => this.#open(ctx, options?.audit),
+      matchesInput: ({ store }) => {
+        const input = inspectMsFenceView(store.canonicalState())?.input;
+        return !!input && this.#matchesInput(ctx, store.getFact(input.fact_key)?.value);
+      },
+    });
   }
 
   /** Resume a verified B2 campaign at its first outstanding owner step. Never start or advance S2 here. */
@@ -463,10 +492,11 @@ export class StrictSetupConductor {
     );
   }
 
-  #open(ctx: StrictContext) {
+  #open(ctx: StrictContext, audit?: boolean) {
     const { campaignFs, reclaimStaleLock } = this.#enrollment;
     return CanonicalCampaign.open(ctx.request.campaignDir, {
       msActorBinding: ctx.runners.actor.binding,
+      ...(audit ? { audit } : {}),
       ...(campaignFs ? { fs: campaignFs } : {}),
       ...(reclaimStaleLock ? { reclaimStaleLock } : {}),
     });
