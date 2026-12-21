@@ -1,0 +1,171 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+import { canonicalJson, EntityId, Sha256 } from "@immortalis/contracts";
+import {
+  canonicalEqual,
+  nodeFs,
+  sha256Bytes,
+  sha256Canonical,
+  type FsOps,
+} from "@immortalis/engine";
+import { z } from "zod";
+import { consumeConfirmation, requestOperatorConfirmation, subjectOf } from "./confirmation.ts";
+import { readCorridorJson } from "./corridor.ts";
+import { ensureOperatorStateDirectory, verifyLocalOperator } from "./local-operator.ts";
+import { ProtectedStore } from "./protected-store.ts";
+import { defaultOperatorDir } from "./session.ts";
+import type { OperatorTerminal } from "./terminal.ts";
+
+const VERB = "retain-setup-author-link";
+const PlaceIdentitySchema = z.strictObject({ world_id: EntityId, locus_id: EntityId });
+const AuthorLinkSchema = z.strictObject({
+  format: z.literal("immortalis-setup-author-link"),
+  format_version: z.literal(1),
+  campaign_id: EntityId,
+  world_id: EntityId,
+  pc_id: EntityId,
+  reserved_id: z
+    .string()
+    .min(16)
+    .max(96)
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+  place: PlaceIdentitySchema,
+  source: PlaceIdentitySchema.extend({
+    additional_locality_id: z.string().regex(/^[a-f0-9]{32}$/),
+  }),
+});
+
+const ReceiptSchema = z.strictObject({
+  link: AuthorLinkSchema,
+  link_hash: Sha256,
+  verb: z.literal(VERB),
+  subject_hash: Sha256,
+  setup_id: Sha256,
+  proof_hash: Sha256,
+});
+
+export type SetupAuthorLinkReceipt = z.infer<typeof ReceiptSchema>;
+export interface SetupAuthorLink {
+  readonly file: string;
+  readonly terminal: OperatorTerminal;
+}
+
+interface SetupAuthorLinkContext {
+  readonly campaignDir: string;
+  readonly campaignId: string;
+  readonly worldId: string;
+  readonly pcId: string;
+  readonly setupId: string;
+  readonly proofHash: string;
+  readonly macKey: Buffer;
+  readonly cutClosed: boolean;
+  readonly fs?: FsOps;
+}
+
+type RetentionResult =
+  | { readonly kind: "CREATED" }
+  | { readonly kind: "REPLAYED"; readonly receipt: SetupAuthorLinkReceipt }
+  | { readonly kind: "REFUSED" | "UNKNOWN" };
+
+// Read file content once. Check its identity and change times around the read and the console wait.
+function fileStamp(path: string): string | null {
+  try {
+    const stat = lstatSync(path, { bigint: true });
+    return stat.isFile()
+      ? `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Called with the verified setup and the campaign's exclusive operator session still open. */
+export async function retainSetupAuthorLink(
+  { file, terminal }: SetupAuthorLink,
+  ctx: SetupAuthorLinkContext,
+): Promise<RetentionResult> {
+  const refused = { kind: "REFUSED" } as const;
+  const stamp = fileStamp(file);
+  if (stamp === null) return refused;
+  const candidate = readCorridorJson(file);
+  if (!candidate.ok || fileStamp(file) !== stamp) return refused;
+  const parsed = AuthorLinkSchema.safeParse(candidate.value);
+  if (!parsed.success) return refused;
+  const link = parsed.data;
+  if (
+    link.campaign_id !== ctx.campaignId ||
+    link.world_id !== ctx.worldId ||
+    link.pc_id !== ctx.pcId ||
+    link.place.world_id !== ctx.worldId ||
+    link.source.world_id !== link.place.world_id ||
+    link.source.locus_id !== link.place.locus_id
+  )
+    return refused;
+
+  const subject = subjectOf({
+    verb: VERB,
+    link,
+    setup_id: ctx.setupId,
+    proof_hash: ctx.proofHash,
+  });
+  const expected: SetupAuthorLinkReceipt = {
+    link,
+    link_hash: sha256Canonical(link),
+    verb: VERB,
+    subject_hash: sha256Bytes(Buffer.from(subject, "utf8")),
+    setup_id: ctx.setupId,
+    proof_hash: ctx.proofHash,
+  };
+  const dir = join(defaultOperatorDir(ctx.campaignDir), "setup-author-links");
+  const fs = ctx.fs ?? nodeFs;
+  const store = new ProtectedStore({
+    dir,
+    format: "immortalis-setup-author-link-store",
+    macKey: ctx.macKey,
+    fs: {
+      ...fs,
+      mkdirp: async (path) => {
+        ensureOperatorStateDirectory(path);
+        if (!verifyLocalOperator(path, "operator-state").ok)
+          throw new Error("the setup author link directory is not operator-owned");
+        await fs.mkdirp(path);
+      },
+    },
+  });
+  const name = canonicalJson([ctx.campaignId, ctx.pcId]);
+  const directorySize = await fs.fileSize(dir, { followSymlinks: false }).catch(() => undefined);
+  if (
+    directorySize === undefined ||
+    (directorySize !== null && !verifyLocalOperator(dir, "operator-state").ok)
+  )
+    return refused;
+  const retained = await store.get(name);
+  if (!retained.ok) return refused;
+  if (retained.value !== null) {
+    const receipt = ReceiptSchema.safeParse(retained.value);
+    return receipt.success && canonicalEqual(receipt.data, expected)
+      ? { kind: "REPLAYED", receipt: receipt.data }
+      : refused;
+  }
+  if (ctx.cutClosed) return refused;
+
+  const confirmation = await requestOperatorConfirmation(
+    {
+      say: (line) => terminal.say(line),
+      ask: (prompt) => terminal.ask(prompt),
+      close: () => terminal.close(),
+    },
+    VERB,
+    subject,
+    ["Author link for this strict setup", JSON.stringify(link, null, 2)],
+  );
+  if (
+    !confirmation ||
+    !consumeConfirmation(confirmation, VERB, subject) ||
+    fileStamp(file) !== stamp
+  )
+    return refused;
+  const created = await store.create(name, expected);
+  if (created.ok) return { kind: "CREATED" };
+  return created.error.code === "STORE_EXISTS" ? refused : { kind: "UNKNOWN" };
+}

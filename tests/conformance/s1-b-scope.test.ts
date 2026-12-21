@@ -18,6 +18,16 @@ import {
   S1_B_RETAINED_TEST_PATHS,
   S1_B_SOURCE_PATHS,
 } from "../support/s1-b-scoped-deltas.ts";
+import {
+  S1_C_BASE,
+  S1_C_CATALOGUE,
+  S1_C_CHANGED_SOURCE_PATHS,
+  S1_C_MANIFEST,
+  S1_C_NEW_SOURCE_PATHS,
+  S1_C_NEW_TEST_PATHS,
+  S1_C_RETAINED_TEST_PATHS,
+  S1_C_SOURCE_PATHS,
+} from "../support/s1-c-scoped-deltas.ts";
 import { S1_W_CATALOGUE } from "../support/s1-w-scoped-deltas.ts";
 import {
   T_ACT2_A3_A2_CATALOGUE,
@@ -30,10 +40,7 @@ const git = (...args: string[]) =>
     .filter(Boolean);
 
 it("S1-b owns exactly the declared operator, generated catalogue and test changes", () => {
-  const actual = [
-    ...git("diff", "--name-status", "--no-renames", S1_B_BASE),
-    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-  ];
+  const actual = git("diff", "--name-status", "--no-renames", S1_B_BASE, S1_C_BASE);
   expect(actual.sort()).toEqual(
     [
       ...[...S1_B_CHANGED_SOURCE_PATHS, ...S1_B_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
@@ -48,16 +55,17 @@ it("S1-b owns exactly the declared operator, generated catalogue and test change
 it("S1-b rotates after V1, retains every historical byte, and changes only operator fingerprints", () => {
   const directory = "packages/engine/gm-wait-catalogue/manifests";
   const beforePaths = git("ls-tree", "-r", "--name-only", S1_B_BASE, directory);
+  expect(git("ls-tree", "-r", "--name-only", S1_C_BASE, directory).sort()).toEqual(
+    [...beforePaths, S1_B_MANIFEST].sort(),
+  );
   expect(
-    readdirSync(directory)
-      .map((name) => `${directory}/${name}`)
-      .sort(),
-  ).toEqual([...beforePaths, S1_B_MANIFEST].sort());
-  for (const path of beforePaths)
-    expect(readFileSync(path).equals(atS1BBase(path)), path).toBe(true);
+    git("diff", "--name-only", "--diff-filter=DMRT", S1_B_BASE, S1_C_BASE, "--", directory),
+  ).toEqual([]);
   const bytes = readFileSync(S1_B_MANIFEST);
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(S1_B_CATALOGUE);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_B_CATALOGUE);
+  expect(
+    git("show", `${S1_C_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+  ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${S1_B_CATALOGUE}"`);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
     expect.arrayContaining([S1_W_CATALOGUE, T_ACT2_A3_A2_CATALOGUE, S1_B_CATALOGUE]),
   );
@@ -75,6 +83,50 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
       .map(([path]) => path)
       .sort(),
   ).toEqual(S1_B_SOURCE_PATHS.filter((path) => path.startsWith("packages/operator/src/")).sort());
+  current.policy.source_policy.files = prior.policy.source_policy.files;
+  expect(current).toEqual(prior);
+});
+
+it("S1-c owns exactly its declared successor paths and retains all prior catalogue bytes", () => {
+  const actual = [
+    ...git("diff", "--name-status", "--no-renames", S1_C_BASE),
+    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
+  ];
+  expect(actual.sort()).toEqual(
+    [
+      ...[...S1_C_CHANGED_SOURCE_PATHS, ...S1_C_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
+      ...[...S1_C_NEW_SOURCE_PATHS, ...S1_C_NEW_TEST_PATHS].map((path) => `A\t${path}`),
+    ].sort(),
+  );
+
+  const directory = "packages/engine/gm-wait-catalogue/manifests";
+  const retained = git("ls-tree", "-r", "--name-only", S1_C_BASE, directory);
+  expect(
+    readdirSync(directory)
+      .map((name) => `${directory}/${name}`)
+      .sort(),
+  ).toEqual([...retained, S1_C_MANIFEST].sort());
+  expect(git("diff", "--name-only", "--diff-filter=DMRT", S1_C_BASE, "--", directory)).toEqual([]);
+
+  const bytes = readFileSync(S1_C_MANIFEST);
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe(S1_C_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_C_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
+    expect.arrayContaining([S1_B_CATALOGUE, S1_C_CATALOGUE]),
+  );
+  const parse = (input: Buffer) =>
+    GmWaitCatalogueManifestV2Schema.parse(JSON.parse(input.toString()));
+  const prior = parse(readFileSync(S1_B_MANIFEST));
+  const current = parse(bytes);
+  const oldFiles = new Map(prior.policy.source_policy.files.map((f) => [f.path, f.sha256]));
+  const newFiles = new Map(current.policy.source_policy.files.map((f) => [f.path, f.sha256]));
+  expect([...oldFiles.keys()].filter((path) => !newFiles.has(path))).toEqual([]);
+  expect(
+    [...newFiles]
+      .filter(([path, digest]) => oldFiles.get(path) !== digest)
+      .map(([path]) => path)
+      .sort(),
+  ).toEqual(S1_C_SOURCE_PATHS.filter((path) => path.startsWith("packages/operator/src/")).sort());
   current.policy.source_policy.files = prior.policy.source_policy.files;
   expect(current).toEqual(prior);
 });

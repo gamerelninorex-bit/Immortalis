@@ -1,3 +1,4 @@
+import { S1_C_CATALOGUE, S1_C_SOURCE_PATHS } from "../support/s1-c-scoped-deltas.ts";
 import { S1_B_CATALOGUE, S1_B_SOURCE_PATHS } from "../support/s1-b-scoped-deltas.ts";
 import { S1_W_CATALOGUE, S1_W_SOURCE_PATHS } from "../support/s1-w-scoped-deltas.ts";
 import {
@@ -84,6 +85,7 @@ describe("P5 S2 scoped source custody", () => {
           ...S1_W_SOURCE_PATHS,
           ...T_ACT2_A3_A2_SOURCE_PATHS,
           ...S1_B_SOURCE_PATHS,
+          ...S1_C_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -148,11 +150,12 @@ describe("P5 S2 scoped source custody", () => {
         `${directory}/${S1_W_CATALOGUE}.json`,
         `${directory}/${T_ACT2_A3_A2_CATALOGUE}.json`,
         `${directory}/${S1_B_CATALOGUE}.json`,
+        `${directory}/${S1_C_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);
     // S2's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_B_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_C_CATALOGUE);
   });
 });
 

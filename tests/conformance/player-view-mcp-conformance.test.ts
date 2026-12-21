@@ -113,6 +113,7 @@ describe("existing owners, the gateway, the referee surface and the specificatio
       [
         "additional-locality.ts",
         "corridor-interval.ts",
+        "setup-author-link.ts",
         // ROADBED GM freight bridge: the six modules of the GM freight transport (added mechanically; the lane modules below are unchanged)
         "gm-freight-bin.ts",
         "gm-freight-bind-bin.ts",

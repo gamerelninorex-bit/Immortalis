@@ -1,3 +1,4 @@
+import { S1_C_NEW_SOURCE_PATHS } from "../support/s1-c-scoped-deltas.ts";
 import { S1_B_NEW_SOURCE_PATHS } from "../support/s1-b-scoped-deltas.ts";
 import {
   SET_1_RELAY_BASE,
@@ -321,6 +322,7 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
           ...P5_B1_NEW_SOURCE_PATHS,
           ...SET_1_RELAY_NEW_SOURCE_PATHS,
           ...S1_B_NEW_SOURCE_PATHS,
+          ...S1_C_NEW_SOURCE_PATHS,
         ].filter((p) => p.startsWith(`${tree}/`));
         expect(tracked, `${tree} file list`).toEqual([...atBase, ...added].sort());
       }

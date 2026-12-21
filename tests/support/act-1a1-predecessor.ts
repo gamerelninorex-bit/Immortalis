@@ -1,3 +1,4 @@
+import { S1_C_SOURCE_PATHS } from "./s1-c-scoped-deltas.ts";
 import { S1_B_SOURCE_PATHS, beforeS1BOver } from "./s1-b-scoped-deltas.ts";
 import { S1_W_BASE, S1_W_SOURCE_PATHS } from "./s1-w-scoped-deltas.ts";
 import { SET_1_RELAY_SOURCE_PATHS, beforeSet1Relay } from "./set-1-relay-scoped-deltas.ts";
@@ -162,6 +163,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...S1_W_SOURCE_PATHS,
     ...T_ACT2_A3_A2_SOURCE_PATHS,
     ...S1_B_SOURCE_PATHS,
+    ...S1_C_SOURCE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(

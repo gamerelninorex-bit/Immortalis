@@ -51,8 +51,10 @@ import {
   INITIAL_SETUP_INPUT_V9_CHRONOLOGY_V2_RULE,
   inspectMsFenceView,
   msContextManifestHash,
+  nodeFs,
   resolveKey,
   sha256Bytes,
+  sha256Canonical,
 } from "@immortalis/engine";
 import { MsSetupPublisher } from "../../packages/engine/src/ms-setup/publisher.ts";
 import { bindHost, MsActorRunner, PrivateRunner, runCli } from "@immortalis/operator";
@@ -73,12 +75,18 @@ import {
   ensurePlayerViewBinding,
 } from "../../apps/phone/src/recovery.ts";
 import { loadConfig } from "../../apps/phone/src/config.ts";
+import { createPhoneServer } from "../../apps/phone/src/server.ts";
 import * as characterOwner from "../../packages/operator/src/original-pc.ts";
 import * as locusOwner from "../../packages/operator/src/original-pc-locus.ts";
 import { readPlayerViewGlance } from "../../packages/operator/src/player-view.ts";
 import { refereeDir } from "../../packages/operator/src/referee-exchange.ts";
 import { issueReviewEvidence } from "../../packages/operator/src/review-evidence.ts";
-import { relayCaptureContext } from "../../packages/operator/src/chronology-capture.ts";
+import {
+  relayCaptureContext,
+  UnavailableEvidenceVerifier,
+} from "../../packages/operator/src/chronology-capture.ts";
+import { additionalLocalityId } from "../../packages/operator/src/additional-locality.ts";
+import { ProtectedStore } from "../../packages/operator/src/protected-store.ts";
 import { relayRequestBinding } from "../../packages/operator/src/relay-evidence.ts";
 import { defaultOperatorDir } from "../../packages/operator/src/session.ts";
 import {
@@ -86,12 +94,13 @@ import {
   type ResolveStrictOpeningReview,
   type StrictOpeningReview,
   type StrictSetupRequest,
+  type StrictSetupEnrollment,
 } from "../../packages/operator/src/strict-setup-conductor.ts";
 import {
   StrictSetupSelectionStore,
   strictSetupHostTupleHash,
 } from "../../packages/operator/src/strict-setup-selection.ts";
-import { PLAYER, REFEREE } from "../support/chat-client.ts";
+import { Chat, chatConfig, PLAYER, REFEREE } from "../support/chat-client.ts";
 import {
   freshDirs,
   LOCALITY_CAMPAIGN,
@@ -118,7 +127,7 @@ import { snapshotDir, tempDir } from "../support/tmp.ts";
 afterEach(() => vi.restoreAllMocks());
 
 async function openingFixture(
-  cut: "B2" | "pre-B2" | "relay-restarts" | "pre-input" | "pre-presence",
+  cut: "B2" | "pre-B2" | "relay-restarts" | "pre-input" | "pre-presence" | "fresh",
   relay = false,
 ) {
   const { campaignDir } = freshDirs();
@@ -156,7 +165,7 @@ async function openingFixture(
   let retained: readonly (readonly [string, string])[] = [];
   let verifierBytes: typeof retained | undefined;
   let allowActor = cut !== "relay-restarts";
-  const enrol = () =>
+  const enrol = (overrides?: Partial<StrictSetupEnrollment>) =>
     new StrictSetupConductor({
       verifier: relay
         ? fixtureRelayEvidenceVerifier(
@@ -182,6 +191,7 @@ async function openingFixture(
           driver: { driver_id: driver.driver_id, config_hash: driver.config_hash, run },
         }),
       },
+      ...overrides,
     });
   const message = `${FIXTURE_SETUP_MESSAGE} ${PC_WORDS.presence}`;
   let author = verifier.authoredEvidence({ message, request_ref: "fixture:s3-original-source" });
@@ -392,13 +402,12 @@ async function openingFixture(
       }
     } else if (cut === "B2") {
       expect(await enrol().start(request)).toEqual({ status: "B2" });
-    } else {
+    } else if (cut !== "fresh") {
       expect((await enrol().start(request)).status).toBe("PARKED_UNKNOWN");
     }
-    expect(approvals.mock.calls.map(([r]) => r.verb)).toEqual([
-      "establish-locality",
-      "keep-character",
-    ]);
+    expect(approvals.mock.calls.map(([r]) => r.verb)).toEqual(
+      cut === "fresh" ? [] : ["establish-locality", "keep-character"],
+    );
   } catch (error) {
     await host.stop();
     throw error;
@@ -463,6 +472,333 @@ async function openingFixture(
 }
 
 const parkedAtB2 = () => openingFixture("B2");
+
+const AUTHOR_SLOT = "opaque:s1-c-distinctive-reservation-01";
+const s1cDoc = () => ({
+  format: "immortalis-setup-author-link",
+  format_version: 1,
+  campaign_id: LOCALITY_CAMPAIGN,
+  world_id: WORLD_ID,
+  pc_id: PC_ID,
+  reserved_id: AUTHOR_SLOT,
+  place: { world_id: WORLD_ID, locus_id: NEW_LOCUS_ID },
+  source: {
+    world_id: WORLD_ID,
+    locus_id: NEW_LOCUS_ID,
+    additional_locality_id: additionalLocalityId(LOCALITY_CAMPAIGN, localityDoc()),
+  },
+});
+const s1cDir = (f: Awaited<ReturnType<typeof openingFixture>>) =>
+  join(f.dirs.operatorDir, "setup-author-links");
+const s1cFile = (doc = s1cDoc()) => {
+  const file = join(tempDir(), "author-link.json");
+  writeFileSync(file, JSON.stringify(doc), { mode: 0o600 });
+  return file;
+};
+const s1cRead = (f: Awaited<ReturnType<typeof openingFixture>>) =>
+  new ProtectedStore({
+    dir: s1cDir(f),
+    format: "immortalis-setup-author-link-store",
+    macKey: f.defaultEnrollment.selectionMacKey,
+  }).get(JSON.stringify([LOCALITY_CAMPAIGN, PC_ID]));
+
+it.each([false, true])(
+  "S1-c starts at zero owner writes and seals one receipt (relay=%s)",
+  async (relay) => {
+    const f = await openingFixture("fresh", relay);
+    try {
+      const file = s1cFile();
+      const terminal = scriptedTerminal((challenge) => {
+        expect(f.journal()).toBe("");
+        expect(f.approvals).not.toHaveBeenCalled();
+        return challenge;
+      });
+      const receiptAtIntake = vi.spyOn(InitialSetupService.prototype, "intake");
+      expect(await f.enrol().start(f.request, { file, terminal })).toEqual({ status: "B2" });
+      expect(terminal.asked()).toBe(1);
+      expect(readdirSync(s1cDir(f))).toHaveLength(1);
+      const held = await must(s1cRead(f));
+      const input = f
+        .journal()
+        .trim()
+        .split("\n")
+        .flatMap((line) => {
+          const entry = JSON.parse(line) as JournalEntry;
+          return entry.group.writes.flatMap((write) => {
+            const parsed = InitialSetupInputSchema.safeParse(write.value);
+            return parsed.success ? [parsed.data] : [];
+          });
+        })[0]!;
+      const subject = {
+        verb: "retain-setup-author-link",
+        link: s1cDoc(),
+        setup_id: input.setup_id,
+        proof_hash: input.author.proof_hash,
+      };
+      expect(held).toEqual({
+        ...subject,
+        link_hash: sha256Canonical(subject.link),
+        subject_hash: sha256Canonical(subject),
+      });
+      expect(receiptAtIntake).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(receiptAtIntake.mock.calls)).not.toContain(AUTHOR_SLOT);
+      expect(JSON.stringify(f.approvals.mock.calls)).not.toContain(AUTHOR_SLOT);
+      expect(JSON.stringify(f.driver.calls)).not.toContain(AUTHOR_SLOT);
+      expect(input.setup_message).not.toContain(AUTHOR_SLOT);
+      expect(f.journal()).not.toContain(AUTHOR_SLOT);
+      expect((await f.facts()).map(({ kind }) => kind)).not.toContain("setup_author_link");
+      await f.enrol().completeOpening(f.request, f.sameGrant);
+      expect(JSON.stringify(f.review.mock.calls)).not.toContain(AUTHOR_SLOT);
+      expect(f.journal()).not.toContain(AUTHOR_SLOT);
+      if (!relay) {
+        const config = await chatConfig({ ...f.dirs, campaignId: LOCALITY_CAMPAIGN });
+        const app = createPhoneServer(config);
+        try {
+          const port = await app.listen();
+          const chat = new Chat(`http://127.0.0.1:${port}`);
+          expect((await chat.link("player", { player: PLAYER })).ok).toBe(true);
+          await chat.init({ elicitation: {} });
+          for (const tool of ["original_character_status", "collection_setup_status"]) {
+            const status = await chat.call(tool);
+            expect(status.isError).toBe(false);
+            expect(status.data).toBeDefined();
+            expect(status.text).not.toContain(AUTHOR_SLOT);
+            expect(status.elicited).toEqual([]);
+          }
+        } finally {
+          await app.close();
+        }
+      }
+    } finally {
+      await f.host.stop();
+    }
+  },
+);
+
+it.each(["refuses", "unavailable", "errors"] as const)(
+  "S1-c leaves zero prompts and records when matching setup proof %s",
+  async (kind) => {
+    const f = await openingFixture("pre-input");
+    try {
+      const verifier = {
+        tier: "T1_DOUBLE" as const,
+        verifyOriginalMessage: vi.fn(async () => {
+          if (kind === "errors") throw new Error("test verifier error");
+          if (kind === "unavailable")
+            return UnavailableEvidenceVerifier.verifyOriginalMessage({
+              ...f.request.original.author,
+              attestation_hash: f.request.original.author.proof_hash,
+              message_hash: f.request.original.author.original_message_hash!,
+            });
+          return false;
+        }),
+      };
+      const terminal = scriptedTerminal();
+      const journal = f.journal();
+      const intake = vi.spyOn(InitialSetupService.prototype, "intake");
+      expect(
+        (await f.enrol({ verifier }).resume(f.request, { file: s1cFile(), terminal })).status,
+      ).toBe("REFUSED");
+      expect(verifier.verifyOriginalMessage).toHaveBeenCalledTimes(1);
+      expect(intake).not.toHaveBeenCalled();
+      expect(terminal.asked()).toBe(0);
+      expect(f.journal()).toBe(journal);
+      expect(await must(s1cRead(f))).toBeNull();
+      if (kind === "refuses") {
+        intake.mockRestore();
+        expect(await f.enrol().resume(f.request)).toEqual({ status: "B2" });
+        expect(await must(s1cRead(f))).toBeNull();
+      }
+    } finally {
+      await f.host.stop();
+    }
+  },
+);
+
+it.each([
+  "campaign",
+  "world",
+  "PC",
+  "place world",
+  "source place",
+  "setup id",
+  "original message",
+  "selection",
+  "unenrolled",
+])("S1-c refuses wrong %s before prompting or writing", async (kind) => {
+  const f = await openingFixture("pre-input");
+  try {
+    const doc = s1cDoc();
+    let request = f.request;
+    if (kind === "campaign") doc.campaign_id += "-other";
+    if (kind === "world") doc.world_id += "-other";
+    if (kind === "PC") doc.pc_id += "-other";
+    if (kind === "place world") doc.place.world_id += "-other";
+    if (kind === "source place") doc.source.locus_id += "-other";
+    if (kind === "setup id")
+      request = {
+        ...request,
+        original: { ...request.original, authenticated_setup_request_id: "fixture:other-setup" },
+      };
+    if (kind === "original message")
+      request = {
+        ...request,
+        original: { ...request.original, message: "different original message" },
+      };
+    if (kind === "selection") {
+      const dir = join(f.dirs.operatorDir, "strict-setup-selection");
+      writeFileSync(join(dir, readdirSync(dir)[0]!), "{}");
+    }
+    const conductor = f.enrol(
+      kind === "unenrolled" ? { verifier: UnavailableEvidenceVerifier } : undefined,
+    );
+    const terminal = scriptedTerminal();
+    const journal = f.journal();
+    expect((await conductor.resume(request, { file: s1cFile(doc), terminal })).status).toBe(
+      kind === "unenrolled" ? "UNAVAILABLE" : "REFUSED",
+    );
+    expect(terminal.asked()).toBe(0);
+    expect(f.journal()).toBe(journal);
+    expect(await must(s1cRead(f))).toBeNull();
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it("S1-c rejects a relay request when its existing context proof is unavailable", async () => {
+  const f = await openingFixture("pre-input", true);
+  try {
+    f.useMissingOperatorProof();
+    const terminal = scriptedTerminal();
+    const journal = f.journal();
+    expect((await f.enrol().resume(f.request, { file: s1cFile(), terminal })).status).toBe(
+      "REFUSED",
+    );
+    expect(terminal.asked()).toBe(0);
+    expect(await must(s1cRead(f))).toBeNull();
+    expect(f.journal()).toBe(journal);
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it("S1-c recovers the original receipt read-only before Input, after Input, and after binding", async () => {
+  const f = await openingFixture("pre-input");
+  try {
+    const file = s1cFile();
+    const pause = vi.spyOn(InitialSetupService.prototype, "intake").mockResolvedValueOnce({
+      status: "REFUSED",
+      message: "pause after S1-c retention",
+    });
+    const journal = f.journal();
+    const facts = await f.facts();
+    expect(
+      (await f.enrol().resume(f.request, { file, terminal: scriptedTerminal("confirm") })).status,
+    ).toBe("REFUSED");
+    pause.mockRestore();
+    expect(f.journal()).toBe(journal);
+    expect(await f.facts()).toEqual(facts);
+    const receipt = await must(s1cRead(f));
+    expect(receipt).not.toBeNull();
+    const checkRetry = async () => {
+      const before = f.journal();
+      const terminal = scriptedTerminal();
+      expect(await f.enrol().start(f.request, { file, terminal })).toEqual({
+        status: "AUTHOR_LINK_RETAINED",
+        receipt,
+      });
+      for (const doc of [
+        { ...s1cDoc(), reserved_id: "different:second-reservation" },
+        { ...s1cDoc(), source: { ...s1cDoc().source, additional_locality_id: "b".repeat(32) } },
+      ]) {
+        expect((await f.enrol().resume(f.request, { file: s1cFile(doc), terminal })).status).toBe(
+          "REFUSED",
+        );
+      }
+      expect(await must(s1cRead(f))).toEqual(receipt);
+      expect(terminal.asked()).toBe(0);
+      expect(f.journal()).toBe(before);
+    };
+    await checkRetry();
+    expect(await f.enrol().resume(f.request)).toEqual({ status: "B2" });
+    await checkRetry();
+    expect(await f.enrol().completeOpening(f.request, f.sameGrant)).toEqual({
+      status: "LOCUS_ESTABLISHED",
+    });
+    await checkRetry();
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it("S1-c refuses fresh writes after Input and after PC binding with no retained slot", async () => {
+  const f = await openingFixture("B2");
+  try {
+    const terminal = scriptedTerminal();
+    const file = s1cFile();
+    const refuse = async () => {
+      const before = f.journal();
+      expect((await f.enrol().resume(f.request, { file, terminal })).status).toBe("REFUSED");
+      expect(terminal.asked()).toBe(0);
+      expect(f.journal()).toBe(before);
+      expect(await must(s1cRead(f))).toBeNull();
+    };
+    await refuse();
+    expect(await f.enrol().completeOpening(f.request, f.sameGrant)).toEqual({
+      status: "LOCUS_ESTABLISHED",
+    });
+    await refuse();
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it.each(["reply lost", "corrupt", "foreign"])(
+  "S1-c does not rewrite a receipt after %s",
+  async (kind) => {
+    const f = await openingFixture("pre-input");
+    try {
+      const file = s1cFile();
+      const journal = f.journal();
+      const fs = {
+        ...nodeFs,
+        async createExclusive(path: string, data: string) {
+          await nodeFs.createExclusive(path, data);
+          if (path.startsWith(s1cDir(f))) throw new Error("reply lost after durability");
+        },
+      };
+      expect(
+        (
+          await f
+            .enrol({ selectionFs: fs })
+            .resume(f.request, { file, terminal: scriptedTerminal("confirm") })
+        ).status,
+      ).toBe("PARKED_UNKNOWN");
+      const path = join(s1cDir(f), readdirSync(s1cDir(f))[0]!);
+      const receipt = await must(s1cRead(f));
+      if (kind === "corrupt") writeFileSync(path, "{}");
+      if (kind === "foreign") {
+        unlinkSync(path);
+        const foreignStore = new ProtectedStore({
+          dir: s1cDir(f),
+          format: "immortalis-setup-author-link-store",
+          macKey: Buffer.alloc(32, 7),
+        });
+        await must(foreignStore.create(JSON.stringify([LOCALITY_CAMPAIGN, PC_ID]), receipt));
+      }
+      const bytes = readFileSync(path);
+      const terminal = scriptedTerminal();
+      const retry = await f.enrol().resume(f.request, { file, terminal });
+      if (kind === "reply lost") expect(retry).toEqual({ status: "AUTHOR_LINK_RETAINED", receipt });
+      else expect(retry.status).toBe("REFUSED");
+      expect(terminal.asked()).toBe(0);
+      expect(readFileSync(path)).toEqual(bytes);
+      expect(f.journal()).toBe(journal);
+    } finally {
+      await f.host.stop();
+    }
+  },
+);
 
 it("continues after B2 and a PLACE restart with the same accepted review, then uses the existing first-look route", async () => {
   const f = await parkedAtB2();
