@@ -6,6 +6,7 @@ import {
   entryHash,
 } from "../../packages/engine/src/commit/campaign-core.ts";
 import { CHECKPOINT_INTERVAL } from "../../packages/engine/src/persistence/checkpoint-package.ts";
+import * as engine from "@immortalis/engine";
 import { CANONICAL_OWNER_REGISTRY, storeBindings } from "@immortalis/engine";
 import { randomBytes } from "node:crypto";
 import {
@@ -328,7 +329,8 @@ async function openingFixture(
       ],
     }),
   );
-  const host = startScriptedHost(dirs, observationPolicy());
+  const adjudicate = vi.fn(observationPolicy());
+  const host = startScriptedHost(dirs, adjudicate);
   try {
     if (cut === "relay-restarts") {
       const log = () =>
@@ -447,6 +449,7 @@ async function openingFixture(
     dirs,
     request,
     approvals,
+    adjudicate,
     accepted,
     review,
     sameGrant,
@@ -514,7 +517,7 @@ it.each([false, true])(
         return challenge;
       });
       const receiptAtIntake = vi.spyOn(InitialSetupService.prototype, "intake");
-      expect(await f.enrol().start(f.request, { file, terminal })).toEqual({ status: "B2" });
+      const started = await f.enrol().start(f.request, { file, terminal });
       expect(terminal.asked()).toBe(1);
       expect(readdirSync(s1cDir(f))).toHaveLength(1);
       const held = await must(s1cRead(f));
@@ -542,12 +545,47 @@ it.each([false, true])(
       });
       expect(receiptAtIntake).toHaveBeenCalledTimes(1);
       expect(JSON.stringify(receiptAtIntake.mock.calls)).not.toContain(AUTHOR_SLOT);
+      expect(f.approvals.mock.calls.map(([{ verb }]) => verb)).toEqual([
+        "establish-locality",
+        "keep-character",
+      ]);
+      const mirror = f.approvals.mock.calls[1]![0].shown.join("\n");
+      expect(mirror).toContain("CHARACTER MIRROR");
+      expect(mirror).toContain(WORDS.possession);
+      expect(mirror).not.toContain(AUTHOR_SLOT);
       expect(JSON.stringify(f.approvals.mock.calls)).not.toContain(AUTHOR_SLOT);
-      expect(JSON.stringify(f.driver.calls)).not.toContain(AUTHOR_SLOT);
+      const classifications = f.adjudicate.mock.calls.filter(
+        ([task]) => task["operation"] === "I002_CLASSIFY",
+      );
+      expect(classifications).toHaveLength(1);
+      const task = classifications[0]![0];
+      expect(task["context"].candidate).toContainEqual(
+        expect.objectContaining({ slot: "possession", text: WORDS.possession }),
+      );
+      expect(JSON.stringify(task)).not.toContain(AUTHOR_SLOT);
+      expect(f.driver.calls.map(({ phase }) => phase)).toEqual(["SCOPE", "SCENE"]);
+      for (const { instructions, producerInput } of f.driver.calls) {
+        expect(instructions).not.toContain(AUTHOR_SLOT);
+        expect(Buffer.from(producerInput).toString("utf8")).not.toContain(AUTHOR_SLOT);
+      }
+      expect(f.run).toHaveBeenCalledTimes(1);
+      const actorInput = Buffer.from(f.run.mock.calls[0]![0].producerInput).toString("utf8");
+      expect(JSON.parse(actorInput)).toMatchObject({
+        task_id: expect.any(String),
+        data: { campaign_id: LOCALITY_CAMPAIGN, constraint_index: 0 },
+      });
+      expect(actorInput).not.toContain(AUTHOR_SLOT);
+      expect(started).toEqual({ status: "B2" });
       expect(input.setup_message).not.toContain(AUTHOR_SLOT);
       expect(f.journal()).not.toContain(AUTHOR_SLOT);
       expect((await f.facts()).map(({ kind }) => kind)).not.toContain("setup_author_link");
-      await f.enrol().completeOpening(f.request, f.sameGrant);
+      expect(await f.enrol().completeOpening(f.request, f.sameGrant)).toEqual({
+        status: "LOCUS_ESTABLISHED",
+      });
+      expect(f.review.mock.calls.map(([{ verb }]) => verb)).toEqual([
+        "place-character",
+        "establish-character-locus",
+      ]);
       expect(JSON.stringify(f.review.mock.calls)).not.toContain(AUTHOR_SLOT);
       expect(f.journal()).not.toContain(AUTHOR_SLOT);
       if (!relay) {
@@ -619,7 +657,8 @@ it.each([
   "campaign",
   "world",
   "PC",
-  "place world",
+  "place and source world together",
+  "source world alone",
   "source place",
   "setup id",
   "original message",
@@ -633,7 +672,11 @@ it.each([
     if (kind === "campaign") doc.campaign_id += "-other";
     if (kind === "world") doc.world_id += "-other";
     if (kind === "PC") doc.pc_id += "-other";
-    if (kind === "place world") doc.place.world_id += "-other";
+    if (kind === "place and source world together") {
+      doc.place.world_id += "-other";
+      doc.source.world_id = doc.place.world_id;
+    }
+    if (kind === "source world alone") doc.source.world_id += "-other";
     if (kind === "source place") doc.source.locus_id += "-other";
     if (kind === "setup id")
       request = {
@@ -652,7 +695,7 @@ it.each([
     const conductor = f.enrol(
       kind === "unenrolled" ? { verifier: UnavailableEvidenceVerifier } : undefined,
     );
-    const terminal = scriptedTerminal();
+    const terminal = scriptedTerminal("confirm");
     const journal = f.journal();
     expect((await conductor.resume(request, { file: s1cFile(doc), terminal })).status).toBe(
       kind === "unenrolled" ? "UNAVAILABLE" : "REFUSED",
@@ -674,6 +717,33 @@ it("S1-c rejects a relay request when its existing context proof is unavailable"
     expect((await f.enrol().resume(f.request, { file: s1cFile(), terminal })).status).toBe(
       "REFUSED",
     );
+    expect(terminal.asked()).toBe(0);
+    expect(await must(s1cRead(f))).toBeNull();
+    expect(f.journal()).toBe(journal);
+  } finally {
+    await f.host.stop();
+  }
+});
+
+it("S1-c refuses relay chronology after accepting relay input authorship", async () => {
+  const f = await openingFixture("pre-input", true);
+  try {
+    const verify = engine.verifyRelayReceipt;
+    const verdicts: [Parameters<typeof verify>[4], boolean][] = [];
+    vi.spyOn(engine, "verifyRelayReceipt").mockImplementation((...args) => {
+      const role = args[4];
+      const accepted = role === "INPUT_AUTHOR" && verify(...args);
+      verdicts.push([role, accepted]);
+      return accepted;
+    });
+    const terminal = scriptedTerminal("confirm");
+    const journal = f.journal();
+    const result = await f.enrol().resume(f.request, { file: s1cFile(), terminal });
+    expect(verdicts).toEqual([
+      ["INPUT_AUTHOR", true],
+      ["CHRONOLOGY_CAPTURE", false],
+    ]);
+    expect(result.status).toBe("REFUSED");
     expect(terminal.asked()).toBe(0);
     expect(await must(s1cRead(f))).toBeNull();
     expect(f.journal()).toBe(journal);

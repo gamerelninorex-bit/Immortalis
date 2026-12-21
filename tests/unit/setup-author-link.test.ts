@@ -49,7 +49,6 @@ it.each([
   ["an unrecognized format version", { ...link, format_version: 2 }],
   ["an invalid reserved identifier", { ...link, reserved_id: "not opaque" }],
   ["an invalid source pin", { ...link, source: { ...link.source, additional_locality_id: "a" } }],
-  ["an oversize file", { ...link, reserved_id: "x".repeat(16 * 1024) }],
 ])("S1-c refuses %s before prompting", async (_name, input) => {
   const { file, ctx, receiptDir } = fixture();
   writeFileSync(file, JSON.stringify(input));
@@ -57,6 +56,25 @@ it.each([
   expect(await retainSetupAuthorLink({ file, terminal }, ctx)).toEqual({ kind: "REFUSED" });
   expect(terminal.asked()).toBe(0);
   expect(existsSync(receiptDir)).toBe(false);
+});
+
+it("S1-c refuses a schema-valid oversized file before prompting", async () => {
+  const { file, ctx, receiptDir } = fixture();
+  const json = JSON.stringify(link);
+  writeFileSync(file, json + " ".repeat(16 * 1024));
+  const oversized = scriptedTerminal("confirm");
+  expect(await retainSetupAuthorLink({ file, terminal: oversized }, ctx)).toEqual({
+    kind: "REFUSED",
+  });
+  expect(oversized.asked()).toBe(0);
+  expect(existsSync(receiptDir)).toBe(false);
+
+  writeFileSync(file, json);
+  const unpadded = scriptedTerminal("confirm");
+  expect(await retainSetupAuthorLink({ file, terminal: unpadded }, ctx)).toEqual({
+    kind: "CREATED",
+  });
+  expect(unpadded.asked()).toBe(1);
 });
 
 it.each(["foreign-owned", "group-writable", "symbolic link"])(
