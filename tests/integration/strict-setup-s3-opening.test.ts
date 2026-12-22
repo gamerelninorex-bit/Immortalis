@@ -1129,8 +1129,23 @@ it("E-O1a 12/14: unreleased seal and keep ownership are checked before writing, 
         message: "a different character was already kept for this campaign",
       },
     });
+    const changedBinding = { ...record.endowment, reserved_id: "different-retry-reservation" };
+    const changedEndowment = {
+      ...changedBinding,
+      seal: endowmentSeal(f.defaultEnrollment.selectionMacKey, keep, changedBinding),
+    };
+    expect(
+      await writeKeep({ ...args, record: { ...record, endowment: changedEndowment } }),
+      "retry changing only the sealed endowment binding",
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "KEEP_CONFLICT",
+        message: "a different character was already kept for this campaign",
+      },
+    });
     expect(write).not.toHaveBeenCalled();
-    expect(readFileSync(path, "utf8")).toBe(bytes);
+    expect(readFileSync(path)).toEqual(Buffer.from(bytes, "utf8"));
 
     const journal = f.journal();
     expect(journal).not.toContain(pcExistenceContractKey(PC_ID));
