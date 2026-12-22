@@ -1,6 +1,6 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { canonicalJson, EntityId, Sha256 } from "@immortalis/contracts";
+import { canonicalJson, EntityId, Sha256, fail, ok, type Result } from "@immortalis/contracts";
 import {
   canonicalEqual,
   nodeFs,
@@ -12,7 +12,7 @@ import { z } from "zod";
 import { consumeConfirmation, requestOperatorConfirmation, subjectOf } from "./confirmation.ts";
 import { readCorridorJson } from "./corridor.ts";
 import { ensureOperatorStateDirectory, verifyLocalOperator } from "./local-operator.ts";
-import { ProtectedStore } from "./protected-store.ts";
+import { ProtectedStore, type ProtectedStoreErrorCode } from "./protected-store.ts";
 import { defaultOperatorDir } from "./session.ts";
 import type { OperatorTerminal } from "./terminal.ts";
 
@@ -45,6 +45,8 @@ const ReceiptSchema = z.strictObject({
 });
 
 export type SetupAuthorLinkReceipt = z.infer<typeof ReceiptSchema>;
+export type SetupAuthorLinkPins = Pick<SetupAuthorLinkReceipt, "link_hash" | "subject_hash"> &
+  Pick<SetupAuthorLinkReceipt["link"], "reserved_id">;
 export interface SetupAuthorLink {
   readonly file: string;
   readonly terminal: OperatorTerminal;
@@ -66,6 +68,48 @@ type RetentionResult =
   | { readonly kind: "CREATED" }
   | { readonly kind: "REPLAYED"; readonly receipt: SetupAuthorLinkReceipt }
   | { readonly kind: "REFUSED" | "UNKNOWN" };
+
+type LinkReadError =
+  | ProtectedStoreErrorCode
+  | "RECEIPT_MISSING"
+  | "RECEIPT_MALFORMED"
+  | "CAMPAIGN_MISMATCH"
+  | "WORLD_MISMATCH"
+  | "PC_MISMATCH";
+
+/** Reads the authenticated receipt for this character without creating or repairing any state. */
+export async function readSetupAuthorLinkPins(
+  ctx: Pick<
+    SetupAuthorLinkContext,
+    "campaignDir" | "campaignId" | "worldId" | "pcId" | "macKey" | "fs"
+  >,
+): Promise<Result<SetupAuthorLinkPins, LinkReadError>> {
+  const dir = join(defaultOperatorDir(ctx.campaignDir), "setup-author-links");
+  const fs = ctx.fs ?? nodeFs;
+  const size = await fs.fileSize(dir, { followSymlinks: false }).catch(() => undefined);
+  if (size === null) return fail("RECEIPT_MISSING", "there is no retained author link");
+  if (size === undefined || !verifyLocalOperator(dir, "operator-state").ok)
+    return fail("STORE_UNREADABLE", "the author link store is unavailable");
+  const store = new ProtectedStore({
+    dir,
+    format: "immortalis-setup-author-link-store",
+    macKey: ctx.macKey,
+    fs,
+  });
+  const retained = await store.get(canonicalJson([ctx.campaignId, ctx.pcId]));
+  if (!retained.ok) return retained;
+  if (retained.value === null) return fail("RECEIPT_MISSING", "there is no retained author link");
+  const receipt = ReceiptSchema.safeParse(retained.value);
+  if (!receipt.success) return fail("RECEIPT_MALFORMED", "the retained author link is malformed");
+  const { link, link_hash, subject_hash } = receipt.data;
+  if (link.campaign_id !== ctx.campaignId)
+    return fail("CAMPAIGN_MISMATCH", "the receipt belongs to another campaign");
+  if (link.world_id !== ctx.worldId)
+    return fail("WORLD_MISMATCH", "the receipt belongs to another world");
+  if (link.pc_id !== ctx.pcId)
+    return fail("PC_MISMATCH", "the receipt belongs to another character");
+  return ok({ reserved_id: link.reserved_id, link_hash, subject_hash });
+}
 
 // Read file content once. Check its identity and change times around the read and the console wait.
 function fileStamp(path: string): string | null {

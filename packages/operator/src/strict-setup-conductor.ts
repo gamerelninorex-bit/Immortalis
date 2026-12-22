@@ -54,9 +54,11 @@ import { establishCharacterLocus } from "./original-pc-locus.ts";
 import { authorCharacter, judgeStatement, type CharacterDraft } from "./original-pc.ts";
 import { defaultOperatorDir, LocalOperatorSession } from "./session.ts";
 import {
+  readSetupAuthorLinkPins,
   retainSetupAuthorLink,
   type SetupAuthorLink,
   type SetupAuthorLinkReceipt,
+  type SetupAuthorLinkPins,
 } from "./setup-author-link.ts";
 import {
   continuityProved,
@@ -545,6 +547,25 @@ export class StrictSetupConductor {
       await opened.value.close();
     }
 
+    const { worldId, locusId, pcId, draft, review } = request.character;
+    const { selectionMacKey, selectionFs } = this.#enrollment;
+    let offer: CharacterDraft | undefined = draft;
+    let pins: SetupAuthorLinkPins | undefined;
+    if (draft?.endowment !== undefined) {
+      const statement = judgeStatement(draft.endowment);
+      if (!statement.ok) return outcome("REFUSED");
+      const receipt = await readSetupAuthorLinkPins({
+        campaignDir: request.campaignDir,
+        campaignId: request.campaignId,
+        worldId,
+        pcId,
+        macKey: selectionMacKey,
+        ...(selectionFs ? { fs: selectionFs } : {}),
+      });
+      if (!receipt.ok) return outcome("REFUSED");
+      pins = receipt.value;
+      offer = { ...draft, endowment: statement.text };
+    }
     const campaign = {
       campaignDir: request.campaignDir,
       campaignId: request.campaignId,
@@ -557,14 +578,15 @@ export class StrictSetupConductor {
     });
     if (locality.status !== "LOCALITY_READY")
       return outcome(locality.status === "LOCALITY_OUTCOME_UNKNOWN" ? "PARKED_UNKNOWN" : "REFUSED");
-    const { worldId, locusId, pcId, draft, review } = request.character;
     const character = await authorCharacter({
       ...campaign,
       worldId,
       locusId,
       pcId,
       terminal: reviewTerminal(review),
-      chat: { stage: "KEEP", ...(draft ? { draft } : {}) },
+      chat: { stage: "KEEP", ...(offer ? { draft: offer } : {}) },
+      strictSetupMacKey: selectionMacKey,
+      ...(pins ? { endowmentPins: pins } : {}),
     });
     if (character.status !== "CHARACTER_RELEASED_UNBOUND")
       return outcome(

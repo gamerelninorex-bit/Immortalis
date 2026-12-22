@@ -1,3 +1,4 @@
+import { E_O1A_SOURCE_PATHS, beforeEO1aOver } from "./e-o1a-scoped-deltas.ts";
 import { S1_C_SOURCE_PATHS } from "./s1-c-scoped-deltas.ts";
 import { S1_B_SOURCE_PATHS, beforeS1BOver } from "./s1-b-scoped-deltas.ts";
 import { S1_W_BASE, S1_W_SOURCE_PATHS } from "./s1-w-scoped-deltas.ts";
@@ -164,6 +165,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...T_ACT2_A3_A2_SOURCE_PATHS,
     ...S1_B_SOURCE_PATHS,
     ...S1_C_SOURCE_PATHS,
+    ...E_O1A_SOURCE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -201,7 +203,7 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
           : // P5 Package B1: a shared file it edits (and Package A did not) is read as it was before Package B1
             P5_B1_CHANGED_SOURCE_PATHS.includes(path)
             ? beforeP5B1(path)
-            : beforeS1BOver(beforeTActA3A2Over(beforeSet1Relay))(path)))
+            : beforeEO1aOver(beforeS1BOver(beforeTActA3A2Over(beforeSet1Relay)))(path)))
     : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
 }
 

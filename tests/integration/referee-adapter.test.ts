@@ -5,20 +5,35 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   CANON_WRITE_AUTHORITY,
+  ENDOWMENT_ITEM_ID,
+  I002_ADMITTED_CLASS,
+  REFEREE_OP_I002,
   PLAYER_CHOICE_AUTHORITY,
   REFEREE_AUTHORITY,
   type RefereeDecisionRecord,
+  type CommitGroup,
+  type I002HostDecision,
+  type OwnerFact,
+  pcExistenceContractKey,
   refereeDecisionKey,
 } from "@immortalis/contracts";
 import {
   CanonicalCampaign,
+  CANONICAL_OWNER_REGISTRY,
+  openFileCampaign,
   RefereeAdjudicationAdapter,
+  candidateDigest,
+  contextDigest,
+  deriveI002,
   factKind,
   recordContextViolation,
   refereeCandidateItems,
+  refereeQualificationViolation,
+  type CandidateItem,
 } from "@immortalis/engine";
 import { EMPTY_DRAFT, compileContract, type CharacterDraft } from "@immortalis/operator";
 import { LOCALITY_CAMPAIGN } from "../support/locality.ts";
+import { must } from "../support/temporal.ts";
 import {
   HOST_ID,
   PC_ID,
@@ -168,6 +183,199 @@ describe("the referee owner path", () => {
 });
 
 describe("consumer enforcement: a release or binding is only as good as the decision it cites", () => {
+  it("E-O1a 15: a release of a different contract reaches qualification at raw commit and cold open", async () => {
+    const { campaignDir } = await localityCampaign();
+    const c = await open(campaignDir);
+    const qualification =
+      "the cited classification was made over other statements than the contract being released";
+    let group: CommitGroup;
+    try {
+      const a = new RefereeAdjudicationAdapter(c.store);
+      const recorded = await must(
+        a.recordI002({
+          operation: REFEREE_AUTHORITY,
+          host,
+          pc_id: PC_ID,
+          attempt: 0,
+          ...answerFor(a, draft),
+        }),
+      );
+      expect(recorded.verdict).toBe("CLOSED");
+      const fact = c.store.getFact(recorded.record.key)!;
+      const kind = factKind("pc_existence_contract");
+      const publication = pub("e-o1a-mismatched-release");
+      group = {
+        campaign_id: LOCALITY_CAMPAIGN,
+        group_id: publication.group_id,
+        intent_id: publication.intent_id,
+        cause: publication.cause,
+        owner: kind.owner,
+        facet: kind.facet,
+        rule: kind.rule,
+        authority: CANON_WRITE_AUTHORITY,
+        reads: [{ key: fact.key, version: fact.version }],
+        depends_on: [fact.provenance.group_id],
+        writes: [
+          {
+            key: pcExistenceContractKey(PC_ID),
+            owner: kind.owner,
+            facet: kind.facet,
+            value: compileContract(
+              PC_ID,
+              OTHER,
+            )! as unknown as CommitGroup["writes"][number]["value"],
+            unit: null,
+            basis: publication.basis,
+            secrecy: publication.secrecy,
+            expected_version: 0,
+          },
+        ],
+      };
+      const contract = compileContract(PC_ID, draft)!;
+      const prefix = refereeCandidateItems(contract);
+      const optional = {
+        item_id: ENDOWMENT_ITEM_ID,
+        slot: "endowment",
+        text: "I remember the red sail.",
+      } as const;
+      const record = a.decision(recorded.task_id)!.value;
+      if (record.operation !== REFEREE_OP_I002) throw new Error("expected a retained I-002 record");
+      const fromCandidate = (items: readonly CandidateItem[]) => {
+        const { context, task_id } = a.i002Task({ pc_id: PC_ID, attempt: 0, items });
+        const decision: I002HostDecision = {
+          task_id,
+          items: items.map(({ item_id, slot }) => ({
+            item_id,
+            slot,
+            class: I002_ADMITTED_CLASS[slot],
+            rule_ids: ["I002-7"],
+            grounds: "Fixture class for the delivered slot.",
+            evidence_quote: null,
+            intrinsic_excerpt: null,
+            other_classes: [],
+            clarification: null,
+          })),
+        };
+        return {
+          context,
+          value: {
+            ...record,
+            verdict: "CLOSED" as const,
+            task_id,
+            decision,
+            input: {
+              ...record.input,
+              digest: contextDigest(context),
+              candidate_digest: candidateDigest(items),
+              candidate: [...items],
+            },
+          },
+        };
+      };
+      const qualified = (
+        value: Extract<RefereeDecisionRecord, { operation: typeof REFEREE_OP_I002 }>,
+      ) => {
+        const key = refereeDecisionKey(value.task_id);
+        return refereeQualificationViolation(
+          { ...group, reads: [{ key, version: fact.version }] },
+          (read) =>
+            read === key
+              ? { ...fact, key, value: value as unknown as OwnerFact["value"] }
+              : undefined,
+          "RELEASE",
+          { contract },
+        );
+      };
+      const plain = fromCandidate(prefix);
+      const endowed = fromCandidate([...prefix, optional]);
+      for (const accepted of [plain, endowed]) {
+        expect(deriveI002(accepted.context, accepted.value.decision)).toEqual({
+          ok: true,
+          verdict: "CLOSED",
+        });
+        expect(qualified(accepted.value)).toBeNull();
+      }
+      const another = fromCandidate(refereeCandidateItems(compileContract(PC_ID, OTHER)!)).value;
+      expect(qualified(another)).toEqual({ code: "VALUE_INVALID", message: qualification });
+      const extra = {
+        item_id: "mirror/another-item",
+        slot: "identity",
+        text: "An extra statement.",
+      } as const;
+      const both = fromCandidate([...prefix, optional, extra]);
+      expect(deriveI002(both.context, both.value.decision)).toEqual({
+        ok: true,
+        verdict: "CLOSED",
+      });
+      expect(qualified(both.value)).toEqual({
+        code: "VALUE_INVALID",
+        message: "at most one item may follow the released contract's items",
+      });
+      const wrongId = fromCandidate([...prefix, { ...optional, item_id: extra.item_id }]);
+      const wrongSlot = fromCandidate([...prefix, { ...optional, slot: "identity" }]);
+      expect(deriveI002(wrongSlot.context, wrongSlot.value.decision)).toEqual({
+        ok: true,
+        verdict: "CLOSED",
+      });
+      for (const malformed of [wrongId, wrongSlot])
+        expect(qualified(malformed.value)).toEqual({
+          code: "VALUE_INVALID",
+          message: "the extra item must use the endowment slot and fixed item id",
+        });
+      expect(
+        qualified({
+          ...endowed.value,
+          input: { ...endowed.value.input, candidate_digest: candidateDigest(prefix) },
+        }),
+      ).toEqual({
+        code: "VALUE_INVALID",
+        message: "the cited classification has the wrong candidate digest",
+      });
+      expect(
+        qualified({
+          ...endowed.value,
+          input: { ...endowed.value.input, candidate: null },
+        }),
+      ).toEqual({
+        code: "VALUE_INVALID",
+        message: "the cited classification has no candidate",
+      });
+      const head = c.store.head();
+      expect(await c.store.commit(group)).toMatchObject({
+        ok: false,
+        error: { code: "VALUE_INVALID", message: qualification },
+      });
+      expect(c.store.head()).toEqual(head);
+    } finally {
+      await c.close();
+    }
+    const fixture = await must(
+      openFileCampaign(campaignDir, {
+        owners: CANONICAL_OWNER_REGISTRY,
+        admission: { check: () => null },
+      }),
+    );
+    try {
+      await must(fixture.commit(group));
+    } finally {
+      await fixture.close();
+    }
+    expect(await CanonicalCampaign.open(campaignDir)).toMatchObject({
+      ok: false,
+      error: {
+        code: "CANON_INTEGRITY",
+        details: {
+          violations: expect.arrayContaining([
+            expect.objectContaining({
+              code: "REFEREE_STATE",
+              message: `the release is not qualified by the decision it cites: ${qualification}`,
+            }),
+          ]),
+        },
+      },
+    });
+  }, 60_000);
+
   it("a release citing a BLOCKED, another candidate's, an unknown or no decision is refused by the engine (or by the operator); one citing its own CLOSED decision lands", async () => {
     const dirs = await localityCampaign();
     const c = await open(dirs.campaignDir);

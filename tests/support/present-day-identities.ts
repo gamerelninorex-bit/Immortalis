@@ -10,7 +10,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
     "6dcd13ce4cc5ba3800825e4f659debff08c606f8c99219294070ab51e4e20596",
   "packages/contracts/src/referee.ts":
-    "dd4a8a062d31e17ef5879edf8edf6be5ea625209910a70368a5d5a99fcf176f9",
+    "5b441d651fae83f0c19a4d1092ff7a04ee39863ae4ff5ccb3a1550dbc7641de3",
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
@@ -20,9 +20,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/referee/adapter.ts":
     "3ebc0640f6cad202b506ecdc52382dc3c210dcb559ffa97f369ef71c6419b6a0",
   "packages/engine/src/referee/admission.ts":
-    "6651f262271fd62dd8259e132a76dc7bcbbee07f7b6a767faf5121706b8ed485",
+    "90d81846126b715e860550709fa6aa9a2be710069f660e94ff95614452c5c5fa",
   "packages/engine/src/referee/derive.ts":
-    "9dc9780ad928462b3761ff610db30437fe758a6cf3f50c51be524740a215f18a",
+    "682f59d0c34d912551c2987784415a806a6465de8af9af4717a7f059438c2cc4",
   "packages/engine/src/referee/integrity.ts":
     "b47e379af1de08aad6da77a491b277bfc6476a9c0c5e7b62f5cf874e530d235e",
   "packages/engine/src/world/canonical-campaign.ts":
@@ -40,9 +40,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/observation.ts":
     "57f526733f7b34d0081b421a194a2828df3b60dd2f4244b22d128b118b0cef01",
   "packages/operator/src/original-pc.ts":
-    "6230278624c09cba8914302d627a257b4be40f978b19f513996b7fc82768d882",
+    "7acf2ec8723bd150264e116ca00e9add3511d2a7cf522a41d3abaf862d713a35",
   "packages/operator/src/referee-exchange.ts":
-    "48440b44da2928bc665d336f4ca46184b4ec8cd411c255b80a8d8cff3e9e231f",
+    "0d2c711688d2de1b02964aa7d88ba503040699b73915d1849cb5d8e4cc5a4799",
   "packages/operator/src/referee-mcp.ts":
     "454dcbccc41aa82c6b9705ba5069dbd3c3b64a20ce37689bbb34fe549e12fcef",
   "packages/operator/src/referee-session.ts":
@@ -52,8 +52,8 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   // directory trees (sorted `path\0sha256(bytes)\n`, the algorithm auditory-premises-conformance uses)
   "packages/engine/src/epistemic":
     "a6039c077f0f8977e8b1dcd0f7067b38a0aa7b71e2605b176e6318c982bcc8e9",
-  "packages/engine/src/referee": "38464f4285cbc6f737ef25750e08b2478efda376288165196039fa07537d9bf9",
-  "packages/operator/src": "dccab940c77cfbb30a62eb9e9c4cc2223108e47305c6133350b388bb6ac90110",
+  "packages/engine/src/referee": "1c78e6491ba7a4c4e8eea0a39ca38566faa300a7e64ce40142fa8c6d099bcd40",
+  "packages/operator/src": "3b4a3280d5eda30faba0eb942fe2abc7a648e0ab16bf9e97f67c9fc8e5d916b8",
   "packages/protocol/src": "210d46b02a64d3ee2c87184dc7bb5061f473a8b7060ef7f88bd75a66f4a0006e",
 };
 

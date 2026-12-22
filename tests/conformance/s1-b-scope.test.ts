@@ -1,12 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
   atS1BBase,
   S1_B_BASE,
@@ -29,6 +26,7 @@ import {
   S1_C_SOURCE_PATHS,
 } from "../support/s1-c-scoped-deltas.ts";
 import { S1_W_CATALOGUE } from "../support/s1-w-scoped-deltas.ts";
+import { E_O1A_BASE } from "../support/e-o1a-scoped-deltas.ts";
 import {
   T_ACT2_A3_A2_CATALOGUE,
   T_ACT2_A3_A2_MANIFEST,
@@ -88,10 +86,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
 });
 
 it("S1-c owns exactly its declared successor paths and retains all prior catalogue bytes", () => {
-  const actual = [
-    ...git("diff", "--name-status", "--no-renames", S1_C_BASE),
-    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-  ];
+  const actual = git("diff", "--name-status", "--no-renames", S1_C_BASE, E_O1A_BASE);
   expect(actual.sort()).toEqual(
     [
       ...[...S1_C_CHANGED_SOURCE_PATHS, ...S1_C_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
@@ -101,16 +96,16 @@ it("S1-c owns exactly its declared successor paths and retains all prior catalog
 
   const directory = "packages/engine/gm-wait-catalogue/manifests";
   const retained = git("ls-tree", "-r", "--name-only", S1_C_BASE, directory);
-  expect(
-    readdirSync(directory)
-      .map((name) => `${directory}/${name}`)
-      .sort(),
-  ).toEqual([...retained, S1_C_MANIFEST].sort());
+  expect(git("ls-tree", "-r", "--name-only", E_O1A_BASE, directory).sort()).toEqual(
+    [...retained, S1_C_MANIFEST].sort(),
+  );
   expect(git("diff", "--name-only", "--diff-filter=DMRT", S1_C_BASE, "--", directory)).toEqual([]);
 
   const bytes = readFileSync(S1_C_MANIFEST);
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(S1_C_CATALOGUE);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_C_CATALOGUE);
+  expect(
+    git("show", `${E_O1A_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+  ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${S1_C_CATALOGUE}"`);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
     expect.arrayContaining([S1_B_CATALOGUE, S1_C_CATALOGUE]),
   );
