@@ -9,7 +9,7 @@ export const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V2";
 export const FORCE_1A_PREVIOUS_CATALOGUE =
   "cf97890724c8eb92e2b27417a76a5afdc6abfb5d45d9975daae7997d0d7c4c28";
 export const FORCE_1A_CATALOGUE =
-  "f35eb379cf1a067ef3d3760775d601c8e9f1119df8c8bdf4faecdc69d95a1018";
+  "7c2529ec7b17b5327fb461cb81ef54688e45609b8759432628b5423d9cf7275c";
 export const FORCE_1A_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${FORCE_1A_CATALOGUE}.json`;
 export const FORCE_1A_DOCUMENT_PATHS: readonly string[] = [
   "docs/initial-population-admission-foundation.md",
@@ -28,6 +28,8 @@ export const FORCE_1A_CHANGED_PRODUCTION_PATHS: readonly string[] = [
   "packages/operator/src/confirmation.ts",
   "packages/operator/src/index.ts",
   "packages/operator/src/initial-population.ts",
+  // the third path outside the brief's list, approved by the Sovereign's round 3 order on PR #226 after the independent review
+  "packages/protocol/src/pc-transfer-advance.ts",
 ];
 export const FORCE_1A_NEW_PRODUCTION_PATHS: readonly string[] = [
   "packages/contracts/src/military.ts",
@@ -92,6 +94,7 @@ export const FORCE_1A_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/player-view-mcp-conformance.test.ts",
   "tests/conformance/population-conformance.test.ts",
   "tests/conformance/production-conformance.test.ts",
+  "tests/conformance/protocol-pc-transfer-advance-conformance.test.ts",
   "tests/conformance/set-1-strict-s1-source.test.ts",
   "tests/conformance/set-1-strict-s2-source.test.ts",
   "tests/conformance/set-1-strict-s3-source.test.ts",
@@ -123,6 +126,7 @@ export const FORCE_1A_NEW_TEST_PATHS: readonly string[] = [
   "tests/integration/formation-cost.test.ts",
   "tests/integration/formation-muster.test.ts",
   "tests/integration/initial-population-first-close.test.ts",
+  "tests/integration/protocol-pc-transfer-advance-first-close.test.ts",
   "tests/support/force-1a-scoped-deltas.ts",
   "tests/support/military.ts",
 ];

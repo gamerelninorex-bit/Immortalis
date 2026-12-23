@@ -496,8 +496,8 @@ function shown(
       ? [
           `FIRST ORDINARY CLOSE — the time YOU state for Population's first reconciliation of this ledger; nobody computed it`,
           `  at canonical time ${close.at.value} ${quoted(close.at.unit)}, because: ${quoted(close.statement)}`,
-          `  Registered last, by the Temporal owner. It runs only when you separately and explicitly advance time to it, before any character is`,
-          `  placed; that advance also resolves whatever else is due by then. It happens once, and this command cannot add or change it later.`,
+          `  Registered last, by the Temporal owner. It is run by whichever explicit advance of time first reaches or passes it, before or after a`,
+          `  character is placed; that advance also resolves whatever else is due by then. It happens once, and this command cannot add or change it.`,
         ]
       : []),
     ``,
@@ -1164,7 +1164,7 @@ function ready(
     `cohort: ${doc.cohort.cohort_id} RESIDENCE at ${doc.cohort.scope.place}; no result: its members and count do not exist until Population's own ordinary close`,
     ...(doc.first_close
       ? [
-          `first close: registered at canonical time ${doc.first_close.at.value} ${doc.first_close.at.unit}, NOT yet run; it is earned only by a separate, explicit advance to that time`,
+          `first close: registered at canonical time ${doc.first_close.at.value} ${doc.first_close.at.unit}, NOT yet run; it is run by the first separate, explicit advance that reaches or passes that time`,
         ]
       : []),
     ...(verifiedUnchanged

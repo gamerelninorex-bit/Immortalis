@@ -32,7 +32,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/world/integrity.ts":
     "cc11fb78fefbcbfd520ee43a7e39aa6a9cb47b1d5600c3771d3a20d43cbe788d",
   "packages/operator/src/cli.ts":
-    "df1c8bb30f02eb65cf280fa8078e4810ad8f0d584ebcb4ada10b709b24b58483",
+    "ef581c26d4826ed6e8b70de16e9a9b4044448b13c21e00b3ca51a2c5b8923abf",
   "packages/operator/src/confirmation.ts":
     "f72fe095cc892116c2cbac727193047b435e3778573860a868288bb364fb29de",
   "packages/operator/src/index.ts":
@@ -53,8 +53,8 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "a6039c077f0f8977e8b1dcd0f7067b38a0aa7b71e2605b176e6318c982bcc8e9",
   "packages/engine/src/referee": "1c78e6491ba7a4c4e8eea0a39ca38566faa300a7e64ce40142fa8c6d099bcd40",
-  "packages/operator/src": "24357d93248ddea762523fcb31102b77846a0cb378db3afcc4dd92d3cb65f801",
-  "packages/protocol/src": "210d46b02a64d3ee2c87184dc7bb5061f473a8b7060ef7f88bd75a66f4a0006e",
+  "packages/operator/src": "49021ad9251c149b770df327f851a93cb02a800dd06a8f53abf2c9125f4720d9",
+  "packages/protocol/src": "325c8b339a489771eb9cf2a186399cd129a5727d9e867f4489509afefaf960f5",
 };
 
 const fileSha256 = (path: string): string =>

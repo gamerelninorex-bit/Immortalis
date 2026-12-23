@@ -134,7 +134,7 @@ describe("existing owners, the Temporal kernel, the relocation gateway and the f
 });
 
 describe("the module composes the existing kernel and owner providers only, and takes no authority or time from the host", () => {
-  it("imports the contracts and the engine only, and from the engine only the Logistics adapter, the existing Temporal coordinator and registry, the four real stage providers, the canonical equality, the existing helper and the campaign type", () => {
+  it("imports the contracts and the engine only, and from the engine only the Logistics adapter, the existing Temporal coordinator and registry, the five real stage providers, the canonical equality, the existing helper and the campaign type", () => {
     expect(specifiersOf(MODULE).sort()).toEqual(["@immortalis/contracts", "@immortalis/engine"]);
     const engineImport = readFileSync(MODULE, "utf8").match(
       /import \{([^}]*)\} from "@immortalis\/engine"/,
@@ -154,17 +154,18 @@ describe("the module composes the existing kernel and owner providers only, and 
       "logisticsDeliveryProvider",
       "logisticsRetirementProvider",
       "logisticsTemporalObject",
+      "populationStageProvider", // FORCE-1a, round 3 order on PR #226: a first close due before the delivery is run, not left holding time
       "type CanonicalCampaign",
       "worldEntityTransitionProvider",
     ]);
   });
 
-  it("registers exactly the real owner providers of the existing delivery chain and GIP's own sunset expiry, and no other", () => {
+  it("registers exactly the real owner providers of the existing delivery chain, Population's own reconciliation and GIP's own sunset expiry, and no other", () => {
     const src = identifiers(MODULE);
     expect(src.match(/new StageProviderRegistry\(/g)).toHaveLength(1);
     expect(src.match(/new TemporalCoordinator\(/g)).toHaveLength(1);
     expect(src).toMatch(
-      /new StageProviderRegistry\(\[\s*worldEntityTransitionProvider,\s*logisticsDeliveryProvider,\s*logisticsRetirementProvider,\s*gipSunsetExpiryProvider,\s*\]\)/,
+      /new StageProviderRegistry\(\[\s*worldEntityTransitionProvider,\s*logisticsDeliveryProvider,\s*logisticsRetirementProvider,\s*populationStageProvider,\s*gipSunsetExpiryProvider,\s*\]\)/,
     );
   });
 

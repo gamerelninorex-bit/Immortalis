@@ -171,8 +171,9 @@ establish-population: for a campaign whose ORIGINAL locality establish-locality 
   nobody else can write: a strict ledger section, exactly the Population owner's EstablishLedgerInput, whose point must be the campaign's
   canonical time, and exactly one full strict CohortRef; see docs/initial-population-admission-foundation.md). The file may also state a
   "first_close": the later canonical time YOU choose for Population's first ordinary close of that ledger, and why. It is then registered
-  last, and runs only when null-advance is later given that time, before any character is placed; it is never computed, run, changed or
-  added afterwards, and people can be mustered only once it has run. The whole proposal is shown
+  last, and is run by whichever advance of time first reaches or passes it: advance, pc-target-advance, null-advance, or the resume of
+  one. Nothing enforces that it runs before a character is placed. This command never computes, runs, changes or adds it afterwards, and
+  people can be mustered only once it has run. The whole proposal is shown
   back for ONE explicit typed confirmation before anything is written; the ledger is committed first and the Cohort only after it, through
   the existing Population owner operations, every other fact is left exactly as it is, and success is reported only after a fresh
   owner-verified reopen. Repeating it converges and finishes a ledger committed without its Cohort (pass --reclaim-stale-lock if the package

@@ -62,7 +62,7 @@ describe("FORCE-1a scope", () => {
     expect(added).toBeLessThanOrEqual(2300);
   });
 
-  it("changes the two files the brief did not list by exactly the lines the Sovereign approved (issue #224)", () => {
+  it("changes the three files the brief did not list by exactly the lines the Sovereign approved (issue #224, PR #226)", () => {
     const change = (path: string) =>
       git("diff", "--unified=0", FORCE_1A_BASE, "--", path).filter(
         (line) => /^[+-]/.test(line) && !/^(?:\+\+\+|---) /.test(line),
@@ -82,6 +82,13 @@ describe("FORCE-1a scope", () => {
       "+        : `${KEY_PAYLOAD} (ledger_id)`,",
       "+  },",
     ]);
+    // one registration; the other lines are the file's own account of which providers it registers
+    const gateway = change("packages/protocol/src/pc-transfer-advance.ts");
+    expect(gateway.filter((line) => !/^[+-] \* /.test(line))).toEqual([
+      "+  populationStageProvider,",
+      "+    populationStageProvider,",
+    ]);
+    expect(gateway).toHaveLength(9);
   });
 
   it("adds exactly two kinds, last in registry order, and leaves every earlier kind as it was", () => {

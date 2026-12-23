@@ -75,6 +75,7 @@ import {
   seededPopulationCampaign,
   type PopSeeded,
 } from "../support/population.ts";
+import { knownConsequenceSources } from "../../packages/engine/src/population/commitment.ts";
 import { censusPopulationCarriers } from "../../packages/engine/src/population/p5-q13-accounting.ts";
 import { ACT_A, PC, collectionCampaign, prepareToStart } from "../support/pc-collection.ts";
 import { must, spyStore } from "../support/temporal.ts";
@@ -86,8 +87,10 @@ import {
   muster,
   ordinaryCampaign,
   owners,
+  shippedCloseCampaign,
   statementOf,
 } from "../support/military.ts";
+import { LEDGER_ID, T_CLOSE } from "../support/initial-population.ts";
 
 const REGISTER = populationCommitmentKey(LEDGER_MAIN);
 
@@ -418,6 +421,69 @@ describe("T2: people are claimed only at an ordinary close, and never over a rec
       ok: false,
       error: { code: "REFERENCE_INVALID", details: { key: registerKey(LEDGER_MAIN) } },
     });
+  });
+});
+
+// A recorded exception to brief T2 and PCB-01, accepted by the Sovereign on 23 Dec 2026 (PR #226) while nothing shipped produces a Population
+// consequence. Whoever ships the first producer must close BOTH gaps before it ships; these tests then change to the refusals.
+describe("KNOWN GAPS, pinned: the pending-consequence check over the first close this build ships", () => {
+  const SOURCE = { owner: SYNTH_CAUSE_OWNER, fact_key: registerKey(LEDGER_ID) };
+  const consequenceFor = (store: CampaignStore, n: number, ...units: string[]) =>
+    commitRegister(
+      store,
+      n,
+      units.map((u) => exitEnvelope(`env-${u}`, u, at(150), "CESSATION", LEDGER_ID)),
+      LEDGER_ID,
+      [],
+    );
+
+  it("FIXTURE: a due consequence does not refuse a muster, because the shipped close read no register and names none", async () => {
+    const { campaign, object } = await shippedCloseCampaign(tempDir(), T_CLOSE);
+    const { store } = campaign;
+    // the shape of the shipped close: committed as `establish-population` derives it, and it names no consequence source
+    expect(object.dependencies.map((d) => d.reads)).toEqual([[]]);
+    expect(knownConsequenceSources({ get: (k) => store.getFact(k) }, LEDGER_ID)).toEqual([]);
+    await consequenceFor(store, 61, "unit-01");
+    // it is due: a claim that names its register is refused
+    const claim = claimOf("company", ["unit-01", "unit-02"], LEDGER_ID);
+    expect(
+      await owners(store).population.register({
+        ...forcePublication("named"),
+        claim: { ...claim, consequence_sources: [SOURCE] },
+      }),
+    ).toMatchObject({ ok: false, error: { details: { reason: "RECONCILIATION_DUE" } } });
+    // GAP 1: nothing makes the claim name it, and no shipped muster file can
+    await must(muster(store, "company", ["unit-01", "unit-02"], LEDGER_ID));
+    expect(formationOf(store, "company").members).toEqual(["unit-01", "unit-02"]);
+    expect(campaign.verify()).toEqual([]);
+  });
+
+  it("FIXTURE: a consequence committed between the two owners does not stop the membership that follows the claim", async () => {
+    const { campaign } = await shippedCloseCampaign(tempDir(), T_CLOSE);
+    const { store } = campaign;
+    const { population, military } = owners(store);
+    // the claim does name the register, so this is not the first gap: nothing was pending when Population judged it
+    await must(
+      population.register({
+        ...forcePublication("company-claim"),
+        claim: {
+          ...claimOf("company", ["unit-01"], LEDGER_ID),
+          consequence_sources: [SOURCE],
+        },
+      }),
+    );
+    await consequenceFor(store, 61, "unit-01");
+    // GAP 2: Military reads the claim and not the people again
+    await must(
+      military.muster({
+        ...forcePublication("company-muster"),
+        ledger_id: LEDGER_ID,
+        registered_by: forcePublication("company-claim").group_id,
+        formation: statementOf("company"),
+      }),
+    );
+    expect(formationOf(store, "company").members).toEqual(["unit-01"]);
+    expect(campaign.verify()).toEqual([]);
   });
 });
 
