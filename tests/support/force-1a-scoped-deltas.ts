@@ -9,7 +9,7 @@ export const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V1";
 export const FORCE_1A_PREVIOUS_CATALOGUE =
   "cf97890724c8eb92e2b27417a76a5afdc6abfb5d45d9975daae7997d0d7c4c28";
 export const FORCE_1A_CATALOGUE =
-  "0000000000000000000000000000000000000000000000000000000000000000";
+  "e798d917f1d81037c7c67eeafb9645b00a3a5b2896bc1f043291216133fcbe78";
 export const FORCE_1A_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${FORCE_1A_CATALOGUE}.json`;
 export const FORCE_1A_DOCUMENT_PATHS: readonly string[] = [
   "docs/initial-population-admission-foundation.md",
@@ -22,7 +22,10 @@ export const FORCE_1A_CHANGED_PRODUCTION_PATHS: readonly string[] = [
   "packages/engine/src/owners/admission.ts",
   "packages/engine/src/owners/registry.ts",
   "packages/engine/src/pc-collection/admission.ts",
+  // the two paths outside the brief's list, approved by the Sovereign after the stop report on issue #224
+  "packages/engine/src/population/p5-q13-accounting.ts",
   "packages/operator/src/cli.ts",
+  "packages/operator/src/confirmation.ts",
   "packages/operator/src/index.ts",
   "packages/operator/src/initial-population.ts",
 ];
@@ -96,6 +99,7 @@ export const FORCE_1A_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-a3-a2-scope.test.ts",
   "tests/conformance/t-act2-r1-scope.test.ts",
   "tests/conformance/temporal-conformance.test.ts",
+  "tests/conformance/workforce-carriers-conformance.test.ts",
   "tests/integration/f014b-checkpoint-identity.test.ts",
   "tests/integration/f014b-combined-history.test.ts",
   "tests/integration/health-1a-1-g.test.ts",
@@ -110,6 +114,7 @@ export const FORCE_1A_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/security/p5-s2-static-boundary.test.ts",
   "tests/support/act-1a1-predecessor.ts",
   "tests/support/expected-surface.ts",
+  "tests/support/present-day-identities.ts",
   "tests/unit/owner-admission.test.ts",
 ];
 export const FORCE_1A_NEW_TEST_PATHS: readonly string[] = [

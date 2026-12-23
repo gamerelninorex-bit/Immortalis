@@ -50,6 +50,7 @@ export type ConfirmationVerb =
   | "establish-population"
   | "establish-timed-governance"
   | "establish-local-demand"
+  | "change-formation"
   | "keep-character"
   | "place-character"
   | "establish-character-locus"

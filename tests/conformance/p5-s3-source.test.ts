@@ -81,6 +81,7 @@ import { describe, expect, it } from "vitest";
 import {
   CohortFactSchema,
   PopulationBasisSchema,
+  PopulationCommitmentRegisterSchema,
   PopulationPcOccupancySchema,
   PopulationPcRepresentationSchema,
   PopulationWorkforceScopeSchema,
@@ -142,6 +143,7 @@ const EXPECTED_SCHEMA = {
   population_ledger: PopulationBasisSchema,
   population_close: ReconciliationCloseSchema,
   population_cohort: CohortFactSchema,
+  population_commitment: PopulationCommitmentRegisterSchema,
   population_pc_occupancy: PopulationPcOccupancySchema,
   population_pc_representation: PopulationPcRepresentationSchema,
   population_workforce_scope: PopulationWorkforceScopeSchema,
@@ -163,7 +165,7 @@ describe("the Q13 kernel's carrier classification is the registry's, exactly", (
     const table = Object.fromEntries(
       [
         ...legacy.matchAll(
-          /^\s+(population_\w+): "(PRIMARY_CARRIER|DERIVED_FROM_LEDGERS|PC_OWN_FACT)"/gm,
+          /^\s+(population_\w+): "(PRIMARY_CARRIER|DERIVED_FROM_LEDGERS|CLAIM_ON_LEDGER_UNITS|PC_OWN_FACT)"/gm,
         ),
       ].map((m) => [m[1], m[2]]),
     );

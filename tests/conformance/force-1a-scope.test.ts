@@ -40,7 +40,7 @@ const manifest = (digest: string) =>
   );
 
 describe("FORCE-1a scope", () => {
-  it("owns only its declared paths and stays under the brief's 2,000 added production lines", () => {
+  it("owns only its declared paths and stays within the adopted limit of 2,300 added production lines", () => {
     const paths = [
       ...git("diff", "--name-status", "--no-renames", FORCE_1A_BASE),
       ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
@@ -58,7 +58,30 @@ describe("FORCE-1a scope", () => {
     const added = git("diff", "--numstat", FORCE_1A_BASE, "--", ...FORCE_1A_PRODUCTION_PATHS)
       .map((row) => Number(row.split("\t")[0]))
       .reduce((sum, n) => sum + n, 0);
-    expect(added).toBeLessThan(2000);
+    // the brief's 2,000, raised to 2,300 for corrections only by the Sovereign's order on issue #224; the build itself was finished under 2,000
+    expect(added).toBeLessThanOrEqual(2300);
+  });
+
+  it("changes the two files the brief did not list by exactly the lines the Sovereign approved (issue #224)", () => {
+    const change = (path: string) =>
+      git("diff", "--unified=0", FORCE_1A_BASE, "--", path).filter(
+        (line) => /^[+-]/.test(line) && !/^(?:\+\+\+|---) /.test(line),
+      );
+    expect(change("packages/operator/src/confirmation.ts")).toEqual(['+  | "change-formation"']);
+    expect(change("packages/engine/src/population/p5-q13-accounting.ts")).toEqual([
+      "+  type PopulationCommitmentRegister,",
+      '-export type Q13CarrierRole = "PRIMARY_CARRIER" | "DERIVED_FROM_LEDGERS" | "PC_OWN_FACT";',
+      "+export type Q13CarrierRole =",
+      '+  "PRIMARY_CARRIER" | "DERIVED_FROM_LEDGERS" | "CLAIM_ON_LEDGER_UNITS" | "PC_OWN_FACT";',
+      "+  // FORCE-1a: which named ledger units are claimed for a formation; it holds no residence, presence, burden or count and adds no person",
+      "+  population_commitment: {",
+      '+    role: "CLAIM_ON_LEDGER_UNITS",',
+      "+    identity: (_key, ids, value) =>",
+      "+      ids[0] === (value as PopulationCommitmentRegister).ledger_id",
+      "+        ? null",
+      "+        : `${KEY_PAYLOAD} (ledger_id)`,",
+      "+  },",
+    ]);
   });
 
   it("adds exactly two kinds, last in registry order, and leaves every earlier kind as it was", () => {

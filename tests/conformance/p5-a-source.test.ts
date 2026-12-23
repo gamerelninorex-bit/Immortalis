@@ -1,3 +1,4 @@
+import { beforeForce1aOver } from "../support/force-1a-scoped-deltas.ts";
 import {
   FORCE_1A_CATALOGUE,
   FORCE_1A_MANIFEST,
@@ -637,7 +638,10 @@ describe("P5 Package A scoped source custody", () => {
       P5_A_S3_KERNEL_BASE_BLOB,
     );
     const base = git("show", `${P5_A_BASE}:${P5_A_S3_KERNEL_PATH}`).toString("utf8");
-    const successor = readFileSync(P5_A_S3_KERNEL_PATH, "utf8");
+    // (as it stood before the later FORCE-1a slice classified its one new Population kind here: tests/conformance/force-1a-scope.test.ts)
+    const successor = beforeForce1aOver((path) => readFileSync(path))(P5_A_S3_KERNEL_PATH).toString(
+      "utf8",
+    );
     expect(successor).not.toBe(base);
     expect(successor).toBe(p5AS3KernelSuccessor(base));
     // the discriminator: any further byte of difference, or a missing declared edit, is not the successor

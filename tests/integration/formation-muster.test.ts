@@ -62,6 +62,7 @@ import {
   seededPopulationCampaign,
   type PopSeeded,
 } from "../support/population.ts";
+import { censusPopulationCarriers } from "../../packages/engine/src/population/p5-q13-accounting.ts";
 import { ACT_A, PC, collectionCampaign, prepareToStart } from "../support/pc-collection.ts";
 import { must, spyStore } from "../support/temporal.ts";
 import { tempDir } from "../support/tmp.ts";
@@ -811,5 +812,36 @@ describe("T7: a read, not a score", () => {
       expect(readFileSync(f, "utf8"), f).not.toMatch(
         /military_formation|population_commitment|readFormation|readPopulationCommitments|militaryFormationKey|populationCommitmentKey/,
       );
+  });
+});
+
+describe("the P5 Q13 people-count still completes over a campaign that holds a commitment", () => {
+  it("is COMPLETE before and after a muster: the register is a claim on ledger units, and the ledger stays the only primary carrier", async () => {
+    const { campaign } = await closed();
+    const view = () => new Map(campaign.store.listFacts().map((f) => [f.key, f]));
+    const before = censusPopulationCarriers(view());
+    if (before.verdict !== "COMPLETE") throw new Error(JSON.stringify(before.refusals));
+    await must(muster(campaign.store, "company", ["u-1", "u-2"]));
+    const after = censusPopulationCarriers(view());
+    if (after.verdict !== "COMPLETE") throw new Error(JSON.stringify(after.refusals));
+    expect(after.carriers.filter((c) => c.kind_id === "population_commitment")).toEqual([
+      {
+        key: REGISTER,
+        kind_id: "population_commitment",
+        role: "CLAIM_ON_LEDGER_UNITS",
+        version: 1,
+      },
+    ]);
+    // every carrier counted before the muster is counted after it, unchanged: the claim added no person and moved none
+    expect(after.carriers.filter((c) => c.kind_id !== "population_commitment")).toEqual(
+      before.carriers,
+    );
+    // a register filed under another ledger's key withholds the count, as every misfiled Population record does
+    const misfiled = view();
+    const fact = misfiled.get(REGISTER)!;
+    const key = populationCommitmentKey(LEDGER_OTHER);
+    misfiled.delete(REGISTER);
+    misfiled.set(key, { ...fact, key });
+    expect(censusPopulationCarriers(misfiled).verdict).toBe("WITHHELD");
   });
 });
