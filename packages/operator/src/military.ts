@@ -35,8 +35,9 @@ import type { OperatorTerminal } from "./terminal.ts";
  * One strict file states ONE act. It is shown back whole and typed for once; the existing Population and Military owners then judge and
  * commit it, one durable publication at a time, in PC-01's order: Population claims the people before Military records them, and Military
  * stands down before Population releases them. The publication identities are a hash of the campaign and the act, so the same file after a
- * crash or a lost reply finishes the original act and never repeats it. The operator speaks here as GM: a muster carries the GM's own
- * ruling in words, and no player wish, model or command-line flag can stand for it.
+ * crash or a lost reply finishes the original act and never repeats it. A DISBAND names no claim, only an identifier that can be claimed
+ * again, so it also counts its uses: it is finished only when no claim stands there. The operator speaks here as GM: a muster carries the
+ * GM's own ruling in words, and no player wish, model or command-line flag can stand for it.
  */
 export const FORMATION_ACT_FORMAT = "immortalis-formation-act";
 const FORMATION_ACT_FORMAT_VERSION = 1;
@@ -173,14 +174,20 @@ function standsOn(store: Store, ledgerId: string, formationId: string): boolean 
 const committed = (store: Store, step: Step): boolean =>
   store.committedGroup(step.publication.intent_id) !== null;
 
+const claimedFor = (store: Store, ledgerId: string, formationId: string) =>
+  readPopulationCommitments(store, ledgerId)?.value.commitments.find(
+    (c) => c.formation_id === formationId,
+  );
+
 /** Each owner's part of the act, in the order it must commit. */
 function stepsOf(store: Store, id: string, act: FormationAct): readonly Step[] {
   const population = new PopulationCommitmentAdapter(store);
   const military = new MilitaryFormationAdapter(store);
-  const step = (name: string, run: (p: Publication) => Step["run"]): Step => {
+  const step = (name: string, run: (p: Publication) => Step["run"], use = 1): Step => {
+    const part = use === 1 ? name : `${name}:${use}`;
     const publication = {
-      group_id: `operator-formation:${id}:${name}`,
-      intent_id: `operator-formation-intent:${id}:${name}`,
+      group_id: `operator-formation:${id}:${part}`,
+      intent_id: `operator-formation-intent:${id}:${part}`,
       cause: `operator-formation-cause:${id}`,
       basis: OPERATOR_PUBLICATION_BASIS,
       secrecy: OPERATOR_PUBLICATION_SECRECY,
@@ -195,9 +202,11 @@ function stepsOf(store: Store, id: string, act: FormationAct): readonly Step[] {
         authority: { role: "role.gm", permission: "permission.rule.adjudicate" },
       };
       const claim = { ledger_id, formation_id: formation.formation_id, unit_ids, ruling };
+      const claiming = step("claim", (p) => () => population.register({ ...p, claim }));
+      const registered_by = claiming.publication.group_id;
       return [
-        step("claim", (p) => () => population.register({ ...p, claim })),
-        step("muster", (p) => () => military.muster({ ...p, ledger_id, formation })),
+        claiming,
+        step("muster", (p) => () => military.muster({ ...p, ledger_id, registered_by, formation })),
       ];
     }
     case "DETACH": {
@@ -213,15 +222,22 @@ function stepsOf(store: Store, id: string, act: FormationAct): readonly Step[] {
       ];
     case "DISBAND": {
       const { ledger_id, formation_id } = act;
-      const standDown = step("stand-down", (p) => () => military.disband({ ...p, formation_id }));
-      const release = step(
-        "release",
-        (p) => () => population.release({ ...p, ledger_id, formation_id }),
+      const release = (use: number) =>
+        step("release", (p) => () => population.release({ ...p, ledger_id, formation_id }), use);
+      // An identifier can be claimed again after a release, and this file then says the same words about another claim. So each release it
+      // commits is one use of it: a claim that stands is always a use not yet finished, and only when none stands is the last one read back.
+      let use = 1;
+      while (committed(store, release(use))) use++;
+      if (use > 1 && !claimedFor(store, ledger_id, formation_id)) use--;
+      const standDown = step(
+        "stand-down",
+        (p) => () => military.disband({ ...p, formation_id }),
+        use,
       );
       // a claim no ACTIVE formation rests on is simply released, and a wrong ledger holds no claim: Population refuses it, nothing written
       return committed(store, standDown) || standsOn(store, ledger_id, formation_id)
-        ? [standDown, release]
-        : [release];
+        ? [standDown, release(use)]
+        : [release(use)];
     }
   }
 }
@@ -272,13 +288,16 @@ function described(store: Store, act: FormationAct): string[] {
       return [`RECOMBINE detachment ${quoted(act.formation_id)} with the formation it left`];
     case "DISBAND": {
       const { ledger_id, formation_id } = act;
+      const claimed = people(ledger_id, claimedFor(store, ledger_id, formation_id)?.unit_ids ?? []);
       if (standsOn(store, ledger_id, formation_id))
         return [
           `DISBAND formation ${quoted(formation_id)}, then release its people's claim in ledger ${quoted(ledger_id)}`,
+          ...claimed,
         ];
       const f = readFormation(store, formation_id)?.formation;
       return [
         `RELEASE the people claimed for ${quoted(formation_id)} in ledger ${quoted(ledger_id)}; no formation is stood down`,
+        ...claimed,
         ...(f?.status === "ACTIVE"
           ? [
               `  formation ${quoted(formation_id)} stays ACTIVE: it rests on its claim in ledger ${quoted(f.commitment.ledger_id)} for ${quoted(f.commitment.formation_id)}`,
@@ -410,8 +429,9 @@ export async function changeFormation(params: ChangeFormationParams): Promise<Fo
         const reason = (details as { reason?: string } | undefined)?.reason;
         if (UNKNOWN_OUTCOME.has(code)) session.markAmbiguous();
         const earlier = steps.filter((s) => committed(store, s)).map((s) => s.name);
-        // a claim that is gone cannot be finished by asking again; anything else an earlier step left standing can
-        const over = earlier.length === 0 || (ranNow === 0 && reason === "NO_COMMITMENT");
+        // a claim that is gone, or gone and made anew by another act, cannot be finished by asking again; anything else left standing can
+        const gone = reason === "NO_COMMITMENT" || reason === "OTHER_COMMITMENT";
+        const over = earlier.length === 0 || (ranNow === 0 && gone);
         const status = UNKNOWN_OUTCOME.has(code)
           ? "FORMATION_OUTCOME_UNKNOWN"
           : over
@@ -431,7 +451,7 @@ export async function changeFormation(params: ChangeFormationParams): Promise<Fo
       terminal.say(`PROGRESS ${step.name} COMMITTED`);
     }
     await session.close();
-    return verified(params, act, steps);
+    return verified(params, act, id);
   });
 }
 
@@ -439,7 +459,7 @@ export async function changeFormation(params: ChangeFormationParams): Promise<Fo
 async function verified(
   params: ChangeFormationParams,
   act: FormationAct,
-  steps: readonly Step[],
+  id: string,
 ): Promise<FormationResult> {
   const back = await CanonicalCampaign.open(params.campaignDir, {
     buildId: BUILD_ID,
@@ -448,7 +468,8 @@ async function verified(
   if (!back.ok) return result("FORMATION_VERIFICATION_FAILED", [`reopen: ${back.error.code}`]);
   try {
     const { store } = back.value;
-    if (back.value.verify().length > 0 || steps.some((s) => !committed(store, s)))
+    // the act's steps are derived again from what was reopened: a claim that still stands leaves a DISBAND one step it has not committed
+    if (back.value.verify().length > 0 || stepsOf(store, id, act).some((s) => !committed(store, s)))
       return result("FORMATION_VERIFICATION_FAILED");
     const claims =
       "ledger_id" in act

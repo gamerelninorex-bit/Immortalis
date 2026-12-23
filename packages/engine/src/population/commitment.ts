@@ -445,6 +445,19 @@ export class PopulationCommitmentAdapter {
           { reason: "UNIT_ALREADY_CLAIMED", claimed },
         ),
       );
+    const standing = prior?.value.commitments.find((c) => c.formation_id === claim.formation_id);
+    if (standing)
+      return Promise.resolve(
+        fail(
+          "CLAIM_INCOMPATIBLE",
+          `${claim.formation_id} already holds a claim, on ${standing.unit_ids.join(", ")}: release it first, or use another identifier`,
+          {
+            reason: "FORMATION_ALREADY_CLAIMED",
+            formation_id: claim.formation_id,
+            unit_ids: standing.unit_ids,
+          },
+        ),
+      );
     const clock = store.getFact(TEMPORAL_STATE_KEY)?.value as
       { canonical_time?: unknown } | undefined;
     const added = {

@@ -44,6 +44,13 @@ const MUSTER = {
   ruling: "The three households nearest the ford answer the elder's call.",
 };
 const DISBAND = { kind: "DISBAND", ledger_id: LEDGER_ID, formation_id: "company" };
+/** Another act under the same identifier: other people, another purpose and another ruling. */
+const OTHER = {
+  ...MUSTER,
+  formation: { ...formation("company"), purpose: "Mend the weir." },
+  unit_ids: ["unit-04", "unit-05"],
+  ruling: "The two households at the weir answer instead.",
+};
 
 function fileOf(act: unknown, mode = 0o600): string {
   const file = join(tempDir("immortalis-formation-"), "act.json");
@@ -250,27 +257,33 @@ describe("what is refused writes nothing", () => {
 });
 
 describe("an interrupted act is finished or let go, never doubled or lost", () => {
+  const setUp = async (dirs: LocalityDirs, ...acts: unknown[]) => {
+    for (const a of acts) expect((await change(dirs, a)).status).toBe("FORMATION_CHANGED");
+    return dirs;
+  };
   for (const [name, setup, act] of [
-    ["a muster", [], MUSTER],
-    ["a stand-down", [MUSTER], DISBAND],
+    ["a muster", async () => template, MUSTER],
+    ["a stand-down", () => setUp(fresh(), MUSTER), DISBAND],
+    [
+      "a stand-down whose file already released an earlier claim",
+      async () => setUp(await claimedOnly(MUSTER), DISBAND, OTHER),
+      DISBAND,
+    ],
   ] as const)
     it(`${name}, cut before and after every file operation, converges on the uninterrupted campaign`, async () => {
-      const prepared = async () => {
-        const dirs = fresh();
-        for (const a of setup) expect((await change(dirs, a)).status).toBe("FORMATION_CHANGED");
-        return dirs;
-      };
+      const start = await setup();
       const whole = instrumentFs(nodeFs);
-      const reference = await prepared();
+      const reference = fresh(start);
       expect((await change(reference, act, ["confirm"], { campaignFs: whole.fs })).status).toBe(
         "FORMATION_CHANGED",
       );
       const expected = await headOf(reference.campaignDir);
+      if (act === DISBAND) expect((await heldIn(reference)).claims).toEqual({});
       const file = fileOf(act);
       const seen = new Set<string>();
       for (let failAt = 1; failAt <= whole.count(); failAt++)
         for (const when of ["before", "after"] as const) {
-          const dirs = await prepared();
+          const dirs = fresh(start);
           const cut = instrumentFs(nodeFs, { failAt, when });
           seen.add((await change(dirs, file, ["confirm"], { campaignFs: cut.fs })).status);
           crashedHolder(dirs);
@@ -375,5 +388,78 @@ describe("a stand-down touches only the formation that rests on the ledger's own
     );
     expect((await change(dirs, DISBAND)).status).toBe("FORMATION_CHANGED");
     expect((await heldIn(dirs)).claims).toEqual({});
+  }, 120_000);
+});
+
+describe("a file used again acts on what stands now, and never on another act's claim", () => {
+  const reported = (r: Awaited<ReturnType<typeof change>>) => [r.status, r.code];
+
+  it("the same DISBAND file releases every later claim under that identifier, and never reports one released that stands", async () => {
+    const dirs = await claimedOnly(MUSTER);
+    expect((await change(dirs, DISBAND)).status).toBe("FORMATION_CHANGED");
+    expect((await heldIn(dirs)).claims).toEqual({});
+    // a second claim, again left without its formation
+    const second = await claimedOnly(OTHER, () => fresh(dirs));
+    const declined = await change(second, DISBAND, ["decline"]);
+    expect([declined.status, declined.terminal.asked()]).toEqual(["DECLINED", 1]);
+    expect((await heldIn(second)).claims).toEqual({ company: ["unit-04", "unit-05"] });
+    const released = await change(second, DISBAND);
+    expect(released.status).toBe("FORMATION_CHANGED");
+    // the GM is shown whom this use lets go: the file itself names nobody
+    expect(released.terminal.said.join("\n")).toContain('"unit-04": present at');
+    expect(await heldIn(second, "company")).toEqual({ claims: {}, formations: [undefined] });
+    // a third, whole this time: it stands down first, then its people are free
+    const third = { ...MUSTER, ruling: "They are called once more." };
+    expect((await change(second, third)).status).toBe("FORMATION_CHANGED");
+    const stood = await change(second, DISBAND);
+    expect(stood.status).toBe("FORMATION_CHANGED");
+    expect(stood.terminal.said.join("\n")).toContain("in this order: stand-down → release\n");
+    expect(await heldIn(second, "company")).toEqual({ claims: {}, formations: [["RETIRED"]] });
+    // with nothing left standing the file is only read back, not asked for and not repeated
+    const before = journalOf(second);
+    const again = await change(second, DISBAND, []);
+    expect([again.status, again.terminal.asked()]).toEqual(["FORMATION_CHANGED", 0]);
+    expect(journalOf(second)).toBe(before);
+    expect((await change(second, { ...MUSTER, formation: formation("next") })).status).toBe(
+      "FORMATION_CHANGED",
+    );
+  }, 120_000);
+
+  for (const [what, other] of [
+    ["other people", OTHER],
+    ["the same people under another ruling", { ...MUSTER, ruling: "They are called again." }],
+  ] as const)
+    it(`an abandoned MUSTER file never records a claim another file made: ${what}`, async () => {
+      const dirs = await claimedOnly(MUSTER);
+      expect((await change(dirs, DISBAND)).status).toBe("FORMATION_CHANGED");
+      const cut = await claimedOnly(other, () => fresh(dirs));
+      const people = [...other.unit_ids].sort();
+      const claims = { company: people };
+      const before = journalOf(cut);
+      const stale = await change(cut, MUSTER);
+      expect(reported(stale)).toEqual(["FORMATION_REFUSED", "OTHER_COMMITMENT"]);
+      expect(journalOf(cut)).toBe(before);
+      expect(await heldIn(cut, "company")).toEqual({ claims, formations: [undefined] });
+      // the file that made the claim still finishes it, and the abandoned one still records nothing
+      expect((await change(cut, other)).status).toBe("FORMATION_CHANGED");
+      const held = { claims, formations: [["ACTIVE", ...people]] };
+      expect(await heldIn(cut, "company")).toEqual(held);
+      expect(reported(await change(cut, MUSTER))).toEqual([
+        "FORMATION_REFUSED",
+        "OTHER_COMMITMENT",
+      ]);
+      expect(await heldIn(cut, "company")).toEqual(held);
+    }, 120_000);
+
+  it("a new claim under an identifier that already holds one is refused by saying so, mustered or not", async () => {
+    const whole = fresh();
+    expect((await change(whole, MUSTER)).status).toBe("FORMATION_CHANGED");
+    for (const dirs of [await claimedOnly(MUSTER), whole]) {
+      const before = journalOf(dirs);
+      const refused = await change(dirs, OTHER);
+      expect(reported(refused)).toEqual(["FORMATION_REFUSED", "FORMATION_ALREADY_CLAIMED"]);
+      expect(refused.details.join()).toMatch(/company already holds a claim.*unit-01.*unit-03/);
+      expect(journalOf(dirs)).toBe(before);
+    }
   }, 120_000);
 });

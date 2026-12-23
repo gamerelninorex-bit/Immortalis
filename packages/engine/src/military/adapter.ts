@@ -40,11 +40,18 @@ export class MilitaryFormationAdapter {
     this.#store = store;
   }
 
-  /** The formation whose people Population has already registered under this identifier (T5: the register comes first). */
+  /**
+   * The formation whose people Population has already registered under this identifier (T5: the register comes first). `registered_by` is
+   * the group that registered them: an identifier can be claimed again after a release, and a muster never rests on another act's claim.
+   */
   muster(
-    input: Publication & { readonly ledger_id: string; readonly formation: FormationStatement },
+    input: Publication & {
+      readonly ledger_id: string;
+      readonly registered_by: string;
+      readonly formation: FormationStatement;
+    },
   ): Outcome {
-    const { ledger_id, formation, ...p } = input;
+    const { ledger_id, registered_by, formation, ...p } = input;
     const authored = (f: MilitaryFormation) =>
       f.commitment.ledger_id === ledger_id && f.parent === null && stated(f, formation);
     return this.#act(
@@ -60,6 +67,11 @@ export class MilitaryFormationAdapter {
           return refuse(
             "NO_COMMITMENT",
             "Population has registered no commitment for this formation: membership never comes first",
+          );
+        if (claim.registered_by !== registered_by)
+          return refuse(
+            "OTHER_COMMITMENT",
+            "the claim that stands for this formation was registered by another act: its people and ruling are not this one's",
           );
         return this.#commit(
           p,

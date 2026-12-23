@@ -78,6 +78,7 @@ export async function muster(
   return military.muster({
     ...forcePublication(`${formation_id}-muster`),
     ledger_id,
+    registered_by: forcePublication(`${formation_id}-claim`).group_id,
     formation: statementOf(formation_id),
   });
 }

@@ -9,7 +9,7 @@ export const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V2";
 export const FORCE_1A_PREVIOUS_CATALOGUE =
   "cf97890724c8eb92e2b27417a76a5afdc6abfb5d45d9975daae7997d0d7c4c28";
 export const FORCE_1A_CATALOGUE =
-  "301eba2f4756bd189d4748c9ce8c8d3a3a6ec3c8c3dd36f4efd58d734f0460ff";
+  "f35eb379cf1a067ef3d3760775d601c8e9f1119df8c8bdf4faecdc69d95a1018";
 export const FORCE_1A_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${FORCE_1A_CATALOGUE}.json`;
 export const FORCE_1A_DOCUMENT_PATHS: readonly string[] = [
   "docs/initial-population-admission-foundation.md",

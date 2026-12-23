@@ -457,6 +457,24 @@ describe("T3: one person, one claim", () => {
     });
     expect(second.ok || second.error.message).toMatch(/already claimed.*u-1.*u-2/);
     expect(journalOf(dir)).toBe(held);
+    // an identifier whose claim still stands takes no second one, and the refusal says that rather than citing the register's contract
+    const reused = await owners(store).population.register({
+      ...forcePublication("reused"),
+      claim: claimOf("first", ["u-3"]),
+    });
+    expect(reused).toMatchObject({
+      ok: false,
+      error: {
+        code: "CLAIM_INCOMPATIBLE",
+        details: {
+          reason: "FORMATION_ALREADY_CLAIMED",
+          formation_id: "first",
+          unit_ids: ["u-1", "u-2"],
+        },
+      },
+    });
+    expect(reused.ok || reused.error.message).toMatch(/first already holds a claim.*u-1.*u-2/);
+    expect(journalOf(dir)).toBe(held);
     await must(muster(store, "third", ["u-3"]));
     expect(claimsOf(store)).toEqual([
       ["first", "u-1", "u-2"],
@@ -712,6 +730,7 @@ describe("T5, T8, T10: order, authority, interruption and retry", () => {
     const musterOnly = {
       ...forcePublication("late"),
       ledger_id: LEDGER_MAIN,
+      registered_by: forcePublication("company").group_id,
       formation: statementOf("company"),
     };
     await refused(dir, () => military.muster(musterOnly), "NO_COMMITMENT");
@@ -734,6 +753,33 @@ describe("T5, T8, T10: order, authority, interruption and retry", () => {
     );
     expect(claimsOf(campaign.store)).toEqual([["company", "u-1"]]);
     await must(muster(campaign.store, "next", ["u-2"]));
+  });
+
+  it("musters only the claim it names: one another act registered under the same identifier is not it", async () => {
+    const dir = tempDir();
+    const { campaign } = await closed(dir);
+    const { population, military } = owners(campaign.store);
+    const claimed = (name: string, units: string[]) =>
+      population.register({ ...forcePublication(name), claim: claimOf("company", units) });
+    const raise = (name: string) =>
+      military.muster({
+        ...forcePublication(`${name}-muster`),
+        ledger_id: LEDGER_MAIN,
+        registered_by: forcePublication(name).group_id,
+        formation: statementOf("company"),
+      });
+    await must(claimed("one", ["u-1"]));
+    await must(
+      population.release({
+        ...forcePublication("let-go"),
+        ledger_id: LEDGER_MAIN,
+        formation_id: "company",
+      }),
+    );
+    await must(claimed("two", ["u-2", "u-3"]));
+    await refused(dir, () => raise("one"), "OTHER_COMMITMENT");
+    await must(raise("two"));
+    expect(formationOf(campaign.store, "company").members).toEqual(["u-2", "u-3"]);
   });
 
   it("refuses a missing or forged ruling and a forged publisher, and writes nothing", async () => {
@@ -777,6 +823,7 @@ describe("T5, T8, T10: order, authority, interruption and retry", () => {
         owners(s).military.muster({
           ...forcePublication("m"),
           ledger_id: LEDGER_MAIN,
+          registered_by: forcePublication("c").group_id,
           formation: statementOf("company"),
         }),
       (s) =>
@@ -818,6 +865,7 @@ describe("T5, T8, T10: order, authority, interruption and retry", () => {
       await military.muster({
         ...forcePublication("m"),
         ledger_id: LEDGER_MAIN,
+        registered_by: forcePublication("c").group_id,
         formation: { ...statementOf("company"), purpose: "Another." },
       }),
     ).toMatchObject(conflict);
