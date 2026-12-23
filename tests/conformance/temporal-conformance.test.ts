@@ -145,6 +145,8 @@ describe("IA-03 owner exclusivity / no accidental subsystem (temporal kernel asp
         (n) =>
           n !== "named_actor" &&
           n !== "epistemic_access" &&
+          // (FORCE-1a registers the one IM-08 Military owner and its one formation facet: lawful, and the only ones)
+          n !== "military" &&
           n !== "kti" &&
           n !== "culture" &&
           n !== "culture_adjudication_kernel",
@@ -356,6 +358,7 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "initial-setup",
       "kti",
       "logistics",
+      "military",
       "ms-setup",
       "owners",
       "pc-capability",

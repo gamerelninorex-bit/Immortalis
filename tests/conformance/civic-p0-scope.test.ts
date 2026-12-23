@@ -1,3 +1,4 @@
+import { withoutForce1aKinds } from "../support/force-1a-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -172,14 +173,17 @@ describe("the module and kind surface", () => {
       .filter(Boolean)
       .map((path) => path.replace("packages/engine/src/", ""));
     const present = readdirSync("packages/engine/src");
-    expect(dirs(present)).toEqual(dirs(base));
+    // (the later FORCE-1a slice adds the one Military directory)
+    expect(dirs(present)).toEqual([...dirs(base), "military"].sort());
   });
 
   it("registers exactly the two sealed civic kinds, last, under their own owners", () => {
-    expect(ALL_FACT_KINDS.slice(-2).map((kind) => kind.id)).toEqual([
-      ...CIVIC_INITIAL_FACT_KIND_IDS,
-    ]);
-    const [profile, competence] = ALL_FACT_KINDS.slice(-2);
+    expect(
+      withoutForce1aKinds(ALL_FACT_KINDS)
+        .slice(-2)
+        .map((kind) => kind.id),
+    ).toEqual([...CIVIC_INITIAL_FACT_KIND_IDS]);
+    const [profile, competence] = withoutForce1aKinds(ALL_FACT_KINDS).slice(-2);
     expect([profile!.owner, profile!.facet]).toEqual(["named_actor", "actor_profile"]);
     expect([competence!.owner, competence!.facet]).toEqual(["gip", "gip_institution_identity"]);
     for (const kind of [profile!, competence!]) expect(kind.lifecycle, kind.id).toBeDefined();

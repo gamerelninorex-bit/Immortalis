@@ -1,3 +1,4 @@
+import { FORCE_1A_BASE } from "../support/force-1a-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
@@ -36,10 +37,8 @@ it("CI-1 owns exactly its declared workflow, documentation and conformance paths
     execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
       .split("\n")
       .filter(Boolean);
-  const actual = [
-    ...git("diff", "--name-status", "--no-renames", CI_1_BASE),
-    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-  ];
+  // CI-1's own change is the closed range that ends where the later FORCE-1a slice starts; tests/conformance/force-1a-scope.test.ts polices the rest live
+  const actual = git("diff", "--name-status", "--no-renames", CI_1_BASE, FORCE_1A_BASE);
   const expected = [
     ...[...CI_1_NON_TEST_PATHS, ...CI_1_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
     ...CI_1_NEW_TEST_PATHS.map((path) => `A\t${path}`),

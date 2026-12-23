@@ -1,3 +1,4 @@
+import { withoutForce1aKinds } from "../support/force-1a-scoped-deltas.ts";
 // P5 S1 (static half) — the dormant typed GIP release surface has NO writer, signer activation, endpoint, stage, provider, profile, allowlist
 // entry or owner-capability grant. STATIC source inspection only: it judges which production files name the surface and what the pure modules
 // may import and call. The integration tests judge behaviour (tests/integration/p5-s1-inert-release.test.ts).
@@ -151,7 +152,9 @@ describe("P5 S1 static boundary of the dormant release surface", () => {
     ).toEqual([[P5_S1_KIND_ID, "gip", P5_S1_KIND_ID, "ADVANCING"]]);
     expect(ALL_FACT_KINDS.filter((k) => k.id === P5_S1_KIND_ID)).toHaveLength(1);
     // last as S1 registered it: the later S2 slice appends its own one dormant kind after it (tests/security/p5-s2-static-boundary.test.ts)
-    expect(withoutCivicP0Kinds(withoutP5S2Kind(ALL_FACT_KINDS)).at(-1)?.id).toBe(P5_S1_KIND_ID);
+    expect(
+      withoutForce1aKinds(withoutCivicP0Kinds(withoutP5S2Kind(ALL_FACT_KINDS))).at(-1)?.id,
+    ).toBe(P5_S1_KIND_ID);
     expect(GIP_WORKSHOP_PICKUP_RELEASE_FACT_KINDS[0]!.rule).toBe(GIP_WORKSHOP_PICKUP_RELEASE_RULE);
     // none of the other GIP kinds moved into, or out of, the new facet
     expect(

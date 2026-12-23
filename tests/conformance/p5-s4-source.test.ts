@@ -1,5 +1,10 @@
 import {
-  E_O1A_CATALOGUE,
+  FORCE_1A_CATALOGUE,
+  FORCE_1A_MANIFEST,
+  FORCE_1A_SOURCE_PATHS,
+  FORCE_1A_TEST_PATHS,
+} from "../support/force-1a-scoped-deltas.ts";
+import {
   E_O1A_MANIFEST,
   E_O1A_SOURCE_PATHS,
   E_O1A_TEST_PATHS,
@@ -255,6 +260,7 @@ describe("P5 S4 scoped source custody", () => {
           ...S1_B_SOURCE_PATHS,
           ...S1_C_SOURCE_PATHS,
           ...E_O1A_SOURCE_PATHS,
+          ...FORCE_1A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -291,6 +297,7 @@ describe("P5 S4 scoped source custody", () => {
           ...S1_B_TEST_PATHS,
           ...S1_C_TEST_PATHS,
           ...E_O1A_TEST_PATHS,
+          ...FORCE_1A_TEST_PATHS,
           ...CI_1_TEST_PATHS,
         ]),
       ].sort(),
@@ -380,11 +387,12 @@ describe("P5 S4 scoped source custody", () => {
         S1_B_MANIFEST,
         S1_C_MANIFEST,
         E_O1A_MANIFEST,
+        FORCE_1A_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S4_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S4_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
   });
 });
 

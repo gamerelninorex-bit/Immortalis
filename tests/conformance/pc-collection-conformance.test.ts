@@ -373,6 +373,7 @@ describe("IA-03 owner exclusivity: eight kinds (six C1 + two D-1), two new facet
         "gip",
         "kti",
         "logistics",
+        "military",
         "named_actor",
         "pc_existence",
         "population",
@@ -393,6 +394,8 @@ describe("IA-03 owner exclusivity: eight kinds (six C1 + two D-1), two new facet
       "standing_instruction_ledger",
     ]);
     expect([...CANONICAL_OWNER_REGISTRY.get("population")!].sort()).toEqual([
+      // (FORCE-1a's register of explicit commitments)
+      "population_commitment",
       "population_pc_occupancy",
       "population_state",
       "population_workforce_scope",
