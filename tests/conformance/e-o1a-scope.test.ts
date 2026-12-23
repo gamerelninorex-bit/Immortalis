@@ -8,6 +8,7 @@ import {
   GM_WAIT_CATALOGUE_RETAINED_SHA256,
 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { S1_C_CATALOGUE, S1_C_MANIFEST } from "../support/s1-c-scoped-deltas.ts";
+import { CI_1_BASE } from "../support/ci-1-scoped-deltas.ts";
 import {
   E_O1A_BASE,
   E_O1A_CATALOGUE,
@@ -25,10 +26,7 @@ const git = (...args: string[]) =>
     .filter(Boolean);
 
 it("E-O1a owns only its declared successor paths and stays inside the production budget", () => {
-  const paths = [
-    ...git("diff", "--name-status", "--no-renames", E_O1A_BASE),
-    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-  ];
+  const paths = git("diff", "--name-status", "--no-renames", E_O1A_BASE, CI_1_BASE);
   expect(paths.sort()).toEqual(
     [
       ...[...E_O1A_CHANGED_SOURCE_PATHS, ...E_O1A_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
@@ -36,13 +34,17 @@ it("E-O1a owns only its declared successor paths and stays inside the production
     ].sort(),
   );
   expect(E_O1A_PRODUCTION_PATHS.length).toBeLessThanOrEqual(10);
-  const lines = git("diff", "--numstat", E_O1A_BASE, "--", ...E_O1A_PRODUCTION_PATHS).reduce(
-    (sum, row) => {
-      const [added, deleted] = row.split("\t");
-      return sum + Number(added) + Number(deleted);
-    },
-    0,
-  );
+  const lines = git(
+    "diff",
+    "--numstat",
+    E_O1A_BASE,
+    CI_1_BASE,
+    "--",
+    ...E_O1A_PRODUCTION_PATHS,
+  ).reduce((sum, row) => {
+    const [added, deleted] = row.split("\t");
+    return sum + Number(added) + Number(deleted);
+  }, 0);
   expect(lines).toBeLessThanOrEqual(450);
 });
 

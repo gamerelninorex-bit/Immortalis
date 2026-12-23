@@ -14,10 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
-    name: ci
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,12 +60,11 @@ jobs:
       - name: Security static/config checks
         if: ${{ !cancelled() }}
         run: pnpm run test:security
-      - name: Integration smoke
+      - name: Bounded authored-handling comparison (mechanism only)
         if: ${{ !cancelled() }}
         env:
           HANDLING_EVIDENCE_DIR: /tmp/immortalis-authored-handling-evidence
-        # Startup/phone boundary files run in referee-startup; the focused A2/H1 files ran above. Every integration file runs once.
-        run: pnpm run test:integration --exclude tests/integration/phone-referee-startup.test.ts --exclude tests/integration/phone-referee-startup-evidence.test.ts --exclude tests/integration/phone-bridge.test.ts --exclude tests/integration/chat-adapter.test.ts --exclude tests/integration/chat-initialize-diagnostic.test.ts --exclude tests/integration/zero-confirmation-opening.test.ts --exclude tests/integration/chat-collection-prep-evidence.test.ts --exclude tests/integration/chat-collection-prep-boundaries.test.ts --exclude tests/integration/chat-collection-prep.test.ts
+        run: pnpm exec vitest run tests/integration/chat-authored-handling-evidence.test.ts
       - name: Retain bounded authored-handling comparison (mechanism only)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -74,6 +72,56 @@ jobs:
           name: authored-handling-${{ github.event.pull_request.head.sha || github.sha }}
           if-no-files-found: error
           path: /tmp/immortalis-authored-handling-evidence/authored-handling.json
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Dependency / lockfile integrity
+        run: pnpm install --frozen-lockfile
+      - name: Integration group
+        run: >-
+          pnpm run test:integration --shard=${{ matrix.shard }}/4
+          --exclude tests/integration/phone-referee-startup.test.ts
+          --exclude tests/integration/phone-referee-startup-evidence.test.ts
+          --exclude tests/integration/phone-bridge.test.ts
+          --exclude tests/integration/chat-adapter.test.ts
+          --exclude tests/integration/chat-initialize-diagnostic.test.ts
+          --exclude tests/integration/zero-confirmation-opening.test.ts
+          --exclude tests/integration/chat-collection-prep-evidence.test.ts
+          --exclude tests/integration/chat-collection-prep-boundaries.test.ts
+          --exclude tests/integration/chat-collection-prep.test.ts
+          --exclude tests/integration/chat-authored-handling-evidence.test.ts
+
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [checks, integration, referee-startup]
+    if: always()
+    steps:
+      - name: Require successful test jobs
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
+          REFEREE_STARTUP_RESULT: ${{ needs.referee-startup.result }}
+        run: >-
+          test "$CHECKS_RESULT" = success &&
+          test "$INTEGRATION_RESULT" = success &&
+          test "$REFEREE_STARTUP_RESULT" = success
 
   referee-startup:
     name: Referee real-startup/restart and matched base evidence

@@ -4,6 +4,7 @@ import {
   E_O1A_SOURCE_PATHS,
   E_O1A_TEST_PATHS,
 } from "../support/e-o1a-scoped-deltas.ts";
+import { CI_1_TEST_PATHS } from "../support/ci-1-scoped-deltas.ts";
 import {
   S1_C_MANIFEST,
   S1_C_SOURCE_PATHS,
@@ -187,6 +188,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...S1_B_TEST_PATHS,
           ...S1_C_TEST_PATHS,
           ...E_O1A_TEST_PATHS,
+          ...CI_1_TEST_PATHS,
         ]),
       ].sort(),
     );
