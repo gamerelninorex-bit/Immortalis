@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export const E_O1B_BASE = "6239fdc466d95a4da760661e118fea3188e502ed";
-export const E_O1B_CATALOGUE = "7a663268c42c39830fff1944c1298ffd9676ac384392ce581ef871d1c63d8844";
+export const E_O1B_CATALOGUE = "053ade5a7cca5de1bc4099e48cf87c7d88602048abdd96ae1cc3cda40ee64613";
 /** The one segment E-O1b appends to the checkpoint verifier identity (never to the recorded history identity). */
 export const E_O1B_CHECKPOINT_SEGMENT = "+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O1B";
 export const E_O1B_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${E_O1B_CATALOGUE}.json`;

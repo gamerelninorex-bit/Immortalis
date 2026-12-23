@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  ACCESS_CLASS_ACTOR_ACCESSIBLE,
   ENDOWMENT_ITEM_ID,
   setupAcquisitionKey,
   setupEarnedPlaceKey,
@@ -249,6 +250,16 @@ describe("case 9, warm: broken pins where the campaign holds no other epistemic 
     ],
   ])("%s", async (_, message, value) => {
     await refusedByIntegrity(withRecord(lawful.group, value), message);
+  });
+
+  it("the access class: a record that lost its seal", async () => {
+    await refusedByIntegrity(
+      {
+        ...lawful.group,
+        writes: [{ ...lawful.group.writes[0]!, secrecy: ACCESS_CLASS_ACTOR_ACCESSIBLE }],
+      },
+      "a persisted setup acquisition carries the engine-sealed access class",
+    );
   });
 });
 

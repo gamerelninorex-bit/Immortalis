@@ -106,7 +106,7 @@ export function verifyEpistemicIntegrity(
       : [];
   });
   // E-O1b: judged BEFORE the early return below, or a campaign that carries only a setup fact would skip them. Final state shows
-  // identity, pins, statement and class; it cannot show the setup cut, which strict replay judges.
+  // access class, identity, pins, statement and class; it cannot show the setup cut, which strict replay judges.
   const committed = (groupId: string) => {
     const group = store.committedGroupById?.(groupId);
     const receipt = group ? store.lookupReceipt(group.intent_id) : null;
@@ -116,6 +116,8 @@ export function verifyEpistemicIntegrity(
     if (kindOf(f) === "epistemic_setup_earned_place")
       bad(f.key, "the setup recognition outcome slot is dormant: no outcome may be persisted");
     if (kindOf(f) !== "epistemic_setup_acquisition") continue;
+    if (f.secrecy !== ACCESS_CLASS_ENGINE_SEALED)
+      bad(f.key, "a persisted setup acquisition carries the engine-sealed access class");
     const record = SetupAcquisitionSchema.safeParse(f.value);
     if (
       !record.success ||
