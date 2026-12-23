@@ -9,6 +9,7 @@ import {
   PcCapabilitySchema,
   ResolutionTransactionSchema,
   SealedEngineProvenanceSchema,
+  SetupAcquisitionSchema,
   TEMPORAL_STATE_KEY,
   TemporalObjectSchema,
   TemporalStateSchema,
@@ -19,6 +20,7 @@ import {
   accessProvenanceKey,
   temporalTransactionAuthorityKey,
   temporalTransactionKey,
+  setupAcquisitionKey,
   timeAtOrBefore,
   type BroadcastExposureEvent,
   type OwnerFact,
@@ -40,6 +42,7 @@ import {
   isObservationEarnedFact,
   observationTriggerViolation,
 } from "./declaration.ts";
+import { setupEvidenceViolation } from "./setup-acquisition.ts";
 import { observationEventViolation } from "./observation.ts";
 import {
   broadcastReferenceViolation,
@@ -102,6 +105,29 @@ export function verifyEpistemicIntegrity(
       ? [{ fact: f, value: o.data }]
       : [];
   });
+  // E-O1b: judged BEFORE the early return below, or a campaign that carries only a setup fact would skip them. Final state shows
+  // identity, pins, statement and class; it cannot show the setup cut, which strict replay judges.
+  const committed = (groupId: string) => {
+    const group = store.committedGroupById?.(groupId);
+    const receipt = group ? store.lookupReceipt(group.intent_id) : null;
+    return group && receipt ? { group, receipt } : undefined;
+  };
+  for (const f of all) {
+    if (kindOf(f) === "epistemic_setup_earned_place")
+      bad(f.key, "the setup recognition outcome slot is dormant: no outcome may be persisted");
+    if (kindOf(f) !== "epistemic_setup_acquisition") continue;
+    const record = SetupAcquisitionSchema.safeParse(f.value);
+    if (
+      !record.success ||
+      f.key !== setupAcquisitionKey(record.data.pc_id) ||
+      record.data.campaign_id !== store.head().campaign_id
+    ) {
+      bad(f.key, "a setup acquisition is at the key of its character, in its own campaign");
+      continue;
+    }
+    const why = setupEvidenceViolation(record.data, (k) => byKey.get(k), committed);
+    if (why) bad(f.key, why.message);
+  }
   if (events.length + packets.length + provenances.length + objects.length === 0) return out;
 
   const revisionOf = (f: OwnerFact) => store.lookupReceipt(f.provenance.intent_id)?.revision ?? 0;

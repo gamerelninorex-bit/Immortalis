@@ -459,6 +459,22 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     exampleKey: "access/e1/provenance/p1",
   },
   {
+    id: "epistemic_setup_acquisition",
+    owner: "epistemic_access",
+    facet: "epistemic_access",
+    lifecycle: "SEALED",
+    group: "EPISTEMIC_SETUP_FACT_KINDS",
+    exampleKey: "epistemic/pc/p1/setup-acquisition",
+  },
+  {
+    id: "epistemic_setup_earned_place",
+    owner: "epistemic_access",
+    facet: "epistemic_access",
+    lifecycle: "SEALED",
+    group: "EPISTEMIC_SETUP_FACT_KINDS",
+    exampleKey: "epistemic/pc/p1/setup-earned-place",
+  },
+  {
     id: "kti_development_object",
     owner: "kti",
     facet: "kti_development",

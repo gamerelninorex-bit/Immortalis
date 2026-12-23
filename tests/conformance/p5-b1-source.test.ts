@@ -84,6 +84,12 @@ import {
   P5_B1_PREVIOUS_CATALOGUE,
   P5_B1_RETAINED_TEST_PATHS,
 } from "../support/p5-b1-scoped-deltas.ts";
+import {
+  E_O1B_CATALOGUE,
+  E_O1B_MANIFEST,
+  E_O1B_SOURCE_PATHS,
+  E_O1B_TEST_PATHS,
+} from "../support/e-o1b-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -131,6 +137,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...S1_B_SOURCE_PATHS,
           ...S1_C_SOURCE_PATHS,
           ...E_O1A_SOURCE_PATHS,
+          ...E_O1B_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -188,6 +195,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...S1_B_TEST_PATHS,
           ...S1_C_TEST_PATHS,
           ...E_O1A_TEST_PATHS,
+          ...E_O1B_TEST_PATHS,
           ...CI_1_TEST_PATHS,
         ]),
       ].sort(),
@@ -269,6 +277,8 @@ describe("P5 Package B1 scoped source custody", () => {
     expect(added("packages/contracts/src/index.ts")).toEqual([
       // ACT-1B / CIVIC-1A P0: the one additive export of the civic contracts (the later slice's declared seam)
       '+export * from "./civic-p0.ts";',
+      // E-O1b: the one additive export of the setup acquisition contract (the later slice's declared seam)
+      '+export * from "./setup-acquisition.ts";',
       // T-ACT2 A3→A2: the one additive export of the author-qualified corridor interval (the later slice's declared seam)
       '+export * from "./world-corridor-interval.ts";',
       '+export * from "./workshop-release-message.ts";',
@@ -356,10 +366,11 @@ describe("P5 Package B1 catalogue chain", () => {
         S1_B_MANIFEST,
         S1_C_MANIFEST,
         E_O1A_MANIFEST,
+        E_O1B_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1B_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

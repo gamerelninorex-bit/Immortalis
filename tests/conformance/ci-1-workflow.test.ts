@@ -9,6 +9,7 @@ import {
   CI_1_RETAINED_TEST_PATHS,
   CI_1_WORKFLOW,
 } from "../support/ci-1-scoped-deltas.ts";
+import { E_O1B_BASE } from "../support/e-o1b-scoped-deltas.ts";
 
 interface Step {
   run?: string;
@@ -36,10 +37,8 @@ it("CI-1 owns exactly its declared workflow, documentation and conformance paths
     execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
       .split("\n")
       .filter(Boolean);
-  const actual = [
-    ...git("diff", "--name-status", "--no-renames", CI_1_BASE),
-    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-  ];
+  // frozen at CI-1's successor base: E-O1b's own guard (e-o1b-scope.test.ts) polices the live tree from there
+  const actual = git("diff", "--name-status", "--no-renames", CI_1_BASE, E_O1B_BASE);
   const expected = [
     ...[...CI_1_NON_TEST_PATHS, ...CI_1_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
     ...CI_1_NEW_TEST_PATHS.map((path) => `A\t${path}`),

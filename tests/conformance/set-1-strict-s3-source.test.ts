@@ -73,6 +73,12 @@ import {
   SET_1_STRICT_S3_PACKAGE_PATHS,
   SET_1_STRICT_S3_TEST_PATHS,
 } from "../support/set-1-strict-s3-scoped-deltas.ts";
+import {
+  E_O1B_CATALOGUE,
+  E_O1B_MANIFEST,
+  E_O1B_SOURCE_PATHS,
+  E_O1B_TEST_PATHS,
+} from "../support/e-o1b-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args);
 const lines = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -123,6 +129,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...S1_B_SOURCE_PATHS,
           ...S1_C_SOURCE_PATHS,
           ...E_O1A_SOURCE_PATHS,
+          ...E_O1B_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -144,6 +151,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...S1_B_TEST_PATHS,
           ...S1_C_TEST_PATHS,
           ...E_O1A_TEST_PATHS,
+          ...E_O1B_TEST_PATHS,
           ...CI_1_TEST_PATHS,
         ]),
       ].sort(),
@@ -183,6 +191,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         S1_B_MANIFEST,
         S1_C_MANIFEST,
         E_O1A_MANIFEST,
+        E_O1B_MANIFEST,
       ].sort(),
     );
     for (const path of prior)
@@ -190,7 +199,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         true,
       );
     // SET-1 strict setup S3's catalogue stays retained and byte-exact below; the current pointer is P5 Package A's, the later slice
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1B_CATALOGUE);
     expect(createHash("sha256").update(readFileSync(SET_1_STRICT_S3_MANIFEST)).digest("hex")).toBe(
       SET_1_STRICT_S3_CATALOGUE,
     );

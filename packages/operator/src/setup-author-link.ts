@@ -111,6 +111,30 @@ export async function readSetupAuthorLinkPins(
   return ok({ reserved_id: link.reserved_id, link_hash, subject_hash });
 }
 
+/**
+ * E-O1b: the same authenticated receipt with the setup identity it was retained under, for a consumer that reconciles it with
+ * the journaled Input. A separate reader: the pins above are sealed whole into the keep, so they stay exactly as they are.
+ */
+export async function readSetupAuthorLinkEvidence(
+  ctx: Parameters<typeof readSetupAuthorLinkPins>[0],
+): Promise<Result<SetupAuthorLinkPins & { setup_id: string; proof_hash: string }, LinkReadError>> {
+  // every check of the retained receipt (directory, ownership, seal, shape, campaign, world, character) is the reader above
+  const pins = await readSetupAuthorLinkPins(ctx);
+  if (!pins.ok) return pins;
+  const store = new ProtectedStore({
+    dir: join(defaultOperatorDir(ctx.campaignDir), "setup-author-links"),
+    format: "immortalis-setup-author-link-store",
+    macKey: ctx.macKey,
+    fs: ctx.fs ?? nodeFs,
+  });
+  const retained = await store.get(canonicalJson([ctx.campaignId, ctx.pcId]));
+  if (!retained.ok) return retained;
+  const receipt = ReceiptSchema.safeParse(retained.value);
+  if (!receipt.success) return fail("RECEIPT_MALFORMED", "the retained author link is malformed");
+  const { setup_id, proof_hash } = receipt.data;
+  return ok({ ...pins.value, setup_id, proof_hash });
+}
+
 // Read file content once. Check its identity and change times around the read and the console wait.
 function fileStamp(path: string): string | null {
   try {

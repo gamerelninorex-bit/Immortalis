@@ -21,6 +21,7 @@ import {
   GM_WAIT_CATALOGUE_CURRENT_SHA256,
   GM_WAIT_CATALOGUE_RETAINED_SHA256,
 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { E_O1B_CATALOGUE } from "../support/e-o1b-scoped-deltas.ts";
 
 /**
  * T-ACT2 A3→A2 V1 scope guard. The construction is one bounded integrated change: the original-custody movement (A3), the derived-boundary
@@ -152,7 +153,7 @@ describe("T-ACT2 A3→A2 scope: the generated catalogue is rotated once and ever
     expect(
       blob(S1_B_BASE, "packages/engine/src/gm-wait-catalogue-current.ts").toString(),
     ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${T_ACT2_A3_A2_CATALOGUE}"`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1B_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A3_A2_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A3_A2_CATALOGUE);
     expect(

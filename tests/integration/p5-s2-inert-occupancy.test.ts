@@ -93,6 +93,7 @@ import {
   noncanonicalClosedUnstarted,
   noncanonicalOpen,
 } from "../support/p5-s2-occupancy-fixture.ts";
+import { E_O1B_CATALOGUE } from "../support/e-o1b-scoped-deltas.ts";
 
 const REFUSAL = "dormant workshop pickup occupancy surface";
 const FACET = FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY;
@@ -847,7 +848,7 @@ describe("S2 catalogue rotation: histories recorded under every previous catalog
   it("keeps S2's catalogue and every predecessor while later rotations advance the current pointer (SET-1's, then S3's, then S4's, then S5's, then S6's, then SET-1 strict setup S2's)", () => {
     expect(P5_S2_PREVIOUS_CATALOGUE).not.toBe(P5_S2_CATALOGUE);
     // S2's and SET-1 strict setup S1's catalogues are retained and byte-identical; the latest slice's rotation (SET-1 strict setup S2's) is the current one
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1B_CATALOGUE);
     expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
       `${T_ACT2_A1_CATALOGUE}.json`,
     );

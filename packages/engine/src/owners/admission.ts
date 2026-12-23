@@ -150,6 +150,7 @@ import {
 import { diplomacyGroupCheck } from "../diplomacy/admission.ts";
 import { economyGroupCheck } from "../economy/admission.ts";
 import { epistemicGroupCheck } from "../epistemic/admission.ts";
+import { setupSlotViolation } from "../epistemic/setup-acquisition.ts";
 import { gipGroupCheck } from "../gip/admission.ts";
 import { cultureGroupCheck } from "../culture/admission.ts";
 import { cultureAdjudicationGroupCheck } from "../culture-adjudication/admission.ts";
@@ -761,6 +762,13 @@ function developmentCheck(
  */
 export const T_ACT2_V1_CHECKPOINT_SEGMENT = "+T-ACT2-A3-D1-A2-B1-HISTORY-V1";
 
+/**
+ * E-O1b: the identity segment of the setup-slot historical rule, appended to the CHECKPOINT verifier identity only. A checkpoint
+ * earned without the rule is never trusted by a build that has it, so its first open replays the journal strictly. A draft
+ * literal: the activation that completes the owner history does not reuse it.
+ */
+export const E_O1B_CHECKPOINT_SEGMENT = "+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O1B";
+
 /** The citations only the ACT-2 V1 original-journey and authored-interval publications carry. */
 const ACT2_V1_RULES = [WORLD_CORRIDOR_INTERVAL_RULE, PC_MOVEMENT_ORIGINAL_RULE, LOGISTICS_B1_RULE];
 
@@ -988,6 +996,9 @@ function buildCanonicalAdmission(
     // R-5: the prospective intrinsic clarification (a further facet of the one PC owner), re-derived.
     if (group.owner === OWNER_PC_EXISTENCE && group.facet === FACET_PC_INTRINSIC_CLARIFICATION)
       return pcCollectionGroupCheck(group, state);
+    // E-O1b: the two setup slots, selected by written key, ahead of the access event and packet formation routes
+    const setup = setupSlotViolation(group, state, history);
+    if (setup !== undefined) return setup;
     // IM-10 Epistemic Access groups: an access event and a packet formation (packet + sealed provenance) are each re-derived.
     if (group.owner === OWNER_EPISTEMIC_ACCESS) return epistemicGroupCheck(group, state);
     // IM-09 KTI groups: a development object, a transfer basis and a Transfer Package result close are each re-derived.
@@ -1068,6 +1079,7 @@ function buildCanonicalAdmission(
       PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
       // ACT-2 A3/D1/A2/B1: the V1 historical verifier (checkpoint identity only; the recorded history identity is unchanged)
       T_ACT2_V1_CHECKPOINT_SEGMENT +
+      E_O1B_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +
@@ -1107,6 +1119,8 @@ function buildCanonicalAdmission(
       const judged = judgedFor(group, state);
       const judgedAdmission = judged.view;
       return (
+        // E-O1b: the setup cut and its pins, at the actual prestate (replay reruns no registry, schema or lifecycle check)
+        setupSlotViolation(group, state, history) ??
         msFenceCheck(group, state) ??
         // ACT-2 V1: the authored-interval pair, the movement basis/citation/evidence and the D1 observation refusal, at the actual prestate
         act2V1HistoricalCheck(group, state) ??
@@ -1842,6 +1856,9 @@ export function identityMismatch(
         (v["event"] as { fact_key: string }).fact_key === `access/${ids[0]}/event`
         ? null
         : "event and recipient identity does not match the key";
+    case "epistemic_setup_acquisition":
+    case "epistemic_setup_earned_place":
+      return v["pc_id"] === ids[0] ? null : "PC identity does not match the key";
     case "gip_institution_identity":
       return v["institution_id"] === ids[0] ? null : "institution_id does not match the key";
     case "gip_office_authority_locus":

@@ -693,3 +693,29 @@ export const BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1: readonly SunsetPolicyRow[] = [
   ...BOOTSTRAP_SUNSET_POLICY_CLOCK_ORIGIN_V1,
   ...GM_WAIT_CUSTODY_SUNSET_POLICY_DELTA,
 ];
+
+/**
+ * Additive delta under E-O1b: the sealed setup acquisition and the dormant outcome slot are Epistemic-owned belief bookkeeping
+ * about the Player Character alone. Neither asserts a non-PC presence, solitude, workforce or rights premise, and without a row
+ * their presence would withhold every later qualification. The existing rows are untouched.
+ */
+export const SETUP_ACQUISITION_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = [
+  {
+    kind: "epistemic_setup_acquisition",
+    policy: "OWNER_CHECKS_ONLY",
+    effect:
+      "No direct new non-PC presence/rights assertion from this kind alone. All existing owner, standing, scope, foreign-engagement, conservation, timing and due-event checks remain effective; actual adverse outcomes still withhold.",
+  },
+  {
+    kind: "epistemic_setup_earned_place",
+    policy: "OWNER_CHECKS_ONLY",
+    effect:
+      "No direct new non-PC presence/rights assertion from this kind alone. All existing owner, standing, scope, foreign-engagement, conservation, timing and due-event checks remain effective; actual adverse outcomes still withhold.",
+  },
+];
+
+/** The GM-wait table (125 rows) and the 2 E-O1b rows. */
+export const BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1,
+  ...SETUP_ACQUISITION_SUNSET_POLICY_DELTA,
+];

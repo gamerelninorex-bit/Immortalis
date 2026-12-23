@@ -36,6 +36,8 @@ import {
   PLAYER_CHARACTER_BINDING_KEY,
   PlayerCharacterBindingSchema,
   PublicationSchema,
+  ENDOWMENT_ITEM_ID,
+  RefereeDecisionRecordSchema,
   WorldCorridorSchema,
   WorldCorridorIntervalSchema,
   WorldLocusSchema,
@@ -50,6 +52,7 @@ import {
   fail,
   ok,
   pcExistenceContractKey,
+  setupAcquisitionKey,
   pcMovementCommitmentKey,
   pcMovementRequestKey,
   worldActorCouplingKey,
@@ -81,6 +84,7 @@ import { canonicalAdmission } from "../owners/admission.ts";
 import { msCanonicalAdmission } from "../owners/admission.ts";
 import type { InitialSetupPolicy } from "../initial-setup/admission.ts";
 import { verifyMsIntegrity } from "../ms-setup/integrity.ts";
+import { candidateDigest } from "../referee/derive.ts";
 import { withCheckpointHistoryReadCache } from "../persistence/checkpoint-package.ts";
 import { ReadVerification } from "./read-verification.ts";
 import {
@@ -90,6 +94,7 @@ import {
 } from "../owners/extension.ts";
 import {
   CANONICAL_OWNER_REGISTRY,
+  EPISTEMIC_SETUP_RULE,
   PC_LEDGER_BINDING_RULE,
   PC_LEDGER_RULE,
   WORLD_PC_LOCUS_ORIGINAL_ACTIVATION_RULE,
@@ -926,6 +931,59 @@ export class CanonicalCampaign {
         target.data.physical_qualified_by,
       ],
       WORLD_PC_LOCUS_ORIGINAL_ACTIVATION_RULE,
+    );
+  }
+
+  /**
+   * E-O1b: records, once, the optional statement a strict setup retained as origin memory, as an engine-sealed belief record at
+   * the setup cut. The caller names the character and the retained reservation; every other value is read from committed facts,
+   * and admission judges the whole group again. It makes no head check of its own: an exact retry is the commit core's replay.
+   */
+  recordSetupAcquisition(
+    input: Publication & { pc_id: string; reserved_id: string; link_hash: string },
+  ): Promise<Result<CommitOutcome, CanonicalCommitCode>> {
+    const { group_id, intent_id, cause, basis, secrecy, pc_id, reserved_id, link_hash } = input;
+    const refuse = (message: string) =>
+      Promise.resolve(fail("PREREQUISITE_MISSING" as const, message));
+    const custodyKey = worldPcLocusCustodyKey(pc_id);
+    const custody = this.store.getFact(custodyKey);
+    const receipt = custody && this.store.lookupReceipt(custody.provenance.intent_id);
+    if (!custody || !receipt) return refuse("no physical-locus custody of this character is held");
+    const contractKey = pcExistenceContractKey(pc_id);
+    const contract = this.store.getFact(contractKey);
+    const release = contract && this.store.committedGroup(contract.provenance.intent_id);
+    const referee = release?.reads.find((r) => r.key.startsWith("referee/"));
+    const decision = referee && this.store.getFact(referee.key);
+    const classified = RefereeDecisionRecordSchema.safeParse(decision?.value);
+    if (!referee || !classified.success)
+      return refuse("the release of this character cites no referee classification");
+    const candidate = classified.data.input.candidate ?? [];
+    const endowment = candidate.find((i) => i.item_id === ENDOWMENT_ITEM_ID);
+    if (!endowment) return refuse("the cited classification holds no endowment statement");
+    const place = custody.value as unknown as PcPhysicalLocusCustody;
+    return this.#publish(
+      { group_id, intent_id, cause, basis, secrecy },
+      "epistemic_setup_acquisition",
+      setupAcquisitionKey(pc_id),
+      {
+        campaign_id: this.store.head().campaign_id,
+        world_id: place.stationary_locus.world.entity_id,
+        pc_id,
+        reserved_id,
+        link_hash,
+        item_id: ENDOWMENT_ITEM_ID,
+        statement: endowment.text,
+        classification: "ORIGIN_MEMORY",
+        referee: { fact_key: referee.key, version: referee.version },
+        candidate_digest: candidateDigest(candidate),
+        custody: {
+          group_id: receipt.group_id,
+          revision: receipt.revision,
+          group_sha256: receipt.group_sha256,
+        },
+      },
+      [custodyKey, contractKey, referee.key],
+      EPISTEMIC_SETUP_RULE,
     );
   }
 

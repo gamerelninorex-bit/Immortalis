@@ -105,6 +105,8 @@ import {
   FACET_REFEREE_PROVENANCE,
   OWNER_REFEREE_KERNEL,
   RefereeDecisionRecordSchema,
+  SetupAcquisitionSchema,
+  SetupEarnedPlaceSchema,
   CollectionExecutionObservationSchema,
   FACET_ADJUDICATION_PROVENANCE,
   OWNER_CULTURE_ADJUDICATION_KERNEL,
@@ -511,6 +513,10 @@ export const EPISTEMIC_ACCESS_FACT_KIND_IDS = [
   "epistemic_accessible_packet",
   "epistemic_sealed_provenance",
 ] as const;
+export const EPISTEMIC_SETUP_FACT_KIND_IDS = [
+  "epistemic_setup_acquisition",
+  "epistemic_setup_earned_place",
+] as const;
 export const KTI_FACT_KIND_IDS = [
   "kti_development_object",
   "kti_transfer_basis",
@@ -576,6 +582,7 @@ export type FactKindId =
   | (typeof KTI_FACT_KIND_IDS)[number]
   | (typeof CULTURE_FACT_KIND_IDS)[number]
   | (typeof EPISTEMIC_ACCESS_FACT_KIND_IDS)[number]
+  | (typeof EPISTEMIC_SETUP_FACT_KIND_IDS)[number]
   | (typeof NAMED_ACTOR_FACT_KIND_IDS)[number]
   | (typeof PC_CAPABILITY_FACT_KIND_IDS)[number]
   | (typeof PC_MOVEMENT_FACT_KIND_IDS)[number]
@@ -4533,6 +4540,42 @@ export const CIVIC_INITIAL_FACT_KINDS: readonly FactKind[] = [
   },
 ];
 
+/**
+ * E-O1b: the setup acquisition and the dormant setup recognition outcome. DESIGN lineage, not a spec-lock pin, and no spec-lock
+ * edit: E v4 (Earned Place Record) §4 names the two Epistemic key spaces, and E was approved at design level only.
+ */
+export const EPISTEMIC_SETUP_RULE: SourceRef = {
+  artifact: "https://app.notion.com/p/43a20af901e08170be3bcb6e9af3f2c2",
+  native_pin: "2026-12-18T04:11:18.157Z",
+  clause:
+    "E v4 §4 E1/E4.1 record count: epistemic/pc/{pc}/setup-acquisition (the immutable accepted Starting Endowment statement, its assertion classification, the authored link input reference and the accepted source receipt and identity; distinct from recognition, not an Access Event) and epistemic/pc/{pc}/setup-earned-place (one immutable recognition-outcome slot); each create-only, one slot per PC",
+  authority_lineage: [
+    "Sovereign design-level approval of E (Earned Place Record v4) @2026-12-18T05:11:33.421Z (https://app.notion.com/p/43a20af901e081d6b2c6d9cc01fdaf37): design lineage only, not a spec-lock pin",
+    "E-O1b brief v3 @2026-12-23T10:53:38.876Z (https://app.notion.com/p/43f20af901e081c2b0bae9958abf6d59) and construction order #223: construction source only",
+    RUNTIME_TRANSLATION_LINEAGE,
+  ],
+  effective_basis: "ratified-design-brief-not-spec-locked",
+  supersedes: null,
+};
+
+/** E-O1b T1: one create-only acquisition slot, and an outcome slot that is registered but has no writer until E-O2. */
+export const EPISTEMIC_SETUP_FACT_KINDS: readonly FactKind[] = (
+  [
+    ["epistemic_setup_acquisition", "setup-acquisition", SetupAcquisitionSchema],
+    ["epistemic_setup_earned_place", "setup-earned-place", SetupEarnedPlaceSchema],
+  ] as const
+).map(([id, slot, valueSchema]) => ({
+  id,
+  owner: OWNER_EPISTEMIC_ACCESS,
+  facet: FACET_EPISTEMIC_ACCESS,
+  im: "IM-10",
+  rc: ["RC-02"],
+  lifecycle: "SEALED",
+  keyPattern: new RegExp(`^epistemic/pc/${ID}/${slot}$`),
+  valueSchema,
+  rule: EPISTEMIC_SETUP_RULE,
+}));
+
 export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...withLedgerBindingRule(FACT_KINDS),
   ...TEMPORAL_FACT_KINDS_WITH_GM_WAIT_OPENING,
@@ -4554,6 +4597,8 @@ export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...PC_CAPABILITY_FACT_KINDS,
   ...PC_MOVEMENT_FACT_KINDS,
   ...EPISTEMIC_ACCESS_FACT_KINDS,
+  // E-O1b: immediately after the Epistemic access kinds (the P5 static boundary owns the tail)
+  ...EPISTEMIC_SETUP_FACT_KINDS,
   ...KTI_FACT_KINDS,
   ...CULTURE_FACT_KINDS,
   ...GIP_FACT_KINDS,

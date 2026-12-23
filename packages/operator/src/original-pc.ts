@@ -1,6 +1,7 @@
 import type { LedgerVersion } from "./ledger.ts";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import {
+  ACCESS_CLASS_ENGINE_SEALED,
   ENDOWMENT_ITEM_ID,
   EntityId,
   ExistenceContractSchema,
@@ -429,12 +430,20 @@ export const bindingIdOf = (
     statement,
   });
 
-export const publicationOf = (stage: "release" | "bind" | "locus", id: string): Publication => ({
+/** E-O1b: one acquisition per character. The identity holds no content, so other content under it conflicts. */
+export const acquisitionIdOf = (secret: string, campaignId: string, pcId: string): string =>
+  keyed(secret, { stage: "acquisition", campaign_id: campaignId, pc_id: pcId });
+
+export const publicationOf = (
+  stage: "release" | "bind" | "locus" | "acquisition",
+  id: string,
+): Publication => ({
   group_id: `operator-pc:${id}:${stage}`,
   intent_id: `operator-pc-intent:${id}:${stage}`,
   cause: `operator-pc-cause:${id}`,
   basis: OPERATOR_PUBLICATION_BASIS,
-  secrecy: OPERATOR_PUBLICATION_SECRECY,
+  // the acquisition is an engine-side record: it never carries the console operator's class
+  secrecy: stage === "acquisition" ? ACCESS_CLASS_ENGINE_SEALED : OPERATOR_PUBLICATION_SECRECY,
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------

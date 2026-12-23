@@ -1,0 +1,164 @@
+/**
+ * E-O1b scope guard. Case 13 (the successor sunset table as literals; the V1 segment and the recorded history identity unmoved),
+ * the slice's exact path list and production budget, and catalogue custody. The path list is judged against the live tree from
+ * E-O1b's base; a later slice freezes it at its own base.
+ */
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import {
+  ALL_FACT_KINDS,
+  policyCoverageViolations,
+  sha256Canonical,
+  sunsetPolicyOf,
+} from "@immortalis/engine";
+import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
+import {
+  GM_WAIT_CATALOGUE_CURRENT_SHA256,
+  GM_WAIT_CATALOGUE_RETAINED_SHA256,
+} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import {
+  BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1,
+  BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1,
+} from "../../packages/engine/src/initial-setup/sunset-policy.ts";
+import {
+  canonicalAdmission,
+  E_O1B_CHECKPOINT_SEGMENT,
+  T_ACT2_V1_CHECKPOINT_SEGMENT,
+} from "../../packages/engine/src/owners/admission.ts";
+import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
+import { E_O1A_CATALOGUE, E_O1A_MANIFEST } from "../support/e-o1a-scoped-deltas.ts";
+import {
+  E_O1B_BASE,
+  E_O1B_CATALOGUE,
+  E_O1B_MANIFEST,
+  E_O1B_NEW_PRODUCTION_PATHS,
+  E_O1B_PRODUCTION_PATHS,
+  E_O1B_SOURCE_PATHS,
+  E_O1B_TEST_PATHS,
+  E_O1B_CHANGED_SOURCE_PATHS,
+  E_O1B_NEW_SOURCE_PATHS,
+  E_O1B_RETAINED_TEST_PATHS,
+  E_O1B_NEW_TEST_PATHS,
+} from "../support/e-o1b-scoped-deltas.ts";
+
+const git = (...args: string[]) =>
+  execFileSync("git", ["-c", "core.fileMode=false", ...args], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  })
+    .split("\n")
+    .filter(Boolean);
+const sha256 = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
+
+const EFFECT =
+  "No direct new non-PC presence/rights assertion from this kind alone. All existing owner, standing, scope, foreign-engagement, conservation, timing and due-event checks remain effective; actual adverse outcomes still withhold.";
+const ROWS = [
+  { kind: "epistemic_setup_acquisition", policy: "OWNER_CHECKS_ONLY", effect: EFFECT },
+  { kind: "epistemic_setup_earned_place", policy: "OWNER_CHECKS_ONLY", effect: EFFECT },
+];
+
+it("case 13: the successor table is the reviewed GM-wait rows plus exactly these two, and it covers today's kinds", () => {
+  expect(BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1).toHaveLength(125);
+  expect(sha256Canonical(BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1)).toBe(
+    "def52874ce8c7a7f44a02d6b18b3177e6f16d797a86dc335ba8ca0492bf67c0c",
+  );
+  expect(BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1).toEqual([
+    ...BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1,
+    ...ROWS,
+  ]);
+  // the guard answers from the successor table
+  for (const row of ROWS) expect(sunsetPolicyOf(row.kind)).toEqual(row);
+  const covered = [
+    ...preDevelopmentKinds(ALL_FACT_KINDS).map((k) => k.id),
+    ...ROWS.map((r) => r.kind),
+  ];
+  for (const row of ROWS) expect(ALL_FACT_KINDS.map((k) => k.id)).toContain(row.kind);
+  expect(
+    policyCoverageViolations(
+      BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1,
+      covered,
+      Object.fromEntries(
+        BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1.map((r) => [r.kind, r.policy]),
+      ),
+    ),
+  ).toEqual([]);
+});
+
+it("case 13: the checkpoint identity gains exactly one segment; the V1 segment and the recorded history identity do not move", () => {
+  expect(E_O1B_CHECKPOINT_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O1B");
+  expect(T_ACT2_V1_CHECKPOINT_SEGMENT).toBe("+T-ACT2-A3-D1-A2-B1-HISTORY-V1");
+  const checkpoint = canonicalAdmission.checkpointVerifierId!;
+  const parts = checkpoint.split(E_O1B_CHECKPOINT_SEGMENT);
+  expect(parts).toHaveLength(2);
+  expect(parts[0]!.endsWith(T_ACT2_V1_CHECKPOINT_SEGMENT)).toBe(true);
+  // both literals were computed from the base commit's own admission
+  expect(sha256(parts.join(""))).toBe(
+    "6f37f63ece55f8abbaed5578232eea1d41d1eeccce5ce26f196ebc21cf8b0ebd",
+  );
+  expect(sha256(canonicalAdmission.historyVerificationId!)).toBe(
+    "84d575cd48bccea66a59c75daead875194dfa5b59623ccfdc5702fd558270c91",
+  );
+});
+
+it("E-O1b owns exactly its declared paths and stays inside the production budget", () => {
+  const actual = [
+    ...git("diff", "--name-status", "--no-renames", E_O1B_BASE),
+    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
+  ];
+  expect(actual.sort()).toEqual(
+    [
+      ...[...E_O1B_CHANGED_SOURCE_PATHS, ...E_O1B_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
+      ...[...E_O1B_NEW_SOURCE_PATHS, ...E_O1B_NEW_TEST_PATHS].map((path) => `A\t${path}`),
+    ].sort(),
+  );
+  expect(E_O1B_SOURCE_PATHS.length + E_O1B_TEST_PATHS.length).toBe(actual.length);
+  expect(E_O1B_TEST_PATHS.length).toBeLessThanOrEqual(70);
+
+  const untracked = new Set(git("ls-files", "--others", "--exclude-standard"));
+  const counted = git("diff", "--numstat", E_O1B_BASE, "--", ...E_O1B_PRODUCTION_PATHS).reduce(
+    (sum, row) => {
+      const [added, deleted] = row.split("\t");
+      return sum + Number(added) + Number(deleted);
+    },
+    E_O1B_NEW_PRODUCTION_PATHS.filter((path) => untracked.has(path)).reduce(
+      (sum, path) => sum + readFileSync(path, "utf8").split("\n").length - 1,
+      0,
+    ),
+  );
+  expect(counted).toBeGreaterThan(0);
+  expect(counted).toBeLessThanOrEqual(700);
+});
+
+it("E-O1b retains every earlier manifest and adds one, which differs only by its two kinds and its own sources", () => {
+  const directory = "packages/engine/gm-wait-catalogue/manifests";
+  expect(git("diff", "--name-only", "--diff-filter=DMRT", E_O1B_BASE, "--", directory)).toEqual([]);
+  const before = git("ls-tree", "-r", "--name-only", E_O1B_BASE, "--", directory);
+  expect(before).toContain(E_O1A_MANIFEST);
+  expect(
+    git("ls-files", "--cached", "--others", "--exclude-standard", "--", directory).sort(),
+  ).toEqual([...before, E_O1B_MANIFEST].sort());
+  const bytes = readFileSync(E_O1B_MANIFEST);
+  expect(sha256(bytes)).toBe(E_O1B_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1B_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
+    expect.arrayContaining([E_O1A_CATALOGUE, E_O1B_CATALOGUE]),
+  );
+
+  const parse = (path: string) =>
+    GmWaitCatalogueManifestV2Schema.parse(JSON.parse(readFileSync(path, "utf8")));
+  const old = parse(E_O1A_MANIFEST);
+  const next = parse(E_O1B_MANIFEST);
+  const added = next.kinds.filter((k) => !old.kinds.some((o) => o.id === k.id));
+  expect(added.map((k) => k.id).sort()).toEqual(ROWS.map((r) => r.kind));
+  expect(next.kinds.filter((k) => !added.includes(k))).toEqual(old.kinds);
+  const fingerprints = new Map(old.policy.source_policy.files.map((f) => [f.path, f.sha256]));
+  const moved = next.policy.source_policy.files.filter(
+    (f) => fingerprints.get(f.path) !== f.sha256,
+  );
+  expect(moved.length).toBeGreaterThan(0);
+  for (const { path } of moved) expect(E_O1B_PRODUCTION_PATHS, path).toContain(path);
+  for (const { path } of old.policy.source_policy.files)
+    expect(next.policy.source_policy.files.map((f) => f.path)).toContain(path);
+});

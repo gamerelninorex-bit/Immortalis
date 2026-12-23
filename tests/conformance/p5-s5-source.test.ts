@@ -111,6 +111,12 @@ import {
   oneWriteGroup,
   viewOf,
 } from "../support/p5-s4-roster-fixture.ts";
+import {
+  E_O1B_CATALOGUE,
+  E_O1B_MANIFEST,
+  E_O1B_SOURCE_PATHS,
+  E_O1B_TEST_PATHS,
+} from "../support/e-o1b-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const source = () => readFileSync(join(ROOT, P5_S5_MODULE_PATH), "utf8");
@@ -271,6 +277,7 @@ describe("P5 S5 scoped source custody", () => {
           ...S1_B_SOURCE_PATHS,
           ...S1_C_SOURCE_PATHS,
           ...E_O1A_SOURCE_PATHS,
+          ...E_O1B_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -305,6 +312,7 @@ describe("P5 S5 scoped source custody", () => {
           ...S1_B_TEST_PATHS,
           ...S1_C_TEST_PATHS,
           ...E_O1A_TEST_PATHS,
+          ...E_O1B_TEST_PATHS,
           ...CI_1_TEST_PATHS,
         ]),
       ].sort(),
@@ -395,11 +403,12 @@ describe("P5 S5 scoped source custody", () => {
         S1_B_MANIFEST,
         S1_C_MANIFEST,
         E_O1A_MANIFEST,
+        E_O1B_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S5_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S5_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1B_CATALOGUE);
   });
 });
 

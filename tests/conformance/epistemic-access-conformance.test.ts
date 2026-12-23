@@ -501,6 +501,8 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "integrity.ts",
       "observation.ts",
       "provider.ts",
+      // E-O1b: the sealed setup acquisition rule
+      "setup-acquisition.ts",
     ]);
     expect(
       readdirSync("packages/engine/src")
