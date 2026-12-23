@@ -277,17 +277,26 @@ export function populationCommitmentGroupCheck(
 const REGISTER_KEY_LEDGER = /^population\/([^/]+)\/ledger$/;
 
 /**
- * T3, the other direction: is this person claimed by any ledger's register? Used only when an occupancy is registered. The ledgers are
- * found the way the occupancy's own aggregate check already finds them; one register is then read for each.
+ * T3 and T8, the other direction: a person any ledger's register claims is neither taken into a personal occupied interval nor made a
+ * player character. Used only when one of those is written. The ledgers are found the way the occupancy's own aggregate check already
+ * finds them; one register is then read for each.
  */
-export function populationCommitmentHolds(facts: Facts, unitId: string): string | null {
+export function claimedPersonViolation(facts: Facts, unitId: string): Rejection | null {
   for (const key of facts.keys()) {
     const ledgerId = REGISTER_KEY_LEDGER.exec(key)?.[1];
     const register =
       ledgerId &&
       latest(facts, populationCommitmentKey(ledgerId), PopulationCommitmentRegisterSchema);
     const claim = register && register.value.commitments.find((c) => c.unit_ids.includes(unitId));
-    if (claim) return claim.formation_id;
+    if (claim)
+      return incompatible(
+        "PERSON_COMMITTED",
+        "a formation's commitment already claims this person",
+        {
+          unit_id: unitId,
+          formation_id: claim.formation_id,
+        },
+      );
   }
   return null;
 }
@@ -421,6 +430,21 @@ export class PopulationCommitmentAdapter {
       ].map((s) => [s.fact_key, s]),
     );
     const prior = readPopulationCommitments(store, claim.ledger_id);
+    // said here by name: the register's contract cannot hold a unit twice, and would refuse the whole value without saying whom
+    const named = new Set(unit_ids);
+    const claimed = (prior?.value.commitments ?? [])
+      .flatMap(({ formation_id, unit_ids: held }) =>
+        held.filter((u) => named.has(u)).map((unit_id) => ({ unit_id, formation_id })),
+      )
+      .sort((a, b) => (a.unit_id < b.unit_id ? -1 : 1));
+    if (claimed.length > 0)
+      return Promise.resolve(
+        fail(
+          "CLAIM_INCOMPATIBLE",
+          `already claimed: ${claimed.map((c) => `${c.unit_id} (for ${c.formation_id})`).join(", ")}`,
+          { reason: "UNIT_ALREADY_CLAIMED", claimed },
+        ),
+      );
     const clock = store.getFact(TEMPORAL_STATE_KEY)?.value as
       { canonical_time?: unknown } | undefined;
     const added = {

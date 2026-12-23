@@ -7,7 +7,6 @@ import {
   Text,
   canonicalJson,
   fail,
-  militaryFormationKey,
   ok,
   populationCommitmentKey,
   populationLedgerKey,
@@ -103,8 +102,8 @@ const MESSAGES: Record<FormationStatus, string> = {
   FORMATION_CHANGED:
     "the act is committed and an owner-verified reopen of the package reads it back; it says who acts together, under what command and for what, and nothing about how well they would do it",
   FORMATION_INCOMPLETE:
-    "the first owner's part is committed and the second's is NOT; the people named stay claimed; rerun the same command with the same file to finish it",
-  FORMATION_REFUSED: "an owner refused the act; nothing was changed",
+    "the first owner's part is committed and the second's is NOT; the people named stay claimed; rerun the same command with the same file to finish it (a muster that is refused again is let go with a DISBAND of the same identifier)",
+  FORMATION_REFUSED: "an owner refused the act; this run changed nothing",
   FORMATION_OUTCOME_UNKNOWN:
     "the outcome of a write is not known; rerun the same command with the same file (with --reclaim-stale-lock if the package lock was left behind) to reconcile it by its original identities",
   FORMATION_VERIFICATION_FAILED:
@@ -114,7 +113,7 @@ const MESSAGES: Record<FormationStatus, string> = {
   FORMATION_FILE_REFUSED:
     "the formation file is not a complete, valid act in a regular file you own that nobody else can write; nothing was changed",
   SESSION_UNAVAILABLE: "the campaign cannot be opened for the local operator",
-  DECLINED: "not confirmed; nothing was changed",
+  DECLINED: "not confirmed; this run changed nothing",
 };
 
 const result = (
@@ -160,6 +159,20 @@ interface Step {
   readonly run: () => Promise<Result<CommitOutcome, string>>;
 }
 
+/** The formation a DISBAND stands down: ACTIVE, and resting on the claim the named ledger holds for it. Any other claim is only released. */
+function standsOn(store: Store, ledgerId: string, formationId: string): boolean {
+  const r = readFormation(store, formationId);
+  return (
+    !!r?.claimed &&
+    r.formation.status === "ACTIVE" &&
+    r.formation.commitment.ledger_id === ledgerId &&
+    r.formation.commitment.formation_id === formationId
+  );
+}
+
+const committed = (store: Store, step: Step): boolean =>
+  store.committedGroup(step.publication.intent_id) !== null;
+
 /** Each owner's part of the act, in the order it must commit. */
 function stepsOf(store: Store, id: string, act: FormationAct): readonly Step[] {
   const population = new PopulationCommitmentAdapter(store);
@@ -200,13 +213,14 @@ function stepsOf(store: Store, id: string, act: FormationAct): readonly Step[] {
       ];
     case "DISBAND": {
       const { ledger_id, formation_id } = act;
+      const standDown = step("stand-down", (p) => () => military.disband({ ...p, formation_id }));
       const release = step(
         "release",
         (p) => () => population.release({ ...p, ledger_id, formation_id }),
       );
-      // people claimed for a formation that was never recorded are simply released
-      return store.getFact(militaryFormationKey(formation_id))
-        ? [step("stand-down", (p) => () => military.disband({ ...p, formation_id })), release]
+      // a claim no ACTIVE formation rests on is simply released, and a wrong ledger holds no claim: Population refuses it, nothing written
+      return committed(store, standDown) || standsOn(store, ledger_id, formation_id)
+        ? [standDown, release]
         : [release];
     }
   }
@@ -256,10 +270,22 @@ function described(store: Store, act: FormationAct): string[] {
       ];
     case "RECOMBINE":
       return [`RECOMBINE detachment ${quoted(act.formation_id)} with the formation it left`];
-    case "DISBAND":
+    case "DISBAND": {
+      const { ledger_id, formation_id } = act;
+      if (standsOn(store, ledger_id, formation_id))
+        return [
+          `DISBAND formation ${quoted(formation_id)}, then release its people's claim in ledger ${quoted(ledger_id)}`,
+        ];
+      const f = readFormation(store, formation_id)?.formation;
       return [
-        `DISBAND formation ${quoted(act.formation_id)}, then release its people's claim in ledger ${quoted(act.ledger_id)}`,
+        `RELEASE the people claimed for ${quoted(formation_id)} in ledger ${quoted(ledger_id)}; no formation is stood down`,
+        ...(f?.status === "ACTIVE"
+          ? [
+              `  formation ${quoted(formation_id)} stays ACTIVE: it rests on its claim in ledger ${quoted(f.commitment.ledger_id)} for ${quoted(f.commitment.formation_id)}`,
+            ]
+          : []),
       ];
+    }
   }
 }
 
@@ -348,7 +374,7 @@ export async function changeFormation(params: ChangeFormationParams): Promise<Fo
   return withSession(rest, async (session) => {
     const store = session.campaign.store;
     const steps = stepsOf(store, id, act);
-    const pending = steps.filter((s) => store.committedGroup(s.publication.intent_id) === null);
+    const pending = steps.filter((s) => !committed(store, s));
     if (pending.length > 0) {
       const subject = subjectOf({
         verb: "change-formation",
@@ -377,19 +403,30 @@ export async function changeFormation(params: ChangeFormationParams): Promise<Fo
       if (!confirmation || !consumeConfirmation(confirmation, "change-formation", subject))
         return result("DECLINED");
     }
-    for (const step of pending) {
+    for (const [ranNow, step] of pending.entries()) {
       const done = await step.run();
       if (!done.ok) {
         const { code, message, details } = done.error;
         const reason = (details as { reason?: string } | undefined)?.reason;
         if (UNKNOWN_OUTCOME.has(code)) session.markAmbiguous();
+        const earlier = steps.filter((s) => committed(store, s)).map((s) => s.name);
+        // a claim that is gone cannot be finished by asking again; anything else an earlier step left standing can
+        const over = earlier.length === 0 || (ranNow === 0 && reason === "NO_COMMITMENT");
         const status = UNKNOWN_OUTCOME.has(code)
           ? "FORMATION_OUTCOME_UNKNOWN"
-          : reason !== "NO_COMMITMENT" &&
-              steps.some((s) => store.committedGroup(s.publication.intent_id) !== null)
-            ? "FORMATION_INCOMPLETE"
-            : "FORMATION_REFUSED";
-        return result(status, [`${step.name}: ${message}`], reason ?? code);
+          : over
+            ? "FORMATION_REFUSED"
+            : "FORMATION_INCOMPLETE";
+        return result(
+          status,
+          [
+            `${step.name}: ${message}`,
+            ...(over && earlier.length > 0
+              ? [`committed earlier by this same file: ${earlier.join(", ")}`]
+              : []),
+          ],
+          reason ?? code,
+        );
       }
       terminal.say(`PROGRESS ${step.name} COMMITTED`);
     }
@@ -411,10 +448,7 @@ async function verified(
   if (!back.ok) return result("FORMATION_VERIFICATION_FAILED", [`reopen: ${back.error.code}`]);
   try {
     const { store } = back.value;
-    if (
-      back.value.verify().length > 0 ||
-      steps.some((s) => store.committedGroup(s.publication.intent_id) === null)
-    )
+    if (back.value.verify().length > 0 || steps.some((s) => !committed(store, s)))
       return result("FORMATION_VERIFICATION_FAILED");
     const claims =
       "ledger_id" in act

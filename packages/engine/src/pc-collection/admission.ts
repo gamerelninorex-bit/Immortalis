@@ -124,7 +124,7 @@ import {
   statesExactDuration,
 } from "./clarification.ts";
 import { pcDelegationIdOf, pcDelegationViolation } from "./delegation.ts";
-import { populationCommitmentHolds } from "../population/commitment.ts";
+import { claimedPersonViolation } from "../population/commitment.ts";
 import { pcOccupancyRecord } from "./state.ts";
 
 /**
@@ -673,14 +673,9 @@ export function occupancyOfClaimedPersonCheck(
   state: CampaignState,
 ): Rejection | null {
   const occ = PopulationPcOccupancySchema.safeParse(group.writes[0]?.value);
-  if (!occ.success || occ.data.status !== PC_OCCUPANCY_OPEN) return null;
-  const formation_id = populationCommitmentHolds(state.facts, occ.data.pc_id);
-  return formation_id === null
-    ? null
-    : reject("CLAIM_INCOMPATIBLE", "a formation's commitment already claims this person", {
-        reason: "PERSON_COMMITTED",
-        formation_id,
-      });
+  return occ.success && occ.data.status === PC_OCCUPANCY_OPEN
+    ? claimedPersonViolation(state.facts, occ.data.pc_id)
+    : null;
 }
 
 /** Population's registration (PROVISIONAL P-2) of one active PC's individual occupied interval, and its denial release. */

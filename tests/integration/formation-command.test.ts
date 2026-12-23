@@ -4,8 +4,13 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { militaryFormationKey, populationCommitmentKey } from "@immortalis/contracts";
-import { nodeFs } from "@immortalis/engine";
+import { militaryFormationKey } from "@immortalis/contracts";
+import {
+  MilitaryFormationAdapter,
+  nodeFs,
+  readFormation,
+  readPopulationCommitments,
+} from "@immortalis/engine";
 import { changeFormation, formationStatus, type FormationStatus } from "@immortalis/operator";
 import { instrumentFs } from "@immortalis/testkit";
 import {
@@ -21,7 +26,9 @@ import {
   writePopulation,
 } from "../support/initial-population.ts";
 import { runShipped, type LocalityDirs } from "../support/locality.ts";
+import { forcePublication } from "../support/military.ts";
 import { scriptedTerminal, type Reply } from "../support/operator.ts";
+import { must } from "../support/temporal.ts";
 import { tempDir } from "../support/tmp.ts";
 
 const formation = (formation_id: string) => ({
@@ -61,8 +68,8 @@ beforeAll(async () => {
   expect((await runShipped(to, ["confirm"])).code).toBe(0);
 }, 120_000);
 
-const fresh = (): LocalityDirs => {
-  const root = dirname(template.campaignDir);
+const fresh = (from = template): LocalityDirs => {
+  const root = dirname(from.campaignDir);
   const dir = tempDir("immortalis-formation-campaign-");
   const move = (path: string) => {
     const to = join(dir, path.slice(root.length + 1));
@@ -71,9 +78,9 @@ const fresh = (): LocalityDirs => {
     return to;
   };
   return {
-    ...template,
-    campaignDir: move(template.campaignDir),
-    operatorDir: move(template.operatorDir),
+    ...from,
+    campaignDir: move(from.campaignDir),
+    operatorDir: move(from.operatorDir),
   };
 };
 const params = (dirs: LocalityDirs) => ({
@@ -104,6 +111,39 @@ const crashedHolder = (dirs: LocalityDirs) => {
   if (existsSync(lock))
     writeFileSync(lock, `${JSON.stringify({ pid, campaign_id: LOCALITY_CAMPAIGN })}\n`);
 };
+
+/** Who is claimed and what is recorded, read by a fresh open. */
+const heldIn = async (dirs: LocalityDirs, ...ids: string[]) => {
+  const c = await openOrdinary(dirs.campaignDir);
+  const claims = readPopulationCommitments(c.store, LEDGER_ID)?.value.commitments ?? [];
+  const formations = ids.map((id) => readFormation(c.store, id)?.formation);
+  await c.close();
+  return {
+    claims: Object.fromEntries(claims.map((x) => [x.formation_id, x.unit_ids])),
+    formations: formations.map((f) => f && [f.status, ...f.members]),
+  };
+};
+/** The campaign a crash leaves between the two owners of a muster: the people claimed, the formation not recorded. */
+async function claimedOnly(act: typeof MUSTER, start = () => fresh()) {
+  const id = act.formation.formation_id;
+  const whole = instrumentFs(nodeFs);
+  await change(start(), act, ["confirm"], { campaignFs: whole.fs });
+  for (let failAt = 1; failAt <= whole.count(); failAt++) {
+    const cut = start();
+    const fs = instrumentFs(nodeFs, { failAt, when: "before" }).fs;
+    await change(cut, act, ["confirm"], { campaignFs: fs });
+    crashedHolder(cut);
+    const c = await openOrdinary(cut.campaignDir).catch(() => null);
+    if (!c) continue;
+    const claimed = readPopulationCommitments(c.store, act.ledger_id)?.value.commitments.some(
+      (x) => x.formation_id === id,
+    );
+    const recorded = c.store.getFact(militaryFormationKey(id)) !== undefined;
+    await c.close();
+    if (claimed && !recorded) return cut;
+  }
+  throw new Error("no cut left the claim alone");
+}
 
 describe("the GM raises, splits, recombines, reads and disbands a company", () => {
   it("through the shipped binary, across separate processes", async () => {
@@ -193,7 +233,10 @@ describe("what is refused writes nothing", () => {
     expect((await change(dirs, MUSTER)).status).toBe("FORMATION_CHANGED");
     const held = journalOf(dirs);
     const second = { ...MUSTER, formation: formation("second"), unit_ids: ["unit-01"] };
-    expect((await change(dirs, second)).status).toBe("FORMATION_REFUSED");
+    const refused = await change(dirs, second);
+    expect([refused.status, refused.code]).toEqual(["FORMATION_REFUSED", "UNIT_ALREADY_CLAIMED"]);
+    // the refusal says why and names the person and what already claims them
+    expect(refused.details.join()).toMatch(/already claimed.*unit-01.*company/);
     // the same file again is the same act: verified, not asked, not repeated
     const again = await change(dirs, MUSTER, []);
     expect([again.status, again.terminal.asked()]).toEqual(["FORMATION_CHANGED", 0]);
@@ -239,34 +282,98 @@ describe("an interrupted act is finished or let go, never doubled or lost", () =
     }, 240_000);
 
   it("a claim no formation came to rest on can be released instead of resumed", async () => {
-    const dirs = fresh();
-    // the first owner's commit lands, the second's never begins
-    const whole = instrumentFs(nodeFs);
-    let left: LocalityDirs | undefined;
-    await change(fresh(), MUSTER, ["confirm"], { campaignFs: whole.fs });
-    for (let failAt = 1; failAt <= whole.count() && !left; failAt++) {
-      const cut = fresh();
-      const fs = instrumentFs(nodeFs, { failAt, when: "before" }).fs;
-      await change(cut, MUSTER, ["confirm"], { campaignFs: fs });
-      crashedHolder(cut);
-      const c = await openOrdinary(cut.campaignDir).catch(() => null);
-      if (!c) continue;
-      const has = (k: string) => c.store.getFact(k) !== undefined;
-      if (has(populationCommitmentKey(LEDGER_ID)) && !has(militaryFormationKey("company")))
-        left = cut;
-      await c.close();
-    }
-    expect(left).toBeDefined();
-    const released = await change(left!, DISBAND);
+    const left = await claimedOnly(MUSTER);
+    // the claim stands, so a declined rerun does not say that nothing was changed either
+    const declined = await change(left, MUSTER, ["decline"]);
+    expect(declined.status).toBe("DECLINED");
+    expect(declined.message).not.toContain("nothing was changed");
+    const released = await change(left, DISBAND);
     expect(released.status).toBe("FORMATION_CHANGED");
     expect(released.details.join("\n")).toContain("none recorded");
-    // the abandoned file is not silently half-repeated; the people can be raised under a new name
-    expect((await change(left!, MUSTER)).code).toBe("NO_COMMITMENT");
-    expect((await change(left!, { ...MUSTER, formation: formation("second") })).status).toBe(
+    // the abandoned file is not silently half-repeated, and is not told that nothing was ever changed by it
+    const stale = await change(left, MUSTER);
+    expect([stale.status, stale.code]).toEqual(["FORMATION_REFUSED", "NO_COMMITMENT"]);
+    expect(stale.message).not.toContain("nothing was changed");
+    expect(stale.details.join()).toContain("committed earlier by this same file: claim");
+    // the people can be raised under a new name
+    expect((await change(left, { ...MUSTER, formation: formation("second") })).status).toBe(
       "FORMATION_CHANGED",
     );
-    expect((await formationStatus({ ...params(dirs), formationId: "company" })).status).toBe(
+    expect((await formationStatus({ ...params(fresh()), formationId: "company" })).status).toBe(
       "FORMATION_NOT_HELD",
     );
+  }, 120_000);
+});
+
+describe("a stand-down touches only the formation that rests on the ledger's own claim", () => {
+  it("a wrong ledger is refused before any write, and the corrected file then stands the company down", async () => {
+    const dirs = fresh();
+    expect((await change(dirs, MUSTER)).status).toBe("FORMATION_CHANGED");
+    const before = journalOf(dirs);
+    const wrong = await change(dirs, { ...DISBAND, ledger_id: "ledger-typo" });
+    expect([wrong.status, wrong.code]).toEqual(["FORMATION_REFUSED", "NO_COMMITMENT"]);
+    expect(journalOf(dirs)).toBe(before);
+    // the GM was told, before confirming, that the company would not stand down and which ledger holds its claim
+    expect(wrong.terminal.said.join("\n")).toContain(`rests on its claim in ledger "${LEDGER_ID}"`);
+    const right = await change(dirs, DISBAND);
+    expect(right.status).toBe("FORMATION_CHANGED");
+    expect(await heldIn(dirs, "company")).toEqual({ claims: {}, formations: [["RETIRED"]] });
+    expect((await change(dirs, { ...MUSTER, formation: formation("second") })).status).toBe(
+      "FORMATION_CHANGED",
+    );
+  }, 60_000);
+
+  it("a company already retired by another act goes straight to the release", async () => {
+    const dirs = fresh();
+    expect((await change(dirs, MUSTER)).status).toBe("FORMATION_CHANGED");
+    // the state the reviewed defect left behind: Military stood down under one act, and Population still holds the people
+    const c = await openOrdinary(dirs.campaignDir);
+    await must(
+      new MilitaryFormationAdapter(c.store).disband({
+        ...forcePublication("down"),
+        formation_id: "company",
+      }),
+    );
+    await c.close();
+    const done = await change(dirs, DISBAND);
+    expect(done.status).toBe("FORMATION_CHANGED");
+    expect(done.terminal.said.join("\n")).toContain("in this order: release\n");
+    expect(await heldIn(dirs, "company")).toEqual({ claims: {}, formations: [["RETIRED"]] });
+  }, 60_000);
+
+  it("a detachment that took an unmustered claim's identifier is left alone, and that claim is released", async () => {
+    const lone = { ...MUSTER, formation: formation("picket"), unit_ids: ["unit-04"] };
+    const seeded = fresh();
+    expect((await change(seeded, MUSTER)).status).toBe("FORMATION_CHANGED");
+    const dirs = await claimedOnly(lone, () => fresh(seeded));
+    const picket = { from: "company", formation: formation("picket"), unit_ids: ["unit-02"] };
+    const detached = await change(dirs, { kind: "DETACH", ...picket }, ["confirm"], {
+      reclaimStaleLock: true,
+    });
+    expect(detached.status).toBe("FORMATION_CHANGED");
+    const claims = { company: ["unit-01", "unit-02", "unit-03"], picket: ["unit-04"] };
+    const formations = [
+      ["ACTIVE", "unit-01", "unit-03"],
+      ["ACTIVE", "unit-02"],
+    ];
+    expect(await heldIn(dirs, "company", "picket")).toEqual({ claims, formations });
+    // the interrupted muster can no longer finish: it says that its claim stands and how the person is let go
+    const stuck = await change(dirs, lone);
+    expect(stuck.status).toBe("FORMATION_INCOMPLETE");
+    expect(stuck.message).toContain("DISBAND");
+    const released = await change(dirs, { ...DISBAND, formation_id: "picket" });
+    expect(released.status).toBe("FORMATION_CHANGED");
+    expect(await heldIn(dirs, "company", "picket")).toEqual({
+      claims: { company: claims.company },
+      formations,
+    });
+    // the detachment has no claim of its own: asking again changes nothing, and its company still recombines and stands down
+    const again = { ...DISBAND, formation_id: "picket", ledger_id: LEDGER_ID };
+    expect((await change(dirs, again, [])).status).toBe("FORMATION_CHANGED");
+    expect((await change(dirs, { kind: "RECOMBINE", formation_id: "picket" })).status).toBe(
+      "FORMATION_CHANGED",
+    );
+    expect((await change(dirs, DISBAND)).status).toBe("FORMATION_CHANGED");
+    expect((await heldIn(dirs)).claims).toEqual({});
   }, 120_000);
 });

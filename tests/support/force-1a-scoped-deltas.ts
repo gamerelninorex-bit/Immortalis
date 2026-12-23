@@ -5,11 +5,11 @@ import { readFileSync } from "node:fs";
 export const FORCE_1A_BASE = "6239fdc466d95a4da760661e118fea3188e502ed";
 export const FORCE_1A_KIND_IDS = ["population_commitment", "military_formation"] as const;
 /** Appended last to the checkpoint-cache identity only; written out here, never read back from production. */
-export const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V1";
+export const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V2";
 export const FORCE_1A_PREVIOUS_CATALOGUE =
   "cf97890724c8eb92e2b27417a76a5afdc6abfb5d45d9975daae7997d0d7c4c28";
 export const FORCE_1A_CATALOGUE =
-  "e798d917f1d81037c7c67eeafb9645b00a3a5b2896bc1f043291216133fcbe78";
+  "301eba2f4756bd189d4748c9ce8c8d3a3a6ec3c8c3dd36f4efd58d734f0460ff";
 export const FORCE_1A_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${FORCE_1A_CATALOGUE}.json`;
 export const FORCE_1A_DOCUMENT_PATHS: readonly string[] = [
   "docs/initial-population-admission-foundation.md",

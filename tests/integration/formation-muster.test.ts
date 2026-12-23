@@ -13,8 +13,11 @@ import {
   FACET_POPULATION_COMMITMENT,
   OWNER_MILITARY,
   OWNER_POPULATION,
+  PLAYER_CHARACTER_BINDING_KEY,
   TEMPORAL_STATE_KEY,
+  fail,
   militaryFormationKey,
+  pcExistenceContractKey,
   populationCloseKey,
   populationCommitmentKey,
   populationLedgerKey,
@@ -37,8 +40,11 @@ import {
   type CampaignStore,
 } from "@immortalis/engine";
 import {
+  ACTOR_SMITH,
   FIXTURE_CAMPAIGN,
+  FIXTURE_LOCUS_ID,
   FIXTURE_PC_ID,
+  FIXTURE_WORLD_ID,
   LEDGER_MAIN,
   LEDGER_OTHER,
   PLACE_L,
@@ -51,10 +57,17 @@ import {
   at,
   entryEnvelope,
   exitEnvelope,
+  fixtureContract,
+  fixtureInsertionFact,
   instrumentFs,
   registerKey,
   unit,
 } from "@immortalis/testkit";
+import {
+  handoverActor,
+  readyForHandover,
+  seededExistingActorCampaign,
+} from "../support/existing-actor.ts";
 import {
   commitCriterion,
   commitRegister,
@@ -71,6 +84,7 @@ import {
   claimOf,
   forcePublication,
   muster,
+  ordinaryCampaign,
   owners,
   statementOf,
 } from "../support/military.ts";
@@ -218,6 +232,15 @@ const formationOf = (store: CampaignStore, id: string) =>
   MilitaryFormationSchema.parse(store.getFact(militaryFormationKey(id))!.value);
 const recorded = (store: CampaignStore) =>
   store.listFacts().filter((f) => f.key === REGISTER || f.key.startsWith("military/"));
+
+/** One committed state with one more fact laid over it: FIXTURE evidence for states no shipped path can reach. */
+const withFact = (state: CampaignState, key: string, value: unknown) => {
+  const like = [...state.facts.values()][0]!;
+  const fact = { ...like, key, value, version: 1 } as OwnerFact;
+  const laid = { ...state, facts: new Map([...state.facts, [key, fact]]) };
+  canonicalAdmission.initializeView!(laid, () => true); // binds the transient fence views to this state object
+  return laid;
+};
 
 /** The act is refused with this reason, and not one byte of the journal moves. */
 async function refused(dir: string, act: () => Promise<unknown>, reason: string) {
@@ -416,11 +439,23 @@ describe("T3: one person, one claim", () => {
     );
     await refused(dir, () => muster(store, "stranger", ["u-1", "u-4"]), "UNIT_NOT_IN_LEDGER");
     await must(muster(store, "first", ["u-1", "u-2"]));
+    // the refusal says that the person is already claimed, and names each one with what claims them
     const held = journalOf(dir);
-    expect(await muster(store, "second", ["u-2", "u-3"])).toMatchObject({
+    const second = await muster(store, "second", ["u-3", "u-2", "u-1"]);
+    expect(second).toMatchObject({
       ok: false,
-      error: { code: "VALUE_INVALID" },
+      error: {
+        code: "CLAIM_INCOMPATIBLE",
+        details: {
+          reason: "UNIT_ALREADY_CLAIMED",
+          claimed: [
+            { unit_id: "u-1", formation_id: "first" },
+            { unit_id: "u-2", formation_id: "first" },
+          ],
+        },
+      },
     });
+    expect(second.ok || second.error.message).toMatch(/already claimed.*u-1.*u-2/);
     expect(journalOf(dir)).toBe(held);
     await must(muster(store, "third", ["u-3"]));
     expect(claimsOf(store)).toEqual([
@@ -452,15 +487,6 @@ describe("T3: one person, one claim", () => {
     }
     expect(journalOf(dir)).toBe(before);
   });
-
-  /** One committed state with one more fact laid over it: FIXTURE evidence for states no shipped path can reach. */
-  const withFact = (state: CampaignState, key: string, value: unknown) => {
-    const like = [...state.facts.values()][0]!;
-    const fact = { ...like, key, value, version: 1 } as OwnerFact;
-    const laid = { ...state, facts: new Map([...state.facts, [key, fact]]) };
-    canonicalAdmission.initializeView!(laid, () => true); // binds the transient fence views to this state object
-    return laid;
-  };
 
   it("FIXTURE: refuses a unit an occupancy record holds, and claims it again once that record is released", async () => {
     const { campaign } = await closed();
@@ -533,6 +559,148 @@ describe("T3: one person, one claim", () => {
     const refusal = { code: "CLAIM_INCOMPATIBLE", details: { reason: "PERSON_COMMITTED" } };
     expect(canonicalAdmission.check(registration!, claimed)).toMatchObject(refusal);
     expect(canonicalAdmission.verifyHistorical!(registration!, claimed)).toMatchObject(refusal);
+  });
+});
+
+describe("T8: nobody a register claims is made a player character", () => {
+  const contractOf = (pc_id: string) => fixtureContract({ pc_id });
+  const at_ = { world_id: FIXTURE_WORLD_ID, locus_id: FIXTURE_LOCUS_ID };
+  const release = (c: CanonicalCampaign, pc_id: string) =>
+    c.releasePlayerCharacter({ ...forcePublication(`pc-${pc_id}`), contract: contractOf(pc_id) });
+  const bind = async (c: CanonicalCampaign, pc_id: string) => {
+    await must(c.initializePcStandingInstructionLedger({ pc_id, ...at_ }));
+    return c.bindPlayerCharacter({
+      ...forcePublication(`bind-${pc_id}`),
+      pc_id,
+      ...at_,
+      insertion: fixtureInsertionFact(),
+    });
+  };
+  const refusal = { code: "CLAIM_INCOMPATIBLE", details: { reason: "PERSON_COMMITTED" } };
+
+  it("refuses the release of a claimed unit and writes nothing; one nobody claims, or no longer claims, is unaffected", async () => {
+    for (const freed of [false, true]) {
+      const dir = tempDir();
+      const { campaign } = await ordinaryCampaign(dir, 3);
+      const { store } = campaign;
+      await must(muster(store, "company", ["p-000000", "p-000001"]));
+      const before = journalOf(dir);
+      const refused = await release(campaign, "p-000000");
+      expect(refused).toMatchObject({ ok: false, error: refusal });
+      expect(refused.ok || refused.error.details).toMatchObject({ formation_id: "company" });
+      expect(journalOf(dir)).toBe(before);
+      const { military, population } = owners(store);
+      if (freed) {
+        await must(military.disband({ ...forcePublication("down"), formation_id: "company" }));
+        // stood down but not released: Population still holds the claim
+        expect(await release(campaign, "p-000000")).toMatchObject({ ok: false, error: refusal });
+        await must(
+          population.release({
+            ...forcePublication("free"),
+            ledger_id: LEDGER_MAIN,
+            formation_id: "company",
+          }),
+        );
+      }
+      const pc = freed ? "p-000000" : "p-000002";
+      await must(release(campaign, pc));
+      await must(bind(campaign, pc));
+      expect(campaign.verify()).toEqual([]);
+      await campaign.close();
+      const again = await must(CanonicalCampaign.open(dir, { buildId: "force" }));
+      expect(again.store.getFact(PLAYER_CHARACTER_BINDING_KEY)).toBeDefined();
+      await again.close();
+    }
+  });
+
+  it("FIXTURE: refuses the release, the binding and the handover of a claimed person, live and on replay", async () => {
+    const claimed = (state: CampaignState, unit_id: string) => {
+      const basis = { ledger_version: 2, close_version: 1, registered_at: POP_TP };
+      const register = {
+        ledger_id: "laid",
+        commitments: [
+          {
+            layer: "COMMITMENT",
+            formation_id: "company",
+            unit_ids: [unit_id],
+            ruling: RULING,
+            registered_by: "fixture",
+            basis: { ...basis, consequence_sources: [] },
+          },
+        ],
+        committer: { owner: OWNER_POPULATION, facet: FACET_POPULATION_COMMITMENT },
+      };
+      const ledger = withFact(state, populationLedgerKey("laid"), {});
+      return withFact(ledger, populationCommitmentKey("laid"), register);
+    };
+    const judged: [CommitGroup, CampaignState, string][] = [];
+    /** Every group the act commits, each with the state it was admitted on. */
+    const watch = (c: CanonicalCampaign, unit_id: string) => {
+      const real = c.store.commit.bind(c.store);
+      c.store.commit = async (g) => {
+        judged.push([g as CommitGroup, c.store.canonicalState!(), unit_id]);
+        return real(g);
+      };
+    };
+    const { campaign } = await ordinaryCampaign(tempDir(), 1);
+    watch(campaign, "p-000000");
+    await must(release(campaign, "p-000000"));
+    await must(bind(campaign, "p-000000"));
+    const actor = await seededExistingActorCampaign(tempDir());
+    watch(actor.campaign, ACTOR_SMITH);
+    await readyForHandover(actor, ACTOR_SMITH);
+    await must(
+      actor.campaign.initializePcStandingInstructionLedger({ pc_id: ACTOR_SMITH, ...at_ }),
+    );
+    await must(handoverActor(actor, 1));
+    const made = judged.filter(([g]) =>
+      g.writes.some(
+        (w) =>
+          w.key === PLAYER_CHARACTER_BINDING_KEY ||
+          [pcExistenceContractKey("p-000000"), pcExistenceContractKey(ACTOR_SMITH)].includes(w.key),
+      ),
+    );
+    expect(made).toHaveLength(4);
+    for (const [group, state, unit_id] of made) {
+      const key = group.writes[0]!.key;
+      for (const judge of ["check", "verifyHistorical"] as const) {
+        const of = (s: CampaignState) => canonicalAdmission[judge]!(group, s);
+        expect(of(withFact(state, "x", {})) ?? null, `${key} ${judge}`).toBeNull();
+        expect(of(claimed(state, "somebody-else")) ?? null, `${key} ${judge}`).toBeNull();
+        expect(of(claimed(state, unit_id)), `${key} ${judge}`).toMatchObject(refusal);
+      }
+    }
+  });
+
+  it("a package in which a claimed unit was released as a player character does not open", async () => {
+    const src = tempDir();
+    const s = await ordinaryCampaign(src, 3);
+    const captured: CommitGroup[] = [];
+    const real = s.campaign.store.commit.bind(s.campaign.store);
+    s.campaign.store.commit = async (g) => {
+      captured.push(g as CommitGroup);
+      return fail("STORE_CLOSED", "captured");
+    };
+    for (const id of ["p-000000", "p-000002"]) await release(s.campaign, id);
+    s.campaign.store.commit = real;
+    await must(muster(s.campaign.store, "company", ["p-000000", "p-000001"]));
+    await s.campaign.close();
+    const withPlayer = async (group: CommitGroup) => {
+      const dir = tempDir();
+      const store = await must(
+        createFileCampaign(dir, { campaignId: FIXTURE_CAMPAIGN, owners: CANONICAL_OWNER_REGISTRY }),
+      );
+      for (const line of journalOf(src).split("\n").filter(Boolean))
+        await must(store.commit((JSON.parse(line) as { group: CommitGroup }).group));
+      await must(store.commit(group));
+      await store.close();
+      const opened = await CanonicalCampaign.open(dir, { buildId: "b" });
+      if (opened.ok) await opened.value.close();
+      return opened.ok;
+    };
+    const [taken, free] = captured;
+    expect(await withPlayer(free!)).toBe(true);
+    expect(await withPlayer(taken!)).toBe(false);
   });
 });
 

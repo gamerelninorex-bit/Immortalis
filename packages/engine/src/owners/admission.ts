@@ -13,7 +13,10 @@ import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "./pickup-possession.ts";
 import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "./pickup-occupancy.ts";
 import { militaryGroupCheck } from "../military/admission.ts";
-import { populationCommitmentGroupCheck } from "../population/commitment.ts";
+import {
+  claimedPersonViolation,
+  populationCommitmentGroupCheck,
+} from "../population/commitment.ts";
 import {
   P5_FIXTURE_CAMPAIGN_PREFIX,
   p5AdoptedBindingFor,
@@ -227,6 +230,7 @@ import {
   REFEREE_SCENE_RULE,
   WORLD_CORRIDOR_INTERVAL_RULE,
   WORLD_PC_CURRENT_VIEWING_RULE,
+  factKind,
   resolveKey,
   type FactKind,
   type FREIGHT_FACT_KIND_IDS,
@@ -819,9 +823,10 @@ function currentObservationHistoricalCheck(
 
 /**
  * FORCE-1a: the historical verification of commitments and formations. A checkpoint earned before this segment existed was never judged
- * by it, so it is part of the checkpoint-cache identity and NEVER of the recorded history identity.
+ * by it, so it is part of the checkpoint-cache identity and NEVER of the recorded history identity. V2: a claimed person is never made a
+ * player character; evidence earned under the reviewed draft's V1 was not judged by that rule.
  */
-const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V1";
+const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V2";
 
 /**
  * ACT-2 V1 strict-replay judgement, at the ACTUAL incremental prestate of each group (never the final state): the authored-interval
@@ -1040,7 +1045,8 @@ function buildCanonicalAdmission(
       return (
         corridorIntervalGroupCheck(group, state) ?? worldAcousticEmissionGroupCheck(group, state)
       );
-    return null;
+    // FORCE-1a (T8): the release of a player character's contract and the binding: nobody a formation's commitment claims becomes one.
+    return forceGroupCheck(group, state);
   };
   const admission: WriteAdmission = {
     temporalCustody: {
@@ -1532,10 +1538,23 @@ function legacyContractSurface(group: CommitGroup): Rejection | null {
   return null;
 }
 
-/** FORCE-1a: the one route of both owners' rules, for a live group and a replayed one; any other group is untouched. */
+/**
+ * FORCE-1a: the one route of both owners' rules, and of T8's (a claimed person is never made a player character), for a live group and a
+ * replayed one; any other group is untouched.
+ */
 function forceGroupCheck(group: CommitGroup, state: CampaignState): Rejection | null {
   if (group.owner === OWNER_MILITARY) return militaryGroupCheck(group, state);
-  if (group.owner !== OWNER_POPULATION) return null;
+  if (group.owner !== OWNER_POPULATION) {
+    for (const w of group.writes) {
+      const pcId =
+        w.key === PLAYER_CHARACTER_BINDING_KEY
+          ? PlayerCharacterBindingSchema.safeParse(w.value).data?.active_pc.entity_id
+          : factKind("pc_existence_contract").keyPattern.exec(w.key)?.[1];
+      const claimed = pcId === undefined ? null : claimedPersonViolation(state.facts, pcId);
+      if (claimed) return claimed;
+    }
+    return null;
+  }
   if (group.facet === FACET_POPULATION_PC_OCCUPANCY)
     return occupancyOfClaimedPersonCheck(group, state);
   return group.facet === FACET_POPULATION_COMMITMENT
