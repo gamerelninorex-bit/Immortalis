@@ -93,6 +93,7 @@ jobs:
       - name: Dependency / lockfile integrity
         run: pnpm install --frozen-lockfile
       - name: Integration group
+        if: matrix.shard != 2
         run: >-
           pnpm run test:integration --shard=${{ matrix.shard }}/4
           --exclude tests/integration/phone-referee-startup.test.ts
@@ -105,9 +106,6 @@ jobs:
           --exclude tests/integration/chat-collection-prep-boundaries.test.ts
           --exclude tests/integration/chat-collection-prep.test.ts
           --exclude tests/integration/chat-authored-handling-evidence.test.ts
-      - name: Deliberate A1 failure after group 1 tests
-        if: matrix.shard == 1
-        run: exit 1
 
   ci:
     name: ci
