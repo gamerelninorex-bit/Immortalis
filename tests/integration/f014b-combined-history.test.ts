@@ -5,6 +5,7 @@
 // build's G1 one (a new identity AND a new catalogue), so for each journal BOTH policy factors differ from what it recorded.
 //
 // MECHANISM ONLY (scripted testkit owners). Claims nothing about a genuine host, a named client or retained storage.
+import { E_O1B_CHECKPOINT_SEGMENT } from "../support/e-o1b-scoped-deltas.ts";
 import { ACT_1A1_CHECKPOINT_SUFFIX } from "../support/act-1a1-predecessor.ts";
 import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../../packages/engine/src/temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-possession.ts";
@@ -273,7 +274,8 @@ describe("every accepted generation is frozen history, and nothing unaccepted is
       PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
       PICKUP_RELEASE_CHECKPOINT_SEGMENT +
       PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
-      T_ACT2_A3_A2_CHECKPOINT_SEGMENT;
+      T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
+      E_O1B_CHECKPOINT_SEGMENT;
     expect(id.slice(0, -checkpointSuffix.length)).toMatch(
       /\+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V11:[0-9a-f]{64}$/,
     );

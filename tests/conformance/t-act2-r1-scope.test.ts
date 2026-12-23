@@ -1,5 +1,4 @@
 import {
-  E_O1A_CATALOGUE,
   E_O1A_CHANGED_SOURCE_PATHS,
   E_O1A_RETAINED_TEST_PATHS,
 } from "../support/e-o1a-scoped-deltas.ts";

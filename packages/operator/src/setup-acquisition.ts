@@ -138,7 +138,10 @@ export async function recordSetupAcquisition(
     return { status: "UNKNOWN_OUTCOME", reasons: [`${code}: ${message}`] };
   } catch {
     session.markAmbiguous();
-    return { status: "UNKNOWN_OUTCOME", reasons: ["an unexpected failure interrupted the command"] };
+    return {
+      status: "UNKNOWN_OUTCOME",
+      reasons: ["an unexpected failure interrupted the command"],
+    };
   } finally {
     await closeQuietly(session);
   }

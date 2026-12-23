@@ -3,6 +3,7 @@
 // a persisted marker — admits no V1 original-journey or authored-interval citation, live or in strict replay. The production and normal
 // strict MS compositions compose no Workshop and are unaffected. No Workshop generation is added or disabled, no notice or reservation is
 // fabricated, and the Workshop digests keep their position. Mechanism only; no Workshop live acceptance is claimed.
+import { E_O1B_CHECKPOINT_SEGMENT } from "../support/e-o1b-scoped-deltas.ts";
 import { describe, expect, it } from "vitest";
 import {
   PLAYER_CHOICE_AUTHORITY,
@@ -115,7 +116,7 @@ describe("WW2: a Workshop-parameterized composition refuses the V1 citations liv
     const id = a.checkpointVerifierId!;
     expect(id.indexOf("WORKSHOP")).toBeGreaterThan(-1);
     expect(id.indexOf("WORKSHOP")).toBeLessThan(id.indexOf("+ACT-1A.1-V1@"));
-    expect(id.endsWith(OCCUPANCY + V1)).toBe(true);
+    expect(id.endsWith(OCCUPANCY + V1 + E_O1B_CHECKPOINT_SEGMENT)).toBe(true);
     expect(a.historyVerificationId!.includes(V1)).toBe(false);
   }, 300000);
 });

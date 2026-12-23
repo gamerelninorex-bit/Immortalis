@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export const E_O1B_BASE = "6239fdc466d95a4da760661e118fea3188e502ed";
-export const E_O1B_CATALOGUE = "48eb30912b45665b7fc7637318dd2c029fe930f34514fddcfee9ba6b48d19362";
+export const E_O1B_CATALOGUE = "7a663268c42c39830fff1944c1298ffd9676ac384392ce581ef871d1c63d8844";
+/** The one segment E-O1b appends to the checkpoint verifier identity (never to the recorded history identity). */
+export const E_O1B_CHECKPOINT_SEGMENT = "+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O1B";
 export const E_O1B_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${E_O1B_CATALOGUE}.json`;
 
 /** Existing production files E-O1b edits. */
@@ -59,9 +61,14 @@ export const E_O1B_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-a1-scope.test.ts",
   "tests/conformance/t-act2-a3-a2-scope.test.ts",
   "tests/conformance/t-act2-r1-scope.test.ts",
+  "tests/integration/f014b-checkpoint-identity.test.ts",
+  "tests/integration/f014b-combined-history.test.ts",
+  "tests/integration/health-1a-1-g.test.ts",
   "tests/integration/p5-s0-inert-possession.test.ts",
   "tests/integration/p5-s1-inert-release.test.ts",
   "tests/integration/p5-s2-inert-occupancy.test.ts",
+  "tests/integration/t-act2-a3-a2-wv-history.test.ts",
+  "tests/integration/t-act2-a3-a2-ww-workshop.test.ts",
   "tests/support/act-1a1-predecessor.ts",
   "tests/support/expected-surface.ts",
   "tests/support/present-day-identities.ts",

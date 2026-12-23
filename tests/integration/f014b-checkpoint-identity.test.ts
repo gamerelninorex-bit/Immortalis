@@ -5,6 +5,7 @@
 // Lane X journals have 45 to 51 entries, so the checkpoint on them is the genesis one and cannot show a bypass. Pristine main cannot lengthen a Lane X lineage
 // (its extension wrapper drops the IF-6b runtime, so the seal is refused). The long journals below are therefore built by THIS build and stamped with the
 // PRE-REPAIR cache identity (the recorded identity, i.e. `checkpointVerifierId` removed); they are constructed, not genuine pre-repair journals.
+import { E_O1B_CHECKPOINT_SEGMENT } from "../support/e-o1b-scoped-deltas.ts";
 import { r1CheckpointId } from "../support/t-act2-r1-scoped-deltas.ts";
 import { T_ACT2_A3_A2_CHECKPOINT_SEGMENT } from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { ACT_1A1_CHECKPOINT_SUFFIX } from "../support/act-1a1-predecessor.ts";
@@ -19,7 +20,8 @@ const checkpointSuffix =
   PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
   PICKUP_RELEASE_CHECKPOINT_SEGMENT +
   PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
-  T_ACT2_A3_A2_CHECKPOINT_SEGMENT;
+  T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
+  E_O1B_CHECKPOINT_SEGMENT;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

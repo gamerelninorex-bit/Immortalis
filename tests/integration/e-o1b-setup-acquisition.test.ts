@@ -17,6 +17,7 @@ import {
   setupEarnedPlaceKey,
   worldPcLocusCustodyKey,
   type CommitGroup,
+  type RefereeDecisionRecord as Classified,
   type SetupAcquisition,
 } from "@immortalis/contracts";
 import {
@@ -415,20 +416,18 @@ describe("case 5: the evidence", () => {
     [
       "another class in the classification",
       "the classification does not class the endowment as ORIGIN_MEMORY",
-      (v: any) => ({
-        ...v,
-        decision: {
-          ...v.decision,
-          items: v.decision.items.map((i: { item_id: string }) =>
-            i.item_id === ENDOWMENT_ITEM_ID ? { ...i, class: "SETTING_PREMISE" } : i,
-          ),
-        },
-      }),
+      (v: Classified) => {
+        const decision = v.decision as Extract<Classified["decision"], { items: unknown }>;
+        const items = decision.items.map((i) =>
+          i.item_id === ENDOWMENT_ITEM_ID ? { ...i, class: "SETTING_PREMISE" } : i,
+        );
+        return { ...v, decision: { ...decision, items } };
+      },
     ],
     [
       "a classification that did not close",
       "the cited record is not a CLOSED I-002 classification of this character",
-      (v: any) => ({ ...v, verdict: "BLOCKED" }),
+      (v: Classified) => ({ ...v, verdict: "BLOCKED" }),
     ],
   ])("rule only, real facts with one altered: %s", async (_, message, alter) => {
     await onCopy(plain, async (campaign) => {
@@ -441,7 +440,7 @@ describe("case 5: the evidence", () => {
       const factOf = (key: string) => {
         const fact = store.getFact(key);
         return fact && key === record.referee.fact_key
-          ? { ...fact, value: alter(fact.value) }
+          ? { ...fact, value: alter(fact.value as unknown as Classified) as never }
           : fact;
       };
       expect(setupEvidenceViolation(record, (k) => store.getFact(k), lookup)).toBeNull();
@@ -515,7 +514,11 @@ function recordingFs() {
 const linkDir = (setup: StrictSetup) => join(setup.dirs.operatorDir, "setup-author-links");
 
 /** Replaces the retained, authenticated author-link receipt with an edited one, sealed under the same key. */
-async function rewriteReceipt(setup: StrictSetup, alter: (receipt: any) => unknown) {
+interface Receipt {
+  readonly link: Readonly<Record<string, unknown>>;
+  readonly [field: string]: unknown;
+}
+async function rewriteReceipt(setup: StrictSetup, alter: (receipt: Receipt) => unknown) {
   const dir = linkDir(setup);
   const store = () =>
     new ProtectedStore({
@@ -528,7 +531,7 @@ async function rewriteReceipt(setup: StrictSetup, alter: (receipt: any) => unkno
   const held = await must(store().get(name));
   rmSync(dir, { recursive: true });
   mkdirSync(dir, { mode: 0o700 });
-  await must(store().create(name, alter(held)));
+  await must(store().create(name, alter(held as Receipt)));
 }
 
 async function stops(

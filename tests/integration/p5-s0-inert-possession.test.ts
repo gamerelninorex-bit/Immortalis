@@ -1,4 +1,3 @@
-import { E_O1A_CATALOGUE } from "../support/e-o1a-scoped-deltas.ts";
 import {
   T_ACT2_A3_A2_CATALOGUE,
   T_ACT2_A3_A2_CHECKPOINT_SEGMENT,
@@ -85,7 +84,7 @@ import {
   P5_WORLD,
   noncanonicalPossession,
 } from "../support/p5-s0-possession-fixture.ts";
-import { E_O1B_CATALOGUE } from "../support/e-o1b-scoped-deltas.ts";
+import { E_O1B_CATALOGUE, E_O1B_CHECKPOINT_SEGMENT } from "../support/e-o1b-scoped-deltas.ts";
 
 const REFUSAL = "dormant workshop pickup possession surface";
 const FACET = FACET_WORLD_WORKSHOP_PICKUP_POSSESSION;
@@ -546,7 +545,8 @@ describe("S0 checkpoint identity: the verifier segment is additive and the selec
         PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
         PICKUP_RELEASE_CHECKPOINT_SEGMENT +
         PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
-        T_ACT2_A3_A2_CHECKPOINT_SEGMENT,
+        T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
+        E_O1B_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.checkpointVerifierId).toBe(
       FIXTURE_ADMISSION.historyVerificationId! +
@@ -555,7 +555,8 @@ describe("S0 checkpoint identity: the verifier segment is additive and the selec
         PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
         PICKUP_RELEASE_CHECKPOINT_SEGMENT +
         PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
-        T_ACT2_A3_A2_CHECKPOINT_SEGMENT,
+        T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
+        E_O1B_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.historyVerificationId).not.toContain("P5-S0");
     expect(canonicalAdmission.historyVerificationId).not.toContain("P5-S0");

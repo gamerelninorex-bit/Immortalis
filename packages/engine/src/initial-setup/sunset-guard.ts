@@ -18,7 +18,10 @@ import {
 } from "@immortalis/contracts";
 import { sha256Canonical } from "../hash.ts";
 import { resolveKey } from "../owners/registry.ts";
-import { BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1, type SunsetPolicyRow } from "./sunset-policy.ts";
+import {
+  BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1,
+  type SunsetPolicyRow,
+} from "./sunset-policy.ts";
 
 /**
  * The as-of qualification of the OPTION_A_V9 Initial Scene Exception (Initial Locality Bootstrap v0.9 companion, "CPAA Projection and

@@ -1,4 +1,3 @@
-import { E_O1A_CATALOGUE } from "../support/e-o1a-scoped-deltas.ts";
 import { S1_B_BASE } from "../support/s1-b-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";

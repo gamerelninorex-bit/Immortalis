@@ -1,3 +1,4 @@
+import { E_O1B_CHECKPOINT_SEGMENT } from "../support/e-o1b-scoped-deltas.ts";
 import { r1CheckpointId } from "../support/t-act2-r1-scoped-deltas.ts";
 import { T_ACT2_A3_A2_CHECKPOINT_SEGMENT } from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -57,7 +58,8 @@ const laterSegments =
   possessionSegment +
   releaseSegment +
   occupancySegment +
-  T_ACT2_A3_A2_CHECKPOINT_SEGMENT;
+  T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
+  E_O1B_CHECKPOINT_SEGMENT;
 const reserved = [
   ["health/actor/pc bad/hearing/condition/condition", false],
   ["world/w/locus/l/acoustic-emission/a", { emission_class_id: null }],

@@ -67,7 +67,10 @@ export function setupEvidenceViolation(
   if (receipt.group_sha256 !== record.custody.group_sha256)
     return unreferenced("the acquisition does not record the custody commit's hash", custodyKey);
   if (receipt.revision !== record.custody.revision)
-    return unreferenced("the acquisition does not record the custody commit's revision", custodyKey);
+    return unreferenced(
+      "the acquisition does not record the custody commit's revision",
+      custodyKey,
+    );
   if (group.owner !== OWNER_WORLD_STATE || group.facet !== FACET_WORLD_FALLBACK_ENTITY)
     return unreferenced("the cited commit is not a World-State fallback custody commit");
   const written = group.writes.length === 1 ? group.writes[0]! : undefined;
@@ -143,9 +146,7 @@ function acquisitionViolation(
   if (group.writes.length !== 1 || w.expected_version !== 0)
     return invalid("a setup acquisition is exactly one create-only write to its own slot", w.key);
   if (
-    [group, w].some(
-      (x) => x.owner !== OWNER_EPISTEMIC_ACCESS || x.facet !== FACET_EPISTEMIC_ACCESS,
-    )
+    [group, w].some((x) => x.owner !== OWNER_EPISTEMIC_ACCESS || x.facet !== FACET_EPISTEMIC_ACCESS)
   )
     return reject(
       "KEY_NOT_ADMITTED",
