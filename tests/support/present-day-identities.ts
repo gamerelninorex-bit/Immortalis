@@ -51,9 +51,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
     "3cf1c9fa43f111af1f29d35ca60baaebfd585069e95ee9b04258968d4d12f6e8",
   // directory trees (sorted `path\0sha256(bytes)\n`, the algorithm auditory-premises-conformance uses)
   "packages/engine/src/epistemic":
-    "aa96f2b7996cf5f3d7b679732718bc37464a39d95ebc3888dbb1462d814b800f",
+    "2797b18338181b74ee41caa5a674b019c67d9919e8dee4dfdf39d1c69bde1b4a",
   "packages/engine/src/referee": "1c78e6491ba7a4c4e8eea0a39ca38566faa300a7e64ce40142fa8c6d099bcd40",
-  "packages/operator/src": "393f984498515862d6d578b32014fc129851223102fd18a1f6f73c4d82df4138",
+  "packages/operator/src": "a7d3ad30461f874c4a4ec86834a3fffff6987edbfd08d8b304cd2047e3770537",
   "packages/protocol/src": "210d46b02a64d3ee2c87184dc7bb5061f473a8b7060ef7f88bd75a66f4a0006e",
 };
 
