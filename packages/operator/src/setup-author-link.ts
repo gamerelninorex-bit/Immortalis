@@ -77,13 +77,15 @@ type LinkReadError =
   | "WORLD_MISMATCH"
   | "PC_MISMATCH";
 
-/** Reads the authenticated receipt for this character without creating or repairing any state. */
-export async function readSetupAuthorLinkPins(
-  ctx: Pick<
-    SetupAuthorLinkContext,
-    "campaignDir" | "campaignId" | "worldId" | "pcId" | "macKey" | "fs"
-  >,
-): Promise<Result<SetupAuthorLinkPins, LinkReadError>> {
+type ReadContext = Pick<
+  SetupAuthorLinkContext,
+  "campaignDir" | "campaignId" | "worldId" | "pcId" | "macKey" | "fs"
+>;
+
+/** One read of the retained receipt with every check, so that whatever a reader returns comes from the same bytes. */
+async function readReceipt(
+  ctx: ReadContext,
+): Promise<Result<SetupAuthorLinkReceipt, LinkReadError>> {
   const dir = join(defaultOperatorDir(ctx.campaignDir), "setup-author-links");
   const fs = ctx.fs ?? nodeFs;
   const size = await fs.fileSize(dir, { followSymlinks: false }).catch(() => undefined);
@@ -101,38 +103,37 @@ export async function readSetupAuthorLinkPins(
   if (retained.value === null) return fail("RECEIPT_MISSING", "there is no retained author link");
   const receipt = ReceiptSchema.safeParse(retained.value);
   if (!receipt.success) return fail("RECEIPT_MALFORMED", "the retained author link is malformed");
-  const { link, link_hash, subject_hash } = receipt.data;
+  const { link } = receipt.data;
   if (link.campaign_id !== ctx.campaignId)
     return fail("CAMPAIGN_MISMATCH", "the receipt belongs to another campaign");
   if (link.world_id !== ctx.worldId)
     return fail("WORLD_MISMATCH", "the receipt belongs to another world");
   if (link.pc_id !== ctx.pcId)
     return fail("PC_MISMATCH", "the receipt belongs to another character");
+  return ok(receipt.data);
+}
+
+/** Reads the authenticated receipt for this character without creating or repairing any state. */
+export async function readSetupAuthorLinkPins(
+  ctx: ReadContext,
+): Promise<Result<SetupAuthorLinkPins, LinkReadError>> {
+  const receipt = await readReceipt(ctx);
+  if (!receipt.ok) return receipt;
+  const { link, link_hash, subject_hash } = receipt.value;
   return ok({ reserved_id: link.reserved_id, link_hash, subject_hash });
 }
 
 /**
  * E-O1b: the same authenticated receipt with the setup identity it was retained under, for a consumer that reconciles it with
- * the journaled Input. A separate reader: the pins above are sealed whole into the keep, so they stay exactly as they are.
+ * the journaled Input. The pins above are sealed whole into the keep, so their fields stay exactly as they are.
  */
 export async function readSetupAuthorLinkEvidence(
-  ctx: Parameters<typeof readSetupAuthorLinkPins>[0],
+  ctx: ReadContext,
 ): Promise<Result<SetupAuthorLinkPins & { setup_id: string; proof_hash: string }, LinkReadError>> {
-  // every check of the retained receipt (directory, ownership, seal, shape, campaign, world, character) is the reader above
-  const pins = await readSetupAuthorLinkPins(ctx);
-  if (!pins.ok) return pins;
-  const store = new ProtectedStore({
-    dir: join(defaultOperatorDir(ctx.campaignDir), "setup-author-links"),
-    format: "immortalis-setup-author-link-store",
-    macKey: ctx.macKey,
-    fs: ctx.fs ?? nodeFs,
-  });
-  const retained = await store.get(canonicalJson([ctx.campaignId, ctx.pcId]));
-  if (!retained.ok) return retained;
-  const receipt = ReceiptSchema.safeParse(retained.value);
-  if (!receipt.success) return fail("RECEIPT_MALFORMED", "the retained author link is malformed");
-  const { setup_id, proof_hash } = receipt.data;
-  return ok({ ...pins.value, setup_id, proof_hash });
+  const receipt = await readReceipt(ctx);
+  if (!receipt.ok) return receipt;
+  const { link, link_hash, subject_hash, setup_id, proof_hash } = receipt.value;
+  return ok({ reserved_id: link.reserved_id, link_hash, subject_hash, setup_id, proof_hash });
 }
 
 // Read file content once. Check its identity and change times around the read and the console wait.

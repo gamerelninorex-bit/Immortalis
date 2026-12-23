@@ -623,6 +623,28 @@ export const WRONG_PREDECESSOR: readonly Negative[] = [
     "a setup acquisition depends on exactly the groups that committed what it reads",
     (g, r) => ({ ...g, depends_on: g.depends_on.filter((id) => id !== r.custody.group_id) }),
   ),
+  // F1 of the static review: the count of ids is right in each of these, so only distinctness or exactness refuses them
+  negative(
+    "depends_on the custody three times over",
+    "REFERENCE_INVALID",
+    "a setup acquisition depends on exactly the groups that committed what it reads",
+    (g, r) => ({ ...g, depends_on: g.depends_on.map(() => r.custody.group_id) }),
+  ),
+  negative(
+    "depends_on without the custody, another group repeated in its place",
+    "REFERENCE_INVALID",
+    "a setup acquisition depends on exactly the groups that committed what it reads",
+    (g, r) => {
+      const others = g.depends_on.filter((id) => id !== r.custody.group_id);
+      return { ...g, depends_on: [...others, others[0]!] };
+    },
+  ),
+  negative(
+    "depends_on every group, one of them twice",
+    "REFERENCE_INVALID",
+    "a setup acquisition depends on exactly the groups that committed what it reads",
+    (g) => ({ ...g, depends_on: [...g.depends_on, g.depends_on[0]!] }),
+  ),
   negative(
     "the custody read omitted",
     "REFERENCE_INVALID",

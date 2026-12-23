@@ -59,7 +59,7 @@ const ROWS = [
   { kind: "epistemic_setup_earned_place", policy: "OWNER_CHECKS_ONLY", effect: EFFECT },
 ];
 
-it("case 13: the successor table is the reviewed GM-wait rows plus exactly these two, and it covers today's kinds", () => {
+it("case 13: the successor table is the reviewed GM-wait rows plus exactly these two, and it covers every earlier kind and these two", () => {
   expect(BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1).toHaveLength(125);
   expect(sha256Canonical(BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1)).toBe(
     "def52874ce8c7a7f44a02d6b18b3177e6f16d797a86dc335ba8ca0492bf67c0c",

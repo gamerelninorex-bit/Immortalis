@@ -198,9 +198,10 @@ function acquisitionViolation(
       w.key,
     );
   const committed = new Set(pinned.map((f) => f!.provenance.group_id));
+  // every committing group present and no more ids than groups: a repeated id cannot stand in for a missing one
   if (
     group.depends_on.length !== committed.size ||
-    group.depends_on.some((id) => !committed.has(id))
+    [...committed].some((id) => !group.depends_on.includes(id))
   )
     return unreferenced(
       "a setup acquisition depends on exactly the groups that committed what it reads",

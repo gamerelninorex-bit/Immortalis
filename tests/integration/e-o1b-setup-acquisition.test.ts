@@ -619,6 +619,38 @@ describe("case 7: the producer", () => {
     },
   );
 
+  it("one receipt is judged: a file that changes after the first read cannot lend it two values", async () => {
+    const setup = cloneSetup(plain);
+    const retained = () => {
+      const files = readdirSync(linkDir(setup));
+      expect(files).toHaveLength(1);
+      return join(linkDir(setup), files[0]!);
+    };
+    // the later file: right setup identity, another character. The first file: right in everything but the setup identity
+    await rewriteReceipt(setup, (r) => ({ ...r, link: { ...r.link, pc_id: "pc-other" } }));
+    const later = readFileSync(retained());
+    await rewriteReceipt(setup, (r) => ({
+      ...r,
+      link: { ...r.link, pc_id: setup.pcId },
+      setup_id: "d".repeat(64),
+      proof_hash: "e".repeat(64),
+    }));
+    let reads = 0;
+    const fs: FsOps = Object.create(nodeFs, {
+      readFile: {
+        value: async (path: string) => {
+          if (!path.startsWith(linkDir(setup))) return nodeFs.readFile(path);
+          reads += 1;
+          return reads === 1 ? nodeFs.readFile(path) : later;
+        },
+      },
+    }) as FsOps;
+    await stops(setup, "the retained author link differs in setup_id, proof_hash", {
+      ledgerFs: fs,
+    });
+    expect(reads).toBe(1);
+  });
+
   it("another key, another character or another campaign stops it", async () => {
     const setup = cloneSetup(plain);
     await stops(setup, "the strict setup of this campaign is not verified", {
