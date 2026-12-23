@@ -19,6 +19,7 @@ interface Job {
   name?: string;
   if?: string;
   needs?: string[];
+  "continue-on-error"?: boolean;
   strategy?: { "fail-fast"?: boolean; matrix?: { shard?: number[] } };
   steps: Step[];
 }
@@ -109,6 +110,12 @@ it("CI-1 runs every integration file once and requires all test jobs to succeed"
   for (const exclusion of exclusions) {
     expect(exclusion, "Each group exclusion must name one integration test file").toMatch(
       integrationFile,
+    );
+  }
+
+  for (const job of ["checks", "referee-startup"]) {
+    expect(jobs[job], `The ${job} job must not continue after an error`).not.toHaveProperty(
+      "continue-on-error",
     );
   }
 
