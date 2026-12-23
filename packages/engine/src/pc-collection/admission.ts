@@ -124,6 +124,7 @@ import {
   statesExactDuration,
 } from "./clarification.ts";
 import { pcDelegationIdOf, pcDelegationViolation } from "./delegation.ts";
+import { populationCommitmentHolds } from "../population/commitment.ts";
 import { pcOccupancyRecord } from "./state.ts";
 
 /**
@@ -663,6 +664,25 @@ export function workforceScopeGroupCheck(
   return v ? ref(v, { key: w.key }) : null;
 }
 
+/**
+ * FORCE-1a T3, the direction that protects a formation: a person Population's register already claims is not registered into a personal
+ * occupied interval. Releases are untouched. Shared by live admission and strict replay.
+ */
+export function occupancyOfClaimedPersonCheck(
+  group: CommitGroup,
+  state: CampaignState,
+): Rejection | null {
+  const occ = PopulationPcOccupancySchema.safeParse(group.writes[0]?.value);
+  if (!occ.success || occ.data.status !== PC_OCCUPANCY_OPEN) return null;
+  const formation_id = populationCommitmentHolds(state.facts, occ.data.pc_id);
+  return formation_id === null
+    ? null
+    : reject("CLAIM_INCOMPATIBLE", "a formation's commitment already claims this person", {
+        reason: "PERSON_COMMITTED",
+        formation_id,
+      });
+}
+
 /** Population's registration (PROVISIONAL P-2) of one active PC's individual occupied interval, and its denial release. */
 export function pcOccupancyGroupCheck(group: CommitGroup, state: CampaignState): Rejection | null {
   if (group.writes.length !== 1)
@@ -764,6 +784,8 @@ export function pcOccupancyGroupCheck(group: CommitGroup, state: CampaignState):
   }
 
   // a registration: the PC is occupied by ONE interval at a time (an occupancy is conserved, never awarded to the earliest caller)
+  const claimed = occupancyOfClaimedPersonCheck(group, state);
+  if (claimed) return claimed;
   if (priorFact !== undefined) {
     const st = pcOccupancyState(state.facts, occ.pc_id);
     if (st.state === "OPEN")

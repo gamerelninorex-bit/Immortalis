@@ -39,7 +39,7 @@ describe("the module has no ambient authority", () => {
     expect(src).not.toMatch(/writeFileSync|appendFileSync|console\.|process\.stdout/);
     expect(readFileSync(SRC, "utf8")).toContain("O_NOFOLLOW");
   });
-  it("writes the operator's campaign only through the two existing Population owner operations (the scratch check aside)", () => {
+  it("writes the operator's campaign only through the two existing Population owner operations and, for a stated first close, the Temporal owner's one registration (the scratch check aside)", () => {
     expect(src).toContain("establishLedger(");
     expect(src).toContain("instantiateCohort(");
     // the scratch package of the dry run republishes the committed world and locus to prove the owner path admits the population; the
@@ -50,7 +50,13 @@ describe("the module has no ambient authority", () => {
     );
     expect(live).not.toBe(src);
     expect(live).not.toMatch(
-      /\.(establishWorld|establishLocus|establishSourceCondition|releasePlayerCharacter|bindPlayerCharacter|handoverExistingActor|coupleExistingActor|establishCanonicalTime|registerObject|advance)\(/,
+      /\.(establishWorld|establishLocus|establishSourceCondition|releasePlayerCharacter|bindPlayerCharacter|handoverExistingActor|coupleExistingActor|establishCanonicalTime|advance|supersedeObject|retireObject)\(/,
+    );
+    // FORCE-1a H7: one registration, of the one object the document states, on a coordinator that holds no stage provider and so can run nothing
+    expect(src.match(/registerObject\(/g)).toHaveLength(1);
+    expect(live.match(/new TemporalCoordinator\(/g)).toHaveLength(1);
+    expect(live).toMatch(
+      /new TemporalCoordinator\(store, new StageProviderRegistry\(\)\)\.registerObject\(/,
     );
     expect(live).not.toMatch(/store\.commit\(|\.commit\(|CanonicalCampaign\.create/);
     // exactly the two owner operations are called on the live campaign's adapter
@@ -64,8 +70,13 @@ describe("the module has no ambient authority", () => {
       /CANON_WRITE_AUTHORITY|role\.archivist|permission\.canon|factKind|OWNER_|FACET_/,
     );
     expect(src).not.toMatch(
-      /populationStageProvider|populationCloseKey|ReconciliationClose|ConsequenceEnvelope|populationReconcile|composeCohortResult|applyEnvelopes/,
+      /populationStageProvider|populationCloseKey|ReconciliationClose|ConsequenceEnvelope|composeCohortResult|applyEnvelopes/,
     );
+    // the declaration of the stated first close is Population's own builder, used once; no other reconciliation term is named
+    expect([...new Set(src.match(/populationReconcile\w*/g))]).toEqual([
+      "populationReconcileDeclaration",
+    ]);
+    expect(src.match(/populationReconcileDeclaration\(/g)).toHaveLength(1);
   });
 });
 

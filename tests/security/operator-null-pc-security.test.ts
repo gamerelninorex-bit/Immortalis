@@ -44,10 +44,21 @@ describe("the NULL-PC commands cannot author a world fact, a time, or an authori
     // `initial-local-demand.ts` is likewise not a NULL-PC command: it writes the RC-06 claim's `lifecycle` literal into the value it derives
     // independently to verify the Production owner's claim, and is bound by its own checks
     // (tests/security/initial-local-demand-security.test.ts), which forbid it any clock, advance, registration or stage surface.
+    // `initial-population.ts` registers the first close the operator states (FORCE-1a H7): it may name that registration, the boundary index
+    // it verifies afterwards and, in its throwaway dry run only, a canonical time. It is bound by its own checks
+    // (tests/security/initial-population-security.test.ts), which allow it that one registration and forbid it any advance.
     for (const f of files.filter(
       (x) => !x.endsWith("/initial-timed-governance.ts") && !x.endsWith("/initial-local-demand.ts"),
     ))
-      expect(identifiers(f), f).not.toMatch(
+      expect(
+        f.endsWith("/initial-population.ts")
+          ? identifiers(f).replace(
+              /\b(registerObject|TEMPORAL_BOUNDARY_INDEX_KEY|establishCanonicalTime)\b/g,
+              "",
+            )
+          : identifiers(f),
+        f,
+      ).not.toMatch(
         f.endsWith("/time-initialization.ts")
           ? /\bgip|expired|lifecycle|sunset|\bInstrument\b|resolveStage|StageKey|boundary_index|temporalBoundary|registerObject/i
           : /\bgip|expired|lifecycle|sunset|\bInstrument\b|resolveStage|StageKey|boundary_index|temporalBoundary|registerObject|establishCanonicalTime/i,
