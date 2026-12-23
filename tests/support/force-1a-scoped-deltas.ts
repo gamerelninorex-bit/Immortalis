@@ -130,12 +130,17 @@ export const FORCE_1A_TEST_PATHS: readonly string[] = [
 export const withoutForce1aKinds = <T extends { readonly id: string }>(kinds: readonly T[]): T[] =>
   kinds.filter((kind) => !(FORCE_1A_KIND_IDS as readonly string[]).includes(kind.id));
 
+/** The inventory of Population kinds is the one test an earlier slice holds byte-identical that a new Population kind must be entered in. */
+const FORCE_1A_READ_AT_BASE: readonly string[] = [
+  ...FORCE_1A_CHANGED_PRODUCTION_PATHS,
+  "tests/conformance/workforce-carriers-conformance.test.ts",
+];
 /** A file this slice changed is read as it stood at the slice's base wherever an earlier slice's own pins still read it. */
 export const beforeForce1aOver =
   (before: (path: string) => Buffer) =>
   (path: string): Buffer => {
     const bytes = before(path);
-    return FORCE_1A_CHANGED_PRODUCTION_PATHS.includes(path) && bytes.equals(readFileSync(path))
+    return FORCE_1A_READ_AT_BASE.includes(path) && bytes.equals(readFileSync(path))
       ? execFileSync("git", ["show", `${FORCE_1A_BASE}:${path}`], { maxBuffer: 16 * 1024 * 1024 })
       : bytes;
   };

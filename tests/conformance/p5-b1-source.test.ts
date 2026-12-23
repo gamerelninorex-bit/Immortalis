@@ -276,6 +276,9 @@ describe("P5 Package B1 scoped source custody", () => {
     expect(added("packages/contracts/src/index.ts")).toEqual([
       // ACT-1B / CIVIC-1A P0: the one additive export of the civic contracts (the later slice's declared seam)
       '+export * from "./civic-p0.ts";',
+      // FORCE-1a: the two additive exports of the commitment register and the formation (the later slice's declared seam)
+      '+export * from "./population-commitment.ts";',
+      '+export * from "./military.ts";',
       // T-ACT2 A3→A2: the one additive export of the author-qualified corridor interval (the later slice's declared seam)
       '+export * from "./world-corridor-interval.ts";',
       '+export * from "./workshop-release-message.ts";',

@@ -553,7 +553,8 @@ describe("P5 Package A scoped source custody", () => {
             !T_ACT2_A3_A2_SOURCE_PATHS.includes(p) &&
             !S1_B_SOURCE_PATHS.includes(p) &&
             !S1_C_SOURCE_PATHS.includes(p) &&
-            !E_O1A_SOURCE_PATHS.includes(p),
+            !E_O1A_SOURCE_PATHS.includes(p) &&
+            !FORCE_1A_SOURCE_PATHS.includes(p),
         ),
     ).toEqual([]);
   });

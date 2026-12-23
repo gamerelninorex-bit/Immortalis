@@ -1,3 +1,4 @@
+import { FORCE_1A_CHANGED_SOURCE_PATHS } from "../support/force-1a-scoped-deltas.ts";
 import {
   FORCE_1A_CATALOGUE,
   FORCE_1A_NEW_SOURCE_PATHS,
@@ -152,6 +153,9 @@ describe("SET-1 strict setup S1 source custody", () => {
           ...E_O1A_CHANGED_SOURCE_PATHS.filter(
             (path) => !SET_1_STRICT_S2_NEW_SOURCE_PATHS.includes(path),
           ),
+          // and FORCE-1a's (tests/support/force-1a-scoped-deltas.ts), policed live against its exact base by force-1a-scope.test.ts; a path a P5
+          // slice added after S1's base is an addition there and is listed below
+          ...FORCE_1A_CHANGED_SOURCE_PATHS.filter((path) => !P5_S3_NEW_SOURCE_PATHS.includes(path)),
           ...S1_B_CHANGED_SOURCE_PATHS.filter(
             (path) => !SET_1_STRICT_S2_NEW_SOURCE_PATHS.includes(path),
           ),

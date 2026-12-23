@@ -1,3 +1,4 @@
+import { beforeForce1aOver } from "../support/force-1a-scoped-deltas.ts";
 import {
   FORCE_1A_CATALOGUE,
   FORCE_1A_MANIFEST,
@@ -421,12 +422,14 @@ describe("P5 S3 scoped source custody", () => {
       "packages/engine/src/commit/campaign-core.ts",
       "packages/engine/src/persistence/checkpoint-package.ts",
       "packages/engine/src/world/integrity.ts",
-      // the existing legacy conformance whose classification the kernel mirrors is not edited to fit it
+      // the existing legacy conformance whose classification the kernel mirrors is not edited to fit it (read as it stood before FORCE-1a,
+      // whose one new Population kind that inventory exists to force into it)
       "tests/conformance/workforce-carriers-conformance.test.ts",
     ])
-      expect(beforeTActA3A2Over(beforeTActA1Over(beforeSet1RelayOrP5B1))(file), file).toEqual(
-        git("show", `${P5_S3_BASE}:${file}`),
-      );
+      expect(
+        beforeForce1aOver(beforeTActA3A2Over(beforeTActA1Over(beforeSet1RelayOrP5B1)))(file),
+        file,
+      ).toEqual(git("show", `${P5_S3_BASE}:${file}`));
   });
 
   it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added (then P5 S4's, S5's and S6's later ones)", () => {
