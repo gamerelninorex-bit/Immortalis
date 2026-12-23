@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 /** FORCE-1a (issue #224): the exact paths this slice owns, over the CI-1 head it was dispatched from. */
 export const FORCE_1A_BASE = "6239fdc466d95a4da760661e118fea3188e502ed";
 export const FORCE_1A_KIND_IDS = ["population_commitment", "military_formation"] as const;
+/** Appended last to the checkpoint-cache identity only; written out here, never read back from production. */
+export const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V1";
 export const FORCE_1A_PREVIOUS_CATALOGUE =
   "cf97890724c8eb92e2b27417a76a5afdc6abfb5d45d9975daae7997d0d7c4c28";
 export const FORCE_1A_CATALOGUE =
@@ -94,6 +96,9 @@ export const FORCE_1A_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-a3-a2-scope.test.ts",
   "tests/conformance/t-act2-r1-scope.test.ts",
   "tests/conformance/temporal-conformance.test.ts",
+  "tests/integration/f014b-checkpoint-identity.test.ts",
+  "tests/integration/f014b-combined-history.test.ts",
+  "tests/integration/health-1a-1-g.test.ts",
   "tests/integration/p5-s0-inert-possession.test.ts",
   "tests/integration/p5-s1-inert-release.test.ts",
   "tests/integration/p5-s2-inert-occupancy.test.ts",

@@ -1,4 +1,7 @@
-import { FORCE_1A_CATALOGUE } from "../support/force-1a-scoped-deltas.ts";
+import {
+  FORCE_1A_CATALOGUE,
+  FORCE_1A_CHECKPOINT_SEGMENT,
+} from "../support/force-1a-scoped-deltas.ts";
 import {
   T_ACT2_A3_A2_CATALOGUE,
   T_ACT2_A3_A2_CHECKPOINT_SEGMENT,
@@ -783,7 +786,8 @@ describe("S2 checkpoint identity: the verifier segment is additive and the selec
         PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
         PICKUP_RELEASE_CHECKPOINT_SEGMENT +
         PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
-        T_ACT2_A3_A2_CHECKPOINT_SEGMENT,
+        T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
+        FORCE_1A_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.checkpointVerifierId).toBe(
       FIXTURE_ADMISSION.historyVerificationId! +
@@ -792,7 +796,8 @@ describe("S2 checkpoint identity: the verifier segment is additive and the selec
         PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
         PICKUP_RELEASE_CHECKPOINT_SEGMENT +
         PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
-        T_ACT2_A3_A2_CHECKPOINT_SEGMENT,
+        T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
+        FORCE_1A_CHECKPOINT_SEGMENT,
     );
     for (const id of [
       FIXTURE_ADMISSION.historyVerificationId!,

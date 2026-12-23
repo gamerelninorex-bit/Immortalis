@@ -1081,9 +1081,9 @@ function buildCanonicalAdmission(
       PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
       PICKUP_RELEASE_CHECKPOINT_SEGMENT +
       PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
-      FORCE_1A_CHECKPOINT_SEGMENT +
       // ACT-2 A3/D1/A2/B1: the V1 historical verifier (checkpoint identity only; the recorded history identity is unchanged)
       T_ACT2_V1_CHECKPOINT_SEGMENT +
+      FORCE_1A_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +
