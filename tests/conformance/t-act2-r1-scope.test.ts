@@ -3,6 +3,7 @@ import {
   E_O1A_CHANGED_SOURCE_PATHS,
   E_O1A_RETAINED_TEST_PATHS,
 } from "../support/e-o1a-scoped-deltas.ts";
+import { CI_1_RETAINED_TEST_PATHS } from "../support/ci-1-scoped-deltas.ts";
 import {
   S1_C_CHANGED_SOURCE_PATHS,
   S1_C_RETAINED_TEST_PATHS,
@@ -182,6 +183,7 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...S1_B_RETAINED_TEST_PATHS,
       ...S1_C_RETAINED_TEST_PATHS,
       ...E_O1A_RETAINED_TEST_PATHS,
+      ...CI_1_RETAINED_TEST_PATHS,
     ]);
   const owned = (): string[] => [
     ...T_ACT2_R1_CHANGED_SOURCE_PATHS,

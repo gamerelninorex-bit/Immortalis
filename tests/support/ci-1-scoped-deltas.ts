@@ -14,6 +14,7 @@ export const CI_1_RETAINED_TEST_PATHS = [
   "tests/conformance/p5-s6-source.test.ts",
   "tests/conformance/set-1-strict-s2-source.test.ts",
   "tests/conformance/set-1-strict-s3-source.test.ts",
+  "tests/conformance/t-act2-r1-scope.test.ts",
 ];
 export const CI_1_NEW_TEST_PATHS = [
   "tests/conformance/ci-1-workflow.test.ts",
