@@ -1,7 +1,7 @@
 /**
  * E-O1b scope guard. Case 13 (the successor sunset table as literals; the V1 segment and the recorded history identity unmoved),
- * the slice's exact path list and production budget, and catalogue custody. The path list is judged against the live tree from
- * E-O1b's base; a later slice freezes it at its own base.
+ * the slice's exact path list and production budget, and catalogue custody. The path list and budget are judged from E-O1b's
+ * base to its reviewed head; the live tree from that head belongs to the CI-1 guard follow-up, and a later slice freezes it.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -30,10 +30,11 @@ import {
 import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
 import { E_O1A_CATALOGUE, E_O1A_MANIFEST } from "../support/e-o1a-scoped-deltas.ts";
 import {
+  CI_1_GUARD_FOLLOW_UP_PATHS,
   E_O1B_BASE,
   E_O1B_CATALOGUE,
+  E_O1B_HEAD,
   E_O1B_MANIFEST,
-  E_O1B_NEW_PRODUCTION_PATHS,
   E_O1B_PRODUCTION_PATHS,
   E_O1B_SOURCE_PATHS,
   E_O1B_TEST_PATHS,
@@ -103,10 +104,7 @@ it("case 13: the checkpoint identity gains exactly one segment; the V1 segment a
 });
 
 it("E-O1b owns exactly its declared paths and stays inside the production budget", () => {
-  const actual = [
-    ...git("diff", "--name-status", "--no-renames", E_O1B_BASE),
-    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-  ];
+  const actual = git("diff", "--name-status", "--no-renames", E_O1B_BASE, E_O1B_HEAD);
   expect(actual.sort()).toEqual(
     [
       ...[...E_O1B_CHANGED_SOURCE_PATHS, ...E_O1B_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
@@ -116,19 +114,27 @@ it("E-O1b owns exactly its declared paths and stays inside the production budget
   expect(E_O1B_SOURCE_PATHS.length + E_O1B_TEST_PATHS.length).toBe(actual.length);
   expect(E_O1B_TEST_PATHS.length).toBeLessThanOrEqual(70);
 
-  const untracked = new Set(git("ls-files", "--others", "--exclude-standard"));
-  const counted = git("diff", "--numstat", E_O1B_BASE, "--", ...E_O1B_PRODUCTION_PATHS).reduce(
-    (sum, row) => {
-      const [added, deleted] = row.split("\t");
-      return sum + Number(added) + Number(deleted);
-    },
-    E_O1B_NEW_PRODUCTION_PATHS.filter((path) => untracked.has(path)).reduce(
-      (sum, path) => sum + readFileSync(path, "utf8").split("\n").length - 1,
-      0,
-    ),
-  );
+  const counted = git(
+    "diff",
+    "--numstat",
+    E_O1B_BASE,
+    E_O1B_HEAD,
+    "--",
+    ...E_O1B_PRODUCTION_PATHS,
+  ).reduce((sum, row) => {
+    const [added, deleted] = row.split("\t");
+    return sum + Number(added) + Number(deleted);
+  }, 0);
   expect(counted).toBeGreaterThan(0);
   expect(counted).toBeLessThanOrEqual(700);
+});
+
+it("the CI-1 guard follow-up changes only its three test files", () => {
+  const actual = [
+    ...git("diff", "--name-status", "--no-renames", E_O1B_HEAD),
+    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
+  ];
+  expect(actual.sort()).toEqual(CI_1_GUARD_FOLLOW_UP_PATHS.map((path) => `M\t${path}`).sort());
 });
 
 it("E-O1b retains every earlier manifest and adds one, which differs only by its two kinds and its own sources", () => {

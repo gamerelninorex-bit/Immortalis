@@ -2,6 +2,14 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export const E_O1B_BASE = "6239fdc466d95a4da760661e118fea3188e502ed";
+/** E-O1b's reviewed head. The CI-1 guard follow-up freezes E-O1b's path and budget checks here. */
+export const E_O1B_HEAD = "1fe35407cd594d3a8e20953a15c547eb351aa1cb";
+/** The only files that follow-up changes; it adds none. */
+export const CI_1_GUARD_FOLLOW_UP_PATHS: readonly string[] = [
+  "tests/conformance/ci-1-workflow.test.ts",
+  "tests/conformance/e-o1b-scope.test.ts",
+  "tests/support/e-o1b-scoped-deltas.ts",
+];
 export const E_O1B_CATALOGUE = "160c045179c62b22a150e89d68f8c9f260f5adc49b333ae8d7144777db0b75be";
 /** The one segment E-O1b appends to the checkpoint verifier identity (never to the recorded history identity). */
 export const E_O1B_CHECKPOINT_SEGMENT = "+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O1B";

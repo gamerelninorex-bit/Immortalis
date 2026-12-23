@@ -12,6 +12,7 @@ import {
 import { E_O1B_BASE } from "../support/e-o1b-scoped-deltas.ts";
 
 interface Step {
+  if?: unknown;
   run?: string;
   env?: Record<string, string>;
 }
@@ -47,7 +48,8 @@ it("CI-1 owns exactly its declared workflow, documentation and conformance paths
 });
 
 it("CI-1 runs every integration file once and requires all test jobs to succeed", () => {
-  const { jobs } = parse(readFileSync(CI_1_WORKFLOW, "utf8")) as { jobs: Record<string, Job> };
+  const workflow = parse(readFileSync(CI_1_WORKFLOW, "utf8")) as { jobs: Record<string, Job> };
+  const { jobs } = workflow;
   const gate = jobs.ci!;
   const integration = jobs.integration!;
   expect(gate?.name, "The combined result must be named ci").toBe("ci");
@@ -125,9 +127,44 @@ it("CI-1 runs every integration file once and requires all test jobs to succeed"
       "A checks or referee-startup step must not continue after an error",
     ).not.toHaveProperty("continue-on-error");
   }
-  const namedFiles = namedSteps.flatMap((step) =>
-    (step.run ?? "").split(/\s+/).filter((token) => integrationFile.test(token)),
+  const integrationFiles = (run = "") =>
+    run.split(/\s+/).filter((token) => integrationFile.test(token));
+
+  // Naming a file or a suite in a step is not running it: a step can be switched off, have its
+  // failure swallowed, or be handed to a shell that runs nothing.
+  expect(workflow, "No workflow default may change how steps run").not.toHaveProperty("defaults");
+  for (const job of ["checks", "integration", "referee-startup", "ci"]) {
+    expect(jobs[job], `No ${job} job default may change how steps run`).not.toHaveProperty(
+      "defaults",
+    );
+  }
+  expect(testStep, "The integration test step must use the default shell").not.toHaveProperty(
+    "shell",
   );
+  expect(resultCheck, "The ci result check must use the default shell").not.toHaveProperty("shell");
+  for (const step of namedSteps) {
+    expect(step, "A checks or referee-startup step must use the default shell").not.toHaveProperty(
+      "shell",
+    );
+    if (step.if !== undefined) {
+      expect(step.if, "A checks or referee-startup step may skip only on cancellation").toBe(
+        "${{ !cancelled() }}",
+      );
+    }
+    if (step.run?.includes("tests/integration/")) {
+      expect(step.run.trim(), "A step naming integration files must only run them").toBe(
+        ["pnpm exec vitest run", ...integrationFiles(step.run)].join(" "),
+      );
+    }
+  }
+  for (const suite of ["unit", "contract", "conformance", "security"]) {
+    expect(
+      namedSteps.filter((step) => step.run?.trim() === `pnpm run test:${suite}`),
+      `The ${suite} tests must run once, by their exact command`,
+    ).toHaveLength(1);
+  }
+
+  const namedFiles = namedSteps.flatMap((step) => integrationFiles(step.run));
   expect(new Set(namedFiles).size, "Each named integration file must run only once").toBe(
     namedFiles.length,
   );
