@@ -93,7 +93,6 @@ jobs:
       - name: Dependency / lockfile integrity
         run: pnpm install --frozen-lockfile
       - name: Integration group
-        if: matrix.shard != 2
         run: >-
           pnpm run test:integration --shard=${{ matrix.shard }}/4
           --exclude tests/integration/phone-referee-startup.test.ts
@@ -144,6 +143,8 @@ jobs:
       - name: Real main, authenticated tasks, restart/wipe/refusal/concurrency and §1A before/after (mechanism only)
         if: ${{ !cancelled() }}
         run: pnpm exec vitest run tests/integration/phone-referee-startup.test.ts tests/integration/phone-referee-startup-evidence.test.ts
+      - name: Deliberate trial B failure in referee startup
+        run: exit 1
 
   h07-evidence:
     name: H-07 matched persistence evidence
