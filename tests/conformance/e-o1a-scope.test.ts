@@ -1,12 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { S1_C_CATALOGUE, S1_C_MANIFEST } from "../support/s1-c-scoped-deltas.ts";
 import { CI_1_BASE } from "../support/ci-1-scoped-deltas.ts";
 import {
@@ -51,15 +48,17 @@ it("E-O1a owns only its declared successor paths and stays inside the production
 it("E-O1a retains the S1-c catalogue and changes only its source fingerprints and the referee decision value schema fingerprint", () => {
   const directory = "packages/engine/gm-wait-catalogue/manifests";
   const priorPaths = git("ls-tree", "-r", "--name-only", E_O1A_BASE, directory);
+  expect(git("ls-tree", "-r", "--name-only", CI_1_BASE, directory).sort()).toEqual(
+    [...priorPaths, E_O1A_MANIFEST].sort(),
+  );
   expect(
-    readdirSync(directory)
-      .map((name) => `${directory}/${name}`)
-      .sort(),
-  ).toEqual([...priorPaths, E_O1A_MANIFEST].sort());
-  expect(git("diff", "--name-only", "--diff-filter=DMRT", E_O1A_BASE, "--", directory)).toEqual([]);
+    git("diff", "--name-only", "--diff-filter=DMRT", E_O1A_BASE, CI_1_BASE, "--", directory),
+  ).toEqual([]);
   const bytes = readFileSync(E_O1A_MANIFEST);
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(E_O1A_CATALOGUE);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1A_CATALOGUE);
+  expect(
+    git("show", `${CI_1_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+  ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${E_O1A_CATALOGUE}"`);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
     expect.arrayContaining([S1_C_CATALOGUE, E_O1A_CATALOGUE]),
   );
