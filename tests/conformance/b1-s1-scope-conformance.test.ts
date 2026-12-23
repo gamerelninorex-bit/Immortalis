@@ -18,6 +18,7 @@ import {
   ACT_1A1_NON_PACKAGE_PATHS,
 } from "../support/act-1a1-predecessor.ts";
 import { B3_PACKAGE_PATHS, B3_NON_PACKAGE_PATHS } from "../support/b3-scoped-deltas.ts";
+import { CI_1_NON_TEST_PATHS } from "../support/ci-1-scoped-deltas.ts";
 import { T_ACT2_R1_DOCUMENT_PATHS } from "../support/t-act2-r1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -249,6 +250,7 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
         ...B1_S1_NON_PACKAGE_PATHS,
         ...ACT_1A1_NON_PACKAGE_PATHS,
         ...T_ACT2_R1_DOCUMENT_PATHS,
+        ...CI_1_NON_TEST_PATHS,
         ...s2s3,
       ]);
       expect(

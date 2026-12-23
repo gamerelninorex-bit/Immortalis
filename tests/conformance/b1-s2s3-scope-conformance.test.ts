@@ -17,6 +17,7 @@ import {
   ACT_1A1_NON_PACKAGE_PATHS,
 } from "../support/act-1a1-predecessor.ts";
 import { execFileSync } from "node:child_process";
+import { CI_1_NON_TEST_PATHS } from "../support/ci-1-scoped-deltas.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -120,6 +121,7 @@ describe("[scope] [mechanism only] B1 S2/S3 declared scope", () => {
         ...B3_SOURCE_PATHS,
         ...ACT_1A1_NON_PACKAGE_PATHS,
         ...T_ACT2_R1_DOCUMENT_PATHS,
+        ...CI_1_NON_TEST_PATHS,
       ]);
       const unexpected = outside.filter(
         (p) =>

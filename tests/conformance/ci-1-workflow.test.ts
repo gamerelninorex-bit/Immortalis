@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import {
   CI_1_BASE,
   CI_1_NEW_TEST_PATHS,
+  CI_1_NON_TEST_PATHS,
   CI_1_RETAINED_TEST_PATHS,
   CI_1_WORKFLOW,
 } from "../support/ci-1-scoped-deltas.ts";
@@ -39,7 +40,7 @@ it("CI-1 owns exactly its declared workflow, documentation and conformance paths
     ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
   ];
   const expected = [
-    ...[CI_1_WORKFLOW, "CONTRIBUTING.md", ...CI_1_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
+    ...[...CI_1_NON_TEST_PATHS, ...CI_1_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
     ...CI_1_NEW_TEST_PATHS.map((path) => `A\t${path}`),
   ];
   expect(actual.sort()).toEqual(expected.sort());

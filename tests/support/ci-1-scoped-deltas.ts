@@ -1,7 +1,10 @@
 export const CI_1_BASE = "5cc9dca6003bbc9ea00f4f37227bf06491a14952";
 export const CI_1_WORKFLOW = ".github/workflows/ci.yml";
+export const CI_1_NON_TEST_PATHS = [CI_1_WORKFLOW, "CONTRIBUTING.md"];
 
 export const CI_1_RETAINED_TEST_PATHS = [
+  "tests/conformance/b1-s1-scope-conformance.test.ts",
+  "tests/conformance/b1-s2s3-scope-conformance.test.ts",
   "tests/conformance/e-o1a-scope.test.ts",
   "tests/conformance/p5-a-source.test.ts",
   "tests/conformance/p5-b1-source.test.ts",
