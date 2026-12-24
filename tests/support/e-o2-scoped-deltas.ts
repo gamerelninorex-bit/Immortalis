@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 /** E-O2 was built from the head of draft PR #227 (construction order #229). */
 export const E_O2_BASE = "d43b0c4d6488c9274fac8a78490f6306f8966340";
-export const E_O2_CATALOGUE = "8dd1a8d686080bbb4eec0cefef4ba83b22e0e4cd6996635d54dfb6b7fa1b5a32";
+export const E_O2_CATALOGUE = "f0b43449630102820b672381df2ac911937c4120e2ed9cd6498be23794d0aa4f";
 /** The draft checkpoint segment, succeeding E-O1b's in the checkpoint verifier identity only (never the history identity). */
 export const E_O2_CHECKPOINT_SEGMENT = "+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O2";
 export const E_O2_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${E_O2_CATALOGUE}.json`;
