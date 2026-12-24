@@ -17,11 +17,16 @@ import {
   setupEarnedPlaceKey,
   setupPlaceCorrespondenceKey,
   worldPcLocusCustodyKey,
+  worldSourceConditionKey,
+  WorldSourceConditionSchema,
   type CommitGroup,
 } from "@immortalis/contracts";
 import {
+  CanonicalCampaign,
   EPISTEMIC_SETUP_RULE,
   openFileCampaign,
+  ProductionAdapter,
+  SourceDrawdownAdapter,
   storeBindings,
   TemporalCoordinator,
 } from "@immortalis/engine";
@@ -29,7 +34,21 @@ import {
   bindTrustedConfirmedPcCorridorRelocationContext,
   commitConfirmedPcCorridorRelocation,
 } from "@immortalis/protocol";
-import { prodAdvanceRequest } from "@immortalis/testkit";
+import {
+  basisInput,
+  drawdownAdvanceRequest,
+  drawdownProviders,
+  drawdownPublication,
+  drawdownRequest,
+  prodAdvanceRequest,
+  prodPublication,
+  PRODUCTION_FIXTURE_EXTENSION,
+  requestGroup,
+  reserveRawInput,
+  SRC_REQ_1,
+  startExtractionInput,
+  temporalPublication,
+} from "@immortalis/testkit";
 import {
   E_O2_CHECKPOINT_SEGMENT,
   T_ACT2_V1_CHECKPOINT_SEGMENT,
@@ -43,6 +62,7 @@ import {
   lawfulGroup,
   LOCUS_ID,
   NEW_LOCUS_ID,
+  NEW_SOURCE_KEY,
   omit,
   outcomeGroup,
   PC_ID,
@@ -675,7 +695,7 @@ describe("case 13: the verifier identity (destination)", () => {
   });
 });
 
-describe("case 11: after the character walks to the place (destination)", () => {
+describe("case 11: after the character walks to the place, or the source is drawn down (destination)", () => {
   it("warm open, strict replay and integrity still accept the three records", async () => {
     const walked = await setupWithAcquisition({ destination: true, corridor: true });
     const { copy, campaign } = await at(walked, "outcome");
@@ -730,6 +750,110 @@ describe("case 11: after the character walks to the place (destination)", () => 
       openFileCampaign(copy.dirs.campaignDir, { buildId: "e-o2-test", ...bindings.value }),
     );
     expect(judged).toHaveBeenCalledTimes(replayed.head().revision);
+    await replayed.close();
+  });
+
+  it("warm open, strict replay and integrity still accept them after the source is drawn down", async () => {
+    const drawn = await setupWithAcquisition({ destination: true });
+    const { copy, campaign } = await at(drawn, "outcome");
+    await must(campaign.store.commit(lawfulGroup(copy, campaign, "outcome")));
+    await campaign.close();
+    // the testkit's synthetic requester joins the composition: it asks for the established material
+    const open = () =>
+      CanonicalCampaign.open(copy.dirs.campaignDir, {
+        buildId: "e-o2-test",
+        testkitFixtureAdmission: copy.admission(),
+        extension: PRODUCTION_FIXTURE_EXTENSION,
+      });
+    const live = await must(open());
+    const sourceKey = worldSourceConditionKey(WORLD_ID, NEW_SOURCE_KEY);
+    const before = live.store.getFact(sourceKey)!;
+    const source = WorldSourceConditionSchema.parse(before.value);
+    const unit = source.recoverable.unit;
+    const amount = { amount: 4, unit };
+    await must(
+      live.store.commit(
+        requestGroup(
+          live.store.head().campaign_id,
+          1,
+          SRC_REQ_1,
+          drawdownRequest(SRC_REQ_1, amount.amount, {
+            requested_output: { output_class: source.material_class, quantity: amount },
+            scope: source.locality,
+          }),
+        ),
+      ),
+    );
+    const drawdown = new SourceDrawdownAdapter(live.store);
+    await must(
+      drawdown.establishBasis({
+        ...drawdownPublication(1),
+        extraction_basis: basisInput({
+          world_id: WORLD_ID,
+          source_key: NEW_SOURCE_KEY,
+          material_class: source.material_class,
+          unit,
+          relies_on: source.access_facts[0],
+        }),
+      }),
+    );
+    await must(
+      new ProductionAdapter(live.store).establishReserve({
+        ...prodPublication(1),
+        reserve: {
+          ...reserveRawInput(),
+          world_id: WORLD_ID,
+          locus_id: NEW_LOCUS_ID,
+          material_class: source.material_class,
+          quantity: { amount: 0, unit },
+        },
+      }),
+    );
+    const seconds = (value: number) => ({ unit: "seconds", value }) as never;
+    await must(
+      drawdown.startExtraction({
+        ...drawdownPublication(11),
+        start: startExtractionInput(`synthetic-request/${SRC_REQ_1}`, {
+          world_id: WORLD_ID,
+          source_key: NEW_SOURCE_KEY,
+          boundary_at: seconds(200),
+        }),
+      }),
+    );
+    const clock = new TemporalCoordinator(live.store, drawdownProviders());
+    await must(
+      clock.registerObject({
+        ...temporalPublication(21),
+        object: drawdown.temporalObject(SRC_REQ_1)!,
+      }),
+    );
+    await must(clock.advance(drawdownAdvanceRequest("e-o2-test:draw", seconds(300))));
+    // the established source really has moved: a check that re-judged establishment would refuse the correspondence
+    const after = live.store.getFact(sourceKey)!;
+    expect(after.version).toBeGreaterThan(before.version);
+    expect(WorldSourceConditionSchema.parse(after.value).recoverable.amount).toBe(
+      source.recoverable.amount - amount.amount,
+    );
+    expect(live.verify()).toEqual([]);
+    await live.close();
+
+    const warm = await must(open());
+    expect(warm.verify()).toEqual([]);
+    await warm.close();
+
+    // strict replay of every entry, forced by another checkpoint identity
+    const judged = vi.fn(copy.admission().verifyHistorical!);
+    const bindings = storeBindings(PRODUCTION_FIXTURE_EXTENSION, {
+      ...copy.admission(),
+      checkpointVerifierId: "e-o2-test:replay-again",
+      verifyHistorical: judged,
+    });
+    if (!bindings.ok) throw new Error(JSON.stringify(bindings.error));
+    const replayed = await must(
+      openFileCampaign(copy.dirs.campaignDir, { buildId: "e-o2-test", ...bindings.value }),
+    );
+    // every canonical entry is judged again; the one exception is the synthetic requester's own commit (owners/extension.ts)
+    expect(judged).toHaveBeenCalledTimes(replayed.head().revision - 1);
     await replayed.close();
   });
 });
