@@ -133,6 +133,14 @@ describe("the answer", () => {
       [contract],
       "REFERENT_AMBIGUOUS cites the statement at its delivered version",
     ],
+    // the answer's own shape also caps citations at one; the pairing does not rely on it
+    [
+      true,
+      "WITHHELD",
+      "REFERENT_AMBIGUOUS",
+      [statement, contract],
+      "REFERENT_AMBIGUOUS cites the statement at its delivered version",
+    ],
     [true, "WITHHELD", "ESTABLISHED_INCOMPATIBILITY", [contract], null],
     [
       true,
