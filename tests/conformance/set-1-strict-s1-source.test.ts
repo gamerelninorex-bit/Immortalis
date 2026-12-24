@@ -1,3 +1,8 @@
+import { FORCE_1A_CHANGED_SOURCE_PATHS } from "../support/force-1a-scoped-deltas.ts";
+import {
+  FORCE_1A_CATALOGUE,
+  FORCE_1A_NEW_SOURCE_PATHS,
+} from "../support/force-1a-scoped-deltas.ts";
 import {
   E_O1A_CATALOGUE,
   E_O1A_CHANGED_SOURCE_PATHS,
@@ -86,6 +91,10 @@ import {
   E_O2_CHANGED_SOURCE_PATHS,
   E_O2_NEW_SOURCE_PATHS,
 } from "../support/e-o2-scoped-deltas.ts";
+import {
+  V2_LANDING_CATALOGUE,
+  V2_LANDING_SOURCE_PATHS,
+} from "../support/v2-landing-scoped-deltas.ts";
 
 const directory = "packages/engine/gm-wait-catalogue/manifests";
 /**
@@ -163,6 +172,9 @@ describe("SET-1 strict setup S1 source custody", () => {
           ...E_O1A_CHANGED_SOURCE_PATHS.filter(
             (path) => !SET_1_STRICT_S2_NEW_SOURCE_PATHS.includes(path),
           ),
+          // and FORCE-1a's (tests/support/force-1a-scoped-deltas.ts), policed live against its exact base by force-1a-scope.test.ts; a path a P5
+          // slice added after S1's base is an addition there and is listed below
+          ...FORCE_1A_CHANGED_SOURCE_PATHS.filter((path) => !P5_S3_NEW_SOURCE_PATHS.includes(path)),
           ...S1_B_CHANGED_SOURCE_PATHS.filter(
             (path) => !SET_1_STRICT_S2_NEW_SOURCE_PATHS.includes(path),
           ),
@@ -206,6 +218,8 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...E_O1A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...E_O1B_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...E_O2_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...FORCE_1A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...V2_LANDING_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
       [...new Set(expected)].sort(),
@@ -249,6 +263,8 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(E_O1A_CATALOGUE),
         manifestPath(E_O1B_CATALOGUE),
         manifestPath(E_O2_CATALOGUE),
+        manifestPath(FORCE_1A_CATALOGUE),
+        manifestPath(V2_LANDING_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -259,7 +275,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
     // P5 Package B1 carries the current pointer, after P5 Package A, SET-1 strict setup S3 and P5 S6.
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });

@@ -1,3 +1,4 @@
+import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 // F-014B combined history: the G1 quiet-seal build (#148) on top of the accepted resolver (#149) and the accepted B3-E Economy forward grant (#146).
 //
 // What is exercised, with REAL journals: the two journals written by the ACCEPTED #146 build (main 7b446df8, catalogue 737ad89c; one per Economy class), and the
@@ -275,6 +276,7 @@ describe("every accepted generation is frozen history, and nothing unaccepted is
       PICKUP_RELEASE_CHECKPOINT_SEGMENT +
       PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
       T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
+      FORCE_1A_CHECKPOINT_SEGMENT +
       E_OWNER_V2_CHECKPOINT_SEGMENT;
     expect(id.slice(0, -checkpointSuffix.length)).toMatch(
       /\+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V11:[0-9a-f]{64}$/,

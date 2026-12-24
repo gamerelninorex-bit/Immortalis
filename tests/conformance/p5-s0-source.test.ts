@@ -1,5 +1,10 @@
 import { E_O1A_CATALOGUE, E_O1A_SOURCE_PATHS } from "../support/e-o1a-scoped-deltas.ts";
 import { S1_C_CATALOGUE, S1_C_SOURCE_PATHS } from "../support/s1-c-scoped-deltas.ts";
+import {
+  FORCE_1A_CATALOGUE,
+  FORCE_1A_SOURCE_PATHS,
+  withoutForce1aKinds,
+} from "../support/force-1a-scoped-deltas.ts";
 import { S1_B_CATALOGUE, S1_B_SOURCE_PATHS } from "../support/s1-b-scoped-deltas.ts";
 import { S1_W_CATALOGUE, S1_W_SOURCE_PATHS } from "../support/s1-w-scoped-deltas.ts";
 import {
@@ -71,6 +76,10 @@ import { P5_S5_CATALOGUE, P5_S5_PACKAGE_PATHS } from "../support/p5-s5-scoped-de
 import { P5_S6_CATALOGUE, P5_S6_PACKAGE_PATHS } from "../support/p5-s6-scoped-deltas.ts";
 import { E_O1B_CATALOGUE, E_O1B_SOURCE_PATHS } from "../support/e-o1b-scoped-deltas.ts";
 import { E_O2_CATALOGUE, E_O2_SOURCE_PATHS } from "../support/e-o2-scoped-deltas.ts";
+import {
+  V2_LANDING_CATALOGUE,
+  V2_LANDING_SOURCE_PATHS,
+} from "../support/v2-landing-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -112,6 +121,8 @@ describe("P5 S0 scoped source custody", () => {
           ...E_O1A_SOURCE_PATHS,
           ...E_O1B_SOURCE_PATHS,
           ...E_O2_SOURCE_PATHS,
+          ...FORCE_1A_SOURCE_PATHS,
+          ...V2_LANDING_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -167,11 +178,13 @@ describe("P5 S0 scoped source custody", () => {
         `${directory}/${E_O1A_CATALOGUE}.json`,
         `${directory}/${E_O1B_CATALOGUE}.json`,
         `${directory}/${E_O2_CATALOGUE}.json`,
+        `${directory}/${FORCE_1A_CATALOGUE}.json`,
+        `${directory}/${V2_LANDING_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S0_PREVIOUS_CATALOGUE}.json`);
     // S0's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
   });
 });
 
@@ -264,9 +277,11 @@ describe("P5 S0 registry: one dormant sealed kind of the existing owner, and no 
       WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS.map((k) => [k.id, k.owner, k.facet, k.lifecycle]),
     ).toEqual([[P5_S0_KIND_ID, "world_state", P5_S0_KIND_ID, "SEALED"]]);
     // last as S0 registered it: the later S1 slice appends its own one dormant kind after it (tests/conformance/p5-s1-source.test.ts)
-    expect(withoutCivicP0Kinds(withoutP5S2Kind(withoutP5S1Kind(ALL_FACT_KINDS))).at(-1)?.id).toBe(
-      P5_S0_KIND_ID,
-    );
+    expect(
+      withoutForce1aKinds(withoutCivicP0Kinds(withoutP5S2Kind(withoutP5S1Kind(ALL_FACT_KINDS)))).at(
+        -1,
+      )?.id,
+    ).toBe(P5_S0_KIND_ID);
     expect(ALL_FACT_KINDS.filter((k) => k.id === P5_S0_KIND_ID)).toHaveLength(1);
     expect(WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS[0]!.rule).toBe(
       WORLD_WORKSHOP_PICKUP_POSSESSION_RULE,

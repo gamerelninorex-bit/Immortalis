@@ -1,13 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ALL_FACT_KINDS } from "@immortalis/engine";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { sunsetPolicyOf } from "../../packages/engine/src/initial-setup/sunset-guard.ts";
 import {
   BOOTSTRAP_SUNSET_POLICY_FORCE_1A,
@@ -28,6 +25,7 @@ import {
   FORCE_1A_RETAINED_TEST_PATHS,
   withoutForce1aKinds,
 } from "../support/force-1a-scoped-deltas.ts";
+import { V2_LANDING_MAIN } from "../support/v2-landing-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -41,10 +39,8 @@ const manifest = (digest: string) =>
 
 describe("FORCE-1a scope", () => {
   it("owns only its declared paths and stays within the adopted limit of 2,300 added production lines", () => {
-    const paths = [
-      ...git("diff", "--name-status", "--no-renames", FORCE_1A_BASE),
-      ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-    ];
+    // frozen by the V2 landing (brief T6) at the main it merged, where this list was last true of a tree
+    const paths = git("diff", "--name-status", "--no-renames", FORCE_1A_BASE, V2_LANDING_MAIN);
     expect(paths.sort()).toEqual(
       [
         ...[
@@ -55,7 +51,14 @@ describe("FORCE-1a scope", () => {
         ...[...FORCE_1A_NEW_SOURCE_PATHS, ...FORCE_1A_NEW_TEST_PATHS].map((path) => `A\t${path}`),
       ].sort(),
     );
-    const added = git("diff", "--numstat", FORCE_1A_BASE, "--", ...FORCE_1A_PRODUCTION_PATHS)
+    const added = git(
+      "diff",
+      "--numstat",
+      FORCE_1A_BASE,
+      V2_LANDING_MAIN,
+      "--",
+      ...FORCE_1A_PRODUCTION_PATHS,
+    )
       .map((row) => Number(row.split("\t")[0]))
       .reduce((sum, n) => sum + n, 0);
     // the brief's 2,000, raised to 2,300 for corrections only by the Sovereign's order on issue #224; the build itself was finished under 2,000
@@ -64,7 +67,7 @@ describe("FORCE-1a scope", () => {
 
   it("changes the three files the brief did not list by exactly the lines the Sovereign approved (issue #224, PR #226)", () => {
     const change = (path: string) =>
-      git("diff", "--unified=0", FORCE_1A_BASE, "--", path).filter(
+      git("diff", "--unified=0", FORCE_1A_BASE, V2_LANDING_MAIN, "--", path).filter(
         (line) => /^[+-]/.test(line) && !/^(?:\+\+\+|---) /.test(line),
       );
     expect(change("packages/operator/src/confirmation.ts")).toEqual(['+  | "change-formation"']);
@@ -112,18 +115,26 @@ describe("FORCE-1a scope", () => {
 describe("FORCE-1a catalogue", () => {
   it("retains every earlier manifest byte for byte and adds exactly one, the current one", () => {
     const prior = git("ls-tree", "-r", "--name-only", FORCE_1A_BASE, directory);
+    expect(git("ls-tree", "-r", "--name-only", V2_LANDING_MAIN, directory).sort()).toEqual(
+      [...prior, FORCE_1A_MANIFEST].sort(),
+    );
     expect(
-      readdirSync(directory)
-        .map((name) => `${directory}/${name}`)
-        .sort(),
-    ).toEqual([...prior, FORCE_1A_MANIFEST].sort());
-    expect(
-      git("diff", "--name-only", "--diff-filter=DMRT", FORCE_1A_BASE, "--", directory),
+      git(
+        "diff",
+        "--name-only",
+        "--diff-filter=DMRT",
+        FORCE_1A_BASE,
+        V2_LANDING_MAIN,
+        "--",
+        directory,
+      ),
     ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(FORCE_1A_MANIFEST)).digest("hex")).toBe(
       FORCE_1A_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
+    expect(
+      git("show", `${V2_LANDING_MAIN}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${FORCE_1A_CATALOGUE}"`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([FORCE_1A_PREVIOUS_CATALOGUE, FORCE_1A_CATALOGUE]),
     );

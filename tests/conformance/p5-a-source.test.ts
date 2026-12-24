@@ -1,3 +1,9 @@
+import { beforeForce1aOver } from "../support/force-1a-scoped-deltas.ts";
+import {
+  FORCE_1A_MANIFEST,
+  FORCE_1A_SOURCE_PATHS,
+  FORCE_1A_TEST_PATHS,
+} from "../support/force-1a-scoped-deltas.ts";
 import {
   E_O1A_MANIFEST,
   E_O1A_SOURCE_PATHS,
@@ -112,11 +118,16 @@ import {
   E_O1B_TEST_PATHS,
 } from "../support/e-o1b-scoped-deltas.ts";
 import {
-  E_O2_CATALOGUE,
   E_O2_MANIFEST,
   E_O2_SOURCE_PATHS,
   E_O2_TEST_PATHS,
 } from "../support/e-o2-scoped-deltas.ts";
+import {
+  V2_LANDING_CATALOGUE,
+  V2_LANDING_MANIFEST,
+  V2_LANDING_SOURCE_PATHS,
+  V2_LANDING_NEW_TEST_PATHS,
+} from "../support/v2-landing-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -527,6 +538,8 @@ describe("P5 Package A scoped source custody", () => {
           ...E_O1A_SOURCE_PATHS,
           ...E_O1B_SOURCE_PATHS,
           ...E_O2_SOURCE_PATHS,
+          ...FORCE_1A_SOURCE_PATHS,
+          ...V2_LANDING_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -561,7 +574,9 @@ describe("P5 Package A scoped source custody", () => {
             !S1_C_SOURCE_PATHS.includes(p) &&
             !E_O1A_SOURCE_PATHS.includes(p) &&
             !E_O1B_SOURCE_PATHS.includes(p) &&
-            !E_O2_SOURCE_PATHS.includes(p),
+            !E_O2_SOURCE_PATHS.includes(p) &&
+            !FORCE_1A_SOURCE_PATHS.includes(p) &&
+            !V2_LANDING_SOURCE_PATHS.includes(p),
         ),
     ).toEqual([]);
   });
@@ -590,6 +605,8 @@ describe("P5 Package A scoped source custody", () => {
           ...E_O1B_TEST_PATHS,
           ...E_O2_TEST_PATHS,
           ...CI_1_TEST_PATHS,
+          ...FORCE_1A_TEST_PATHS,
+          ...V2_LANDING_NEW_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -645,7 +662,10 @@ describe("P5 Package A scoped source custody", () => {
       P5_A_S3_KERNEL_BASE_BLOB,
     );
     const base = git("show", `${P5_A_BASE}:${P5_A_S3_KERNEL_PATH}`).toString("utf8");
-    const successor = readFileSync(P5_A_S3_KERNEL_PATH, "utf8");
+    // (as it stood before the later FORCE-1a slice classified its one new Population kind here: tests/conformance/force-1a-scope.test.ts)
+    const successor = beforeForce1aOver((path) => readFileSync(path))(P5_A_S3_KERNEL_PATH).toString(
+      "utf8",
+    );
     expect(successor).not.toBe(base);
     expect(successor).toBe(p5AS3KernelSuccessor(base));
     // the discriminator: any further byte of difference, or a missing declared edit, is not the successor
@@ -764,11 +784,13 @@ describe("P5 Package A scoped source custody", () => {
         E_O1A_MANIFEST,
         E_O1B_MANIFEST,
         E_O2_MANIFEST,
+        FORCE_1A_MANIFEST,
+        V2_LANDING_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_A_PREVIOUS_CATALOGUE}.json`);
     // Package A's rotation is current here until the later Package B1's (tests/support/p5-b1-scoped-deltas.ts), which retains it
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_A_CATALOGUE);
   });
 });

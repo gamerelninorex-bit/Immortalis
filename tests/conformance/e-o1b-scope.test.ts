@@ -43,6 +43,7 @@ import {
   E_O1B_NEW_TEST_PATHS,
 } from "../support/e-o1b-scoped-deltas.ts";
 import { E_O2_BASE } from "../support/e-o2-scoped-deltas.ts";
+import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], {
@@ -91,14 +92,14 @@ it("case 13: the checkpoint identity gains exactly one segment; the V1 segment a
   expect(E_O1B_CHECKPOINT_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O1B");
   expect(T_ACT2_V1_CHECKPOINT_SEGMENT).toBe("+T-ACT2-A3-D1-A2-B1-HISTORY-V1");
   const checkpoint = canonicalAdmission.checkpointVerifierId!;
-  // E-O2 puts its own segment where E-O1b's was: exactly one setup segment, and the rest of the identity as it was
+  // the owner history's segment stands where E-O1b's draft was: exactly one setup segment, after FORCE-1a's, the rest main's
   expect(checkpoint).not.toContain(E_O1B_CHECKPOINT_SEGMENT);
   const parts = checkpoint.split(E_OWNER_V2_CHECKPOINT_SEGMENT);
   expect(parts).toHaveLength(2);
-  expect(parts[0]!.endsWith(T_ACT2_V1_CHECKPOINT_SEGMENT)).toBe(true);
+  expect(parts[0]!.endsWith(T_ACT2_V1_CHECKPOINT_SEGMENT + FORCE_1A_CHECKPOINT_SEGMENT)).toBe(true);
   // both literals were computed from the base commit's own admission
   expect(sha256(parts.join(""))).toBe(
-    "6f37f63ece55f8abbaed5578232eea1d41d1eeccce5ce26f196ebc21cf8b0ebd",
+    "14d7f059d059936b1f89fb40ac4101136d68ed93ddb51869e6d418abde7271b6",
   );
   expect(sha256(canonicalAdmission.historyVerificationId!)).toBe(
     "84d575cd48bccea66a59c75daead875194dfa5b59623ccfdc5702fd558270c91",

@@ -1,7 +1,7 @@
 /**
  * E-O2 scope guard. Case 13 (the successor sunset table as literals; the V1 segment and the recorded history identity unmoved),
- * the slice's exact path list and production budget from the base it was built from, and catalogue custody. The path list and
- * budget are judged against the live tree; a later slice freezes them.
+ * the slice's exact path list and production budget from the base it was built from, and catalogue custody. The V2 landing
+ * froze the path list, the budget and the catalogue custody at the E-O2 head.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,10 +14,7 @@ import {
   sunsetPolicyOf,
 } from "@immortalis/engine";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
   BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1,
   BOOTSTRAP_SUNSET_POLICY_SETUP_RECOGNITION_V1,
@@ -41,6 +38,8 @@ import {
   E_O2_RETAINED_TEST_PATHS,
   E_O2_TEST_PATHS,
 } from "../support/e-o2-scoped-deltas.ts";
+import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
+import { V2_LANDING_E_O2_HEAD } from "../support/v2-landing-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], {
@@ -86,16 +85,16 @@ it("case 13: the successor table is E-O1b's rows plus exactly the correspondence
   ).toEqual([]);
 });
 
-it("case 13: the draft checkpoint segment succeeds E-O1b's; the V1 segment and the recorded history identity do not move", () => {
-  expect(LIVE_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O2");
+it("case 13: the setup segment follows FORCE-1a's; the V1 segment and the recorded history identity do not move", () => {
+  expect(LIVE_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2");
   expect(E_OWNER_V2_CHECKPOINT_SEGMENT).toBe(LIVE_SEGMENT);
   expect(T_ACT2_V1_CHECKPOINT_SEGMENT).toBe("+T-ACT2-A3-D1-A2-B1-HISTORY-V1");
   const parts = canonicalAdmission.checkpointVerifierId!.split(LIVE_SEGMENT);
   expect(parts).toHaveLength(2);
-  expect(parts[0]!.endsWith(T_ACT2_V1_CHECKPOINT_SEGMENT)).toBe(true);
-  // the same two literals E-O1b's guard computed: the rest of the identity, and the history identity
+  expect(parts[0]!.endsWith(T_ACT2_V1_CHECKPOINT_SEGMENT + FORCE_1A_CHECKPOINT_SEGMENT)).toBe(true);
+  // the same two literals E-O1b's guard computes: the rest of the identity (main's own), and the history identity
   expect(sha256(parts.join(""))).toBe(
-    "6f37f63ece55f8abbaed5578232eea1d41d1eeccce5ce26f196ebc21cf8b0ebd",
+    "14d7f059d059936b1f89fb40ac4101136d68ed93ddb51869e6d418abde7271b6",
   );
   expect(sha256(canonicalAdmission.historyVerificationId!)).toBe(
     "84d575cd48bccea66a59c75daead875194dfa5b59623ccfdc5702fd558270c91",
@@ -103,10 +102,7 @@ it("case 13: the draft checkpoint segment succeeds E-O1b's; the V1 segment and t
 });
 
 it("E-O2 owns exactly its declared paths and stays inside the production budget", () => {
-  const actual = [
-    ...git("diff", "--name-status", "--no-renames", E_O2_BASE),
-    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-  ];
+  const actual = git("diff", "--name-status", "--no-renames", E_O2_BASE, V2_LANDING_E_O2_HEAD);
   expect(actual.sort()).toEqual(
     [
       ...[...E_O2_CHANGED_SOURCE_PATHS, ...E_O2_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
@@ -115,7 +111,14 @@ it("E-O2 owns exactly its declared paths and stays inside the production budget"
   );
   expect(E_O2_TEST_PATHS.length).toBeLessThanOrEqual(90);
 
-  const rows = git("diff", "--numstat", E_O2_BASE, "--", ...E_O2_PRODUCTION_PATHS);
+  const rows = git(
+    "diff",
+    "--numstat",
+    E_O2_BASE,
+    V2_LANDING_E_O2_HEAD,
+    "--",
+    ...E_O2_PRODUCTION_PATHS,
+  );
   expect(rows).toHaveLength(E_O2_PRODUCTION_PATHS.length);
   const counted = rows.reduce((sum, row) => {
     const [added, deleted] = row.split("\t");
@@ -127,15 +130,29 @@ it("E-O2 owns exactly its declared paths and stays inside the production budget"
 
 it("E-O2 retains every earlier manifest and adds one, which adds one kind and moves only its own sources", () => {
   const directory = "packages/engine/gm-wait-catalogue/manifests";
-  expect(git("diff", "--name-only", "--diff-filter=DMRT", E_O2_BASE, "--", directory)).toEqual([]);
+  expect(
+    git(
+      "diff",
+      "--name-only",
+      "--diff-filter=DMRT",
+      E_O2_BASE,
+      V2_LANDING_E_O2_HEAD,
+      "--",
+      directory,
+    ),
+  ).toEqual([]);
   const before = git("ls-tree", "-r", "--name-only", E_O2_BASE, "--", directory);
   expect(before).toContain(E_O1B_MANIFEST);
-  expect(
-    git("ls-files", "--cached", "--others", "--exclude-standard", "--", directory).sort(),
-  ).toEqual([...before, E_O2_MANIFEST].sort());
+  expect(git("ls-tree", "-r", "--name-only", V2_LANDING_E_O2_HEAD, "--", directory).sort()).toEqual(
+    [...before, E_O2_MANIFEST].sort(),
+  );
   const bytes = readFileSync(E_O2_MANIFEST);
   expect(sha256(bytes)).toBe(E_O2_CATALOGUE);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O2_CATALOGUE);
+  expect(
+    git("show", `${V2_LANDING_E_O2_HEAD}:packages/engine/src/gm-wait-catalogue-current.ts`).join(
+      "\n",
+    ),
+  ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${E_O2_CATALOGUE}"`);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(E_O1B_CATALOGUE);
 
   const parse = (path: string) =>

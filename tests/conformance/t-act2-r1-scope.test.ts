@@ -8,6 +8,10 @@ import {
   S1_C_RETAINED_TEST_PATHS,
 } from "../support/s1-c-scoped-deltas.ts";
 import {
+  FORCE_1A_CHANGED_SOURCE_PATHS,
+  FORCE_1A_RETAINED_TEST_PATHS,
+} from "../support/force-1a-scoped-deltas.ts";
+import {
   S1_B_CHANGED_SOURCE_PATHS,
   S1_B_RETAINED_TEST_PATHS,
 } from "../support/s1-b-scoped-deltas.ts";
@@ -51,10 +55,13 @@ import {
   E_O1B_RETAINED_TEST_PATHS,
 } from "../support/e-o1b-scoped-deltas.ts";
 import {
-  E_O2_CATALOGUE,
   E_O2_CHANGED_SOURCE_PATHS,
   E_O2_RETAINED_TEST_PATHS,
 } from "../support/e-o2-scoped-deltas.ts";
+import {
+  V2_LANDING_CATALOGUE,
+  V2_LANDING_NEW_TEST_PATHS,
+} from "../support/v2-landing-scoped-deltas.ts";
 
 /**
  * T-ACT2-R1 scope guard. The construction is bounded: one derived shared clock-version custody record, its genesis policy and journal
@@ -189,6 +196,7 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...E_O1A_CHANGED_SOURCE_PATHS,
       ...E_O1B_CHANGED_SOURCE_PATHS,
       ...E_O2_CHANGED_SOURCE_PATHS,
+      ...FORCE_1A_CHANGED_SOURCE_PATHS,
       ...T_ACT2_A3_A2_RETAINED_TEST_PATHS,
       ...S1_B_RETAINED_TEST_PATHS,
       ...S1_C_RETAINED_TEST_PATHS,
@@ -196,6 +204,8 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...E_O1B_RETAINED_TEST_PATHS,
       ...E_O2_RETAINED_TEST_PATHS,
       ...CI_1_RETAINED_TEST_PATHS,
+      ...FORCE_1A_RETAINED_TEST_PATHS,
+      ...V2_LANDING_NEW_TEST_PATHS,
     ]);
   const owned = (): string[] => [
     ...T_ACT2_R1_CHANGED_SOURCE_PATHS,
@@ -248,7 +258,7 @@ describe("T-ACT2-R1 scope: the generated catalogue", () => {
   });
 
   it("points the current catalogue at the generated digest and retains the predecessor among the archived manifests", () => {
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_CATALOGUE);

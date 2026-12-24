@@ -1,3 +1,9 @@
+import { beforeForce1aOver } from "../support/force-1a-scoped-deltas.ts";
+import {
+  FORCE_1A_MANIFEST,
+  FORCE_1A_SOURCE_PATHS,
+  FORCE_1A_TEST_PATHS,
+} from "../support/force-1a-scoped-deltas.ts";
 import {
   E_O1A_MANIFEST,
   E_O1A_SOURCE_PATHS,
@@ -74,6 +80,7 @@ import { describe, expect, it } from "vitest";
 import {
   CohortFactSchema,
   PopulationBasisSchema,
+  PopulationCommitmentRegisterSchema,
   PopulationPcOccupancySchema,
   PopulationPcRepresentationSchema,
   PopulationWorkforceScopeSchema,
@@ -132,11 +139,16 @@ import {
   E_O1B_TEST_PATHS,
 } from "../support/e-o1b-scoped-deltas.ts";
 import {
-  E_O2_CATALOGUE,
   E_O2_MANIFEST,
   E_O2_SOURCE_PATHS,
   E_O2_TEST_PATHS,
 } from "../support/e-o2-scoped-deltas.ts";
+import {
+  V2_LANDING_CATALOGUE,
+  V2_LANDING_MANIFEST,
+  V2_LANDING_SOURCE_PATHS,
+  V2_LANDING_NEW_TEST_PATHS,
+} from "../support/v2-landing-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const POPULATION = ALL_FACT_KINDS.filter((k) => k.owner === "population");
@@ -146,6 +158,7 @@ const EXPECTED_SCHEMA = {
   population_ledger: PopulationBasisSchema,
   population_close: ReconciliationCloseSchema,
   population_cohort: CohortFactSchema,
+  population_commitment: PopulationCommitmentRegisterSchema,
   population_pc_occupancy: PopulationPcOccupancySchema,
   population_pc_representation: PopulationPcRepresentationSchema,
   population_workforce_scope: PopulationWorkforceScopeSchema,
@@ -167,7 +180,7 @@ describe("the Q13 kernel's carrier classification is the registry's, exactly", (
     const table = Object.fromEntries(
       [
         ...legacy.matchAll(
-          /^\s+(population_\w+): "(PRIMARY_CARRIER|DERIVED_FROM_LEDGERS|PC_OWN_FACT)"/gm,
+          /^\s+(population_\w+): "(PRIMARY_CARRIER|DERIVED_FROM_LEDGERS|CLAIM_ON_LEDGER_UNITS|PC_OWN_FACT)"/gm,
         ),
       ].map((m) => [m[1], m[2]]),
     );
@@ -332,6 +345,8 @@ describe("P5 S3 scoped source custody", () => {
           ...E_O1A_SOURCE_PATHS,
           ...E_O1B_SOURCE_PATHS,
           ...E_O2_SOURCE_PATHS,
+          ...FORCE_1A_SOURCE_PATHS,
+          ...V2_LANDING_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -374,6 +389,8 @@ describe("P5 S3 scoped source custody", () => {
           ...E_O1B_TEST_PATHS,
           ...E_O2_TEST_PATHS,
           ...CI_1_TEST_PATHS,
+          ...FORCE_1A_TEST_PATHS,
+          ...V2_LANDING_NEW_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -428,12 +445,14 @@ describe("P5 S3 scoped source custody", () => {
       "packages/engine/src/commit/campaign-core.ts",
       "packages/engine/src/persistence/checkpoint-package.ts",
       "packages/engine/src/world/integrity.ts",
-      // the existing legacy conformance whose classification the kernel mirrors is not edited to fit it
+      // the existing legacy conformance whose classification the kernel mirrors is not edited to fit it (read as it stood before FORCE-1a,
+      // whose one new Population kind that inventory exists to force into it)
       "tests/conformance/workforce-carriers-conformance.test.ts",
     ])
-      expect(beforeTActA3A2Over(beforeTActA1Over(beforeSet1RelayOrP5B1))(file), file).toEqual(
-        git("show", `${P5_S3_BASE}:${file}`),
-      );
+      expect(
+        beforeForce1aOver(beforeTActA3A2Over(beforeTActA1Over(beforeSet1RelayOrP5B1)))(file),
+        file,
+      ).toEqual(git("show", `${P5_S3_BASE}:${file}`));
   });
 
   it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added (then P5 S4's, S5's and S6's later ones)", () => {
@@ -466,11 +485,13 @@ describe("P5 S3 scoped source custody", () => {
         E_O1A_MANIFEST,
         E_O1B_MANIFEST,
         E_O2_MANIFEST,
+        FORCE_1A_MANIFEST,
+        V2_LANDING_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S3_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S3_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
   });
 });
 

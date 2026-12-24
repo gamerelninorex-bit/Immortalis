@@ -1,3 +1,4 @@
+import { beforeForce1aOver } from "../support/force-1a-scoped-deltas.ts";
 import { SET_1_STRICT_S2_NEW_OPERATOR_MODULES } from "../support/set-1-strict-s2-scoped-deltas.ts";
 import { beforeEO1aOver } from "../support/e-o1a-scoped-deltas.ts";
 // Referee restart repair composition: trusted wait cancellation only; exchange wire formats, authentication and all owner/spec pins remain unchanged.
@@ -26,7 +27,7 @@ import { beforeEO2Over } from "../support/e-o2-scoped-deltas.ts";
 const sha = (file: string) =>
   createHash("sha256")
     .update(
-      beforeEO2Over(beforeEO1bOver(beforeEO1aOver(beforeStrictSetupS1)))(file)
+      beforeEO2Over(beforeEO1bOver(beforeEO1aOver(beforeForce1aOver(beforeStrictSetupS1))))(file)
         .toString("utf8")
         .replace(/\r\n/g, "\n"),
       "utf8",
@@ -154,6 +155,8 @@ describe("existing owners, the gateway, the referee surface and the specificatio
         "local-operator.ts",
         "locality-pin.ts",
         "locality.ts",
+        // FORCE-1a: the formation file and the operator-seeded formation change
+        "military.ts",
         "observation.ts",
         "ooc.ts",
         "ordinary-action.ts",

@@ -1,9 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import {
+  GM_WAIT_CATALOGUE_CURRENT_SHA256,
+  GM_WAIT_CATALOGUE_RETAINED_SHA256,
+} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { FORCE_1A_MANIFEST } from "../support/force-1a-scoped-deltas.ts";
 import {
   atS1BBase,
   S1_B_BASE,
@@ -26,11 +30,14 @@ import {
   S1_C_SOURCE_PATHS,
 } from "../support/s1-c-scoped-deltas.ts";
 import { S1_W_CATALOGUE } from "../support/s1-w-scoped-deltas.ts";
-import { E_O1A_BASE } from "../support/e-o1a-scoped-deltas.ts";
+import { E_O1A_BASE, E_O1A_MANIFEST } from "../support/e-o1a-scoped-deltas.ts";
+import { E_O1B_MANIFEST } from "../support/e-o1b-scoped-deltas.ts";
+import { E_O2_MANIFEST } from "../support/e-o2-scoped-deltas.ts";
 import {
   T_ACT2_A3_A2_CATALOGUE,
   T_ACT2_A3_A2_MANIFEST,
 } from "../support/t-act2-a3-a2-scoped-deltas.ts";
+import { V2_LANDING_CATALOGUE, V2_LANDING_MANIFEST } from "../support/v2-landing-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -59,11 +66,31 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
   expect(
     git("diff", "--name-only", "--diff-filter=DMRT", S1_B_BASE, S1_C_BASE, "--", directory),
   ).toEqual([]);
+  // main's live listing, with both sides' manifests and the landing's
+  expect(
+    readdirSync(directory)
+      .map((name) => `${directory}/${name}`)
+      .sort(),
+  ).toEqual(
+    [
+      ...beforePaths,
+      S1_B_MANIFEST,
+      S1_C_MANIFEST,
+      E_O1A_MANIFEST,
+      E_O1B_MANIFEST,
+      E_O2_MANIFEST,
+      FORCE_1A_MANIFEST,
+      V2_LANDING_MANIFEST,
+    ].sort(),
+  );
+  for (const path of beforePaths)
+    expect(readFileSync(path).equals(atS1BBase(path)), path).toBe(true);
   const bytes = readFileSync(S1_B_MANIFEST);
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(S1_B_CATALOGUE);
   expect(
     git("show", `${S1_C_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
   ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${S1_B_CATALOGUE}"`);
+  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
     expect.arrayContaining([S1_W_CATALOGUE, T_ACT2_A3_A2_CATALOGUE, S1_B_CATALOGUE]),
   );
