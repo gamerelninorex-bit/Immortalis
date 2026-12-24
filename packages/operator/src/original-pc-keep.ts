@@ -1,16 +1,19 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import {
+  ENDOWMENT_ITEM_ID,
   EntityId,
   ExistenceContractSchema,
   I002HostDecisionSchema,
   Id,
+  Sha256,
+  canonicalJson,
   fail,
   ok,
   type Result,
 } from "@immortalis/contracts";
-import { canonicalEqual, nodeFs, type FsOps } from "@immortalis/engine";
+import { canonicalEqual, nodeFs, sha256Canonical, type FsOps } from "@immortalis/engine";
 
 /**
  * The trusted side's durable record that a character was KEPT at the console (BLUE F61-R1, finding 2).
@@ -52,8 +55,59 @@ const KeepFileSchema = z.strictObject({
     attempt: z.number().int().nonnegative(),
     answer: I002HostDecisionSchema,
   }),
+  endowment: z
+    .strictObject({
+      item_id: z.literal(ENDOWMENT_ITEM_ID),
+      text: z.string().min(1).max(500),
+      reserved_id: z
+        .string()
+        .min(16)
+        .max(96)
+        .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+      link_hash: Sha256,
+      subject_hash: Sha256,
+      seal: Sha256,
+    })
+    .optional(),
 });
 export type KeepRecord = z.infer<typeof KeepFileSchema>;
+
+export function endowmentSeal(
+  custodyKey: Buffer,
+  keep: Pick<KeepRecord, "campaign_id" | "pc_id" | "referee">,
+  {
+    item_id,
+    text,
+    reserved_id,
+    link_hash,
+    subject_hash,
+  }: Omit<NonNullable<KeepRecord["endowment"]>, "seal">,
+): string {
+  const key = createHmac("sha256", custodyKey)
+    .update("immortalis-keep-endowment-seal-key/1", "ascii")
+    .digest();
+  const { answer, host_id, attempt } = keep.referee;
+  return createHmac("sha256", key)
+    .update(
+      canonicalJson({
+        format: "immortalis-keep-endowment-seal",
+        format_version: 1,
+        campaign_id: keep.campaign_id,
+        pc_id: keep.pc_id,
+        item_id,
+        text,
+        task_id: answer.task_id,
+        host_id,
+        attempt,
+        answer_sha256: sha256Canonical(answer),
+        reserved_id,
+        link_hash,
+        subject_hash,
+      }),
+      "utf8",
+    )
+    .digest("hex");
+}
 
 export type KeepErrorCode =
   | "KEEP_UNREADABLE"

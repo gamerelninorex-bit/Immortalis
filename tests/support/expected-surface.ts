@@ -258,6 +258,14 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     exampleKey: "world-state/pc/p1/locus-custody",
   },
   {
+    id: "world_setup_place_correspondence",
+    owner: "world_state",
+    facet: "world_locus",
+    lifecycle: "SEALED",
+    group: "WORLD_SETUP_CORRESPONDENCE_FACT_KINDS",
+    exampleKey: "world/w1/pc/p1/setup-place-correspondence",
+  },
+  {
     id: "world_pc_current_viewing",
     owner: "world_state",
     facet: "world_fallback_physical_entity",
@@ -457,6 +465,22 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     lifecycle: "SEALED",
     group: "EPISTEMIC_ACCESS_FACT_KINDS",
     exampleKey: "access/e1/provenance/p1",
+  },
+  {
+    id: "epistemic_setup_acquisition",
+    owner: "epistemic_access",
+    facet: "epistemic_access",
+    lifecycle: "SEALED",
+    group: "EPISTEMIC_SETUP_FACT_KINDS",
+    exampleKey: "epistemic/pc/p1/setup-acquisition",
+  },
+  {
+    id: "epistemic_setup_earned_place",
+    owner: "epistemic_access",
+    facet: "epistemic_access",
+    lifecycle: "SEALED",
+    group: "EPISTEMIC_SETUP_FACT_KINDS",
+    exampleKey: "epistemic/pc/p1/setup-earned-place",
   },
   {
     id: "kti_development_object",

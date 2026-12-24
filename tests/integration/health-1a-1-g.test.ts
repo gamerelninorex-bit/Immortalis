@@ -45,6 +45,7 @@ import {
   B3_ECONOMY_FORWARD_HISTORY_SEGMENT,
   IF6B_POLICY,
 } from "../../packages/engine/src/temporal/if6b-stage.ts";
+import { E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
 
 const lockMessage = "reserved condition enrollment surface";
 const base = "health-guard-g4";
@@ -59,7 +60,8 @@ const laterSegments =
   releaseSegment +
   occupancySegment +
   T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
-  FORCE_1A_CHECKPOINT_SEGMENT;
+  FORCE_1A_CHECKPOINT_SEGMENT +
+  E_OWNER_V2_CHECKPOINT_SEGMENT;
 const reserved = [
   ["health/actor/pc bad/hearing/condition/condition", false],
   ["world/w/locus/l/acoustic-emission/a", { emission_class_id: null }],

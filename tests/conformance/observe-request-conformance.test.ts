@@ -1,5 +1,6 @@
 import { beforeForce1aOver } from "../support/force-1a-scoped-deltas.ts";
 import { SET_1_STRICT_S2_NEW_OPERATOR_MODULES } from "../support/set-1-strict-s2-scoped-deltas.ts";
+import { beforeEO1aOver } from "../support/e-o1a-scoped-deltas.ts";
 // Referee restart repair composition: trusted wait cancellation only; exchange wire formats, authentication and all owner/spec pins remain unchanged.
 // Zero-confirmation request-evidence composition: interface digests only; owner/spec pins remain unchanged.
 // PR91 BLUE HOLD composition: readable review adaptation and exact private binding recovery; frozen owners/source locks unchanged.
@@ -19,11 +20,15 @@ import {
   beforeStrictSetupS1,
   SET_1_STRICT_S1_NEW_OPERATOR_MODULES,
 } from "../support/set-1-strict-s1-scoped-deltas.ts";
+import { beforeEO1bOver } from "../support/e-o1b-scoped-deltas.ts";
+import { beforeEO2Over } from "../support/e-o2-scoped-deltas.ts";
 
 const sha = (file: string) =>
   createHash("sha256")
     .update(
-      beforeForce1aOver(beforeStrictSetupS1)(file).toString("utf8").replace(/\r\n/g, "\n"),
+      beforeEO2Over(beforeEO1bOver(beforeEO1aOver(beforeForce1aOver(beforeStrictSetupS1))))(file)
+        .toString("utf8")
+        .replace(/\r\n/g, "\n"),
       "utf8",
     )
     .digest("hex");
@@ -123,6 +128,9 @@ describe("existing owners, the gateway, the read transport, the referee surface 
       [
         "additional-locality.ts",
         "corridor-interval.ts",
+        "setup-acquisition.ts", // E-O1b: the unwired trusted producer
+        "setup-recognition.ts", // E-O2: the unwired trusted producer
+        "setup-author-link.ts",
         // ROADBED GM freight bridge: the six modules of the GM freight transport (added mechanically; the lane modules below are unchanged)
         "gm-freight-bin.ts",
         "gm-freight-bind-bin.ts",

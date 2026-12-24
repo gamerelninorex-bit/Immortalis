@@ -36,6 +36,8 @@ import {
   PLAYER_CHARACTER_BINDING_KEY,
   PlayerCharacterBindingSchema,
   PublicationSchema,
+  ENDOWMENT_ITEM_ID,
+  RefereeDecisionRecordSchema,
   WorldCorridorSchema,
   WorldCorridorIntervalSchema,
   WorldLocusSchema,
@@ -50,6 +52,20 @@ import {
   fail,
   ok,
   pcExistenceContractKey,
+  setupAcquisitionKey,
+  additionalLocalityGroupId,
+  refereeDecisionCause,
+  refereeDecisionGroupId,
+  refereeDecisionIntentId,
+  refereeDecisionKey,
+  REFEREE_AUTHORITY,
+  setupEarnedPlaceKey,
+  setupPlaceCorrespondenceKey,
+  type SetupAbsenceReason,
+  type SetupAcquisition,
+  type SetupPlaceCorrespondence,
+  type SetupRecognitionAnswer,
+  type SetupRecognitionRecord,
   pcMovementCommitmentKey,
   pcMovementRequestKey,
   worldActorCouplingKey,
@@ -81,6 +97,20 @@ import { canonicalAdmission } from "../owners/admission.ts";
 import { msCanonicalAdmission } from "../owners/admission.ts";
 import type { InitialSetupPolicy } from "../initial-setup/admission.ts";
 import { verifyMsIntegrity } from "../ms-setup/integrity.ts";
+import { canonicalEqual } from "../hash.ts";
+import { candidateDigest } from "../referee/derive.ts";
+import { pinOf } from "../epistemic/setup-acquisition.ts";
+import { stationaryLocusOf } from "../epistemic/setup-correspondence.ts";
+import {
+  currentContract,
+  setupAbsenceReason,
+  setupEarnedPlaceId,
+  setupRecognitionId,
+  setupRecognitionQuestion,
+  setupRecognitionTaskId,
+  storeGroupLookup,
+  type SetupRecognitionQuestion,
+} from "../epistemic/setup-recognition.ts";
 import { withCheckpointHistoryReadCache } from "../persistence/checkpoint-package.ts";
 import { ReadVerification } from "./read-verification.ts";
 import {
@@ -90,6 +120,8 @@ import {
 } from "../owners/extension.ts";
 import {
   CANONICAL_OWNER_REGISTRY,
+  EPISTEMIC_SETUP_RULE,
+  SETUP_RECOGNITION_RULE,
   PC_LEDGER_BINDING_RULE,
   PC_LEDGER_RULE,
   WORLD_PC_LOCUS_ORIGINAL_ACTIVATION_RULE,
@@ -926,6 +958,317 @@ export class CanonicalCampaign {
         target.data.physical_qualified_by,
       ],
       WORLD_PC_LOCUS_ORIGINAL_ACTIVATION_RULE,
+    );
+  }
+
+  /**
+   * E-O1b: records, once, the optional statement a strict setup retained as origin memory, as an engine-sealed belief record at
+   * the setup cut. The caller names the character and the retained reservation; every other value is read from committed facts,
+   * and admission judges the whole group again. It makes no head check of its own: an exact retry is the commit core's replay.
+   */
+  recordSetupAcquisition(
+    input: Publication & { pc_id: string; reserved_id: string; link_hash: string },
+  ): Promise<Result<CommitOutcome, CanonicalCommitCode>> {
+    const { group_id, intent_id, cause, basis, secrecy, pc_id, reserved_id, link_hash } = input;
+    const refuse = (message: string) =>
+      Promise.resolve(fail("PREREQUISITE_MISSING" as const, message));
+    const custodyKey = worldPcLocusCustodyKey(pc_id);
+    const custody = this.store.getFact(custodyKey);
+    const receipt = custody && this.store.lookupReceipt(custody.provenance.intent_id);
+    if (!custody || !receipt) return refuse("no physical-locus custody of this character is held");
+    const contractKey = pcExistenceContractKey(pc_id);
+    const contract = this.store.getFact(contractKey);
+    const release = contract && this.store.committedGroup(contract.provenance.intent_id);
+    const referee = release?.reads.find((r) => r.key.startsWith("referee/"));
+    const decision = referee && this.store.getFact(referee.key);
+    const classified = RefereeDecisionRecordSchema.safeParse(decision?.value);
+    if (!referee || !classified.success)
+      return refuse("the release of this character cites no referee classification");
+    const candidate = classified.data.input.candidate ?? [];
+    const endowment = candidate.find((i) => i.item_id === ENDOWMENT_ITEM_ID);
+    if (!endowment) return refuse("the cited classification holds no endowment statement");
+    const place = custody.value as unknown as PcPhysicalLocusCustody;
+    return this.#publish(
+      { group_id, intent_id, cause, basis, secrecy },
+      "epistemic_setup_acquisition",
+      setupAcquisitionKey(pc_id),
+      {
+        campaign_id: this.store.head().campaign_id,
+        world_id: place.stationary_locus.world.entity_id,
+        pc_id,
+        reserved_id,
+        link_hash,
+        item_id: ENDOWMENT_ITEM_ID,
+        statement: endowment.text,
+        classification: "ORIGIN_MEMORY",
+        referee: { fact_key: referee.key, version: referee.version },
+        candidate_digest: candidateDigest(candidate),
+        custody: {
+          group_id: receipt.group_id,
+          revision: receipt.revision,
+          group_sha256: receipt.group_sha256,
+        },
+      },
+      [custodyKey, contractKey, referee.key],
+      EPISTEMIC_SETUP_RULE,
+    );
+  }
+
+  /** The committed acquisition of one character, with its commit: what every E-O2 step derives from. */
+  #setupAcquisition(pcId: string) {
+    const fact = this.store.getFact(setupAcquisitionKey(pcId));
+    const commit = fact && storeGroupLookup(this.store)(fact.provenance.group_id);
+    return fact && commit
+      ? { fact, commit, record: fact.value as unknown as SetupAcquisition }
+      : undefined;
+  }
+
+  /** An exact retry of a completed setup step: the original receipt, however far the campaign has moved since. */
+  #setupReplay(
+    key: string,
+    intentId: string,
+    same: (value: unknown) => boolean,
+  ): Result<CommitOutcome, CanonicalCommitCode> | undefined {
+    const fact = this.store.getFact(key);
+    const receipt =
+      fact?.provenance.intent_id === intentId ? this.store.lookupReceipt(intentId) : null;
+    if (!fact || !receipt) return undefined;
+    return same(fact.value)
+      ? ok({ receipt, replayed: true })
+      : fail("INTENT_CONFLICT", "this setup step already holds a different record");
+  }
+
+  /**
+   * E-O2 T5: why the linked place cannot correspond at the current head, or null when it can. The two ids come from the author's
+   * link; everything else is read from committed facts.
+   */
+  setupPlaceAbsence(input: {
+    pc_id: string;
+    locus_id: string;
+    additional_locality_id: string;
+  }): Result<SetupAbsenceReason | null, CanonicalCommitCode> {
+    const acquired = this.#setupAcquisition(input.pc_id);
+    const standing = stationaryLocusOf(this.store.getFact(worldPcLocusCustodyKey(input.pc_id)));
+    if (!acquired || standing === undefined)
+      return fail("PREREQUISITE_MISSING", "no setup acquisition and custody are held");
+    return ok(
+      setupAbsenceReason({
+        campaign_id: acquired.record.campaign_id,
+        world_id: acquired.record.world_id,
+        locus_id: input.locus_id,
+        additional_locality_id: input.additional_locality_id,
+        standing_locus: standing,
+        groupOf: storeGroupLookup(this.store),
+      }),
+    );
+  }
+
+  /** E-O2 T4: records, once and sealed, that the authored statement and the independently established place correspond. */
+  recordSetupPlaceCorrespondence(
+    input: Publication & { pc_id: string; locus_id: string; additional_locality_id: string },
+  ): Promise<Result<CommitOutcome, CanonicalCommitCode>> {
+    const { pc_id, locus_id, additional_locality_id } = input;
+    const refuse = (message: string) =>
+      Promise.resolve(fail("PREREQUISITE_MISSING" as const, message));
+    const acquired = this.#setupAcquisition(pc_id);
+    if (!acquired) return refuse("no setup acquisition of this character is held");
+    const { campaign_id, world_id, link_hash } = acquired.record;
+    const key = setupPlaceCorrespondenceKey(world_id, pc_id);
+    const done = this.#setupReplay(key, input.intent_id, (value) => {
+      const held = value as SetupPlaceCorrespondence;
+      return held.locus_id === locus_id && held.additional_locality_id === additional_locality_id;
+    });
+    if (done) return Promise.resolve(done);
+    const groupOf = storeGroupLookup(this.store);
+    const locus = groupOf(additionalLocalityGroupId(additional_locality_id, "locus"));
+    const source = groupOf(additionalLocalityGroupId(additional_locality_id, "source"));
+    if (!locus || !source) return refuse("the linked place was not established by the author");
+    return this.#publish(
+      input,
+      "world_setup_place_correspondence",
+      key,
+      {
+        campaign_id,
+        world_id,
+        pc_id,
+        locus_id,
+        additional_locality_id,
+        link_hash,
+        acquisition: pinOf(acquired.commit),
+        locus_commit: pinOf(locus),
+        source_commit: pinOf(source),
+      },
+      [
+        acquired.fact.key,
+        worldLocusKey(world_id, locus_id),
+        source.group.writes[0]!.key,
+        worldPcLocusCustodyKey(pc_id),
+      ],
+    );
+  }
+
+  /** E-O2 T7: the one question of this setup cut, derived from committed facts. */
+  setupPlaceQuestion(pcId: string): Result<SetupRecognitionQuestion, CanonicalCommitCode> {
+    const acquired = this.#setupAcquisition(pcId);
+    const contract = currentContract((k) => this.store.getFact(k), pcId);
+    if (!acquired || !contract)
+      return fail("PREREQUISITE_MISSING", "no setup acquisition and character contract are held");
+    const held = this.store.getFact(setupPlaceCorrespondenceKey(acquired.record.world_id, pcId));
+    return ok(setupRecognitionQuestion(acquired, contract, held !== undefined));
+  }
+
+  /**
+   * E-O2 T8: records the game master's one final ruling. The caller passes only what is outside the journal: the link's two ids,
+   * the answering host and its answer. Admission judges the whole group again.
+   */
+  recordSetupPlaceRecognition(input: {
+    pc_id: string;
+    locus_id: string;
+    additional_locality_id: string;
+    host: SetupRecognitionRecord["host"];
+    answer: SetupRecognitionAnswer;
+    basis: string;
+    secrecy: string;
+  }): Promise<Result<CommitOutcome, CanonicalCommitCode>> {
+    const { pc_id, locus_id, additional_locality_id, host, answer, basis, secrecy } = input;
+    const refuse = (message: string) =>
+      Promise.resolve(fail("PREREQUISITE_MISSING" as const, message));
+    const acquired = this.#setupAcquisition(pc_id);
+    if (!acquired) return refuse("no setup acquisition of this character is held");
+    const { campaign_id, world_id } = acquired.record;
+    const taskId = setupRecognitionTaskId(campaign_id, pc_id, acquired.fact.provenance.group_id);
+    const key = refereeDecisionKey(taskId);
+    const intentId = refereeDecisionIntentId(taskId);
+    const corresponding = this.store.getFact(setupPlaceCorrespondenceKey(world_id, pc_id));
+    const held = corresponding?.value as unknown as SetupPlaceCorrespondence | undefined;
+    const same = (value: unknown) => {
+      const r = value as SetupRecognitionRecord;
+      const place = r.absence ?? held;
+      return (
+        canonicalEqual(
+          [r.verdict, r.ground, r.cited, r.reason, r.host],
+          [answer.verdict, answer.ground, answer.cited, answer.reason, host],
+        ) &&
+        place?.locus_id === locus_id &&
+        place.additional_locality_id === additional_locality_id
+      );
+    };
+    const done = this.#setupReplay(key, intentId, same);
+    if (done) return Promise.resolve(done);
+    if (
+      held &&
+      (held.locus_id !== locus_id || held.additional_locality_id !== additional_locality_id)
+    )
+      return refuse("the link does not name the corresponding place");
+    const question = this.setupPlaceQuestion(pc_id);
+    if (!question.ok) return Promise.resolve(question);
+    let absence: SetupRecognitionRecord["absence"];
+    if (!held) {
+      const reason = this.setupPlaceAbsence({ pc_id, locus_id, additional_locality_id });
+      if (!reason.ok) return Promise.resolve(reason);
+      if (reason.value === null) return refuse("the correspondence has not been recorded");
+      absence = { reason: reason.value, locus_id, additional_locality_id };
+    }
+    const record: SetupRecognitionRecord = {
+      operation: "SETUP_PLACE_RECOGNITION",
+      task_id: taskId,
+      campaign_id,
+      world_id,
+      subject: { pc_id },
+      authority: { ...REFEREE_AUTHORITY },
+      host,
+      input: { digest: question.value.digest, refs: question.value.refs },
+      ...(corresponding
+        ? {
+            correspondence: pinOf(storeGroupLookup(this.store)(corresponding.provenance.group_id)!),
+          }
+        : { absence }),
+      verdict: answer.verdict,
+      ground: answer.ground,
+      cited: answer.cited,
+      reason: answer.reason,
+    };
+    return this.#publish(
+      {
+        group_id: refereeDecisionGroupId(taskId),
+        intent_id: intentId,
+        cause: refereeDecisionCause(taskId),
+        basis,
+        secrecy,
+      },
+      "referee_decision",
+      key,
+      record,
+      [
+        ...question.value.refs.map((r) => r.fact_key),
+        ...(corresponding
+          ? [corresponding.key]
+          : absence!.reason === "PLACE_IS_CURRENT_LOCUS"
+            ? [worldPcLocusCustodyKey(pc_id)]
+            : []),
+      ],
+      SETUP_RECOGNITION_RULE,
+    );
+  }
+
+  /** E-O2 T9: publishes the validated result of the recorded ruling and, only when recognised, the earned place. */
+  recordSetupPlaceOutcome(
+    input: Publication & { pc_id: string },
+  ): Promise<Result<CommitOutcome, CanonicalCommitCode>> {
+    const { pc_id } = input;
+    const refuse = (message: string) =>
+      Promise.resolve(fail("PREREQUISITE_MISSING" as const, message));
+    const acquired = this.#setupAcquisition(pc_id);
+    if (!acquired) return refuse("no setup acquisition of this character is held");
+    const { campaign_id, world_id } = acquired.record;
+    const acquisitionGroup = acquired.fact.provenance.group_id;
+    const key = setupEarnedPlaceKey(pc_id);
+    const done = this.#setupReplay(key, input.intent_id, () => true);
+    if (done) return Promise.resolve(done);
+    const recognitionKey = refereeDecisionKey(
+      setupRecognitionTaskId(campaign_id, pc_id, acquisitionGroup),
+    );
+    const ruling = this.store.getFact(recognitionKey);
+    if (!ruling) return refuse("no recognition ruling of this setup cut is held");
+    const ruled = ruling.value as unknown as SetupRecognitionRecord;
+    const groupOf = storeGroupLookup(this.store);
+    const core = {
+      campaign_id,
+      world_id,
+      pc_id,
+      recognition_id: setupRecognitionId(campaign_id, pc_id, acquisitionGroup),
+      recognition: pinOf(groupOf(ruling.provenance.group_id)!),
+      acquisition: pinOf(acquired.commit),
+    };
+    const correspondenceKey = setupPlaceCorrespondenceKey(world_id, pc_id);
+    const corresponding = this.store.getFact(correspondenceKey);
+    const held = corresponding?.value as unknown as SetupPlaceCorrespondence | undefined;
+    if (ruled.verdict === "RECOGNIZED" && !held)
+      return refuse("a recognised result rests on a recorded correspondence");
+    return this.#publish(
+      input,
+      "epistemic_setup_earned_place",
+      key,
+      ruled.verdict === "RECOGNIZED"
+        ? {
+            ...core,
+            outcome: "RECOGNIZED",
+            correspondence: ruled.correspondence,
+            locus_id: held!.locus_id,
+            earned_place_id: setupEarnedPlaceId({
+              campaign_id,
+              pc_id,
+              world_id,
+              locus_id: held!.locus_id,
+            }),
+          }
+        : { ...core, outcome: "WITHHELD" },
+      [
+        recognitionKey,
+        acquired.fact.key,
+        ...(ruled.verdict === "RECOGNIZED" ? [correspondenceKey] : []),
+      ],
+      EPISTEMIC_SETUP_RULE,
     );
   }
 

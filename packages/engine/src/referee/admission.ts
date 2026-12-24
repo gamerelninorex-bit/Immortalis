@@ -3,6 +3,7 @@ import {
   currentObservationRefused,
 } from "../pc-movement/current-observation.ts";
 import {
+  ENDOWMENT_ITEM_ID,
   PLAYER_CHARACTER_BINDING_KEY,
   OBSERVATION_RESOLVER_AUTHORITY,
   PlayerCharacterBindingSchema,
@@ -236,11 +237,22 @@ export function refereeQualificationViolation(
       );
     if (r.subject.pc_id !== c.pc_id)
       return bad("the cited classification is for another character");
-    if (r.input.candidate_digest !== candidateDigest(refereeCandidateItems(c)))
+    const candidate = r.input.candidate;
+    if (candidate === null)
+      return bad("the cited classification has no candidate", "VALUE_INVALID");
+    const prefix = refereeCandidateItems(c);
+    if (!canonicalEqual(candidate.slice(0, prefix.length), prefix))
       return bad(
         "the cited classification was made over other statements than the contract being released",
         "VALUE_INVALID",
       );
+    if (candidate.length > prefix.length + 1)
+      return bad("at most one item may follow the released contract's items", "VALUE_INVALID");
+    const endowment = candidate[prefix.length];
+    if (endowment && (endowment.slot !== "endowment" || endowment.item_id !== ENDOWMENT_ITEM_ID))
+      return bad("the extra item must use the endowment slot and fixed item id", "VALUE_INVALID");
+    if (r.input.candidate_digest !== candidateDigest(candidate))
+      return bad("the cited classification has the wrong candidate digest", "VALUE_INVALID");
     return null;
   }
   const b = subject.binding!;

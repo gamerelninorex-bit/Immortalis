@@ -1,10 +1,20 @@
 import { beforeForce1aOver } from "../support/force-1a-scoped-deltas.ts";
 import {
-  FORCE_1A_CATALOGUE,
   FORCE_1A_MANIFEST,
   FORCE_1A_SOURCE_PATHS,
   FORCE_1A_TEST_PATHS,
 } from "../support/force-1a-scoped-deltas.ts";
+import {
+  E_O1A_MANIFEST,
+  E_O1A_SOURCE_PATHS,
+  E_O1A_TEST_PATHS,
+} from "../support/e-o1a-scoped-deltas.ts";
+import { CI_1_TEST_PATHS } from "../support/ci-1-scoped-deltas.ts";
+import {
+  S1_C_MANIFEST,
+  S1_C_SOURCE_PATHS,
+  S1_C_TEST_PATHS,
+} from "../support/s1-c-scoped-deltas.ts";
 import {
   S1_B_MANIFEST,
   S1_B_SOURCE_PATHS,
@@ -123,6 +133,22 @@ import {
   SET_1_STRICT_S3_MANIFEST,
   SET_1_STRICT_S3_TEST_PATHS,
 } from "../support/set-1-strict-s3-scoped-deltas.ts";
+import {
+  E_O1B_MANIFEST,
+  E_O1B_SOURCE_PATHS,
+  E_O1B_TEST_PATHS,
+} from "../support/e-o1b-scoped-deltas.ts";
+import {
+  E_O2_MANIFEST,
+  E_O2_SOURCE_PATHS,
+  E_O2_TEST_PATHS,
+} from "../support/e-o2-scoped-deltas.ts";
+import {
+  V2_LANDING_CATALOGUE,
+  V2_LANDING_MANIFEST,
+  V2_LANDING_SOURCE_PATHS,
+  V2_LANDING_NEW_TEST_PATHS,
+} from "../support/v2-landing-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const POPULATION = ALL_FACT_KINDS.filter((k) => k.owner === "population");
@@ -315,7 +341,12 @@ describe("P5 S3 scoped source custody", () => {
           ...S1_W_SOURCE_PATHS,
           ...T_ACT2_A3_A2_SOURCE_PATHS,
           ...S1_B_SOURCE_PATHS,
+          ...S1_C_SOURCE_PATHS,
+          ...E_O1A_SOURCE_PATHS,
+          ...E_O1B_SOURCE_PATHS,
+          ...E_O2_SOURCE_PATHS,
           ...FORCE_1A_SOURCE_PATHS,
+          ...V2_LANDING_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -353,7 +384,13 @@ describe("P5 S3 scoped source custody", () => {
           ...S1_W_TEST_PATHS,
           ...T_ACT2_A3_A2_TEST_PATHS,
           ...S1_B_TEST_PATHS,
+          ...S1_C_TEST_PATHS,
+          ...E_O1A_TEST_PATHS,
+          ...E_O1B_TEST_PATHS,
+          ...E_O2_TEST_PATHS,
+          ...CI_1_TEST_PATHS,
           ...FORCE_1A_TEST_PATHS,
+          ...V2_LANDING_NEW_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -444,12 +481,17 @@ describe("P5 S3 scoped source custody", () => {
         S1_W_MANIFEST,
         T_ACT2_A3_A2_MANIFEST,
         S1_B_MANIFEST,
+        S1_C_MANIFEST,
+        E_O1A_MANIFEST,
+        E_O1B_MANIFEST,
+        E_O2_MANIFEST,
         FORCE_1A_MANIFEST,
+        V2_LANDING_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S3_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S3_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
   });
 });
 

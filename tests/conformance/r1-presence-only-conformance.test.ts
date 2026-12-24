@@ -131,6 +131,9 @@ describe("S1-P1 added physical source premises, not an observation route", () =>
       "epistemic_access_event",
       "epistemic_accessible_packet",
       "epistemic_sealed_provenance",
+      // E-O1b: the two setup slots (no observation, perception or receipt kind)
+      "epistemic_setup_acquisition",
+      "epistemic_setup_earned_place",
     ]);
   });
 

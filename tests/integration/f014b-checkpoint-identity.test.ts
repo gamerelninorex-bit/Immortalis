@@ -21,7 +21,8 @@ const checkpointSuffix =
   PICKUP_RELEASE_CHECKPOINT_SEGMENT +
   PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
   T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
-  FORCE_1A_CHECKPOINT_SEGMENT;
+  FORCE_1A_CHECKPOINT_SEGMENT +
+  E_OWNER_V2_CHECKPOINT_SEGMENT;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -50,6 +51,7 @@ import {
   writeLaneXLineage,
 } from "../support/f014b-original-policy.ts";
 import { copyPackage, journalOf, must } from "./b2-support.ts";
+import { E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
 
 type Lineage = Awaited<ReturnType<typeof writeLaneXLineage>>;
 const omit = <T extends object>(a: T, ...keys: string[]): T => {

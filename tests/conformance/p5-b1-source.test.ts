@@ -1,5 +1,15 @@
 import {
-  FORCE_1A_CATALOGUE,
+  E_O1A_MANIFEST,
+  E_O1A_SOURCE_PATHS,
+  E_O1A_TEST_PATHS,
+} from "../support/e-o1a-scoped-deltas.ts";
+import { CI_1_TEST_PATHS } from "../support/ci-1-scoped-deltas.ts";
+import {
+  S1_C_MANIFEST,
+  S1_C_SOURCE_PATHS,
+  S1_C_TEST_PATHS,
+} from "../support/s1-c-scoped-deltas.ts";
+import {
   FORCE_1A_MANIFEST,
   FORCE_1A_SOURCE_PATHS,
   FORCE_1A_TEST_PATHS,
@@ -78,6 +88,22 @@ import {
   P5_B1_PREVIOUS_CATALOGUE,
   P5_B1_RETAINED_TEST_PATHS,
 } from "../support/p5-b1-scoped-deltas.ts";
+import {
+  E_O1B_MANIFEST,
+  E_O1B_SOURCE_PATHS,
+  E_O1B_TEST_PATHS,
+} from "../support/e-o1b-scoped-deltas.ts";
+import {
+  E_O2_MANIFEST,
+  E_O2_SOURCE_PATHS,
+  E_O2_TEST_PATHS,
+} from "../support/e-o2-scoped-deltas.ts";
+import {
+  V2_LANDING_CATALOGUE,
+  V2_LANDING_MANIFEST,
+  V2_LANDING_SOURCE_PATHS,
+  V2_LANDING_NEW_TEST_PATHS,
+} from "../support/v2-landing-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -123,7 +149,12 @@ describe("P5 Package B1 scoped source custody", () => {
           ...S1_W_SOURCE_PATHS,
           ...T_ACT2_A3_A2_SOURCE_PATHS,
           ...S1_B_SOURCE_PATHS,
+          ...S1_C_SOURCE_PATHS,
+          ...E_O1A_SOURCE_PATHS,
+          ...E_O1B_SOURCE_PATHS,
+          ...E_O2_SOURCE_PATHS,
           ...FORCE_1A_SOURCE_PATHS,
+          ...V2_LANDING_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -179,7 +210,13 @@ describe("P5 Package B1 scoped source custody", () => {
           ...S1_W_TEST_PATHS,
           ...T_ACT2_A3_A2_TEST_PATHS,
           ...S1_B_TEST_PATHS,
+          ...S1_C_TEST_PATHS,
+          ...E_O1A_TEST_PATHS,
+          ...E_O1B_TEST_PATHS,
+          ...E_O2_TEST_PATHS,
+          ...CI_1_TEST_PATHS,
           ...FORCE_1A_TEST_PATHS,
+          ...V2_LANDING_NEW_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -263,6 +300,10 @@ describe("P5 Package B1 scoped source custody", () => {
       // FORCE-1a: the two additive exports of the commitment register and the formation (the later slice's declared seam)
       '+export * from "./population-commitment.ts";',
       '+export * from "./military.ts";',
+      // E-O1b: the one additive export of the setup acquisition contract (the later slice's declared seam)
+      '+export * from "./setup-acquisition.ts";',
+      // E-O2: the one additive export of the setup recognition contract (the later slice's declared seam)
+      '+export * from "./setup-recognition.ts";',
       // T-ACT2 A3→A2: the one additive export of the author-qualified corridor interval (the later slice's declared seam)
       '+export * from "./world-corridor-interval.ts";',
       '+export * from "./workshop-release-message.ts";',
@@ -348,11 +389,16 @@ describe("P5 Package B1 catalogue chain", () => {
         S1_W_MANIFEST,
         T_ACT2_A3_A2_MANIFEST,
         S1_B_MANIFEST,
+        S1_C_MANIFEST,
+        E_O1A_MANIFEST,
+        E_O1B_MANIFEST,
+        E_O2_MANIFEST,
         FORCE_1A_MANIFEST,
+        V2_LANDING_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

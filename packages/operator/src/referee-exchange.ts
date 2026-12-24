@@ -23,6 +23,7 @@ import {
   SCENE_REQUEST_CLASSES,
   SCENE_VIEWING_STATES,
   REFEREE_SOURCES,
+  REFEREE_OP_SETUP_RECOGNITION,
   REFEREE_OP_PC_COLLECTION_EXECUTION,
   REFEREE_OP_I002_DEVELOPMENT,
   RefereeOperationSchema,
@@ -35,6 +36,7 @@ import {
 } from "@immortalis/contracts";
 import {
   nodeFs,
+  refereeCandidateViolation,
   type FsOps,
   type IrContext,
   type I002Context,
@@ -88,6 +90,7 @@ const ExchangeOperationSchema = z.union([
     ...DELEGATION_REFEREE_OPERATIONS,
     REFEREE_OP_PC_COLLECTION_EXECUTION,
     REFEREE_OP_I002_DEVELOPMENT,
+    REFEREE_OP_SETUP_RECOGNITION,
   ]),
 ]);
 export type ExchangeOperation = z.infer<typeof ExchangeOperationSchema>;
@@ -307,6 +310,7 @@ export function taskDocument(
       "Answer by calling referee_submit_decision with an `answer` object of exactly the shape in `response_shape`. Quote verbatim wherever a quotation is required. Decide every delivered item/fact exactly once. Invent nothing: no world fact, no actor intent, no rule. If you cannot tell, say so in the way the shape provides (AMBIGUOUS / UNCLEAR with one narrow question).",
   };
   if (context.operation === REFEREE_OP_I002) {
+    const endowment = context.candidate.some((item) => item.slot === "endowment");
     return {
       ...common,
       operation: REFEREE_OP_I002,
@@ -343,7 +347,14 @@ export function taskDocument(
         exception: "INTRINSIC_PC",
         possession: "ENTRY_ENVELOPE_FINITE",
         open: "UNRESOLVED_PC",
+        ...(endowment ? { endowment: "ORIGIN_MEMORY" } : {}),
       },
+      ...(endowment
+        ? {
+            endowment_notice:
+              "The endowment slot admits ORIGIN_MEMORY only, as the character's own memory or belief. It establishes no external fact.",
+          }
+        : {}),
       response_shape: {
         task_id: "<this task_id>",
         items: [
@@ -741,6 +752,8 @@ export async function publishTask(
     context: I002Context | IrContext | PhysicalContext | ObservationContext | SceneContext;
   },
 ): Promise<Result<RefereeTaskFile, ExchangeErrorCode>> {
+  const invalid = refereeCandidateViolation(input.context);
+  if (invalid) return fail("TASK_MALFORMED", invalid.message);
   return publishRefereeDocument(p, {
     task_id: input.task_id,
     operation: input.operation,

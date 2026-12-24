@@ -43,6 +43,7 @@ import {
 } from "../../packages/engine/src/temporal/if6b-stage.ts";
 import { JOURNALS, headKey, openGenuineLaneX } from "../support/f014b-original-policy.ts";
 import { proofOf } from "./b2-support.ts";
+import { E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
 
 const kernelRule = factKind("temporal_state").rule;
 const clockOf = (
@@ -275,7 +276,8 @@ describe("every accepted generation is frozen history, and nothing unaccepted is
       PICKUP_RELEASE_CHECKPOINT_SEGMENT +
       PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
       T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
-      FORCE_1A_CHECKPOINT_SEGMENT;
+      FORCE_1A_CHECKPOINT_SEGMENT +
+      E_OWNER_V2_CHECKPOINT_SEGMENT;
     expect(id.slice(0, -checkpointSuffix.length)).toMatch(
       /\+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V11:[0-9a-f]{64}$/,
     );

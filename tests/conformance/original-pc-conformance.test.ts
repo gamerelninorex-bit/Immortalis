@@ -150,8 +150,9 @@ describe("the shipped path composes only the two existing owner operations", () 
     ]);
   });
 
-  it("takes from the engine nothing beyond the campaign, the file-system seam and canonical equality", () => {
+  it("takes the declared campaign, file-system and referee interfaces from the engine", () => {
     expect([...new Set(importedNames(MODULE, "@immortalis/engine"))].sort()).toEqual([
+      "CandidateItem",
       "CanonicalCampaign",
       "FsOps",
       "RefereeAdjudicationAdapter",
@@ -210,11 +211,12 @@ describe("the shipped path composes only the two existing owner operations", () 
 
 describe("the retained keep module is the only place the secret is drawn", () => {
   const keepModule = `${SRC}/original-pc-keep.ts`;
-  it("imports only node built-ins, zod and the contracts and engine packages, and takes the engine's file-system seam and canonical equality", () => {
+  it("uses the engine's file-system seam, canonical equality and canonical digest", () => {
     expect([...new Set(importedNames(keepModule, "@immortalis/engine"))].sort()).toEqual([
       "FsOps",
       "canonicalEqual",
       "nodeFs",
+      "sha256Canonical",
     ]);
     expect(code(keepModule)).toMatch(/randomBytes\(32\)/);
     expect(code(MODULE)).not.toMatch(/randomBytes|randomUUID|Math\.random|Date\.now|new Date/);
