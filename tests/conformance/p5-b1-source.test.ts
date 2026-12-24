@@ -1,5 +1,10 @@
 import {
-  S1_B_CATALOGUE,
+  FORCE_1A_CATALOGUE,
+  FORCE_1A_MANIFEST,
+  FORCE_1A_SOURCE_PATHS,
+  FORCE_1A_TEST_PATHS,
+} from "../support/force-1a-scoped-deltas.ts";
+import {
   S1_B_MANIFEST,
   S1_B_SOURCE_PATHS,
   S1_B_TEST_PATHS,
@@ -118,6 +123,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...S1_W_SOURCE_PATHS,
           ...T_ACT2_A3_A2_SOURCE_PATHS,
           ...S1_B_SOURCE_PATHS,
+          ...FORCE_1A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -173,6 +179,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...S1_W_TEST_PATHS,
           ...T_ACT2_A3_A2_TEST_PATHS,
           ...S1_B_TEST_PATHS,
+          ...FORCE_1A_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -253,6 +260,9 @@ describe("P5 Package B1 scoped source custody", () => {
     expect(added("packages/contracts/src/index.ts")).toEqual([
       // ACT-1B / CIVIC-1A P0: the one additive export of the civic contracts (the later slice's declared seam)
       '+export * from "./civic-p0.ts";',
+      // FORCE-1a: the two additive exports of the commitment register and the formation (the later slice's declared seam)
+      '+export * from "./population-commitment.ts";',
+      '+export * from "./military.ts";',
       // T-ACT2 A3→A2: the one additive export of the author-qualified corridor interval (the later slice's declared seam)
       '+export * from "./world-corridor-interval.ts";',
       '+export * from "./workshop-release-message.ts";',
@@ -338,10 +348,11 @@ describe("P5 Package B1 catalogue chain", () => {
         S1_W_MANIFEST,
         T_ACT2_A3_A2_MANIFEST,
         S1_B_MANIFEST,
+        FORCE_1A_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_B_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

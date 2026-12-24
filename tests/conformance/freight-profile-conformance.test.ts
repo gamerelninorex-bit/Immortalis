@@ -84,7 +84,8 @@ describe("IA-03 owner exclusivity: existing owners only, no new owner, no Logist
       "world_state/world_opening_provenance",
       "world_state/world_site_condition",
     ]);
-    expect([...CANONICAL_OWNER_REGISTRY.keys()]).toHaveLength(17);
+    // (17 at freight; FORCE-1a later registers the one Military owner)
+    expect([...CANONICAL_OWNER_REGISTRY.keys()].filter((o) => o !== "military")).toHaveLength(17);
   });
 
   it("stores no refusal, F1, eligibility, readiness-flag, use-counter or Logistics-owned economic-request kind or key", () => {

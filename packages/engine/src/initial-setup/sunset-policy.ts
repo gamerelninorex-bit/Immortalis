@@ -1,4 +1,8 @@
-import { FREIGHT_FACT_KIND_IDS, PC_STANDING_LEDGER_FACT_KIND_IDS } from "../owners/registry.ts";
+import {
+  FORCE_FACT_KIND_IDS,
+  FREIGHT_FACT_KIND_IDS,
+  PC_STANDING_LEDGER_FACT_KIND_IDS,
+} from "../owners/registry.ts";
 
 /**
  * BOOTSTRAP_SUNSET_POLICY_V9 — the COMPLETE explicit, normative policy of OPTION_A_V9 (Initial Locality Bootstrap v0.9 companion,
@@ -692,4 +696,24 @@ export const GM_WAIT_CUSTODY_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = [
 export const BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1: readonly SunsetPolicyRow[] = [
   ...BOOTSTRAP_SUNSET_POLICY_CLOCK_ORIGIN_V1,
   ...GM_WAIT_CUSTODY_SUNSET_POLICY_DELTA,
+];
+
+/**
+ * Restrictive additive delta under FORCE-1a (brief revision 2, T10). A claim or a formation places nobody, but it does say that people
+ * act together, and no review has found that harmless to a player character's recorded solitude. Both kinds therefore take
+ * `UNREVIEWED_BLOCK`, which is exactly what a kind with no row already is: the delta grants nothing and changes no existing row.
+ */
+export const FORCE_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = FORCE_FACT_KIND_IDS.map(
+  (kind) => ({
+    kind,
+    policy: "UNREVIEWED_BLOCK" as const,
+    effect:
+      "A post-Completion commitment or formation conservatively withholds this bounded exception until its effect has an explicitly reviewed policy. Existing canon is retained; this is not rejection of the owner's lawful write.",
+  }),
+);
+
+/** The GM-wait table and the 2 FORCE-1a rows. */
+export const BOOTSTRAP_SUNSET_POLICY_FORCE_1A: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1,
+  ...FORCE_SUNSET_POLICY_DELTA,
 ];

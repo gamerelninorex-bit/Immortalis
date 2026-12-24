@@ -129,6 +129,8 @@ describe("IA-03 owner exclusivity: Production owns production-side state only; W
         (n) =>
           n !== "named_actor" &&
           n !== "epistemic_access" &&
+          // (FORCE-1a registers the one IM-08 Military owner and its one formation facet: lawful, and the only ones)
+          n !== "military" &&
           n !== "kti" &&
           n !== "culture" &&
           n !== "culture_adjudication_kernel",
@@ -140,6 +142,7 @@ describe("IA-03 owner exclusivity: Production owns production-side state only; W
         (f) =>
           f !== "actor_profile" &&
           f !== "epistemic_access" &&
+          f !== "military_formation" &&
           f !== "kti_development" &&
           f !== "culture_social" &&
           // (the exact finite raw-source drawdown slice's World-State Source Condition facet is lawful: WS-003 §4A)
@@ -355,6 +358,7 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "initial-setup",
       "kti",
       "logistics",
+      "military",
       "ms-setup",
       "owners",
       "pc-capability",

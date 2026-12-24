@@ -1,5 +1,11 @@
+import { beforeForce1aOver } from "../support/force-1a-scoped-deltas.ts";
 import {
-  S1_B_CATALOGUE,
+  FORCE_1A_CATALOGUE,
+  FORCE_1A_MANIFEST,
+  FORCE_1A_SOURCE_PATHS,
+  FORCE_1A_TEST_PATHS,
+} from "../support/force-1a-scoped-deltas.ts";
+import {
   S1_B_MANIFEST,
   S1_B_SOURCE_PATHS,
   S1_B_TEST_PATHS,
@@ -502,6 +508,7 @@ describe("P5 Package A scoped source custody", () => {
           ...S1_W_SOURCE_PATHS,
           ...T_ACT2_A3_A2_SOURCE_PATHS,
           ...S1_B_SOURCE_PATHS,
+          ...FORCE_1A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -532,7 +539,8 @@ describe("P5 Package A scoped source custody", () => {
             !T_ACT2_R1_SOURCE_PATHS.includes(p) &&
             !S1_W_SOURCE_PATHS.includes(p) &&
             !T_ACT2_A3_A2_SOURCE_PATHS.includes(p) &&
-            !S1_B_SOURCE_PATHS.includes(p),
+            !S1_B_SOURCE_PATHS.includes(p) &&
+            !FORCE_1A_SOURCE_PATHS.includes(p),
         ),
     ).toEqual([]);
   });
@@ -556,6 +564,7 @@ describe("P5 Package A scoped source custody", () => {
           ...S1_W_TEST_PATHS,
           ...T_ACT2_A3_A2_TEST_PATHS,
           ...S1_B_TEST_PATHS,
+          ...FORCE_1A_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -611,7 +620,10 @@ describe("P5 Package A scoped source custody", () => {
       P5_A_S3_KERNEL_BASE_BLOB,
     );
     const base = git("show", `${P5_A_BASE}:${P5_A_S3_KERNEL_PATH}`).toString("utf8");
-    const successor = readFileSync(P5_A_S3_KERNEL_PATH, "utf8");
+    // (as it stood before the later FORCE-1a slice classified its one new Population kind here: tests/conformance/force-1a-scope.test.ts)
+    const successor = beforeForce1aOver((path) => readFileSync(path))(P5_A_S3_KERNEL_PATH).toString(
+      "utf8",
+    );
     expect(successor).not.toBe(base);
     expect(successor).toBe(p5AS3KernelSuccessor(base));
     // the discriminator: any further byte of difference, or a missing declared edit, is not the successor
@@ -726,11 +738,12 @@ describe("P5 Package A scoped source custody", () => {
         S1_W_MANIFEST,
         T_ACT2_A3_A2_MANIFEST,
         S1_B_MANIFEST,
+        FORCE_1A_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_A_PREVIOUS_CATALOGUE}.json`);
     // Package A's rotation is current here until the later Package B1's (tests/support/p5-b1-scoped-deltas.ts), which retains it
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_B_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_A_CATALOGUE);
   });
 });

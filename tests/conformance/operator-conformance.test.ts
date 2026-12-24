@@ -284,6 +284,14 @@ describe("the package composes only the existing gateways and canonical reads", 
         "vouchedCycleReading",
         "qualifiedMsResponse",
         "initializeCapturedChronology",
+        // FORCE-1a: the two commitment/formation adapters and reads, and what the optional ordinary first close is built from
+        "CommitOutcome",
+        "MilitaryFormationAdapter",
+        "PopulationCommitmentAdapter",
+        "populationReconcileDeclaration",
+        "populationTemporalObject",
+        "readFormation",
+        "readPopulationCommitments",
       ].sort(),
     );
     expect(
@@ -455,6 +463,11 @@ describe("the package composes only the existing gateways and canonical reads", 
         "withBranchSession",
         "MsActorRunner",
         "MsInitialActorService",
+        // FORCE-1a: the operator-seeded formation change and its read-only status
+        "changeFormation",
+        "formationActId",
+        "formationStatus",
+        "readFormationActFile",
       ].sort(),
     );
   });

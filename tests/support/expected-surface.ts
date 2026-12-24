@@ -1114,6 +1114,23 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     group: "CIVIC_INITIAL_FACT_KINDS",
     exampleKey: "gip/institution/i1/office/o1/civic-competence/v1",
   },
+  // FORCE-1a: Population's register of explicit commitments (a new facet of the existing owner) and the formation record of the one new Military owner
+  {
+    id: "population_commitment",
+    owner: "population",
+    facet: "population_commitment",
+    lifecycle: "ADVANCING",
+    group: "FORCE_FACT_KINDS",
+    exampleKey: "population/l1/commitments",
+  },
+  {
+    id: "military_formation",
+    owner: "military",
+    facet: "military_formation",
+    lifecycle: "ADVANCING",
+    group: "FORCE_FACT_KINDS",
+    exampleKey: "military/formation/f1",
+  },
 ];
 
 /** The owner → facet registration, written out independently of the kind table above. */
@@ -1146,6 +1163,7 @@ export const EXPECTED_OWNER_FACETS: Readonly<Record<string, readonly string[]>> 
     "population_pc_occupancy",
     "population_workforce_scope",
     "population_workshop_pickup_occupancy",
+    "population_commitment",
   ],
   production: ["production_state"],
   economy: ["economy_state"],
@@ -1164,6 +1182,7 @@ export const EXPECTED_OWNER_FACETS: Readonly<Record<string, readonly string[]>> 
   causal_draw_kernel: ["draw_provenance"],
   culture_adjudication_kernel: ["adjudication_provenance"],
   referee_adjudication_kernel: ["referee_provenance"],
+  military: ["military_formation"],
 };
 
 /**
@@ -1564,6 +1583,12 @@ export const EXPECTED_ADAPTER_SURFACES: Readonly<Record<string, ExpectedAdapterS
         "establishExistingActorRandomizedCapabilityBasis",
       ],
     },
+  },
+  MilitaryFormationAdapter: {
+    methods: ["detach", "disband", "muster", "recombine"],
+  },
+  PopulationCommitmentAdapter: {
+    methods: ["register", "release"],
   },
   PopulationAdapter: {
     methods: ["close", "cohort", "cohortView", "establishLedger", "instantiateCohort", "ledger"],
