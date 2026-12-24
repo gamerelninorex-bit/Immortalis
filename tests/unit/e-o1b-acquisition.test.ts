@@ -63,15 +63,23 @@ describe("the record contract", () => {
     expect(accepts({ ...record, ...over })).toBe(false);
   });
 
-  it("the outcome value is the character and one of two outcomes", () => {
+  it("the outcome value is a ruled result with its pins, not a bare outcome", () => {
+    const pin = { group_id: "group-ruling", revision: 9, group_sha256: "d".repeat(64) };
+    const withheld = {
+      campaign_id: "campaign-e-o1b",
+      world_id: "world-e-o1b",
+      pc_id: "pc-e-o1b",
+      recognition_id: "e".repeat(64),
+      recognition: pin,
+      acquisition: pin,
+      outcome: "WITHHELD",
+    };
+    const accepts = (value: unknown) => SetupEarnedPlaceSchema.safeParse(value).success;
+    expect(accepts(withheld)).toBe(true);
     for (const outcome of ["RECOGNIZED", "WITHHELD"])
-      expect(SetupEarnedPlaceSchema.safeParse({ pc_id: "pc-e-o1b", outcome }).success).toBe(true);
-    expect(SetupEarnedPlaceSchema.safeParse({ pc_id: "pc-e-o1b", outcome: "OTHER" }).success).toBe(
-      false,
-    );
-    expect(
-      SetupEarnedPlaceSchema.safeParse({ pc_id: "pc-e-o1b", outcome: "WITHHELD", why: "" }).success,
-    ).toBe(false);
+      expect(accepts({ pc_id: "pc-e-o1b", outcome })).toBe(false);
+    expect(accepts({ ...withheld, outcome: "OTHER" })).toBe(false);
+    expect(accepts({ ...withheld, why: "" })).toBe(false);
   });
 });
 

@@ -340,6 +340,15 @@ describe("case 4: the shape (raw, plain)", () => {
 
 const NO_ENDOWMENT = "the cited classification holds no single endowment item";
 
+/** The release citing its classification twice: a citation count of two, where exactly one is lawful. */
+const citeTwice = (group: CommitGroup): CommitGroup =>
+  group.writes.some((w) => w.key.endsWith("/existence-contract"))
+    ? {
+        ...group,
+        reads: group.reads.flatMap((r) => (r.key.startsWith("referee/") ? [r, r] : [r])),
+      }
+    : group;
+
 describe("case 5: the evidence", () => {
   it.each(WRONG_EVIDENCE)("raw, plain: $name", async ({ live, edit }) =>
     refusedRaw(plain, edit, ...live),
@@ -351,6 +360,32 @@ describe("case 5: the evidence", () => {
 
   it("raw, forged history (store only): a release that does not cite the classification", async () => {
     const twin = await rebuild(plain, uncite);
+    const { group, record } = await lawfulAcquisition(plain);
+    const store = await openStore(twin);
+    try {
+      const receipt = store.lookupReceipt(
+        store.committedGroupById!(record.custody.group_id)!.intent_id,
+      )!;
+      const before = twin.journal();
+      await expect(
+        store.commit(
+          withRecord(group, () => custodyOf(record, { group_sha256: receipt.group_sha256 })),
+        ),
+      ).resolves.toMatchObject({
+        ok: false,
+        error: {
+          code: "REFERENCE_INVALID",
+          message: "the release of this character does not cite exactly one referee classification",
+        },
+      });
+      expect(twin.journal()).toBe(before);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("raw, forged history (store only): a release that cites it twice", async () => {
+    const twin = await rebuild(plain, citeTwice);
     const { group, record } = await lawfulAcquisition(plain);
     const store = await openStore(twin);
     try {
@@ -679,9 +714,26 @@ describe("case 7: the producer", () => {
   });
 });
 
-describe("case 8: the dormant outcome slot (raw, plain)", () => {
-  it.each(["RECOGNIZED", "WITHHELD"])(
-    "a %s outcome is refused: the slot has no writer",
+/** A ruled outcome of the live shape, with nothing committed behind it. */
+const unruledOutcome = (r: SetupAcquisition, outcome: "RECOGNIZED" | "WITHHELD") => {
+  const pin = { group_id: "e-o1b-test:none", revision: 1, group_sha256: "d".repeat(64) };
+  return {
+    campaign_id: r.campaign_id,
+    world_id: r.world_id,
+    pc_id: r.pc_id,
+    recognition_id: "e".repeat(64),
+    recognition: pin,
+    acquisition: pin,
+    outcome,
+    ...(outcome === "RECOGNIZED"
+      ? { correspondence: pin, locus_id: "locus-nowhere", earned_place_id: "f".repeat(64) }
+      : {}),
+  };
+};
+
+describe("case 8: the outcome slot, live under E-O2 (raw, plain)", () => {
+  it.each(["RECOGNIZED", "WITHHELD"] as const)(
+    "a %s outcome with no acquisition or ruling behind it is refused",
     async (outcome) => {
       await refusedRaw(
         plain,
@@ -691,12 +743,13 @@ describe("case 8: the dormant outcome slot (raw, plain)", () => {
             {
               ...g.writes[0]!,
               key: setupEarnedPlaceKey(r.pc_id),
-              value: { pc_id: r.pc_id, outcome },
+              value: unruledOutcome(r, outcome),
             },
           ],
         }),
-        "KEY_NOT_ADMITTED",
-        "the setup recognition outcome slot is dormant: it has no writer",
+        "REFERENCE_INVALID",
+        // the live rule's cut check answers first: there is no ruling for this outcome to follow
+        "the setup cut has closed: something was committed after the recognition ruling",
       );
     },
   );

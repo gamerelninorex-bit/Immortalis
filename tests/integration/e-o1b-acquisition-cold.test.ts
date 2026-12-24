@@ -13,7 +13,7 @@ import {
   type CommitGroup,
 } from "@immortalis/contracts";
 import { openFileCampaign, storeBindings, type CanonicalCampaign } from "@immortalis/engine";
-import { E_O1B_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/admission.ts";
+import { E_O2_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/admission.ts";
 import {
   acquisitionGroup,
   cloneSetup,
@@ -191,13 +191,14 @@ async function refusedByIntegrity(group: CommitGroup, message: string) {
 
 describe("case 8: a persisted outcome", () => {
   it("is refused by strict replay", async () => {
-    await refusedInReplay(await forge(plain, outcomeGroup()), "KEY_NOT_ADMITTED");
+    // the live outcome rule: a bare value is not the ruled shape
+    await refusedInReplay(await forge(plain, outcomeGroup()), "VALUE_INVALID");
   });
 
   it("is reported by integrity on a warm open", async () => {
     await refusedByIntegrity(
       outcomeGroup(),
-      "the setup recognition outcome slot is dormant: no outcome may be persisted",
+      "a setup outcome is at the key of its character, in its own campaign",
     );
   });
 });
@@ -266,8 +267,8 @@ describe("case 9, warm: broken pins where the campaign holds no other epistemic 
 describe("case 10: the verifier identity", () => {
   const current = () => plain.admission().checkpointVerifierId!;
   const preRule = () => {
-    expect(current()).toContain(E_O1B_CHECKPOINT_SEGMENT);
-    return current().replace(E_O1B_CHECKPOINT_SEGMENT, "");
+    expect(current()).toContain(E_O2_CHECKPOINT_SEGMENT);
+    return current().replace(E_O2_CHECKPOINT_SEGMENT, "");
   };
 
   /** A closed cut, which final state cannot show: only replay under the rule can refuse it. */
@@ -312,9 +313,7 @@ describe("case 10: the verifier identity", () => {
     // the checkpoint earned before the rule is not trusted: every entry is judged again
     await (await open()).close();
     expect(judged).toHaveBeenCalledTimes(atCut());
-    expect(manifestOf(twin).head.checkpoint.verification_policy).toContain(
-      E_O1B_CHECKPOINT_SEGMENT,
-    );
+    expect(manifestOf(twin).head.checkpoint.verification_policy).toContain(E_O2_CHECKPOINT_SEGMENT);
 
     judged.mockClear();
     const store = await open();

@@ -652,7 +652,8 @@ export const WRONG_PREDECESSOR: readonly Negative[] = [
     "a setup acquisition depends on exactly the groups that committed what it reads",
     (g, r) => ({ ...g, depends_on: g.depends_on.filter((id) => id !== r.custody.group_id) }),
   ),
-  // F1 of the static review: the count of ids is right in each of these, so only distinctness or exactness refuses them
+  // F1 of the static review: the first two below have the right count of ids, so only distinctness or exactness refuses them;
+  // the third has one id too many and is refused on length
   negative(
     "depends_on the custody three times over",
     "REFERENCE_INVALID",
@@ -682,6 +683,12 @@ export const WRONG_PREDECESSOR: readonly Negative[] = [
       ...g,
       reads: g.reads.filter((read) => read.key !== worldPcLocusCustodyKey(r.pc_id)),
     }),
+  ),
+  negative(
+    "the reads in another order",
+    "REFERENCE_INVALID",
+    "a setup acquisition reads exactly the custody, the character and the cited classification at their current versions",
+    (g) => ({ ...g, reads: [...g.reads].reverse() }),
   ),
   negative(
     "a cited commit of another owner",
