@@ -8,7 +8,9 @@ import {
   RefereeOperationSchema,
   setupAuthorLinkDocument,
   SetupAuthorLinkDocumentSchema,
+  setupAcquisitionKey,
   SetupEarnedPlaceSchema,
+  setupEarnedPlaceKey,
   setupPlaceCorrespondenceKey,
   SetupRecognitionAnswerSchema,
   setupRecognitionAnswerViolation,
@@ -24,6 +26,7 @@ import {
 } from "@immortalis/engine";
 import * as operator from "@immortalis/operator";
 import { parseRefereeBindings } from "../../apps/phone/src/referee-startup.ts";
+import { soleWrite } from "../../packages/engine/src/epistemic/setup-acquisition.ts";
 import {
   setupEarnedPlaceId,
   setupRecognitionId,
@@ -216,6 +219,56 @@ describe("the outcome value", () => {
     expect(accepts(SetupEarnedPlaceSchema, { ...core, ...place, outcome: "WITHHELD" })).toBe(false);
     expect(accepts(SetupEarnedPlaceSchema, { ...core, outcome: "RECOGNIZED" })).toBe(false);
     expect(accepts(SetupEarnedPlaceSchema, { pc_id: "pc-e-o2", outcome: "WITHHELD" })).toBe(false);
+  });
+});
+
+// The predecessor reader judged directly: several of these departures cannot be put into a journal that the core would replay.
+describe("the typed predecessor extraction", () => {
+  const key = setupAcquisitionKey("pc-e-o2");
+  const at = { owner: "epistemic_access", facet: "epistemic_access" };
+  const write = { ...at, key, expected_version: 0, value: { kept: "yes" } };
+  const group = {
+    ...at,
+    campaign_id: "campaign-e-o2",
+    rule: SETUP_RECOGNITION_RULE,
+    writes: [write],
+  };
+  const expected = {
+    ...at,
+    campaign_id: "campaign-e-o2",
+    kind: "epistemic_setup_acquisition",
+    key,
+    rule: SETUP_RECOGNITION_RULE,
+    // stands in for the record's contract: it accepts exactly the value written above
+    schema: {
+      safeParse: (v: { kept?: unknown }) =>
+        v.kept === "yes" ? { success: true, data: v } : { success: false },
+    } as never,
+  };
+  const read = (changed: object, over: object = {}) =>
+    soleWrite({ group: { ...group, ...changed } } as never, { ...expected, ...over });
+
+  it("returns the one write of a commit that matches in every respect", () => {
+    expect(read({})).toEqual({ key, value: { kept: "yes" } });
+  });
+
+  it.each([
+    ["another campaign", { campaign_id: "campaign-other" }, {}],
+    ["a second write", { writes: [write, write] }, {}],
+    ["another owner", { owner: "world_state" }, {}],
+    ["another writing owner", { writes: [{ ...write, owner: "world_state" }] }, {}],
+    ["another facet", { facet: "world_locus" }, {}],
+    ["an overwrite", { writes: [{ ...write, expected_version: 1 }] }, {}],
+    ["another key", { writes: [{ ...write, key: setupAcquisitionKey("pc-other") }] }, {}],
+    [
+      "a key of another kind",
+      { writes: [{ ...write, key: setupEarnedPlaceKey("pc-e-o2") }] },
+      { key: undefined },
+    ],
+    ["another rule", { rule: SETUP_CORRESPONDENCE_RULE }, {}],
+    ["a value its contract refuses", { writes: [{ ...write, value: {} }] }, {}],
+  ])("returns nothing for %s", (_, changed, over) => {
+    expect(read(changed, over)).toBeNull();
   });
 });
 

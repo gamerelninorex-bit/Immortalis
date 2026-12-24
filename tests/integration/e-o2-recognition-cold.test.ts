@@ -95,6 +95,7 @@ import {
   manifestOf,
   openPermissive,
   openSetup,
+  rebuild,
   unrelatedCommit,
   type StrictSetup,
 } from "../support/e-o1b-contexts.ts";
@@ -683,6 +684,22 @@ describe("case 12, warm: broken pins where the campaign holds no other epistemic
       "the recognition record does not pin its correspondence commit",
     ],
     [
+      "correspondence",
+      "recognition",
+      "the pinned correspondence cites another rule",
+      (g) => ({ ...g, rule: EPISTEMIC_SETUP_RULE }),
+      "correspondence",
+      "the recognition record does not pin its correspondence commit",
+    ],
+    [
+      "recognition",
+      "outcome",
+      "the pinned ruling cites another rule",
+      (g) => ({ ...g, rule: EPISTEMIC_SETUP_RULE }),
+      "recognition",
+      "the outcome does not pin the recognition ruling of this setup cut",
+    ],
+    [
       "recognition",
       "outcome",
       "the pinned ruling is about another world",
@@ -710,6 +727,34 @@ describe("case 12, warm: broken pins where the campaign holds no other epistemic
     if (opened.ok) return;
     const { violations } = opened.error.details as { violations: { message: string }[] };
     expect(violations.map((v) => v.message)).toContain(message);
+  });
+
+  it("correspondence: the acquisition behind it names another campaign", async () => {
+    const lawful = await at(placed, "correspondence");
+    const following = lawfulGroup(lawful.copy, lawful.campaign, "correspondence");
+    await lawful.campaign.close();
+    let intent = "";
+    const twin = await rebuild(placed, (g) => {
+      if (g.writes[0]!.key !== setupAcquisitionKey(PC_ID)) return g;
+      intent = g.intent_id;
+      return set({ campaign_id: "campaign-other" })(g);
+    });
+    const store = await openPermissive(twin);
+    const { group_sha256 } = store.lookupReceipt(intent)!;
+    await must(store.commit(repin(following, "acquisition", { group_sha256 })));
+    await store.close();
+    await earnCheckpoint(twin, placed.admission().checkpointVerifierId!);
+    const opened = await coldOpen(twin);
+    if (opened.ok) await opened.value.close();
+    expect(opened).toMatchObject({ ok: false, error: { code: "CANON_INTEGRITY" } });
+    if (opened.ok) return;
+    const { violations } = opened.error.details as {
+      violations: { key: string; message: string }[];
+    };
+    const own = violations.filter((v) => v.key === following.writes[0]!.key);
+    expect(own.map((v) => v.message)).toContain(
+      "the cited commit is not the setup acquisition of this character",
+    );
   });
 
   it("plain, recognition: an absence that names a place the link does not", async () => {

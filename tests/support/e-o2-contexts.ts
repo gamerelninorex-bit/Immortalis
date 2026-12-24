@@ -62,6 +62,7 @@ import {
   strictSetupAtCustody,
   type SetupOptions,
   type StrictSetup,
+  forceCommit,
 } from "./e-o1b-contexts.ts";
 import { LOCUS_ID } from "./locality.ts";
 import { PC_ID } from "./original-pc.ts";
@@ -512,14 +513,15 @@ export async function rebuildHistory(
   setup: StrictSetup,
   transform: (groups: CommitGroup[]) => CommitGroup[],
 ): Promise<StrictSetup> {
-  let index = 0;
   const groups = setup
     .journal()
     .split("\n")
     .filter(Boolean)
     .map((line) => (JSON.parse(line) as { group: CommitGroup }).group);
-  const altered = transform(groups);
-  return rebuild(setup, () => altered[index++] ?? null);
+  // an empty twin first: the altered history may hold more commits than the original, or fewer
+  const twin = await rebuild(setup, () => null);
+  await forceCommit(twin, ...transform(groups));
+  return twin;
 }
 
 /** Reads and dependencies retargeted at what an altered history actually holds, so that only the rule under test refuses. */

@@ -821,6 +821,20 @@ describe("case 5: the link and the independent establishment (raw, store)", () =
       ),
     ],
     [
+      "the locus at another key",
+      (groups) => {
+        const key = groups.find((g) => g.group_id === locus())!.writes[0]!.key;
+        const moved = `${key}-elsewhere`;
+        return groups.map((g) => {
+          if (g.group_id === locus()) return withWrite(g, { key: moved });
+          return {
+            ...g,
+            reads: g.reads.map((r) => (r.key === key ? { ...r, key: moved } : r)),
+          };
+        });
+      },
+    ],
+    [
       "a second write beside the locus",
       edit(locus, (g) => ({
         ...g,
