@@ -469,14 +469,18 @@ async function refusedByIntegrity(
   source = placed,
   options: RecordOptions = {},
 ) {
-  const { twin } = await forged(source, step, edit, options);
+  const { twin, group } = await forged(source, step, edit, options);
   await earnCheckpoint(twin, placed.admission().checkpointVerifierId!);
   const opened = await coldOpen(twin);
   if (opened.ok) await opened.value.close();
   expect(opened).toMatchObject({ ok: false, error: { code: "CANON_INTEGRITY" } });
   if (opened.ok) return;
-  const { violations } = opened.error.details as { violations: { message: string }[] };
-  expect(violations.map((v) => v.message)).toContain(message);
+  const { violations } = opened.error.details as {
+    violations: { key: string; message: string }[];
+  };
+  // the finding must be the forged record's own, not a neighbour's
+  const own = violations.filter((v) => v.key === group.writes[0]!.key);
+  expect(own.map((v) => v.message)).toContain(message);
 }
 
 const epistemic = (step: Step) =>
@@ -669,6 +673,34 @@ describe("case 12, warm: broken pins where the campaign holds no other epistemic
       "the recognition identity is not the one this setup cut derives",
     ],
   ];
+  // records that disagree with their own key, owner or commit
+  further.push(
+    [
+      "correspondence",
+      "a key that is not its record's",
+      set({ pc_id: "pc-other" }),
+      "a setup correspondence is at the key of its character, in its own campaign",
+    ],
+    [
+      "outcome",
+      "a key that is not its record's",
+      set({ pc_id: "pc-other" }),
+      "a setup outcome is at the key of its character, in its own campaign",
+    ],
+    [
+      "recognition",
+      "a key that is not its task's",
+      set({ task_id: BAD_HASH }),
+      "a record is at the key its task identity derives",
+    ],
+    ["recognition", "the owner", under("epistemic_access"), "a record carries the referee owner"],
+    [
+      "recognition",
+      "a second write in its commit",
+      (g) => second("recognition", g),
+      "the committing group is in the journal and writes only this record",
+    ],
+  );
   it.each(further)("%s: %s", async (step, _, edit, message) =>
     refusedByIntegrity(step, edit, message),
   );
