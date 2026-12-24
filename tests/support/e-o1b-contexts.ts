@@ -67,6 +67,7 @@ import {
   WORLD_ID,
   writeSetup,
 } from "./locality.ts";
+import { writeCorridor } from "./corridor.ts";
 import { localityDoc, NEW_LOCUS_ID, writeLocality } from "./additional-locality.ts";
 import { observationPolicy, PC_WORDS, redScene } from "./observation.ts";
 import { HOST_ID, PC_ID, startScriptedHost, WORDS, type Policy } from "./original-pc.ts";
@@ -106,6 +107,8 @@ export interface SetupOptions {
   readonly statement?: string | null;
   /** E-O2: the authored additional locality the link names (and, with `destination`, the one established) */
   readonly locality?: ReturnType<typeof localityDoc>;
+  /** E-O2: with `destination`, also the authored corridor and interval from the current locus to it, before PLACE */
+  readonly corridor?: boolean;
   /** E-O2: what the author link names instead of that locality: its place and the locality identity */
   readonly link?: { readonly locusId?: string; readonly additionalLocalityId?: string };
 }
@@ -298,6 +301,25 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
       );
       if (added.status !== "ADDITIONAL_LOCALITY_READY")
         throw new Error(`no destination: ${added.status}`);
+    }
+    if (options.corridor) {
+      const authored = await enrol().establishCorridorWithInterval(
+        request,
+        writeCorridor({
+          format: "immortalis-corridor-with-interval",
+          format_version: 1,
+          corridor: {
+            world_id: WORLD_ID,
+            from_locus_id: LOCUS_ID,
+            to_locus_id: NEW_LOCUS_ID,
+            statement: "SYNTHETIC FIXTURE: the plank walk down to the flats.",
+          },
+          interval: { amount: 7, unit: "seconds" },
+        }),
+        scriptedTerminal("confirm"),
+      );
+      if (authored.status !== "CORRIDOR_INTERVAL_READY")
+        throw new Error(`no corridor: ${authored.status}`);
     }
     const review: StrictOpeningReview["review"] = async (received) =>
       issueReviewEvidence(received.verb, received.subject);

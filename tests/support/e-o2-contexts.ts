@@ -34,8 +34,13 @@ import {
   SETUP_RECOGNITION_RULE,
   sha256Canonical,
 } from "@immortalis/engine";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { expect } from "vitest";
+import { canonicalJson } from "@immortalis/contracts";
+import { nodeFs } from "@immortalis/engine";
 import { bindHost } from "@immortalis/operator";
+import { ProtectedStore } from "../../packages/operator/src/protected-store.ts";
 import { additionalLocalityId } from "../../packages/operator/src/additional-locality.ts";
 import {
   pendingTasks,
@@ -49,6 +54,7 @@ import { localityDoc, NEW_LOCUS_ID, NEW_SOURCE_KEY } from "./additional-locality
 import {
   cloneSetup,
   openSetup,
+  rebuild,
   RESERVED_ID,
   strictSetupAtCustody,
   type SetupOptions,
@@ -399,3 +405,108 @@ export async function at(
   return { copy, campaign };
 }
 export { RESERVED_ID };
+
+// ---- negatives ----
+
+export const absentAt = (
+  setup: StrictSetup,
+  reason: "PLACE_IS_CURRENT_LOCUS" | "PLACE_NOT_ESTABLISHED",
+) => ({
+  reason,
+  locus_id: reason === "PLACE_IS_CURRENT_LOCUS" ? LOCUS_ID : NEW_LOCUS_ID,
+  additional_locality_id:
+    reason === "PLACE_IS_CURRENT_LOCUS" ? "f".repeat(32) : localityIdOf(setup),
+});
+
+export type Value = Record<string, unknown>;
+export const valueOf = (group: CommitGroup) => group.writes[0]!.value as unknown as Value;
+/** The same group with its one record edited. */
+export const withValue = (group: CommitGroup, edit: (v: Value) => unknown): CommitGroup => ({
+  ...group,
+  writes: [
+    { ...group.writes[0]!, value: edit(valueOf(group)) as CommitGroup["writes"][number]["value"] },
+  ],
+});
+export const withWrite = (
+  group: CommitGroup,
+  patch: Partial<CommitGroup["writes"][number]>,
+): CommitGroup => ({ ...group, writes: [{ ...group.writes[0]!, ...patch }] });
+export const pinOfValue = (group: CommitGroup, field: string) => valueOf(group)[field] as CommitPin;
+export const repin = (group: CommitGroup, field: string, patch: Partial<CommitPin>) =>
+  withValue(group, (v) => ({ ...v, [field]: { ...(v[field] as CommitPin), ...patch } }));
+
+/** Real admission refuses the raw group with exactly this code and message, and nothing is written. */
+export async function expectRefused(
+  setup: StrictSetup,
+  campaign: CanonicalCampaign,
+  group: CommitGroup,
+  code: string,
+  message: string,
+) {
+  const before = setup.journal();
+  const result = await campaign.store.commit(group);
+  expect(result.ok ? ["committed"] : [result.error.code, result.error.message]).toEqual([
+    code,
+    message,
+  ]);
+  expect(setup.journal()).toBe(before);
+}
+
+/** The lawful group of one step over what the campaign holds. */
+export const lawfulGroup = (
+  setup: StrictSetup,
+  campaign: CanonicalCampaign,
+  step: "correspondence" | "recognition" | "outcome",
+  options: RecordOptions = {},
+): CommitGroup =>
+  step === "correspondence"
+    ? correspondenceGroup(campaign, localityIdOf(setup)).group
+    : step === "recognition"
+      ? recognitionGroup(campaign, options).group
+      : outcomeGroup(campaign).group;
+
+/** The recorded journal's groups, to be altered and written again by the permissive writer into a fresh package. */
+export async function rebuildHistory(
+  setup: StrictSetup,
+  transform: (groups: CommitGroup[]) => CommitGroup[],
+): Promise<StrictSetup> {
+  let index = 0;
+  const groups = setup
+    .journal()
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => (JSON.parse(line) as { group: CommitGroup }).group);
+  const altered = transform(groups);
+  return rebuild(setup, () => altered[index++] ?? null);
+}
+
+/** Reads and dependencies retargeted at what an altered history actually holds, so that only the rule under test refuses. */
+export function retarget(group: CommitGroup, campaign: CanonicalCampaign): CommitGroup {
+  const held = group.reads.flatMap((r) => campaign.store.getFact(r.key) ?? []);
+  return {
+    ...group,
+    reads: held.map((f) => ({ key: f.key, version: f.version })),
+    depends_on: [...new Set(held.map((f) => f.provenance.group_id))],
+  };
+}
+
+export const linkDir = (setup: StrictSetup) => join(setup.dirs.operatorDir, "setup-author-links");
+/** Replaces the retained, authenticated author-link receipt with an edited one, sealed under the same key. */
+export async function rewriteReceipt(
+  setup: StrictSetup,
+  alter: (receipt: { link: Value; [field: string]: unknown }) => unknown,
+) {
+  const dir = linkDir(setup);
+  const store = () =>
+    new ProtectedStore({
+      dir,
+      format: "immortalis-setup-author-link-store",
+      macKey: setup.strictSetupMacKey,
+      fs: nodeFs,
+    });
+  const name = canonicalJson([setup.campaignId, setup.pcId]);
+  const held = await must(store().get(name));
+  rmSync(dir, { recursive: true });
+  mkdirSync(dir, { mode: 0o700 });
+  await must(store().create(name, alter(held as { link: Value })));
+}
