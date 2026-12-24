@@ -62,6 +62,18 @@ export type {
   PopulationFileErrorCode,
 } from "./initial-population.ts";
 export {
+  changeFormation,
+  formationActId,
+  formationStatus,
+  readFormationActFile,
+} from "./military.ts";
+export type {
+  ChangeFormationParams,
+  FormationAct,
+  FormationResult,
+  FormationStatus,
+} from "./military.ts";
+export {
   establishInitialTimedGovernance,
   expectedEnrollment,
   initialTimedGovernanceId,

@@ -15,6 +15,8 @@ const CLASSIFIED = {
   // identity that no ledger holds, so a ledger-complete scope covers them
   population_close: "DERIVED_FROM_LEDGERS",
   population_cohort: "DERIVED_FROM_LEDGERS",
+  // FORCE-1a: names ledger units claimed for a formation; it holds no residence, presence, burden or count and adds no person
+  population_commitment: "CLAIM_ON_LEDGER_UNITS",
   // the PC's own individual interval, its representation determination and the scope itself: not workforce accounting
   population_pc_occupancy: "PC_OWN_FACT",
   population_pc_representation: "PC_OWN_FACT",

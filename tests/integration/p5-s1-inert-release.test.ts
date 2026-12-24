@@ -88,7 +88,7 @@ import {
   noncanonicalIssued,
   noncanonicalRevoked,
 } from "../support/p5-s1-release-fixture.ts";
-import { E_O2_CATALOGUE, E_O2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
+import { E_O2_CATALOGUE, E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
 
 const REFUSAL = "dormant workshop pickup release surface";
 const FACET = FACET_GIP_WORKSHOP_PICKUP_RELEASE;
@@ -702,7 +702,7 @@ describe("S1 checkpoint identity: the verifier segment is additive and the selec
         PICKUP_RELEASE_CHECKPOINT_SEGMENT +
         PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
         T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
-        E_O2_CHECKPOINT_SEGMENT,
+        E_OWNER_V2_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.checkpointVerifierId).toBe(
       FIXTURE_ADMISSION.historyVerificationId! +
@@ -712,7 +712,7 @@ describe("S1 checkpoint identity: the verifier segment is additive and the selec
         PICKUP_RELEASE_CHECKPOINT_SEGMENT +
         PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
         T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
-        E_O2_CHECKPOINT_SEGMENT,
+        E_OWNER_V2_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.historyVerificationId).not.toContain("P5-S1");
     expect(canonicalAdmission.historyVerificationId).not.toContain("P5-S1");

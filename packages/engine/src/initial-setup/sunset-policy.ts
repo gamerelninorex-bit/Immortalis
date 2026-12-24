@@ -1,4 +1,8 @@
-import { FREIGHT_FACT_KIND_IDS, PC_STANDING_LEDGER_FACT_KIND_IDS } from "../owners/registry.ts";
+import {
+  FORCE_FACT_KIND_IDS,
+  FREIGHT_FACT_KIND_IDS,
+  PC_STANDING_LEDGER_FACT_KIND_IDS,
+} from "../owners/registry.ts";
 
 /**
  * BOOTSTRAP_SUNSET_POLICY_V9 — the COMPLETE explicit, normative policy of OPTION_A_V9 (Initial Locality Bootstrap v0.9 companion,
@@ -737,5 +741,35 @@ export const SETUP_CORRESPONDENCE_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[
 /** The E-O1b table (127 rows) and the 1 E-O2 row. */
 export const BOOTSTRAP_SUNSET_POLICY_SETUP_RECOGNITION_V1: readonly SunsetPolicyRow[] = [
   ...BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1,
+  ...SETUP_CORRESPONDENCE_SUNSET_POLICY_DELTA,
+];
+
+/**
+ * Restrictive additive delta under FORCE-1a (brief revision 2, T10). A claim or a formation places nobody, but it does say that people
+ * act together, and no review has found that harmless to a player character's recorded solitude. Both kinds therefore take
+ * `UNREVIEWED_BLOCK`, which is exactly what a kind with no row already is: the delta grants nothing and changes no existing row.
+ */
+export const FORCE_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = FORCE_FACT_KIND_IDS.map(
+  (kind) => ({
+    kind,
+    policy: "UNREVIEWED_BLOCK" as const,
+    effect:
+      "A post-Completion commitment or formation conservatively withholds this bounded exception until its effect has an explicitly reviewed policy. Existing canon is retained; this is not rejection of the owner's lawful write.",
+  }),
+);
+
+/** The GM-wait table and the 2 FORCE-1a rows. */
+export const BOOTSTRAP_SUNSET_POLICY_FORCE_1A: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1,
+  ...FORCE_SUNSET_POLICY_DELTA,
+];
+
+/**
+ * The V2 landing: the FORCE-1a table and then the E-O1b and E-O2 rows. FORCE-1a's two kinds keep `UNREVIEWED_BLOCK` and the setup
+ * kinds keep `OWNER_CHECKS_ONLY`; no existing table or row changes.
+ */
+export const BOOTSTRAP_SUNSET_POLICY_E_OWNER_V2: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_FORCE_1A,
+  ...SETUP_ACQUISITION_SUNSET_POLICY_DELTA,
   ...SETUP_CORRESPONDENCE_SUNSET_POLICY_DELTA,
 ];

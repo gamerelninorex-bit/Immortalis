@@ -24,7 +24,7 @@ import {
 } from "../../packages/engine/src/initial-setup/sunset-policy.ts";
 import {
   canonicalAdmission,
-  E_O2_CHECKPOINT_SEGMENT as LIVE_SEGMENT,
+  E_OWNER_V2_CHECKPOINT_SEGMENT as LIVE_SEGMENT,
   T_ACT2_V1_CHECKPOINT_SEGMENT,
 } from "../../packages/engine/src/owners/admission.ts";
 import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
@@ -33,7 +33,7 @@ import {
   E_O2_BASE,
   E_O2_CATALOGUE,
   E_O2_CHANGED_SOURCE_PATHS,
-  E_O2_CHECKPOINT_SEGMENT,
+  E_OWNER_V2_CHECKPOINT_SEGMENT,
   E_O2_MANIFEST,
   E_O2_NEW_SOURCE_PATHS,
   E_O2_NEW_TEST_PATHS,
@@ -88,7 +88,7 @@ it("case 13: the successor table is E-O1b's rows plus exactly the correspondence
 
 it("case 13: the draft checkpoint segment succeeds E-O1b's; the V1 segment and the recorded history identity do not move", () => {
   expect(LIVE_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O2");
-  expect(E_O2_CHECKPOINT_SEGMENT).toBe(LIVE_SEGMENT);
+  expect(E_OWNER_V2_CHECKPOINT_SEGMENT).toBe(LIVE_SEGMENT);
   expect(T_ACT2_V1_CHECKPOINT_SEGMENT).toBe("+T-ACT2-A3-D1-A2-B1-HISTORY-V1");
   const parts = canonicalAdmission.checkpointVerifierId!.split(LIVE_SEGMENT);
   expect(parts).toHaveLength(2);

@@ -22,7 +22,7 @@ import {
 } from "../../packages/engine/src/initial-setup/sunset-policy.ts";
 import {
   canonicalAdmission,
-  E_O2_CHECKPOINT_SEGMENT,
+  E_OWNER_V2_CHECKPOINT_SEGMENT,
   T_ACT2_V1_CHECKPOINT_SEGMENT,
 } from "../../packages/engine/src/owners/admission.ts";
 import { preDevelopmentKinds } from "../support/act-1a1-predecessor.ts";
@@ -93,7 +93,7 @@ it("case 13: the checkpoint identity gains exactly one segment; the V1 segment a
   const checkpoint = canonicalAdmission.checkpointVerifierId!;
   // E-O2 puts its own segment where E-O1b's was: exactly one setup segment, and the rest of the identity as it was
   expect(checkpoint).not.toContain(E_O1B_CHECKPOINT_SEGMENT);
-  const parts = checkpoint.split(E_O2_CHECKPOINT_SEGMENT);
+  const parts = checkpoint.split(E_OWNER_V2_CHECKPOINT_SEGMENT);
   expect(parts).toHaveLength(2);
   expect(parts[0]!.endsWith(T_ACT2_V1_CHECKPOINT_SEGMENT)).toBe(true);
   // both literals were computed from the base commit's own admission

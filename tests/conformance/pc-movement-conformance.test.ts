@@ -194,6 +194,7 @@ describe("IA-03 owner exclusivity: one facet and two kinds under the existing PC
         "gip",
         "kti",
         "logistics",
+        "military",
         "named_actor",
         "pc_existence",
         "population",

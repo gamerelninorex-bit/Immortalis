@@ -46,7 +46,7 @@ import {
   strictOriginal,
   type StrictOriginal,
 } from "../support/t-act2-a3-a2-fixture.ts";
-import { E_O2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
+import { E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
 
 const W = FIXTURE_WORLD_ID;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -78,11 +78,11 @@ describe("WV1: the identities — recorded history byte-identical, the V1 segmen
       "4e38842bef27c49fe8c96fc9a4f73aff76909cde04467b6c37953311e811f778",
     );
     // E-O1b appended one segment after V1: without it the digest is exactly the predecessor's
-    expect(sha(fixture.checkpointVerifierId!.replace(E_O2_CHECKPOINT_SEGMENT, ""))).toBe(
+    expect(sha(fixture.checkpointVerifierId!.replace(E_OWNER_V2_CHECKPOINT_SEGMENT, ""))).toBe(
       "c61995060fda5d1d8f9a3a2cb9cc340f7d317674ed364e52ff062f3ff14c77ad",
     );
     // the segment is the checkpoint identity's, after the P5 S2 occupancy segment and before every P5/civic/relay suffix
-    expect(fixture.checkpointVerifierId!.endsWith(OCCUPANCY + V1 + E_O2_CHECKPOINT_SEGMENT)).toBe(
+    expect(fixture.checkpointVerifierId!.endsWith(OCCUPANCY + V1 + E_OWNER_V2_CHECKPOINT_SEGMENT)).toBe(
       true,
     );
     expect(fixture.historyVerificationId!.includes(V1)).toBe(false);
@@ -93,18 +93,18 @@ describe("WV1: the identities — recorded history byte-identical, the V1 segmen
       ["canonical", canonicalAdmission, "84d575cd", "6f37f63e"],
     ] as const) {
       expect(sha(a.historyVerificationId!).startsWith(history), name).toBe(true);
-      expect(a.checkpointVerifierId!.split(E_O2_CHECKPOINT_SEGMENT), name).toHaveLength(2);
+      expect(a.checkpointVerifierId!.split(E_OWNER_V2_CHECKPOINT_SEGMENT), name).toHaveLength(2);
       expect(
-        sha(a.checkpointVerifierId!.replace(E_O2_CHECKPOINT_SEGMENT, "")).startsWith(checkpoint),
+        sha(a.checkpointVerifierId!.replace(E_OWNER_V2_CHECKPOINT_SEGMENT, "")).startsWith(checkpoint),
         name,
       ).toBe(true);
       ids.add(a.checkpointVerifierId!);
     }
     const legacy = legacyContractAdmission(canonicalAdmission);
     expect(sha(legacy.historyVerificationId!).startsWith("c2f3b3c1")).toBe(true);
-    expect(legacy.checkpointVerifierId!.split(E_O2_CHECKPOINT_SEGMENT)).toHaveLength(2);
+    expect(legacy.checkpointVerifierId!.split(E_OWNER_V2_CHECKPOINT_SEGMENT)).toHaveLength(2);
     expect(
-      sha(legacy.checkpointVerifierId!.replace(E_O2_CHECKPOINT_SEGMENT, "")).startsWith("bf2a9e26"),
+      sha(legacy.checkpointVerifierId!.replace(E_OWNER_V2_CHECKPOINT_SEGMENT, "")).startsWith("bf2a9e26"),
     ).toBe(true);
     ids.add(legacy.checkpointVerifierId!);
     expect(ids.size).toBe(3);

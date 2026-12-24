@@ -21,6 +21,7 @@ import {
   type LocusRef,
   type OwnerFact,
   type PopulationBasis,
+  type PopulationCommitmentRegister,
   type PopulationPcOccupancy,
   type PopulationPcRepresentation,
   type PopulationWorkforceScope,
@@ -81,7 +82,8 @@ import {
 // classified here FAILS the census, so a future carrier cannot silently escape the perimeter).
 // ---------------------------------------------------------------------------------------------
 
-export type Q13CarrierRole = "PRIMARY_CARRIER" | "DERIVED_FROM_LEDGERS" | "PC_OWN_FACT";
+export type Q13CarrierRole =
+  "PRIMARY_CARRIER" | "DERIVED_FROM_LEDGERS" | "CLAIM_ON_LEDGER_UNITS" | "PC_OWN_FACT";
 
 interface Q13Carrier {
   readonly role: Q13CarrierRole;
@@ -120,6 +122,14 @@ const Q13_CARRIERS: Readonly<Record<string, Q13Carrier>> = {
         ? null
         : `${KEY_PAYLOAD} (ledger_id/cohort_id)`;
     },
+  },
+  // FORCE-1a: which named ledger units are claimed for a formation; it holds no residence, presence, burden or count and adds no person
+  population_commitment: {
+    role: "CLAIM_ON_LEDGER_UNITS",
+    identity: (_key, ids, value) =>
+      ids[0] === (value as PopulationCommitmentRegister).ledger_id
+        ? null
+        : `${KEY_PAYLOAD} (ledger_id)`,
   },
   // the PC's own individual records: not workforce accounting
   population_pc_occupancy: {

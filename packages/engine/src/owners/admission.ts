@@ -12,6 +12,11 @@ import {
 import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "./pickup-possession.ts";
 import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "./pickup-occupancy.ts";
+import { militaryGroupCheck } from "../military/admission.ts";
+import {
+  claimedPersonViolation,
+  populationCommitmentGroupCheck,
+} from "../population/commitment.ts";
 import {
   P5_FIXTURE_CAMPAIGN_PREFIX,
   p5AdoptedBindingFor,
@@ -57,6 +62,7 @@ import {
   FACET_PC_INTRINSIC_CLARIFICATION,
   FACET_PC_VOLUNTARY_COMMITMENT,
   FACET_PC_STANDING_INSTRUCTION_LEDGER,
+  FACET_POPULATION_COMMITMENT,
   FACET_POPULATION_PC_OCCUPANCY,
   FACET_POPULATION_WORKFORCE_SCOPE,
   FACET_WORLD_SCENE_CLOSURE,
@@ -75,6 +81,7 @@ import {
   REFEREE_OP_INITIAL_DELEGATION,
   OWNER_KTI,
   OWNER_LOGISTICS,
+  OWNER_MILITARY,
   OWNER_NAMED_ACTOR,
   OWNER_PC_EXISTENCE,
   OWNER_POPULATION,
@@ -165,6 +172,7 @@ import {
   pcCollectionGroupCheck,
   sceneClosureGroupCheck,
   workforceScopeGroupCheck,
+  occupancyOfClaimedPersonCheck,
   pcOccupancyGroupCheck,
   pcReachGroupCheck,
 } from "../pc-collection/admission.ts";
@@ -223,6 +231,7 @@ import {
   REFEREE_SCENE_RULE,
   WORLD_CORRIDOR_INTERVAL_RULE,
   WORLD_PC_CURRENT_VIEWING_RULE,
+  factKind,
   resolveKey,
   type FactKind,
   type FREIGHT_FACT_KIND_IDS,
@@ -764,10 +773,10 @@ export const T_ACT2_V1_CHECKPOINT_SEGMENT = "+T-ACT2-A3-D1-A2-B1-HISTORY-V1";
 
 /**
  * E-O1b/E-O2: the identity segment of the setup-slot historical rules, appended to the CHECKPOINT verifier identity only. A
- * checkpoint earned without the rules (the E-O1b draft included) is never trusted by a build that has them, so its first open
- * replays the journal strictly. A draft literal: the activation that completes the owner history does not reuse it.
+ * checkpoint earned without the rules (either draft label included) is never trusted by a build that has them, so its first open
+ * replays the journal strictly. The landing's final literal: no draft used it.
  */
-export const E_O2_CHECKPOINT_SEGMENT = "+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O2";
+export const E_OWNER_V2_CHECKPOINT_SEGMENT = "+T-ACT2-E-OWNER-HISTORY-V2";
 
 /** The citations only the ACT-2 V1 original-journey and authored-interval publications carry. */
 const ACT2_V1_RULES = [WORLD_CORRIDOR_INTERVAL_RULE, PC_MOVEMENT_ORIGINAL_RULE, LOGISTICS_B1_RULE];
@@ -819,6 +828,13 @@ function currentObservationHistoricalCheck(
     ? reject("REFERENCE_INVALID", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE, { key: first.key })
     : null;
 }
+
+/**
+ * FORCE-1a: the historical verification of commitments and formations. A checkpoint earned before this segment existed was never judged
+ * by it, so it is part of the checkpoint-cache identity and NEVER of the recorded history identity. V2: a claimed person is never made a
+ * player character; evidence earned under the reviewed draft's V1 was not judged by that rule.
+ */
+const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V2";
 
 /**
  * ACT-2 V1 strict-replay judgement, at the ACTUAL incremental prestate of each group (never the final state): the authored-interval
@@ -965,9 +981,13 @@ function buildCanonicalAdmission(
     if (group.owner === OWNER_POPULATION)
       return group.facet === FACET_POPULATION_PC_OCCUPANCY
         ? pcOccupancyGroupCheck(group, state)
-        : group.facet === FACET_POPULATION_WORKFORCE_SCOPE
-          ? (projectionPreconditions(group, state) ?? workforceScopeGroupCheck(group, state))
-          : populationGroupCheck(group, state);
+        : group.facet === FACET_POPULATION_COMMITMENT
+          ? forceGroupCheck(group, state)
+          : group.facet === FACET_POPULATION_WORKFORCE_SCOPE
+            ? (projectionPreconditions(group, state) ?? workforceScopeGroupCheck(group, state))
+            : populationGroupCheck(group, state);
+    // IM-08 Military groups (FORCE-1a): a muster, detachment, recombination or disbanding is re-derived over the whole group.
+    if (group.owner === OWNER_MILITARY) return forceGroupCheck(group, state);
     // IM-05 Production groups: conservation, claims and completion are re-derived over the whole group.
     if (group.owner === OWNER_PRODUCTION)
       return group.writes.some((w) => isDrawdownProductionKey(w.key))
@@ -1036,7 +1056,8 @@ function buildCanonicalAdmission(
       return (
         corridorIntervalGroupCheck(group, state) ?? worldAcousticEmissionGroupCheck(group, state)
       );
-    return null;
+    // FORCE-1a (T8): the release of a player character's contract and the binding: nobody a formation's commitment claims becomes one.
+    return forceGroupCheck(group, state);
   };
   const admission: WriteAdmission = {
     temporalCustody: {
@@ -1079,7 +1100,8 @@ function buildCanonicalAdmission(
       PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
       // ACT-2 A3/D1/A2/B1: the V1 historical verifier (checkpoint identity only; the recorded history identity is unchanged)
       T_ACT2_V1_CHECKPOINT_SEGMENT +
-      E_O2_CHECKPOINT_SEGMENT +
+      FORCE_1A_CHECKPOINT_SEGMENT +
+      E_OWNER_V2_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +
@@ -1151,6 +1173,8 @@ function buildCanonicalAdmission(
         msActorGroupCheck(group, state) ??
         // A01: every close, including an earlier one later overwritten, earns authority at its actual pre-state.
         populationHistoricalCheck(group, state) ??
+        // FORCE-1a: every claim and every formation change is re-derived at its ACTUAL incremental prestate
+        forceGroupCheck(group, state) ??
         worldActorPresenceHistoricalCheck(group, state) ??
         auditoryPremisesHistoricalCheck(group, state) ??
         // ROADBED first-profile freight: replay re-derives every freight group against the ACTUAL incremental pre-state it was
@@ -1507,6 +1531,9 @@ function legacyContractSurface(group: CommitGroup): Rejection | null {
     );
   if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_INITIAL_SETUP)
     return refuse("the world_initial_setup facet");
+  // FORCE-1a: commitments and formations postdate it as well
+  if (group.owner === OWNER_MILITARY || group.facet === FACET_POPULATION_COMMITMENT)
+    return refuse("a commitment or formation fact");
   // F-014B B2: GM-wait custody postdates every pre-v0.9 Runtime Contract: a package created under one does not accept it either
   if (gmWaitIsCustodyGroup(group)) return refuse("a GM-wait custody fact");
   for (const w of group.writes) {
@@ -1523,6 +1550,33 @@ function legacyContractSurface(group: CommitGroup): Rejection | null {
   )
     return refuse("an OPTION_A_V9 projection rule");
   return null;
+}
+
+/**
+ * FORCE-1a: the one route of both owners' rules, and of T8's (a claimed person is never made a player character), for a live group and a
+ * replayed one; any other group is untouched.
+ */
+function forceGroupCheck(group: CommitGroup, state: CampaignState): Rejection | null {
+  if (group.owner === OWNER_MILITARY) return militaryGroupCheck(group, state);
+  if (group.owner !== OWNER_POPULATION) {
+    for (const w of group.writes) {
+      const pcId =
+        w.key === PLAYER_CHARACTER_BINDING_KEY
+          ? PlayerCharacterBindingSchema.safeParse(w.value).data?.active_pc.entity_id
+          : factKind("pc_existence_contract").keyPattern.exec(w.key)?.[1];
+      const claimed = pcId === undefined ? null : claimedPersonViolation(state.facts, pcId);
+      if (claimed) return claimed;
+    }
+    return null;
+  }
+  if (group.facet === FACET_POPULATION_PC_OCCUPANCY)
+    return occupancyOfClaimedPersonCheck(group, state);
+  return group.facet === FACET_POPULATION_COMMITMENT
+    ? populationCommitmentGroupCheck(group, state, (unitId) =>
+        // the dormant pickup occupancy has no writer; were one ever recorded, it holds its person like any other
+        state.facts.has(populationWorkshopPickupOccupancyKey(unitId)),
+      )
+    : null;
 }
 
 /** The reason a legacy package reports for a v0.9 surface (a stable, separately testable code). */
@@ -1630,6 +1684,9 @@ export function identityMismatch(
     case "resolution_transaction":
     case "temporal_transaction_authority":
       return v["transaction_id"] === ids[0] ? null : "transaction_id does not match the key";
+    case "military_formation":
+      return v["formation_id"] === ids[0] ? null : "formation_id does not match the key";
+    case "population_commitment":
     case "population_ledger":
     case "population_close":
       return v["ledger_id"] === ids[0] ? null : "ledger_id does not match the key";

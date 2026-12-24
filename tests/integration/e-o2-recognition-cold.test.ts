@@ -53,7 +53,7 @@ import {
   temporalPublication,
 } from "@immortalis/testkit";
 import {
-  E_O2_CHECKPOINT_SEGMENT,
+  E_OWNER_V2_CHECKPOINT_SEGMENT,
   T_ACT2_V1_CHECKPOINT_SEGMENT,
 } from "../../packages/engine/src/owners/admission.ts";
 import {
@@ -821,8 +821,8 @@ describe("case 13: the verifier identity (destination)", () => {
   const E_O1B = "+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O1B";
   const current = () => placed.admission().checkpointVerifierId!;
   const preRule = () => {
-    expect(current()).toContain(E_O2_CHECKPOINT_SEGMENT);
-    return current().replace(E_O2_CHECKPOINT_SEGMENT, E_O1B);
+    expect(current()).toContain(E_OWNER_V2_CHECKPOINT_SEGMENT);
+    return current().replace(E_OWNER_V2_CHECKPOINT_SEGMENT, E_O1B);
   };
 
   /** A closed cut, which final state cannot show: only replay under the rule can refuse it. */
@@ -837,9 +837,9 @@ describe("case 13: the verifier identity (destination)", () => {
   }
 
   it("the V1 segment and the recorded history identity carry no setup segment", () => {
-    expect(E_O2_CHECKPOINT_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O2");
+    expect(E_OWNER_V2_CHECKPOINT_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O2");
     expect(T_ACT2_V1_CHECKPOINT_SEGMENT).toBe("+T-ACT2-A3-D1-A2-B1-HISTORY-V1");
-    expect(current()).toContain(T_ACT2_V1_CHECKPOINT_SEGMENT + E_O2_CHECKPOINT_SEGMENT);
+    expect(current()).toContain(T_ACT2_V1_CHECKPOINT_SEGMENT + E_OWNER_V2_CHECKPOINT_SEGMENT);
     expect(current()).not.toContain(E_O1B);
     expect(placed.admission().historyVerificationId).not.toContain("E-O");
   });
@@ -876,7 +876,7 @@ describe("case 13: the verifier identity (destination)", () => {
 
     await (await open()).close();
     expect(judged).toHaveBeenCalledTimes(revisions);
-    expect(manifestOf(twin).head.checkpoint.verification_policy).toContain(E_O2_CHECKPOINT_SEGMENT);
+    expect(manifestOf(twin).head.checkpoint.verification_policy).toContain(E_OWNER_V2_CHECKPOINT_SEGMENT);
 
     judged.mockClear();
     await (await open()).close();
