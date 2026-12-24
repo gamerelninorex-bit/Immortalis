@@ -342,6 +342,31 @@ describe("what the canonical methods refuse from their caller (adapter)", () => 
   });
 });
 
+describe("the producer picks up where a run stopped", () => {
+  it("after the ruling: it records the result without asking again", async () => {
+    const setup = cloneSetup(placed);
+    await bindPlaceHost(setup);
+    const campaign = await openSetup(setup);
+    await must(campaign.recordSetupPlaceCorrespondence({ ...publication("c"), ...ids(setup) }));
+    await must(campaign.recordSetupPlaceRecognition(recording(setup)));
+    await campaign.close();
+    expect(await produce(setup)).toMatchObject({
+      status: "RECORDED",
+      outcome: "RECOGNIZED",
+      replayed: false,
+    });
+    expect(await pendingQuestions(setup)).toEqual([]);
+  });
+
+  it("a write whose outcome is unknown is reported as unknown, and the next run proceeds", async () => {
+    const setup = cloneSetup(placed);
+    await bindPlaceHost(setup);
+    const campaignFs: FsOps = { ...nodeFs, appendDurable: () => Promise.reject(new Error("EIO")) };
+    expect(await produce(setup, { campaignFs })).toMatchObject({ status: "UNKNOWN_OUTCOME" });
+    expect(await produce(setup)).toMatchObject({ status: "REFEREE_PENDING" });
+  });
+});
+
 describe("case 2: the cut closes each gap (raw, adapter, producer)", () => {
   it("destination, acquisition to correspondence", async () => {
     const setup = cloneSetup(placed);
