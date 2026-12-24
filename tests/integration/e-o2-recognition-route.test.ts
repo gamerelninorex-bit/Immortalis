@@ -176,7 +176,7 @@ describe("recomputed locality identity (order item 1; brief D7)", () => {
   });
 });
 
-describe("case 1: the recognised route (destination)", () => {
+describe("case 1: the recognised route (destination) and, on the other setup, its two steps (plain)", () => {
   it("producer: the correspondence, one question, the ruling and the earned place, from committed facts", async () => {
     const setup = cloneSetup(placed);
     await bindPlaceHost(setup);
@@ -243,6 +243,34 @@ describe("case 1: the recognised route (destination)", () => {
       replayed: true,
       receipt: receipts[2],
     });
+  });
+
+  // the plain setup authored no destination before PLACE, so its linked place can have no correspondence
+  it("plain, adapter: the two steps each retry to their original receipt, also after a later commit and a reopen", async () => {
+    const setup = cloneSetup(plain);
+    let campaign = await openSetup(setup);
+    const steps = [
+      () => campaign.recordSetupPlaceRecognition(recording(setup, withheld("NO_CORRESPONDENCE"))),
+      () => campaign.recordSetupPlaceOutcome({ ...publication("o"), pc_id: PC_ID }),
+    ];
+    const receipts = [];
+    for (const step of steps) {
+      const committed = await must(step());
+      expect(committed.replayed).toBe(false);
+      receipts.push(committed.receipt);
+      expect(await must(step())).toEqual({ receipt: committed.receipt, replayed: true });
+    }
+    for (const key of [refereeDecisionKey(setupTaskId(campaign)), setupEarnedPlaceKey(PC_ID)]) {
+      const fact = campaign.store.getFact(key)!;
+      expect(campaign.store.committedGroup(fact.provenance.intent_id)!.writes).toHaveLength(1);
+    }
+    await unrelatedCommit(campaign);
+    await campaign.close();
+    campaign = await openSetup(setup);
+    for (const [i, step] of steps.entries())
+      expect(await must(step())).toEqual({ receipt: receipts[i], replayed: true });
+    expect(campaign.verify()).toEqual([]);
+    await campaign.close();
   });
 });
 
