@@ -93,6 +93,7 @@ import {
   earnCheckpoint,
   forceCommit,
   manifestOf,
+  openPermissive,
   openSetup,
   unrelatedCommit,
   type StrictSetup,
@@ -670,6 +671,46 @@ describe("case 12, warm: broken pins where the campaign holds no other epistemic
   it.each(further)("%s: %s", async (step, _, edit, message) =>
     refusedByIntegrity(step, edit, message),
   );
+
+  // two forged records: the earlier one is wrong but consistently keyed, the later one pins exactly what was committed
+  const behind: [Step, Step, string, Edit, "correspondence" | "recognition", string][] = [
+    [
+      "correspondence",
+      "recognition",
+      "the pinned correspondence is another campaign's",
+      set({ campaign_id: "campaign-other" }),
+      "correspondence",
+      "the recognition record does not pin its correspondence commit",
+    ],
+    [
+      "recognition",
+      "outcome",
+      "the pinned ruling is about another world",
+      set({ world_id: "world-other" }),
+      "recognition",
+      "the pinned ruling is about another character or world",
+    ],
+  ];
+  it.each(behind)("%s behind %s: %s", async (earlier, later, _, edit, pin, message) => {
+    const first = await at(placed, earlier);
+    const wrong = edit(lawfulGroup(first.copy, first.campaign, earlier));
+    await first.campaign.close();
+    const lawful = await at(placed, later);
+    const following = lawfulGroup(lawful.copy, lawful.campaign, later);
+    await lawful.campaign.close();
+    const store = await openPermissive(first.copy);
+    await must(store.commit(wrong));
+    const { group_sha256 } = store.lookupReceipt(wrong.intent_id)!;
+    await must(store.commit(repin(following, pin, { group_sha256 })));
+    await store.close();
+    await earnCheckpoint(first.copy, placed.admission().checkpointVerifierId!);
+    const opened = await coldOpen(first.copy);
+    if (opened.ok) await opened.value.close();
+    expect(opened).toMatchObject({ ok: false, error: { code: "CANON_INTEGRITY" } });
+    if (opened.ok) return;
+    const { violations } = opened.error.details as { violations: { message: string }[] };
+    expect(violations.map((v) => v.message)).toContain(message);
+  });
 
   it("plain, recognition: an absence that names a place the link does not", async () => {
     const absence = absentAt(plain, "PLACE_NOT_ESTABLISHED");

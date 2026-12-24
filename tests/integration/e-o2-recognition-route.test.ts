@@ -1239,6 +1239,18 @@ describe("case 8: the answers", () => {
       (g) => ({ ...g, group_id: "e-o2-test:other" }),
     ],
     [
+      "another intent identity",
+      "REFERENCE_INVALID",
+      "the record is at the key and under the identities its task derives",
+      (g) => ({ ...g, intent_id: "e-o2-test:other-intent" }),
+    ],
+    [
+      "another cause",
+      "REFERENCE_INVALID",
+      "the record is at the key and under the identities its task derives",
+      (g) => ({ ...g, cause: "e-o2-test:other-cause" }),
+    ],
+    [
       "an extra read",
       "REFERENCE_INVALID",
       READS.recognition,
