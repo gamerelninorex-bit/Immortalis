@@ -4,7 +4,7 @@
  * mechanism and no judgement quality. Variants: `destination` authors the linked place (the correspondence path); `plain` does not
  * (the absent path); `current` links the place the character stands at.
  */
-import { readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -19,8 +19,19 @@ import {
   type CommitGroup,
 } from "@immortalis/contracts";
 import { EPISTEMIC_SETUP_RULE, nodeFs, type FsOps } from "@immortalis/engine";
+import {
+  bindTrustedCurrentPlayerContext,
+  readCurrentObservationGlance,
+} from "@immortalis/protocol";
 import { establishedPlace } from "../../packages/engine/src/epistemic/setup-correspondence.ts";
 import { storeGroupLookup } from "../../packages/engine/src/epistemic/setup-recognition.ts";
+import { observeSurroundings } from "../../packages/operator/src/observation.ts";
+import { keepFileName } from "../../packages/operator/src/original-pc-keep.ts";
+import {
+  characterStatus,
+  mirrorItems,
+  openSession,
+} from "../../packages/operator/src/original-pc.ts";
 import {
   absentAt,
   acquisitionOf,
@@ -71,6 +82,7 @@ import {
 } from "../support/e-o2-contexts.ts";
 import {
   cloneSetup,
+  endowmentPolicy,
   openSetup,
   openStore,
   STATEMENT,
@@ -78,6 +90,8 @@ import {
   unrelatedCommit,
   type StrictSetup,
 } from "../support/e-o1b-contexts.ts";
+import { scriptedTerminal } from "../support/operator.ts";
+import { startScriptedHost } from "../support/original-pc.ts";
 import { must } from "../support/temporal.ts";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -1353,6 +1367,98 @@ describe("case 10: the question (destination)", () => {
       "existence_contract",
       "correspondence_exists",
     ]);
+  });
+});
+
+const filesUnder = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? filesUnder(path) : [path];
+  });
+
+describe("case 10: the three records reach nothing the player or another referee is shown", () => {
+  it("destination: not the Mirror, status, observation, player view or any other referee file", async () => {
+    const setup = cloneSetup(placed);
+    await bindPlaceHost(setup);
+    await produce(setup);
+    const [pending] = await pendingQuestions(setup);
+    await must(hostAnswers(setup, pending!.task_id, recognized()));
+    expect(await produce(setup)).toMatchObject({ status: "RECORDED" });
+
+    // an observation afterwards gives the referee a fresh input and the player a view
+    const host = startScriptedHost(setup.dirs, endowmentPolicy());
+    const observed = await observeSurroundings({
+      campaignDir: setup.dirs.campaignDir,
+      campaignId: setup.campaignId,
+      pcId: setup.pcId,
+      terminal: scriptedTerminal("confirm"),
+    }).finally(() => host.stop());
+    expect(observed.status).toBe("OBSERVATION_RECEIVED");
+    const opened = await openSession({
+      campaignDir: setup.dirs.campaignDir,
+      campaignId: setup.campaignId,
+    });
+    if (!opened.ok) throw new Error(JSON.stringify(opened.refusal));
+    const status = await characterStatus(opened.session, setup.dirs.operatorDir);
+    expect(status.details.length).toBeGreaterThan(0);
+    await opened.session.close();
+
+    const campaign = await openSetup(setup);
+    const earned = campaign.store.getFact(setupEarnedPlaceKey(PC_ID))!.value as Value;
+    const marks = [
+      recognized().reason,
+      earned["earned_place_id"] as string,
+      earned["recognition_id"] as string,
+      "setup-place-correspondence",
+      "setup-earned-place",
+    ];
+    const keep = join(setup.dirs.operatorDir, keepFileName(setup.campaignId));
+    const mirror = mirrorItems(JSON.parse(readFileSync(keep, "utf8")).contract);
+    expect(mirror.length).toBeGreaterThan(0);
+    const view = readCurrentObservationGlance(
+      bindTrustedCurrentPlayerContext({ view: campaign.store, recipient_id: setup.pcId }),
+      { operation: "read_current_observation_glance" },
+    );
+    expect(view).toMatchObject({ ok: true });
+    await campaign.close();
+    // each mark is really in the journal or the exchange, so its absence elsewhere means something
+    const exchange = filesUnder(setup.dirs.operatorDir).map((path) => ({
+      path,
+      text: readFileSync(path, "utf8"),
+    }));
+    const truth = setup.journal() + exchange.map((f) => f.text).join("");
+    for (const mark of marks) {
+      expect(truth, mark).toContain(mark);
+      expect(JSON.stringify([mirror, status, observed, view]), mark).not.toContain(mark);
+    }
+    // referee files that are not this question's own say nothing of it
+    const others = exchange.filter(
+      (f) => f.path.includes("referee") && !f.path.includes(pending!.task_id),
+    );
+    expect(others.length).toBeGreaterThan(0);
+    for (const mark of marks)
+      for (const file of others) expect(file.text, `${mark} in ${file.path}`).not.toContain(mark);
+  });
+});
+
+describe("case 14: the ordinary path is untouched", () => {
+  it("a no-statement setup ends at custody; the producer reads no link, asks nothing, writes nothing", async () => {
+    const setup = await strictSetupAtCustody({ statement: null });
+    await bindPlaceHost(setup);
+    const campaign = await openSetup(cloneSetup(setup));
+    const custodyFact = campaign.store.getFact(worldPcLocusCustodyKey(PC_ID))!;
+    expect(campaign.store.lookupReceipt(custodyFact.provenance.intent_id)!.revision).toBe(
+      campaign.store.head().revision,
+    );
+    expect(campaign.store.listFacts().filter((f) => f.owner === "epistemic_access")).toEqual([]);
+    await campaign.close();
+    const before = setup.journal();
+    const { fs, touched } = recordingFs();
+    expect(await produce(setup, { ledgerFs: fs })).toEqual({ status: "NOT_APPLICABLE" });
+    expect(touched.filter((path) => path.startsWith(linkDir(setup)))).toEqual([]);
+    expect(touched.filter((path) => path.includes("referee-"))).toEqual([]);
+    expect(setup.journal()).toBe(before);
+    expect(await pendingQuestions(setup)).toEqual([]);
   });
 });
 
