@@ -10,8 +10,10 @@ import {
   MilitaryFormationSchema,
   OWNER_MILITARY,
   OWNER_POPULATION,
+  PLAYER_CHARACTER_BINDING_KEY,
   POPULATION_CLOSE_BASIS,
   POPULATION_OPERATION_RECONCILE,
+  PlayerCharacterBindingSchema,
   PopulationBasisSchema,
   PopulationCommitmentRegisterSchema,
   PublicationSchema,
@@ -25,10 +27,13 @@ import {
   fail,
   militaryFormationKey,
   militaryLossRegisterKey,
+  pcCollectionRequestId,
   populationCloseKey,
   populationCohortKey,
   populationCommitmentKey,
   populationLedgerKey,
+  productionExtractionKey,
+  productionExtractionObjectId,
   temporalObjectKey,
   type BoundaryIndex,
   type CanonicalTime,
@@ -52,6 +57,7 @@ import {
 } from "../military/loss.ts";
 import { factKind } from "../owners/registry.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
+import { pcOccupancyState } from "../pc-collection/state.ts";
 import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../persistence/store.ts";
 import type { TemporalCoordinator } from "../temporal/coordinator.ts";
 import { populationBarrierEvaluator } from "./barrier.ts";
@@ -327,7 +333,7 @@ export function claimedPersonViolation(facts: Facts, unitId: string): Rejection 
   return null;
 }
 
-// -- the count a recorded death calls for (FORCE-2a, brief revision 4, T3) ------------------------------------------
+// -- the count a recorded death calls for (FORCE-2a, brief revision 5, T3) ------------------------------------------
 
 /** One later count of a ledger that already had its first: its identity and the time the GM states for it. */
 export interface PopulationCount {
@@ -376,6 +382,25 @@ function countObject(
         ],
       }),
     })
+  );
+}
+
+/**
+ * Has the bound character a gathering whose start was cut short: its work recorded, its finish never scheduled? Read by fixed key. The
+ * occupancy is asked by the engine's own rule, because the stored status stays `OPEN` after an ordinary finish; and a finish that was ever
+ * scheduled keeps its temporal object, so a gathering that was stopped or settled, even partway, is never taken for this.
+ */
+function hasCutStart(facts: Pick<Facts, "get">): boolean {
+  const has = (key: string) => facts.get(key) !== undefined;
+  const pcId = latest(facts, PLAYER_CHARACTER_BINDING_KEY, PlayerCharacterBindingSchema)?.value
+    .active_pc.entity_id;
+  if (pcId === undefined) return false;
+  const occupancy = pcOccupancyState({ get: (key) => facts.get(key), has }, pcId);
+  if (occupancy.state !== "OPEN") return false;
+  const work = pcCollectionRequestId(pcId, occupancy.act_id);
+  return (
+    has(productionExtractionKey(work)) &&
+    !has(temporalObjectKey(productionExtractionObjectId(work)))
   );
 }
 
@@ -428,11 +453,17 @@ export function countViolation(
     TEMPORAL_BOUNDARY_INDEX_KEY,
     BoundaryIndexSchema,
   )?.value.entries.find((e) => e.object_id.startsWith(EXTRACTION_OBJECT_PREFIX));
-  return gathering
+  if (gathering)
+    return incompatible(
+      "GATHERING_IN_PROGRESS",
+      `a gathering is in progress, due to finish at ${gathering.at.value} ${gathering.at.unit}: wait until it has ended, whatever time is stated`,
+      { at: gathering.at },
+    );
+  // A finish scheduled after the count was registered would get round the rule that none may fall at or after one.
+  return hasCutStart(facts)
     ? incompatible(
         "GATHERING_IN_PROGRESS",
-        `a gathering is in progress, due to finish at ${gathering.at.value} ${gathering.at.unit}: wait until it has ended, whatever time is stated`,
-        { at: gathering.at },
+        "a gathering's start was cut short, and waiting does not end that: present the confirmed start again (collect-continue), which completes it",
       )
     : null;
 }

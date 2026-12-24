@@ -1,11 +1,13 @@
-// FORCE-2a — a count of the dead and a player character's gathering (brief revision 4, T3 and §7 case 3). FIXTURE EVIDENCE: the character,
+// FORCE-2a — a count of the dead and a player character's gathering (brief revision 5, T3 and §7 case 3). FIXTURE EVIDENCE: the character,
 // its mechanism, source and ledgers come from the collection suite's own support; every owner and gateway that acts on them is the real one.
 import { describe, expect, it } from "vitest";
 import {
   militaryLossRegisterKey,
   popPcOccupancyKey,
   populationLedgerKey,
+  productionExtractionKey,
   registerAfterLoss,
+  temporalObjectKey,
   type CommitGroup,
   type TemporalObject,
 } from "@immortalis/contracts";
@@ -22,14 +24,17 @@ import {
   popPublication,
   temporalPublication,
 } from "@immortalis/testkit";
+import { startConfirmedPcCollection } from "@immortalis/protocol";
 import { cohortDoc } from "../support/initial-population.ts";
 import { muster } from "../support/military.ts";
+import { cease, indexHasObject, objectIdOf } from "../support/pc-cessation.ts";
 import { must } from "../support/temporal.ts";
 import {
   ACT_A,
   ACT_B,
   ACT_C,
   LEDGER_COL,
+  START_REQ,
   declareClosedSetting,
   prepareToStart,
   type CollectionSeeded as Seeded,
@@ -41,6 +46,7 @@ import {
   collectionCampaign,
   collectionProviders,
   confirmAndStart,
+  extractionId,
   reserveAmount,
   sourceRemaining,
 } from "../support/pc-collection.ts";
@@ -100,24 +106,47 @@ const unitsOf = (s: Seeded) =>
     }
   ).units.map((u) => u.unit_id);
 
-/** Each of these times is refused for the gathering in progress, and nothing is written. */
-async function noCount(s: Seeded, times: readonly number[]) {
+const IN_PROGRESS = "wait until it has ended";
+const CUT_START = "present the confirmed start again (collect-continue)";
+/** Each of these times is refused for the gathering, with the way out, and nothing is written. */
+async function noCount(s: Seeded, times: readonly number[], says = IN_PROGRESS) {
   const before = s.campaign.store.head();
   for (const t of times) {
     const answer = await count(s.campaign.store, `c-${t}`, at(t), LEDGER_COL);
     expect(answer, String(t)).toMatchObject(refusal("GATHERING_IN_PROGRESS"));
-    expect(!answer.ok && answer.error.message).toContain("wait until it has ended");
+    expect(!answer.ok && answer.error.message).toContain(says);
   }
   expect(s.campaign.store.head()).toEqual(before);
 }
 /** The gathering is over: a count of the same dead is accepted now, and an ordinary advance runs it. */
 async function countsAfter(s: Seeded, due: number) {
   await must(count(s.campaign.store, "count", at(due), LEDGER_COL));
+  await runsCount(s, due);
+}
+async function runsCount(s: Seeded, due: number) {
   expect((await advanceTo(s, due, "tx-count")).ok).toBe(true);
   expect(stateOf(s)).toMatchObject({ canonical_time: at(due), continuation: null });
   expect(unitsOf(s)).toEqual(["unit-b", "unit-c"]);
   expect(s.campaign.verify()).toEqual([]);
 }
+
+/** The groups an act presents to the store, none of which lands. */
+async function presented(store: Seeded["campaign"]["store"], act: () => Promise<unknown>) {
+  const groups: CommitGroup[] = [];
+  const { commit } = store;
+  store.commit = async (group) => {
+    groups.push(group as CommitGroup);
+    return { ok: false, error: { code: "CLAIM_INCOMPATIBLE", message: "SYNTHETIC: held back" } };
+  };
+  await act();
+  store.commit = commit;
+  return groups;
+}
+/** Judged live and again on strict replay: both answers, null when admitted. */
+const judged = (group: CommitGroup, state: CampaignState) => [
+  canonicalAdmission.check(group, state) ?? null,
+  canonicalAdmission.verifyHistorical!(group, state) ?? null,
+];
 
 describe("case 3: a count and a gathering in progress", () => {
   it("is refused while they gather, whatever time is stated, and accepted once they have finished; a count set first lets a gathering that ends before it start, and one advance past both writes nothing", async () => {
@@ -209,6 +238,50 @@ describe("case 3: a count strands no gathering whose advance was left unfinished
     expect(stateOf(s)).toMatchObject({ canonical_time: at(target), continuation: null });
     expect([sourceRemaining(s), reserveAmount(s)]).toEqual([5, 0]);
     await countsAfter(s, target + 1);
+  }, 120_000);
+});
+
+describe("case 3: a count and a gathering whose start or stop was cut short", () => {
+  it("cut off before its start's last store write, it refuses the count, live and on replay, until the same start is presented again", async () => {
+    const s = await afterLoss();
+    const { store } = s.campaign;
+    const finish = T0.value + 2 + 2 * TAU;
+    const { ctx } = await prepareToStart(s, ACT_A, 2);
+    // one count due before that finish, as it would be registered: lawful until the work is recorded
+    const [due] = await presented(store, () => count(store, "before", at(finish - 1), LEDGER_COL));
+    expect(judged(due!, store.canonicalState!())).toEqual([null, null]);
+
+    // the character is occupied already, so the start makes its last two writes: the work, then the one that schedules its finish
+    await cutAfter(store, 1, () => startConfirmedPcCollection(ctx, START_REQ));
+    expect(store.getFact(productionExtractionKey(extractionId(ACT_A)))).toBeDefined();
+    expect(store.getFact(temporalObjectKey(objectIdOf(ACT_A)))).toBeUndefined();
+    expect(indexHasObject(s)).toBe(false);
+    await noCount(s, [finish - 1, finish, finish + 1], CUT_START);
+    const refused = { details: { reason: "GATHERING_IN_PROGRESS" } };
+    expect(judged(due!, store.canonicalState!())).toMatchObject([refused, refused]);
+
+    const { revision } = store.head();
+    expect((await startConfirmedPcCollection(ctx, START_REQ)).ok).toBe(true);
+    expect(store.head().revision).toBe(revision + 1);
+    await noCount(s, [finish - 1, finish + 1]);
+    expect((await advanceTo(s, finish, "tx-finish")).ok).toBe(true);
+    expect([sourceRemaining(s), reserveAmount(s)]).toEqual([3, 2]);
+    await countsAfter(s, finish + 1);
+  }, 120_000);
+
+  // the character still reads as occupied here: only a finish that was never scheduled may hold a count back
+  it("a stop cut off after its third store write no longer holds a count back", async () => {
+    const s = await afterLoss();
+    const { store } = s.campaign;
+    expect((await confirmAndStart(s, ACT_A, 2)).started.ok).toBe(true);
+    await cutAfter(store, 3, () => cease(s));
+    expect(indexHasObject(s)).toBe(false);
+    expect(s.collect.occupancyState(PC)).toMatchObject({ state: "OPEN", act_id: ACT_A });
+    const due = T0.value + 5;
+    await must(count(store, "count", at(due), LEDGER_COL));
+    expect(await cease(s)).toEqual(COMMITTED);
+    await runsCount(s, due);
+    expect([sourceRemaining(s), reserveAmount(s)]).toEqual([5, 0]);
   }, 120_000);
 });
 

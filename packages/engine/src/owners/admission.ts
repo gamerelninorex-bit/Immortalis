@@ -1564,9 +1564,9 @@ function legacyContractSurface(group: CommitGroup): Rejection | null {
 }
 
 /**
- * FORCE-2a: the same refusal for the dormant workshop pickup occupancy. It has no writer and is refused to everyone before this is asked.
- * This is reached on replay only: live Population dispatch does not route the pickup facet to `forceGroupCheck`, so whoever opens the
- * facet must add that route as well.
+ * FORCE-2a: the same refusal for the dormant workshop pickup occupancy. Nothing reaches it today: live admission and replay both refuse the
+ * dormant surface first (`dormantOccupancyViolation`), and live Population dispatch does not route the pickup facet to `forceGroupCheck`,
+ * so whoever opens the facet must add that route as well.
  */
 export function pickupOfClaimedPersonCheck(
   group: CommitGroup,

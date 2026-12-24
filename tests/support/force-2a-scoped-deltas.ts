@@ -12,7 +12,7 @@ export const FORCE_2A_CHECKPOINT_SEGMENT = "+FORCE-2A-LOSS-COUNT-V1";
 export const FORCE_2A_PREVIOUS_CATALOGUE =
   "bcafece8a6faaece7722ba7544cf2558fcbd299482343e7b00aa679c6abf8203";
 export const FORCE_2A_CATALOGUE =
-  "60c4bc9b11a8a634d92eb9551bcb8bb34a67e82b9778875979044214d16ab3d3";
+  "ec572d41bb0b229ee99d45b952131d9aba437790a21eea238cbb76645da9bb85";
 export const FORCE_2A_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${FORCE_2A_CATALOGUE}.json`;
 export const FORCE_2A_DOCUMENT_PATHS: readonly string[] = [
   "docs/initial-population-admission-foundation.md",
