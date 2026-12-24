@@ -1501,7 +1501,10 @@ describe("case 9: the result precedes the entitlement (raw, destination)", () =>
     });
     await must(campaign.store.commit(ruled.group));
     const built = outcomeGroup(campaign).group;
-    const forged = withValue(built, (v) => ({
+    // the reads and dependencies a RECOGNIZED result needs, taken here, so that only the verdict rule stands in its way
+    const { reads, depends_on } = retarget(recognised, campaign);
+    expect(reads.map((r) => r.key)).toEqual(recognised.reads.map((r) => r.key));
+    const forged = withValue({ ...built, reads, depends_on }, (v) => ({
       ...valueOf(recognised),
       recognition: v["recognition"],
       acquisition: v["acquisition"],
