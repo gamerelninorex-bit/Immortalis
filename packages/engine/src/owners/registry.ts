@@ -198,12 +198,17 @@ import {
   ProductionReserveSchema,
   CohortFactSchema,
   FACET_PLAYER_CHARACTER_BINDING,
+  FACET_MILITARY_FORMATION,
+  FACET_POPULATION_COMMITMENT,
   FACET_POPULATION_STATE,
   FACET_TEMPORAL_COORDINATION,
   FACET_WORLD_LOCUS,
   FACET_WORLD_PROFILE,
   OWNER_PC_EXISTENCE,
+  MilitaryFormationSchema,
+  OWNER_MILITARY,
   OWNER_POPULATION,
+  PopulationCommitmentRegisterSchema,
   OWNER_ROLE_REGISTRY,
   OWNER_TEMPORAL_KERNEL,
   OWNER_WORLD_STATE,
@@ -362,6 +367,10 @@ export const WS007_SOURCE = {
   native_pin: "2026-09-24T01:42:24.952Z",
 } as const;
 
+export const WS009_SOURCE = {
+  artifact: "https://app.notion.com/p/3e620af901e081248a12fde8dfa1538f",
+  native_pin: "2026-09-25T20:39:44.035Z",
+} as const;
 export const WS008_SOURCE = {
   artifact: "https://app.notion.com/p/3e220af901e081fd8594d6f2e6c453f6",
   native_pin: "2026-09-24T07:01:45.312Z",
@@ -448,6 +457,8 @@ export const GIP_WORKSHOP_PICKUP_RELEASE_FACT_KIND_IDS = ["gip_workshop_pickup_r
 export const POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KIND_IDS = [
   "population_workshop_pickup_occupancy",
 ] as const;
+/** FORCE-1a: Population's register of explicit commitments and the Military formation record: see `FORCE_FACT_KINDS`. */
+export const FORCE_FACT_KIND_IDS = ["population_commitment", "military_formation"] as const;
 export const WORLD_SCENE_FACT_KIND_IDS = ["world_pc_current_viewing"] as const;
 export const WORLD_ACTOR_PRESENCE_FACT_KIND_IDS = [
   "actor_setup_placement",
@@ -594,6 +605,7 @@ export type FactKindId =
   | (typeof WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KIND_IDS)[number]
   | (typeof GIP_WORKSHOP_PICKUP_RELEASE_FACT_KIND_IDS)[number]
   | (typeof POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KIND_IDS)[number]
+  | (typeof FORCE_FACT_KIND_IDS)[number]
   | (typeof WORLD_SCENE_FACT_KIND_IDS)[number]
   | (typeof WORLD_ACTOR_PRESENCE_FACT_KIND_IDS)[number]
   | (typeof WORLD_AUDITORY_PREMISES_FACT_KIND_IDS)[number]
@@ -4533,6 +4545,43 @@ export const CIVIC_INITIAL_FACT_KINDS: readonly FactKind[] = [
   },
 ];
 
+/**
+ * FORCE-1a (brief revision 2, §3): the claim Population registers first and the formation Military then rests on it. Both advance under
+ * their owners' own rules (`population/commitment.ts`, `military/admission.ts`).
+ */
+export const FORCE_FACT_KINDS: readonly FactKind[] = [
+  {
+    id: "population_commitment",
+    owner: OWNER_POPULATION,
+    facet: FACET_POPULATION_COMMITMENT,
+    im: "IM-04",
+    rc: ["RC-02", "RC-06", "RC-08"],
+    lifecycle: "ADVANCING",
+    keyPattern: new RegExp(`^population/${ID}/commitments$`),
+    valueSchema: PopulationCommitmentRegisterSchema,
+    rule: rule(
+      WS001_SOURCE,
+      "§28 Explicit Non-Baseline Commitments (one layer tag for each claim; a claim is conserved, never awarded twice); §32 ordinary reconciliation close and PCB-01",
+      [F017_LINEAGE, RUNTIME_TRANSLATION_LINEAGE],
+    ),
+  },
+  {
+    id: "military_formation",
+    owner: OWNER_MILITARY,
+    facet: FACET_MILITARY_FORMATION,
+    im: "IM-08",
+    rc: ["RC-02"],
+    lifecycle: "ADVANCING",
+    keyPattern: new RegExp(`^military/formation/${ID}$`),
+    valueSchema: MilitaryFormationSchema,
+    rule: rule(
+      WS009_SOURCE,
+      "§3 minimal Formation Record; §5 formation admission; §7 detachment, recomposition and retirement; §8 as conformed by the F-018 MA-1 overlay (membership commits only on a registered Population commitment, read AS-OF-NOW)",
+      [F017_LINEAGE, RUNTIME_TRANSLATION_LINEAGE],
+    ),
+  },
+];
+
 export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...withLedgerBindingRule(FACT_KINDS),
   ...TEMPORAL_FACT_KINDS_WITH_GM_WAIT_OPENING,
@@ -4575,6 +4624,8 @@ export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KINDS,
   // ACT-1B / CIVIC-1A P0: the two civic source kinds, appended after every earlier registry order.
   ...CIVIC_INITIAL_FACT_KINDS,
+  // FORCE-1a: the commitment register and the formation record, appended after every earlier registry order.
+  ...FORCE_FACT_KINDS,
 ];
 
 export const factKind = (id: FactKindId): FactKind => {

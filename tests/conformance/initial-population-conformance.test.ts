@@ -148,14 +148,25 @@ describe("the command reuses the existing owner operations in dependency order a
     expect(src).not.toMatch(/CanonicalCampaign\.create\(\s*params\.campaignDir/);
   });
 
-  it("owns no time, close, reconciliation, envelope, actor, labour or movement surface — time is only READ", () => {
+  it("owns no time, close, envelope, actor, labour or movement surface — time is only READ, and a stated first close only registered", () => {
+    // the dry run gives its throwaway package the campaign's time; the operator's campaign is never given one
+    const live = src.replace(
+      /async function dryRun[\s\S]*?\n}\n(?=\s*export interface Establish)/,
+      "",
+    );
+    expect(live).not.toBe(src);
+    expect(live).not.toMatch(/establishCanonicalTime/);
     expect(src).not.toMatch(
-      /establishCanonicalTime|TemporalCoordinator|registerObject|StageProviderRegistry|populationStageProvider|PcMovement|ActorState|handoverExistingActor|travel_duration|ConsequenceEnvelope|CohortResultSchema|composeCohortResult/,
+      /populationStageProvider|\.advance\(|PcMovement|ActorState|handoverExistingActor|travel_duration|ConsequenceEnvelope|CohortResultSchema|composeCohortResult/,
     );
     // the one place time appears is the read-only check of the committed state against the ledger's point
     expect(src).toContain("TEMPORAL_STATE_KEY");
     expect(src).toContain("timeEquals(");
-    expect(src.match(/getFact\(TEMPORAL_STATE_KEY\)/g)).toHaveLength(1);
+    // (and, once more, whether a still unregistered first close has already passed)
+    expect(src.match(/getFact\(TEMPORAL_STATE_KEY\)/g)).toHaveLength(2);
+    expect(src).toMatch(
+      /new TemporalCoordinator\(store, new StageProviderRegistry\(\)\)\.registerObject\(/,
+    );
   });
 
   it("is exported by the operator package and by nothing as a host-callable tool", () => {
@@ -180,6 +191,12 @@ describe("the document states what the slice is and is not", () => {
     expect(doc).toContain("40527749b68781f008c6b59e97f5cf90db24618b");
     expect(doc).toContain("2df29edfd08b1fb986666c94153f9432cf227324");
     expect(doc).toContain("F-028/OB-030 remains Blocked");
+  });
+  it("pins the FORCE-1a brief that added the optional first close, and says what it is not", () => {
+    expect(doc).toContain("2026-12-23T13:19:52.278Z");
+    expect(doc).toContain("6239fdc466d95a4da760661e118fea3188e502ed");
+    expect(doc).toContain("Nothing is run and no time is advanced");
+    expect(doc).toContain("canon does not hold its words");
   });
   it("claims no actor, mind, labour, demography, perception, collection or Cohort outcome", () => {
     expect(doc).toContain("not a Named Actor or any actor");

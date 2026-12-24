@@ -8,6 +8,11 @@ import {
   GM_WAIT_CATALOGUE_RETAINED_SHA256,
 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
+  FORCE_1A_BASE,
+  FORCE_1A_CATALOGUE,
+  FORCE_1A_MANIFEST,
+} from "../support/force-1a-scoped-deltas.ts";
+import {
   atS1BBase,
   S1_B_BASE,
   S1_B_CATALOGUE,
@@ -30,10 +35,8 @@ const git = (...args: string[]) =>
     .filter(Boolean);
 
 it("S1-b owns exactly the declared operator, generated catalogue and test changes", () => {
-  const actual = [
-    ...git("diff", "--name-status", "--no-renames", S1_B_BASE),
-    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-  ];
+  // over S1-b's own accepted commit, which is FORCE-1a's base; what came after it is policed live by force-1a-scope.test.ts
+  const actual = git("diff", "--name-status", "--no-renames", S1_B_BASE, FORCE_1A_BASE);
   expect(actual.sort()).toEqual(
     [
       ...[...S1_B_CHANGED_SOURCE_PATHS, ...S1_B_RETAINED_TEST_PATHS].map((path) => `M\t${path}`),
@@ -52,12 +55,15 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
     readdirSync(directory)
       .map((name) => `${directory}/${name}`)
       .sort(),
-  ).toEqual([...beforePaths, S1_B_MANIFEST].sort());
+  ).toEqual([...beforePaths, S1_B_MANIFEST, FORCE_1A_MANIFEST].sort());
   for (const path of beforePaths)
     expect(readFileSync(path).equals(atS1BBase(path)), path).toBe(true);
   const bytes = readFileSync(S1_B_MANIFEST);
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(S1_B_CATALOGUE);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_B_CATALOGUE);
+  expect(
+    git("show", `${FORCE_1A_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+  ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${S1_B_CATALOGUE}"`);
+  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
     expect.arrayContaining([S1_W_CATALOGUE, T_ACT2_A3_A2_CATALOGUE, S1_B_CATALOGUE]),
   );

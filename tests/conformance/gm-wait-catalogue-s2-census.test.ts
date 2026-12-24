@@ -80,12 +80,14 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
     // SEALED, each under an EXISTING facet of an existing owner, UNDECLARED): it adds no owner, no facet and no ADVANCING kind
     // 131 = those 130 plus T-ACT2 A3→A2's one sealed author-qualified corridor interval kind (world_corridor_interval, SEALED, under the EXISTING
     // world_locus facet of the World-State owner, UNDECLARED): it adds no owner, no facet and no ADVANCING kind
-    expect(manifest.kinds.length).toBe(131);
-    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(131);
-    expect(new Set(manifest.kinds.map((k) => k.owner)).size).toBe(17);
-    expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(40);
+    // 133 = those 131 plus FORCE-1a's two (population_commitment, ADVANCING, a new facet of the existing Population owner; military_formation,
+    // ADVANCING, the one facet of the one new Military owner), both UNDECLARED: it adds one owner, two facets and no SEALED kind
+    expect(manifest.kinds.length).toBe(133);
+    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(133);
+    expect(new Set(manifest.kinds.map((k) => k.owner)).size).toBe(18);
+    expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(42);
     expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(89);
-    expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(42);
+    expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(44);
     // the owner policy is a second structure (the owner registry) and must agree with the kinds
     const pairs = manifest.policy.owner_policy.owners
       .flatMap((o) => o.facets.map((f) => `${o.owner}|${f}`))
@@ -479,7 +481,7 @@ describe("[S2] [mechanism only] adversarial additions change the coverage and th
     expect(b.ok && b.value.admission.historyVerificationId).toBe(
       canonicalAdmission.historyVerificationId,
     );
-    expect(b.ok && b.value.owners.size).toBe(18);
+    expect(b.ok && b.value.owners.size).toBe(19);
     expect((await generate({ extension: ext })).digest).not.toBe(base.digest);
   });
 

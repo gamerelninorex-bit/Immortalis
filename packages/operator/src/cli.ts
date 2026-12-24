@@ -26,6 +26,7 @@ import {
 import { establishAdditionalSource, type AdditionalSourceStatus } from "./additional-source.ts";
 import { establishCorridor, type CorridorStatus } from "./corridor.ts";
 import { establishLocality, localityStatus, type LocalityStatus } from "./locality.ts";
+import { changeFormation, formationStatus, type FormationStatus } from "./military.ts";
 import { OOC_BANNER, OOC_DEBUG_NOTE } from "./ooc.ts";
 import { observeSurroundings } from "./observation.ts";
 import { establishProductionReserve, type ProductionReserveStatus } from "./production-reserve.ts";
@@ -78,6 +79,8 @@ usage:
   immortalis-operator establish-population --campaign <dir> --campaign-id <id> --population-file <file>
   immortalis-operator establish-timed-governance --campaign <dir> --campaign-id <id> --governance-file <file>
   immortalis-operator establish-local-demand --campaign <dir> --campaign-id <id> --demand-file <file>
+  immortalis-operator change-formation --campaign <dir> --campaign-id <id> --formation-file <file>
+  immortalis-operator formation-status --campaign <dir> --campaign-id <id> --formation <id>
   immortalis-operator author-character   --campaign <dir> --campaign-id <id> --world <id> --locus <id> --player-character <id> [--referee-wait <seconds>]
   immortalis-operator establish-character-locus --campaign <dir> --campaign-id <id> --player-character <id> [--referee-wait <seconds>]
   immortalis-operator observe-surroundings --campaign <dir> --campaign-id <id> --player-character <id> [--source <source-key>] [--attention <what the player looks at>] [--referee-wait <seconds>]
@@ -166,7 +169,11 @@ establish-population: for a campaign whose ORIGINAL locality establish-locality 
   time, before any character is bound: establishes ONE disjoint resident Population ledger and ONE Population-owned RESIDENCE Cohort reference
   to it, at the established world and a locus the confirmed scenario established, from a local file YOU author (a regular file you own that
   nobody else can write: a strict ledger section, exactly the Population owner's EstablishLedgerInput, whose point must be the campaign's
-  canonical time, and exactly one full strict CohortRef; see docs/initial-population-admission-foundation.md). The whole proposal is shown
+  canonical time, and exactly one full strict CohortRef; see docs/initial-population-admission-foundation.md). The file may also state a
+  "first_close": the later canonical time YOU choose for Population's first ordinary close of that ledger, and why. It is then registered
+  last, and is run by whichever advance of time first reaches or passes it: advance, pc-target-advance, null-advance, or the resume of
+  one. Nothing enforces that it runs before a character is placed. This command never computes, runs, changes or adds it afterwards, and
+  people can be mustered only once it has run. The whole proposal is shown
   back for ONE explicit typed confirmation before anything is written; the ledger is committed first and the Cohort only after it, through
   the existing Population owner operations, every other fact is left exactly as it is, and success is reported only after a fresh
   owner-verified reopen. Repeating it converges and finishes a ledger committed without its Cohort (pass --reclaim-stale-lock if the package
@@ -201,6 +208,13 @@ establish-local-demand: for a campaign whose ORIGINAL locality establish-localit
   access. It is a stipulated opening premise only: no need formation, valuation, exchange, actor, decision, labour, rate or yield. This command never
   creates, adopts, repairs or clears a campaign package; it does commit the two separately confirmed owner acts (the demand with its request,
   then the Production operation with its claim and the Reserve's open claim) as canonical facts into the existing fresh pre-play package.
+change-formation: YOU, as GM, muster, detach, recombine or disband ONE formation, from a local file you author (a regular file you own that nobody
+  else can write): { "format": "immortalis-formation-act", "format_version": 1, "act": { "kind": "MUSTER", "ledger_id", "formation":
+  { "formation_id", "command_mechanism", "purpose" }, "unit_ids": [...], "ruling" } }, or "DETACH" with "from", "formation", "unit_ids";
+  "RECOMBINE" with "formation_id"; "DISBAND" with "ledger_id", "formation_id". "ruling" is your own statement that these people assemble.
+  People can be mustered only after their ledger's first ordinary close, never twice, and never a player character. The act is shown back
+  for ONE typed confirmation; rerunning the same file finishes an interrupted act and never repeats it. A formation identifier is used once.
+formation-status: reads one formation: who is recorded, who is still in the ledger and where, and what is not modelled. It changes nothing.
 locality-status: reports what a campaign holds of an operator-confirmed locality and says READY only when all three facts are
   committed and the campaign verifies; a partially constructed campaign is INCOMPLETE.
 author-character: for a campaign whose --world and --locus are ALREADY established (this command never creates, defaults or infers
@@ -319,6 +333,7 @@ const exitOf = (
     | InitialPopulationStatus
     | InitialTimedGovernanceStatus
     | InitialLocalDemandStatus
+    | FormationStatus
     | CharacterStatus
     | "REFEREE_HOST_BOUND",
 ): number => {
@@ -345,8 +360,13 @@ const exitOf = (
       return EXIT.OK;
     case "RESERVE_OUTCOME_UNKNOWN":
       return EXIT.UNKNOWN;
+    case "FORMATION_CHANGED":
+    case "FORMATION_REPORT":
     case "POPULATION_READY":
       return EXIT.OK;
+    case "FORMATION_INCOMPLETE":
+    case "FORMATION_OUTCOME_UNKNOWN":
+      return EXIT.UNKNOWN;
     case "POPULATION_OUTCOME_UNKNOWN":
       return EXIT.UNKNOWN;
     case "LOCAL_DEMAND_READY":
@@ -407,6 +427,8 @@ const OPTIONS = {
   "population-file": { type: "string" },
   "governance-file": { type: "string" },
   "demand-file": { type: "string" },
+  "formation-file": { type: "string" },
+  formation: { type: "string" },
   "player-character": { type: "string" },
   "host-id": { type: "string" },
   "referee-wait": { type: "string" },
@@ -439,6 +461,8 @@ const COMMAND_OPTIONS: Record<string, readonly string[]> = {
   "establish-population": ["population-file"],
   "establish-timed-governance": ["governance-file"],
   "establish-local-demand": ["demand-file"],
+  "change-formation": ["formation-file"],
+  "formation-status": ["formation"],
   "author-character": ["world", "locus", "player-character"],
   "establish-character-locus": ["player-character"],
   "observe-surroundings": ["player-character"],
@@ -585,6 +609,7 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
     (command === "status" ||
     command === "locality-status" ||
     command === "character-status" ||
+    command === "formation-status" ||
     command === "referee-bind-host" ||
     command === "referee-bind-collection-host" ||
     command === "referee-bind-delegation-host"
@@ -722,6 +747,29 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
         ...(env.ledgerFs ? { ledgerFs: env.ledgerFs } : {}),
         ...(env.ledgerVersion ? { ledgerVersion: env.ledgerVersion } : {}),
       });
+      out(`STATUS ${r.status}${r.code ? ` ${r.code}` : ""}`);
+      out(r.message);
+      for (const line of r.details) out(line);
+      return exitOf(r.status);
+    }
+    if (command === "change-formation" || command === "formation-status") {
+      const common = {
+        campaignDir: str("campaign") ?? "",
+        campaignId: str("campaign-id") ?? "",
+        ...(str("operator-dir") !== undefined ? { operatorDir: str("operator-dir")! } : {}),
+        ...(values["reclaim-stale-lock"] === true ? { reclaimStaleLock: true } : {}),
+        ...(env.campaignFs ? { campaignFs: env.campaignFs } : {}),
+        ...(env.ledgerFs ? { ledgerFs: env.ledgerFs } : {}),
+        ...(env.ledgerVersion ? { ledgerVersion: env.ledgerVersion } : {}),
+      };
+      const r =
+        command === "formation-status"
+          ? await formationStatus({ ...common, formationId: str("formation")! })
+          : await changeFormation({
+              ...common,
+              formationFile: str("formation-file")!,
+              terminal: terminal!,
+            });
       out(`STATUS ${r.status}${r.code ? ` ${r.code}` : ""}`);
       out(r.message);
       for (const line of r.details) out(line);

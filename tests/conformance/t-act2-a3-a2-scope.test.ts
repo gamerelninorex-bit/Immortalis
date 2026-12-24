@@ -1,4 +1,5 @@
-import { S1_B_BASE, S1_B_CATALOGUE } from "../support/s1-b-scoped-deltas.ts";
+import { FORCE_1A_CATALOGUE } from "../support/force-1a-scoped-deltas.ts";
+import { S1_B_BASE } from "../support/s1-b-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -151,7 +152,7 @@ describe("T-ACT2 A3→A2 scope: the generated catalogue is rotated once and ever
     expect(
       blob(S1_B_BASE, "packages/engine/src/gm-wait-catalogue-current.ts").toString(),
     ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${T_ACT2_A3_A2_CATALOGUE}"`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_B_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A3_A2_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A3_A2_CATALOGUE);
     expect(

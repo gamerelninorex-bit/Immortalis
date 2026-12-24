@@ -13,19 +13,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import {
+  CanonicalTimeSchema,
   CohortFactSchema,
   CohortRefSchema,
   EstablishLedgerInputSchema,
   PLAYER_CHARACTER_BINDING_KEY,
   POPULATION_CLOSE_BASIS,
   PopulationBasisSchema,
+  TEMPORAL_BOUNDARY_INDEX_KEY,
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
+  Text,
   canonicalJson,
   fail,
   ok,
   populationCohortKey,
   populationLedgerKey,
+  temporalObjectKey,
+  timeBefore,
   timeEquals,
   worldLocusKey,
   worldProfileKey,
@@ -36,11 +41,16 @@ import {
   type PopulationBasis,
   type Publication,
   type Result,
+  type TemporalObject,
 } from "@immortalis/contracts";
 import {
   CanonicalCampaign,
   PopulationAdapter,
+  StageProviderRegistry,
+  TemporalCoordinator,
   canonicalEqual,
+  populationReconcileDeclaration,
+  populationTemporalObject,
   type FsOps,
 } from "@immortalis/engine";
 import { establishedLocality, type EstablishedLocality } from "./additional-source.ts";
@@ -75,6 +85,11 @@ import type { OperatorTerminal } from "./terminal.ts";
  * by its own owner-and-temporal route, can derive its members. A Population Unit is not a Named Actor: nothing here creates an actor,
  * mind, social truth, labour supply, perception, knowledge, resource collection, movement, origin event or time, and nothing is
  * generated, rated or estimated.
+ *
+ * FORCE-1a H7 (optional): the operator may also state the ledger's ONE first ordinary close — a later canonical time in the ledger's
+ * unit, and why then. Once both Population facts are committed, the Temporal owner registers Population's own reconciliation with that
+ * one boundary. Registering runs nothing and moves no time: only a separate, explicit advance that reaches the time earns the close. There
+ * is no default, no computed time, no recurrence and no second close, and a file without the field behaves exactly as before.
  */
 
 export const INITIAL_POPULATION_FORMAT = "immortalis-initial-population";
@@ -88,6 +103,20 @@ const BUILD_ID = "immortalis-operator";
 /** The Population owner and its one state facet, as the specification-backed registry assigns them (read, never chosen here). */
 const POPULATION_OWNER = "population";
 const POPULATION_FACET = "population_state";
+const TEMPORAL_OWNER = "temporal_kernel";
+
+/** C1 controls, DEL and the line separators, which JSON quoting leaves as they are: an authored text may not rewrite the console. */
+const rewritesConsole = (s: string): boolean =>
+  [...s].some((ch) => {
+    const c = ch.codePointAt(0)!;
+    return c < 0x20 || (c >= 0x7f && c <= 0x9f) || c === 0x2028 || c === 0x2029;
+  });
+
+/** The one first ordinary close the operator states for the ledger: when, and why then. Both are authored; neither has a default. */
+const FirstCloseSchema = z.strictObject({
+  at: CanonicalTimeSchema,
+  statement: Text.refine((s) => !rewritesConsole(s), "text must not hold control characters"),
+});
 
 const sortedUnique = (xs: readonly string[]): boolean =>
   xs.every((x, i) => i === 0 || (xs[i - 1] as string) < x);
@@ -103,11 +132,17 @@ export const InitialPopulationSchema = z
     format_version: z.literal(INITIAL_POPULATION_FORMAT_VERSION),
     ledger: EstablishLedgerInputSchema,
     cohort: CohortRefSchema,
+    first_close: FirstCloseSchema.optional(),
   })
   .superRefine((d, ctx) => {
     const bad = (message: string, path: (string | number)[]) =>
       ctx.addIssue({ code: "custom", message, path });
     const { ledger, cohort } = d;
+    if (d.first_close && !timeBefore(ledger.point, d.first_close.at))
+      bad("the first close is later than the ledger's point, in the same unit", [
+        "first_close",
+        "at",
+      ]);
     if (ledger.units.length === 0)
       bad("an initial resident Population holds at least one authored unit", ["ledger", "units"]);
     if (!sortedUnique(ledger.units.map((u) => u.unit_id).sort()))
@@ -212,19 +247,29 @@ export function readInitialPopulationFile(
 }
 
 /**
- * The identity of one confirmed initial Population in one campaign: a hash of exactly the authored content (the campaign, the ledger
- * and the Cohort), never a clock or a random value. The same confirmed proposal always reaches the same identities; any other content,
+ * The identity of one confirmed initial Population in one campaign: a hash of exactly the authored content (the campaign, the ledger,
+ * the Cohort and, only when stated, the first close), never a clock or a random value. The same confirmed proposal always reaches the same identities; any other content,
  * even under the same keys, meets the committed identities and is refused.
  */
 export const initialPopulationId = (campaignId: string, d: InitialPopulation): string =>
   createHash("sha256")
-    .update(canonicalJson({ campaign_id: campaignId, ledger: d.ledger, cohort: d.cohort }), "utf8")
+    .update(
+      canonicalJson({
+        campaign_id: campaignId,
+        ledger: d.ledger,
+        cohort: d.cohort,
+        ...(d.first_close ? { first_close: d.first_close } : {}),
+      }),
+      "utf8",
+    )
     .digest("hex")
     .slice(0, 32);
 
 export type InitialPopulationStatus =
   | "POPULATION_READY"
   | "POPULATION_INCOMPLETE"
+  | "FIRST_CLOSE_INCOMPLETE"
+  | "FIRST_CLOSE_PASSED"
   | "POPULATION_OUTCOME_UNKNOWN"
   | "POPULATION_REFUSED"
   | "POPULATION_VERIFICATION_FAILED"
@@ -253,6 +298,10 @@ const MESSAGES: Record<InitialPopulationStatus, string> = {
     "the initial Population ledger and its residency Cohort are established and an owner-verified reopen of the package reads back exactly the confirmed ledger and Cohort reference (the Cohort holds no result), with every earlier fact unchanged; this is an opening setting only: nobody here is an actor, has a mind, belief, loyalty or labour, and no member or count of the Cohort exists until Population's own ordinary close derives it",
   POPULATION_INCOMPLETE:
     "the ledger is committed but its Cohort is NOT; the initial Population is NOT established; rerun the same command with the same file to finish it",
+  FIRST_CLOSE_INCOMPLETE:
+    "the ledger and its Cohort are committed but the first close you stated is NOT registered; rerun the same command with the same file, before time is advanced to that close, to finish it",
+  FIRST_CLOSE_PASSED:
+    "the canonical time has already reached the first close you stated and it was never registered; a past close cannot be registered, so this ledger has none; nothing was changed",
   POPULATION_OUTCOME_UNKNOWN:
     "the outcome of a write is not known; the initial Population is NOT reported established; rerun the same command with the same file (with --reclaim-stale-lock if the package lock was left behind) to reconcile it by its original identities",
   POPULATION_REFUSED: "the Population owner refused the write; nothing was committed",
@@ -305,6 +354,8 @@ const closeQuietly = async (session: { close(): Promise<void> } | undefined): Pr
 const UNKNOWN_OUTCOME = new Set(["UNKNOWN_OUTCOME", "STORE_POISONED", "STORE_CLOSED"]);
 
 type StageName = "ledger" | "cohort";
+/** The third publication, only when a first close is stated: the Temporal owner's registration of Population's own reconciliation. */
+const FIRST_CLOSE = "first close";
 
 interface Stage {
   readonly name: StageName;
@@ -315,9 +366,9 @@ interface Stage {
 function planOf(
   campaignId: string,
   d: InitialPopulation,
-): { id: string; stages: readonly [Stage, Stage] } {
+): { id: string; stages: readonly [Stage, Stage]; registration: Publication | null } {
   const id = initialPopulationId(campaignId, d);
-  const pub = (name: StageName): Publication => ({
+  const pub = (name: StageName | "first-close"): Publication => ({
     group_id: `operator-initial-population:${id}:${name}`,
     intent_id: `operator-initial-population-intent:${id}:${name}`,
     cause: `operator-initial-population-cause:${id}`,
@@ -334,8 +385,45 @@ function planOf(
         publication: pub("cohort"),
       },
     ],
+    registration: d.first_close ? pub("first-close") : null,
   };
 }
+
+/**
+ * Population's own reconciliation of this ledger as the Temporal owner holds it, through Population's existing builders: resolved so far
+ * to the opening point, one earned boundary at the stated time, recomposing the one Cohort. The prospective result is the ledger's first
+ * ordinary close: its identity names no time and no request. Null when the document states none.
+ */
+export function expectedFirstClose(d: InitialPopulation): TemporalObject | null {
+  if (!d.first_close) return null;
+  const ledgerId = d.ledger.ledger_id;
+  return populationTemporalObject({
+    objectId: `population-first-close:${ledgerId}`,
+    ledgerId,
+    lastResolvedBasis: d.ledger.point,
+    nextBoundary: {
+      boundary_id: `population-first-close-boundary:${ledgerId}`,
+      at: d.first_close.at,
+    },
+    declaration: populationReconcileDeclaration({
+      ledgerId,
+      resultId: "first-ordinary-close",
+      cohortIds: [d.cohort.cohort_id],
+      criteria: [],
+      consequenceSources: [],
+    }),
+  });
+}
+
+const registerFirstClose = (
+  store: CanonicalCampaign["store"],
+  publication: Publication,
+  object: TemporalObject,
+) =>
+  new TemporalCoordinator(store, new StageProviderRegistry()).registerObject({
+    ...publication,
+    object,
+  });
 
 /**
  * The ledger value the Population owner derives from an input (WS-001 §1, §2; WS-015 §III): the authored units exactly, the count the
@@ -378,9 +466,9 @@ function shown(
   id: string,
   localityId: string,
   d: InitialPopulation,
-  pending: readonly StageName[],
+  pending: readonly string[],
 ): string[] {
-  const { ledger, cohort } = d;
+  const { ledger, cohort, first_close: close } = d;
   return [
     `CONFIRMATION — INITIAL POPULATION AND RESIDENCY COHORT`,
     OOC_BANNER,
@@ -404,6 +492,14 @@ function shown(
     `  members: the units of ledger ${quoted(cohort.scope.ledger_id)} whose RESIDENCE is ${quoted(cohort.scope.place)}`,
     `  criterion: Population's own (no external criterion); invalidated by its ledger`,
     `  result: NONE — no member and no count of this Cohort exists until Population's own ordinary close derives them`,
+    ...(close
+      ? [
+          `FIRST ORDINARY CLOSE — the time YOU state for Population's first reconciliation of this ledger; nobody computed it`,
+          `  at canonical time ${close.at.value} ${quoted(close.at.unit)}, because: ${quoted(close.statement)}`,
+          `  Registered last, by the Temporal owner. It is run by whichever explicit advance of time first reaches or passes it, before or after a`,
+          `  character is placed; that advance also resolves whatever else is due by then. It happens once, and this command cannot add or change it.`,
+        ]
+      : []),
     ``,
     `Confirming commits these as TWO Population-owned facts (each version 1), one durable Population publication at a time: the ledger`,
     `first, and the Cohort reference only after the ledger is committed. The world, the locus, the canonical time and every other fact are`,
@@ -505,7 +601,7 @@ async function dryRun(
         secrecy: OPERATOR_PUBLICATION_SECRECY,
       });
       const population = new PopulationAdapter(created.value.store);
-      const steps: readonly [string, () => Promise<Result<unknown, string>>][] = [
+      const steps: [string, () => Promise<Result<unknown, string>>][] = [
         [
           "world",
           () => created.value.establishWorld({ ...pub("world"), world: place.world.value }),
@@ -517,6 +613,14 @@ async function dryRun(
         ["ledger", () => population.establishLedger({ ...pub("ledger"), ledger: d.ledger })],
         ["cohort", () => population.instantiateCohort({ ...pub("cohort"), ref: d.cohort })],
       ];
+      const object = expectedFirstClose(d);
+      if (object) {
+        const time = new TemporalCoordinator(created.value.store, new StageProviderRegistry());
+        steps.push(
+          ["time", () => time.establishCanonicalTime({ ...pub("time"), time: d.ledger.point })],
+          [FIRST_CLOSE, () => registerFirstClose(created.value.store, pub("first-close"), object)],
+        );
+      }
       for (const [name, run] of steps) {
         const admitted = await run();
         if (!admitted.ok)
@@ -571,7 +675,7 @@ export async function establishInitialPopulation(
   const read = readInitialPopulationFile(params.populationFile);
   if (!read.ok) return result(read.error.code, issuesOf(read.error));
   const doc = read.value;
-  const { id, stages } = planOf(params.campaignId, doc);
+  const { id, stages, registration } = planOf(params.campaignId, doc);
   const buildId = params.buildId ?? BUILD_ID;
 
   const opened = await LocalOperatorSession.open({
@@ -594,7 +698,7 @@ export async function establishInitialPopulation(
   }
   const session = opened.value;
   try {
-    return await run({ params, session, doc, id, stages, buildId });
+    return await run({ params, session, doc, id, stages, registration, buildId });
   } catch {
     // an unexpected failure is never a success and never a clean refusal
     return result("POPULATION_OUTCOME_UNKNOWN", ["an unexpected failure interrupted the command"]);
@@ -609,6 +713,7 @@ interface RunArgs {
   readonly doc: InitialPopulation;
   readonly id: string;
   readonly stages: readonly [Stage, Stage];
+  readonly registration: Publication | null;
   readonly buildId: string;
 }
 
@@ -710,6 +815,42 @@ function committedOf(
   return { kind: cohort ? "BOTH" : ledger ? "LEDGER" : "NONE" };
 }
 
+/**
+ * The registration against the confirmed document, judged on the immutable committed group: one Temporal-owner group that writes exactly
+ * the stated reconciliation and its one boundary, under this identity. "ABSENT" while nothing holds it; anything else is a conflict.
+ */
+function registrationOf(
+  store: CanonicalCampaign["store"],
+  d: InitialPopulation,
+  registration: Publication | null,
+): "NOT_STATED" | "ABSENT" | "REGISTERED" | "CONFLICT" {
+  const object = expectedFirstClose(d);
+  if (!registration || !object) return "NOT_STATED";
+  const key = temporalObjectKey(object.object_id);
+  const group = store.committedGroup(registration.intent_id);
+  if (group === null) return store.getFact(key) ? "CONFLICT" : "ABSENT";
+  const written = group.writes.find((w) => w.key === key);
+  const index = group.writes.find((w) => w.key === TEMPORAL_BOUNDARY_INDEX_KEY);
+  const entries = (index?.value as { entries?: unknown[] } | undefined)?.entries ?? [];
+  const mine = { object_id: object.object_id, ...object.next_boundary };
+  return group.group_id === registration.group_id &&
+    group.cause === registration.cause &&
+    group.owner === TEMPORAL_OWNER &&
+    group.writes.length === 2 &&
+    group.writes.every(
+      (w) =>
+        w.owner === TEMPORAL_OWNER &&
+        w.basis === registration.basis &&
+        w.secrecy === registration.secrecy,
+    ) &&
+    written?.expected_version === 0 &&
+    canonicalEqual(written.value, object) &&
+    entries.filter((e) => canonicalEqual(e, mine)).length === 1 &&
+    canonicalEqual(store.getFact(key)?.value, object)
+    ? "REGISTERED"
+    : "CONFLICT";
+}
+
 /** Another initial Population of this command, or any other ledger, held in the campaign: never abandoned, never built beside. */
 function otherLedger(campaign: CanonicalCampaign, ledgerKey: string): string | undefined {
   for (const f of campaign.store.listFacts())
@@ -723,7 +864,7 @@ function otherLedger(campaign: CanonicalCampaign, ledgerKey: string): string | u
 }
 
 async function run(a: RunArgs): Promise<InitialPopulationResult> {
-  const { params, session, doc, id, stages, buildId } = a;
+  const { params, session, doc, id, stages, registration, buildId } = a;
   const [ledgerStage, cohortStage] = stages;
   const campaign = session.campaign;
   const store = campaign.store;
@@ -735,16 +876,22 @@ async function run(a: RunArgs): Promise<InitialPopulationResult> {
 
   const committed = committedOf(campaign, doc, stages);
   if (committed.kind === "CONFLICT") return result(committed.status, [committed.reason]);
-  if (committed.kind === "BOTH") {
+  const held = registrationOf(store, doc, registration);
+  const registering = held === "ABSENT";
+  if (committed.kind === "BOTH" && !registering) {
     // the whole identity already committed (a repeat, a lost reply, a restart): verified and reported without asking again
     if (store.getFact(PLAYER_CHARACTER_BINDING_KEY))
       return result("PRE_PLAY_CLOSED", ["a player character is already bound to this campaign"]);
     const closed = advancedProblems(store, stages);
     if (closed.length > 0) return result("PRE_PLAY_CLOSED", closed);
-    const problems = factProblems(campaign, doc, stages);
+    const problems = factProblems(campaign, doc, stages, held);
     if (problems.length > 0) return result("POPULATION_VERIFICATION_FAILED", problems);
     return ready(params.campaignId, id, doc, campaign, stages);
   }
+  if (held === "CONFLICT" || (held === "REGISTERED" && committed.kind !== "BOTH"))
+    return result("LEDGER_CONFLICT", [
+      "a first close is already registered for a ledger under this identifier",
+    ]);
 
   const violations = campaign.verify();
   if (violations.length > 0)
@@ -753,8 +900,8 @@ async function run(a: RunArgs): Promise<InitialPopulationResult> {
     ]);
   if (store.getFact(PLAYER_CHARACTER_BINDING_KEY))
     return result("PRE_PLAY_CLOSED", ["a player character is already bound to this campaign"]);
-  if (committed.kind === "LEDGER") {
-    const closed = advancedProblems(store, [ledgerStage]);
+  if (committed.kind !== "NONE") {
+    const closed = advancedProblems(store, committed.kind === "BOTH" ? stages : [ledgerStage]);
     if (closed.length > 0) return result("PRE_PLAY_CLOSED", closed);
   }
   const place = placeOf(campaign, locality, doc.ledger);
@@ -768,7 +915,8 @@ async function run(a: RunArgs): Promise<InitialPopulationResult> {
     const time = timeProblem(store, doc.ledger);
     if (time) return result(time.status, [time.reason]);
   }
-  if (store.getFact(cohortStage.key))
+  if (registering && firstClosePassed(store, doc)) return result("FIRST_CLOSE_PASSED");
+  if (committed.kind !== "BOTH" && store.getFact(cohortStage.key))
     return result("COHORT_CONFLICT", [
       `a Cohort is already held under ${doc.cohort.cohort_id} of ledger ${doc.ledger.ledger_id}`,
     ]);
@@ -779,7 +927,9 @@ async function run(a: RunArgs): Promise<InitialPopulationResult> {
   const admissible = await dryRun(params.campaignId, place, doc, buildId);
   if (!admissible.ok) return result("INVALID_POPULATION", issuesOf(admissible.error));
 
-  const pending: readonly Stage[] = committed.kind === "LEDGER" ? [cohortStage] : stages;
+  const pending: readonly Stage[] =
+    committed.kind === "BOTH" ? [] : committed.kind === "LEDGER" ? [cohortStage] : stages;
+  const pendingNames = [...pending.map((s) => s.name), ...(registering ? [FIRST_CLOSE] : [])];
   const before = store.listFacts();
   const revisionBefore = store.head().revision;
   const subject = subjectOf({
@@ -787,9 +937,10 @@ async function run(a: RunArgs): Promise<InitialPopulationResult> {
     campaign_id: params.campaignId,
     locality_id: locality.setup_id,
     population_id: id,
-    pending: pending.map((s) => s.name),
+    pending: pendingNames,
     ledger: doc.ledger,
     cohort: doc.cohort,
+    ...(doc.first_close ? { first_close: doc.first_close } : {}),
   });
   const confirmation = await requestOperatorConfirmation(
     params.terminal,
@@ -801,7 +952,7 @@ async function run(a: RunArgs): Promise<InitialPopulationResult> {
       id,
       locality.setup_id,
       doc,
-      pending.map((s) => s.name),
+      pendingNames,
     ),
   );
   if (!confirmation || !consumeConfirmation(confirmation, "establish-population", subject))
@@ -834,6 +985,22 @@ async function run(a: RunArgs): Promise<InitialPopulationResult> {
     }
     params.terminal.say(`PROGRESS ${stage.name} COMMITTED ${stage.key}`);
   }
+  const object = expectedFirstClose(doc);
+  if (registering && registration && object) {
+    const registered = await registerFirstClose(store, registration, object);
+    if (!registered.ok) {
+      const code = registered.error.code;
+      if (UNKNOWN_OUTCOME.has(code)) session.markAmbiguous();
+      return result(
+        UNKNOWN_OUTCOME.has(code) ? "POPULATION_OUTCOME_UNKNOWN" : "FIRST_CLOSE_INCOMPLETE",
+        [`${FIRST_CLOSE}: ${code}`, ...issuesOf(registered.error)],
+        code,
+      );
+    }
+    params.terminal.say(
+      `PROGRESS ${FIRST_CLOSE} REGISTERED ${temporalObjectKey(object.object_id)}`,
+    );
+  }
   await session.close();
 
   // a fresh, ordinary-registry, owner-verified reopen: what is reported is what the next process will find
@@ -850,11 +1017,12 @@ async function run(a: RunArgs): Promise<InitialPopulationResult> {
         "the reopened campaign has another identity",
       ]);
     const problems = [
-      ...factProblems(back, doc, stages),
+      ...factProblems(back, doc, stages, registrationOf(back.store, doc, registration)),
       ...unchangedProblems(
         before,
         back.store.listFacts(),
         pending.map((s) => s.key),
+        registering && object ? temporalObjectKey(object.object_id) : null,
         revisionBefore,
         back.store.head().revision,
       ),
@@ -864,6 +1032,12 @@ async function run(a: RunArgs): Promise<InitialPopulationResult> {
   } finally {
     await closeQuietly(reopened.value);
   }
+}
+
+/** True when a still unregistered first close could no longer be registered: the Temporal owner registers only a boundary after now. */
+function firstClosePassed(store: CanonicalCampaign["store"], d: InitialPopulation): boolean {
+  const state = TemporalStateSchema.safeParse(store.getFact(TEMPORAL_STATE_KEY)?.value);
+  return !state.success || !timeBefore(state.data.canonical_time, d.first_close!.at);
 }
 
 /** The committed Population facts are still the first versions this path wrote: once Population has reconciled them, pre-play is over. */
@@ -882,10 +1056,13 @@ function factProblems(
   campaign: CanonicalCampaign,
   doc: InitialPopulation,
   stages: readonly [Stage, Stage],
+  held: ReturnType<typeof registrationOf>,
 ): string[] {
   const problems: string[] = [];
   const store = campaign.store;
   if (campaign.verify().length > 0) problems.push("canonical integrity reports violations");
+  if (held !== "NOT_STATED" && held !== "REGISTERED")
+    problems.push("the Temporal owner does not hold exactly the first close you stated");
   for (const s of stages) {
     const f = store.getFact(s.key);
     if (!f) {
@@ -931,14 +1108,29 @@ function factProblems(
 function unchangedProblems(
   before: readonly OwnerFact[],
   after: readonly OwnerFact[],
-  newKeys: readonly string[],
+  addedKeys: readonly string[],
+  registeredKey: string | null,
   revisionBefore: number,
   revisionAfter: number,
 ): string[] {
   const now = new Map(after.map((f) => [f.key, f]));
   const problems: string[] = [];
+  const indexed = before.some((f) => f.key === TEMPORAL_BOUNDARY_INDEX_KEY);
+  // a registration adds its object and one entry to the Temporal owner's boundary index, which may already hold other owners' entries
+  const newKeys = [
+    ...addedKeys,
+    ...(registeredKey ? [registeredKey, ...(indexed ? [] : [TEMPORAL_BOUNDARY_INDEX_KEY])] : []),
+  ];
+  const entriesOf = (f: OwnerFact | undefined): unknown[] =>
+    (f?.value as { entries?: unknown[] } | undefined)?.entries ?? [];
   for (const f of before) {
     const g = now.get(f.key);
+    if (registeredKey && f.key === TEMPORAL_BOUNDARY_INDEX_KEY) {
+      const [was, is] = [entriesOf(f), entriesOf(g)];
+      if (is.length !== was.length + 1 || !was.every((e) => is.some((x) => canonicalEqual(e, x))))
+        problems.push("the boundary index lost an earlier entry");
+      continue;
+    }
     if (!g || !canonicalEqual(f, g)) problems.push(`an earlier fact is not unchanged: ${f.key}`);
   }
   const added = after.filter((f) => !before.some((b) => b.key === f.key));
@@ -946,7 +1138,7 @@ function unchangedProblems(
     after.length !== before.length + newKeys.length ||
     added.length !== newKeys.length ||
     added.some((f) => !newKeys.includes(f.key)) ||
-    revisionAfter !== revisionBefore + newKeys.length
+    revisionAfter !== revisionBefore + addedKeys.length + (registeredKey ? 1 : 0)
   )
     problems.push("the commit wrote more or less than the expected new facts");
   return problems;
@@ -970,6 +1162,11 @@ function ready(
     ...(cohort ? [provenanceLine(stages[1].name, cohort)] : []),
     `ledger: ${l.ledger_id} DISJOINT_RESIDENT_POPULATION, EXACT ${l.units.length} authored unit(s) of class ${l.unit_class}, at locus ${l.locus_id} of world ${l.world_id}, established at canonical time ${l.point.value} ${l.point.unit}`,
     `cohort: ${doc.cohort.cohort_id} RESIDENCE at ${doc.cohort.scope.place}; no result: its members and count do not exist until Population's own ordinary close`,
+    ...(doc.first_close
+      ? [
+          `first close: registered at canonical time ${doc.first_close.at.value} ${doc.first_close.at.unit}, NOT yet run; it is run by the first separate, explicit advance that reaches or passes that time`,
+        ]
+      : []),
     ...(verifiedUnchanged
       ? ["the world, the locus, the canonical time and every other earlier fact are unchanged"]
       : []),

@@ -8,15 +8,15 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 
 export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
-    "6dcd13ce4cc5ba3800825e4f659debff08c606f8c99219294070ab51e4e20596",
+    "dcae1fd6a23e8c44cf069bc4b2b79b60740f46a4189cb6a7cd0615d6aa7c69ed",
   "packages/contracts/src/referee.ts":
     "dd4a8a062d31e17ef5879edf8edf6be5ea625209910a70368a5d5a99fcf176f9",
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
-    "cd97aa471b166e6fe85ceb346b9f3bf0540ebfc1c0fdfc1d5e2c4048446bf3ab",
+    "17e728c1b466e9aa1d1900e4f23b619b8c9a853f7b3f0ba28edaf57a050b3890",
   "packages/engine/src/owners/admission.ts":
-    "74687fb282a0d2b2e3ad5f3f5735656c7968fd5cfd05d8e58d70e31ffa2a59c3",
+    "1254fbd28eb9a843f7ac31b6742ed3b501730cc117a2b5ebe370fc3dbff88d49",
   "packages/engine/src/referee/adapter.ts":
     "3ebc0640f6cad202b506ecdc52382dc3c210dcb559ffa97f369ef71c6419b6a0",
   "packages/engine/src/referee/admission.ts":
@@ -32,11 +32,11 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/world/integrity.ts":
     "cc11fb78fefbcbfd520ee43a7e39aa6a9cb47b1d5600c3771d3a20d43cbe788d",
   "packages/operator/src/cli.ts":
-    "16308641df121ebd22cce835dcfb1d6e72b7a73cbc382cefdb5d8e4bedcbfe73",
+    "ef581c26d4826ed6e8b70de16e9a9b4044448b13c21e00b3ca51a2c5b8923abf",
   "packages/operator/src/confirmation.ts":
-    "72d618711365c8235c3758b56d0b0676e342538973160d1448a5e92552fc7695",
+    "f125ba3402ca5d26f60b6aba90a956263757f8417356f8adf87eaddf55bb86ec",
   "packages/operator/src/index.ts":
-    "d953989c3c761f0dd4c7d0611fc1381b2d756b532b3cee8d0b3c58279fbfbe55",
+    "77c6c4c5a077b0edef46b0311fe63149194a8df3b381d4d5a7e12937a96da910",
   "packages/operator/src/observation.ts":
     "57f526733f7b34d0081b421a194a2828df3b60dd2f4244b22d128b118b0cef01",
   "packages/operator/src/original-pc.ts":
@@ -53,8 +53,8 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "a6039c077f0f8977e8b1dcd0f7067b38a0aa7b71e2605b176e6318c982bcc8e9",
   "packages/engine/src/referee": "38464f4285cbc6f737ef25750e08b2478efda376288165196039fa07537d9bf9",
-  "packages/operator/src": "d2121c6014c7c6dffc0a6aaacd1dd1346e663102574d782e328265b0d5fb4c68",
-  "packages/protocol/src": "210d46b02a64d3ee2c87184dc7bb5061f473a8b7060ef7f88bd75a66f4a0006e",
+  "packages/operator/src": "45b2610dff851fae341ec066894099acd8ed9ca2bcde318a1b058ba73156109d",
+  "packages/protocol/src": "325c8b339a489771eb9cf2a186399cd129a5727d9e867f4489509afefaf960f5",
 };
 
 const fileSha256 = (path: string): string =>

@@ -1,4 +1,7 @@
-import { S1_B_CATALOGUE } from "../support/s1-b-scoped-deltas.ts";
+import {
+  FORCE_1A_CATALOGUE,
+  FORCE_1A_CHECKPOINT_SEGMENT,
+} from "../support/force-1a-scoped-deltas.ts";
 import {
   T_ACT2_A3_A2_CATALOGUE,
   T_ACT2_A3_A2_CHECKPOINT_SEGMENT,
@@ -701,7 +704,8 @@ describe("S1 checkpoint identity: the verifier segment is additive and the selec
         PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
         PICKUP_RELEASE_CHECKPOINT_SEGMENT +
         PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
-        T_ACT2_A3_A2_CHECKPOINT_SEGMENT,
+        T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
+        FORCE_1A_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.checkpointVerifierId).toBe(
       FIXTURE_ADMISSION.historyVerificationId! +
@@ -710,7 +714,8 @@ describe("S1 checkpoint identity: the verifier segment is additive and the selec
         PICKUP_POSSESSION_CHECKPOINT_SEGMENT +
         PICKUP_RELEASE_CHECKPOINT_SEGMENT +
         PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
-        T_ACT2_A3_A2_CHECKPOINT_SEGMENT,
+        T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
+        FORCE_1A_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.historyVerificationId).not.toContain("P5-S1");
     expect(canonicalAdmission.historyVerificationId).not.toContain("P5-S1");
@@ -762,7 +767,7 @@ describe("S1 catalogue rotation: histories recorded under every previous catalog
   it("rotated the current catalogue once, to the one S1 names, and keeps every retained manifest (later P5 and SET-1 rotations follow)", () => {
     expect(P5_S1_PREVIOUS_CATALOGUE).not.toBe(P5_S1_CATALOGUE);
     // S1's catalogue is retained and byte-identical; the latest rotation (SET-1 strict setup S2's) is the current one, and S2's and SET-1's are retained
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_B_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
     expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
       `${T_ACT2_A1_CATALOGUE}.json`,
     );

@@ -1,5 +1,11 @@
+import { beforeForce1aOver } from "../support/force-1a-scoped-deltas.ts";
 import {
-  S1_B_CATALOGUE,
+  FORCE_1A_CATALOGUE,
+  FORCE_1A_MANIFEST,
+  FORCE_1A_SOURCE_PATHS,
+  FORCE_1A_TEST_PATHS,
+} from "../support/force-1a-scoped-deltas.ts";
+import {
   S1_B_MANIFEST,
   S1_B_SOURCE_PATHS,
   S1_B_TEST_PATHS,
@@ -64,6 +70,7 @@ import { describe, expect, it } from "vitest";
 import {
   CohortFactSchema,
   PopulationBasisSchema,
+  PopulationCommitmentRegisterSchema,
   PopulationPcOccupancySchema,
   PopulationPcRepresentationSchema,
   PopulationWorkforceScopeSchema,
@@ -125,6 +132,7 @@ const EXPECTED_SCHEMA = {
   population_ledger: PopulationBasisSchema,
   population_close: ReconciliationCloseSchema,
   population_cohort: CohortFactSchema,
+  population_commitment: PopulationCommitmentRegisterSchema,
   population_pc_occupancy: PopulationPcOccupancySchema,
   population_pc_representation: PopulationPcRepresentationSchema,
   population_workforce_scope: PopulationWorkforceScopeSchema,
@@ -146,7 +154,7 @@ describe("the Q13 kernel's carrier classification is the registry's, exactly", (
     const table = Object.fromEntries(
       [
         ...legacy.matchAll(
-          /^\s+(population_\w+): "(PRIMARY_CARRIER|DERIVED_FROM_LEDGERS|PC_OWN_FACT)"/gm,
+          /^\s+(population_\w+): "(PRIMARY_CARRIER|DERIVED_FROM_LEDGERS|CLAIM_ON_LEDGER_UNITS|PC_OWN_FACT)"/gm,
         ),
       ].map((m) => [m[1], m[2]]),
     );
@@ -307,6 +315,7 @@ describe("P5 S3 scoped source custody", () => {
           ...S1_W_SOURCE_PATHS,
           ...T_ACT2_A3_A2_SOURCE_PATHS,
           ...S1_B_SOURCE_PATHS,
+          ...FORCE_1A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -344,6 +353,7 @@ describe("P5 S3 scoped source custody", () => {
           ...S1_W_TEST_PATHS,
           ...T_ACT2_A3_A2_TEST_PATHS,
           ...S1_B_TEST_PATHS,
+          ...FORCE_1A_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -398,12 +408,14 @@ describe("P5 S3 scoped source custody", () => {
       "packages/engine/src/commit/campaign-core.ts",
       "packages/engine/src/persistence/checkpoint-package.ts",
       "packages/engine/src/world/integrity.ts",
-      // the existing legacy conformance whose classification the kernel mirrors is not edited to fit it
+      // the existing legacy conformance whose classification the kernel mirrors is not edited to fit it (read as it stood before FORCE-1a,
+      // whose one new Population kind that inventory exists to force into it)
       "tests/conformance/workforce-carriers-conformance.test.ts",
     ])
-      expect(beforeTActA3A2Over(beforeTActA1Over(beforeSet1RelayOrP5B1))(file), file).toEqual(
-        git("show", `${P5_S3_BASE}:${file}`),
-      );
+      expect(
+        beforeForce1aOver(beforeTActA3A2Over(beforeTActA1Over(beforeSet1RelayOrP5B1)))(file),
+        file,
+      ).toEqual(git("show", `${P5_S3_BASE}:${file}`));
   });
 
   it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added (then P5 S4's, S5's and S6's later ones)", () => {
@@ -432,11 +444,12 @@ describe("P5 S3 scoped source custody", () => {
         S1_W_MANIFEST,
         T_ACT2_A3_A2_MANIFEST,
         S1_B_MANIFEST,
+        FORCE_1A_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S3_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S3_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(S1_B_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
   });
 });
 
