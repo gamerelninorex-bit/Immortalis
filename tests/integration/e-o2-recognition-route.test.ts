@@ -591,6 +591,20 @@ describe("case 4: the shape of each new record (raw, destination)", () => {
     recognition: "task_id does not match the key",
     outcome: "PC identity does not match the key",
   };
+  it.each(STEPS)("%s: a record of another campaign", async (step) => {
+    const { copy, campaign } = await at(placed, step);
+    const group = set({ campaign_id: "campaign-other" })(lawfulGroup(copy, campaign, step));
+    const noun = step === "recognition" ? "recognition" : step;
+    await expectRefused(
+      copy,
+      campaign,
+      group,
+      "REFERENCE_INVALID",
+      `a setup ${noun} records this campaign only`,
+    );
+    await campaign.close();
+  });
+
   it.each(STEPS)("%s: a key of another character", async (step) => {
     const { copy, campaign } = await at(placed, step);
     const built = lawfulGroup(copy, campaign, step);
@@ -830,6 +844,19 @@ describe("case 5: the link and the independent establishment (raw, store)", () =
     const { copy, campaign } = await at(placed, "correspondence");
     const group = set(patch)(lawfulGroup(copy, campaign, "correspondence"));
     await expectRefused(copy, campaign, group, "REFERENCE_INVALID", NOT_ESTABLISHED);
+    await campaign.close();
+  });
+
+  it("destination: a recorded link hash that is not the acquisition's is refused", async () => {
+    const { copy, campaign } = await at(placed, "correspondence");
+    const group = set({ link_hash: BAD_HASH })(lawfulGroup(copy, campaign, "correspondence"));
+    await expectRefused(
+      copy,
+      campaign,
+      group,
+      "REFERENCE_INVALID",
+      "the recorded place is not the one the authored link names",
+    );
     await campaign.close();
   });
 
