@@ -879,7 +879,9 @@ describe("case 13: the verifier identity (destination)", () => {
 
     await (await open()).close();
     expect(judged).toHaveBeenCalledTimes(revisions);
-    expect(manifestOf(twin).head.checkpoint.verification_policy).toContain(E_OWNER_V2_CHECKPOINT_SEGMENT);
+    expect(manifestOf(twin).head.checkpoint.verification_policy).toContain(
+      E_OWNER_V2_CHECKPOINT_SEGMENT,
+    );
 
     judged.mockClear();
     await (await open()).close();

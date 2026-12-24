@@ -313,7 +313,9 @@ describe("case 10: the verifier identity", () => {
     // the checkpoint earned before the rule is not trusted: every entry is judged again
     await (await open()).close();
     expect(judged).toHaveBeenCalledTimes(atCut());
-    expect(manifestOf(twin).head.checkpoint.verification_policy).toContain(E_OWNER_V2_CHECKPOINT_SEGMENT);
+    expect(manifestOf(twin).head.checkpoint.verification_policy).toContain(
+      E_OWNER_V2_CHECKPOINT_SEGMENT,
+    );
 
     judged.mockClear();
     const store = await open();
