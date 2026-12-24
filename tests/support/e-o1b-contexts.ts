@@ -105,6 +105,8 @@ export interface SetupOptions {
   readonly destination?: boolean;
   /** `null` keeps no optional statement */
   readonly statement?: string | null;
+  /** V2 landing, case 5: run once between strict B2 and PLACE, after any destination and corridor */
+  readonly beforePlace?: (dirs: { campaignDir: string; operatorDir: string }) => Promise<void>;
   /** E-O2: the authored additional locality the link names (and, with `destination`, the one established) */
   readonly locality?: ReturnType<typeof localityDoc>;
   /** E-O2: with `destination`, also the authored corridor and interval from the current locus to it, before PLACE */
@@ -321,6 +323,7 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
       if (authored.status !== "CORRIDOR_INTERVAL_READY")
         throw new Error(`no corridor: ${authored.status}`);
     }
+    await options.beforePlace?.(dirs);
     const review: StrictOpeningReview["review"] = async (received) =>
       issueReviewEvidence(received.verb, received.subject);
     const accepted = {

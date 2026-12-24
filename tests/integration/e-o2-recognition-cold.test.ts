@@ -56,6 +56,7 @@ import {
   E_OWNER_V2_CHECKPOINT_SEGMENT,
   T_ACT2_V1_CHECKPOINT_SEGMENT,
 } from "../../packages/engine/src/owners/admission.ts";
+import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import {
   absentAt,
   at,
@@ -837,9 +838,11 @@ describe("case 13: the verifier identity (destination)", () => {
   }
 
   it("the V1 segment and the recorded history identity carry no setup segment", () => {
-    expect(E_OWNER_V2_CHECKPOINT_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O2");
+    expect(E_OWNER_V2_CHECKPOINT_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2");
     expect(T_ACT2_V1_CHECKPOINT_SEGMENT).toBe("+T-ACT2-A3-D1-A2-B1-HISTORY-V1");
-    expect(current()).toContain(T_ACT2_V1_CHECKPOINT_SEGMENT + E_OWNER_V2_CHECKPOINT_SEGMENT);
+    expect(current()).toContain(
+      T_ACT2_V1_CHECKPOINT_SEGMENT + FORCE_1A_CHECKPOINT_SEGMENT + E_OWNER_V2_CHECKPOINT_SEGMENT,
+    );
     expect(current()).not.toContain(E_O1B);
     expect(placed.admission().historyVerificationId).not.toContain("E-O");
   });
