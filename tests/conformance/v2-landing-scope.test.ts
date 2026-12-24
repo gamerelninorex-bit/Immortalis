@@ -1,13 +1,13 @@
 /**
- * V2 landing scope guard: the landing's exact path list and what each side keeps, against both parents and on the live tree;
- * catalogue custody; the composed checkpoint identity; and the one sunset table over every registered kind.
+ * V2 landing scope guard: the landing's exact path list and what each side keeps, against both parents; catalogue custody; the
+ * composed checkpoint identity; and the one sunset table over every kind registered then. FORCE-2a froze the path lists and the
+ * catalogue custody at the landing's own merge into `main`.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { ALL_FACT_KINDS, policyCoverageViolations, sunsetPolicyOf } from "@immortalis/engine";
-import { GM_WAIT_CATALOGUE_CURRENT_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
   BOOTSTRAP_SUNSET_POLICY_E_OWNER_V2,
   BOOTSTRAP_SUNSET_POLICY_FORCE_1A,
@@ -23,6 +23,11 @@ import {
   FORCE_1A_CHECKPOINT_SEGMENT,
   FORCE_1A_KIND_IDS,
 } from "../support/force-1a-scoped-deltas.ts";
+import {
+  FORCE_2A_BASE,
+  FORCE_2A_CHECKPOINT_SEGMENT,
+  withoutForce2aKinds,
+} from "../support/force-2a-scoped-deltas.ts";
 import {
   V2_LANDING_CATALOGUE,
   V2_LANDING_E_O2_HEAD,
@@ -44,9 +49,8 @@ const git = (...args: string[]) =>
 const sha256 = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 const changed = (...revisions: string[]) =>
   git("diff", "--name-only", "--no-renames", ...revisions);
-/** The paths where the live tree, files not yet tracked included, differs from a commit. */
-const liveAgainst = (revision: string) =>
-  new Set([...changed(revision), ...git("ls-files", "--others", "--exclude-standard")]);
+/** The paths where the landing, as `main` took it, differs from a commit. */
+const landedAgainst = (revision: string) => new Set(changed(revision, FORCE_2A_BASE));
 
 it("stands on both pins", () => {
   for (const pin of [V2_LANDING_E_O2_HEAD, V2_LANDING_MAIN])
@@ -54,8 +58,8 @@ it("stands on both pins", () => {
 });
 
 it("changes exactly its declared paths, judged against both parents", () => {
-  const fromOwner = liveAgainst(V2_LANDING_E_O2_HEAD);
-  const fromMain = liveAgainst(V2_LANDING_MAIN);
+  const fromOwner = landedAgainst(V2_LANDING_E_O2_HEAD);
+  const fromMain = landedAgainst(V2_LANDING_MAIN);
   const own = [...fromOwner].filter((path) => fromMain.has(path)).sort();
   expect(own).toEqual(
     [
@@ -66,15 +70,17 @@ it("changes exactly its declared paths, judged against both parents", () => {
   );
   // neither side removed a file, and neither does the landing
   for (const pin of [V2_LANDING_E_O2_HEAD, V2_LANDING_MAIN])
-    expect(git("diff", "--name-only", "--no-renames", "--diff-filter=D", pin)).toEqual([]);
+    expect(
+      git("diff", "--name-only", "--no-renames", "--diff-filter=D", pin, FORCE_2A_BASE),
+    ).toEqual([]);
 });
 
 it("T2: a path only one side changed holds exactly that side's content, unless named", () => {
   const owner = new Set(changed(FORCE_1A_BASE, V2_LANDING_E_O2_HEAD));
   const main = new Set(changed(FORCE_1A_BASE, V2_LANDING_MAIN));
   const edited = (side: Set<string>, other: Set<string>, pin: string) => {
-    const live = liveAgainst(pin);
-    return [...side].filter((path) => !other.has(path) && live.has(path)).sort();
+    const landed = landedAgainst(pin);
+    return [...side].filter((path) => !other.has(path) && landed.has(path)).sort();
   };
   expect(edited(owner, main, V2_LANDING_E_O2_HEAD)).toEqual(V2_LANDING_ONE_SIDE_EDITS.eOwner);
   expect(edited(main, owner, V2_LANDING_MAIN)).toEqual(V2_LANDING_ONE_SIDE_EDITS.force1a);
@@ -86,17 +92,25 @@ it("retains every manifest of both pins byte for byte and adds exactly one, the 
   const before = new Set(
     pins.flatMap((pin) => git("ls-tree", "-r", "--name-only", pin, directory)),
   );
-  expect(
-    git("ls-files", "--cached", "--others", "--exclude-standard", "--", directory).sort(),
-  ).toEqual([...before, V2_LANDING_MANIFEST].sort());
+  expect(git("ls-tree", "-r", "--name-only", FORCE_2A_BASE, directory).sort()).toEqual(
+    [...before, V2_LANDING_MANIFEST].sort(),
+  );
   for (const pin of pins)
-    expect(git("diff", "--name-only", "--diff-filter=DMRT", pin, "--", directory)).toEqual([]);
+    expect(
+      git("diff", "--name-only", "--diff-filter=DMRT", pin, FORCE_2A_BASE, "--", directory),
+    ).toEqual([]);
   expect(sha256(readFileSync(V2_LANDING_MANIFEST))).toBe(V2_LANDING_CATALOGUE);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
+  expect(
+    git("show", `${FORCE_2A_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+  ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${V2_LANDING_CATALOGUE}"`);
 });
 
 it("case 2: FORCE-1a's segment comes first, then the owner history's final label; the history identity is both sides'", () => {
-  const identity = canonicalAdmission.checkpointVerifierId!;
+  // FORCE-2a appended its own segment after the landing's
+  const [identity, rest] = canonicalAdmission.checkpointVerifierId!.split(
+    FORCE_2A_CHECKPOINT_SEGMENT,
+  ) as [string, string];
+  expect(rest).toBe("");
   expect(
     identity.endsWith(
       "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1+ACT-1A.1-CLOSED-LOCK-PAIR-V1" +
@@ -136,7 +150,7 @@ it("case 6: the one table answers for every registered kind (a row, or withheld 
     ...SETUP_ACQUISITION_SUNSET_POLICY_DELTA,
     ...SETUP_CORRESPONDENCE_SUNSET_POLICY_DELTA,
   ]);
-  const registered = ALL_FACT_KINDS.map((k) => k.id);
+  const registered = withoutForce2aKinds(ALL_FACT_KINDS).map((k) => k.id);
   expect(registered.filter((id) => sunsetPolicyOf(id) === undefined).sort()).toEqual(ROWLESS);
   expect(
     policyCoverageViolations(

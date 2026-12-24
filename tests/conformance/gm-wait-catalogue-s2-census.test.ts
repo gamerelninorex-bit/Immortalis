@@ -82,12 +82,14 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
     // world_locus facet of the World-State owner, UNDECLARED): it adds no owner, no facet and no ADVANCING kind
     // 136 = 131, plus E-O1b's two sealed setup slots and E-O2's sealed setup correspondence (existing owners), plus
     // FORCE-1a's two ADVANCING kinds, which add the one new Military owner and two facets. The landing adds no kind
-    expect(manifest.kinds.length).toBe(136);
-    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(136);
+    // 138 = those 136 plus FORCE-2a's two (military_force_events and military_loss_register, both ADVANCING, both under ONE new facet of the
+    // existing Military owner), both UNDECLARED: it adds no owner, one facet and no SEALED kind
+    expect(manifest.kinds.length).toBe(138);
+    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(138);
     expect(new Set(manifest.kinds.map((k) => k.owner)).size).toBe(18);
-    expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(42);
+    expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(43);
     expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(92);
-    expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(44);
+    expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(46);
     // the owner policy is a second structure (the owner registry) and must agree with the kinds
     const pairs = manifest.policy.owner_policy.owners
       .flatMap((o) => o.facets.map((f) => `${o.owner}|${f}`))

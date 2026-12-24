@@ -5,6 +5,12 @@ import {
   FORCE_1A_DOCUMENT_PATHS,
   FORCE_1A_SOURCE_PATHS,
 } from "../support/force-1a-scoped-deltas.ts";
+import {
+  FORCE_2A_BASE,
+  FORCE_2A_CATALOGUE,
+  FORCE_2A_DOCUMENT_PATHS,
+  FORCE_2A_SOURCE_PATHS,
+} from "../support/force-2a-scoped-deltas.ts";
 import { S1_B_CATALOGUE, S1_B_SOURCE_PATHS } from "../support/s1-b-scoped-deltas.ts";
 import { S1_W_CATALOGUE, S1_W_SOURCE_PATHS } from "../support/s1-w-scoped-deltas.ts";
 import {
@@ -344,7 +350,8 @@ describe("census of the examined suites as they stand: changed paths hold only h
         expect(predecessorHash(r.path), r.path).toBe(successor.head);
       } else if (r.path === PEOPLE_1B_ECONOMY_ADMISSION) {
         expect(r.value, r.path).toBe(fileAt(PEOPLE_1B_BASE, r.path));
-        expect(identityOf(r.path), r.path).toBe(PEOPLE_1B_ECONOMY_ADMISSION_SHA256);
+        // as it stood before the later FORCE-2a slice added its one rule here: tests/conformance/force-2a-scope.test.ts
+        expect(fileAt(FORCE_2A_BASE, r.path), r.path).toBe(PEOPLE_1B_ECONOMY_ADMISSION_SHA256);
       } else {
         expect(r.value, `${r.suite} ${r.path}`).toBe(predecessorIdentity(r.path));
       }
@@ -769,7 +776,9 @@ describe("ACT-1A.1 source custody", () => {
         T_ACT2_R1_DOCUMENT_PATHS,
         FORCE_1A_SOURCE_PATHS,
         V2_LANDING_SOURCE_PATHS,
+        FORCE_2A_SOURCE_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
+        FORCE_2A_DOCUMENT_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -810,7 +819,9 @@ describe("ACT-1A.1 source custody", () => {
         T_ACT2_R1_DOCUMENT_PATHS,
         FORCE_1A_SOURCE_PATHS,
         V2_LANDING_SOURCE_PATHS,
+        FORCE_2A_SOURCE_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
+        FORCE_2A_DOCUMENT_PATHS,
       ),
     );
   });
@@ -968,6 +979,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       E_O2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_1A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       V2_LANDING_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      FORCE_2A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1046,6 +1058,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       E_O2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_1A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       V2_LANDING_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      FORCE_2A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1119,6 +1132,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       E_O2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_1A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       V2_LANDING_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      FORCE_2A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1162,6 +1176,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       E_O2_CATALOGUE,
       FORCE_1A_CATALOGUE,
       V2_LANDING_CATALOGUE,
+      FORCE_2A_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

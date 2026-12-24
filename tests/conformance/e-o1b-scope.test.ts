@@ -44,6 +44,7 @@ import {
 } from "../support/e-o1b-scoped-deltas.ts";
 import { E_O2_BASE } from "../support/e-o2-scoped-deltas.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
+import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], {
@@ -91,7 +92,11 @@ it("case 13: the successor table is the reviewed GM-wait rows plus exactly these
 it("case 13: the checkpoint identity gains exactly one segment; the V1 segment and the recorded history identity do not move", () => {
   expect(E_O1B_CHECKPOINT_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O1B");
   expect(T_ACT2_V1_CHECKPOINT_SEGMENT).toBe("+T-ACT2-A3-D1-A2-B1-HISTORY-V1");
-  const checkpoint = canonicalAdmission.checkpointVerifierId!;
+  // FORCE-2a, the later slice, appended its own segment last
+  const checkpoint = canonicalAdmission.checkpointVerifierId!.replace(
+    FORCE_2A_CHECKPOINT_SEGMENT,
+    "",
+  );
   // the owner history's segment stands where E-O1b's draft was: exactly one setup segment, after FORCE-1a's, the rest main's
   expect(checkpoint).not.toContain(E_O1B_CHECKPOINT_SEGMENT);
   const parts = checkpoint.split(E_OWNER_V2_CHECKPOINT_SEGMENT);

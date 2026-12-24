@@ -179,6 +179,7 @@ export * from "./population/barrier.ts";
 export * from "./population/commitment.ts";
 export * from "./military/adapter.ts";
 export { militaryGroupCheck } from "./military/admission.ts";
+export { recordedDeaths, uncountedDeaths } from "./military/loss.ts";
 export * from "./military/read.ts";
 export * from "./population/declaration.ts";
 export * from "./population/derive.ts";

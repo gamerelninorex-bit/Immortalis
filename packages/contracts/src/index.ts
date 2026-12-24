@@ -69,6 +69,7 @@ export * from "./pc-capability.ts";
 export * from "./population.ts";
 export * from "./population-commitment.ts";
 export * from "./military.ts";
+export * from "./military-loss.ts";
 export * from "./presentation.ts";
 export * from "./projection.ts";
 export * from "./referee.ts";

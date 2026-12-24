@@ -106,7 +106,10 @@ describe("IA-03 owner exclusivity: the Named-Actor owner holds sparse durable pe
     // (the eleventh slice's IM-09 KTI owner is the lawful, separate owner of exactly the development kinds this guard names)
     // (the twenty-eighth slice's PC capability profile is the lawful, separate FACET of the one I-002 PC owner `pc_existence`: the
     // `pc_capab…` kinds are exactly the PC-capability kinds this guard names, and are held by that owner, never by the actor owner)
-    for (const k of ALL_FACT_KINDS.filter((k) => k.owner !== "kti" && k.owner !== "pc_existence"))
+    // (FORCE-2a's register of ruled deaths is the Military owner's lawful record of a loss of people, never of an actor's capability)
+    for (const k of ALL_FACT_KINDS.filter(
+      (k) => k.owner !== "kti" && k.owner !== "pc_existence" && k.id !== "military_loss_register",
+    ))
       expect(k.id).not.toMatch(
         /personality|goal|loyalty|relationship|belief|stance|mandate|development|loss|lifecycle|kti|cohort_capab|aggregate|skill|level|xp|rank|pc_capab|holder|referent|alias/,
       );

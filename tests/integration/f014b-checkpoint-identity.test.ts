@@ -1,4 +1,5 @@
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
+import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 // F-014B replay prerequisite (BLUE F1): the verifier that selects an original policy changed while the RECORDED history identity did not, so checkpoint
 // reuse is keyed on its own version (WriteAdmission.checkpointVerifierId). A checkpoint earned under the earlier verifier must not be trusted.
 //
@@ -13,7 +14,7 @@ import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../../packages/engine/src/tempo
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-possession.ts";
 import { PICKUP_RELEASE_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-release.ts";
 import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "../../packages/engine/src/owners/pickup-occupancy.ts";
-// the checkpoint-only verifier segments are additive and appended in slice order: Act 1A.1, the Temporal health guard (G), the dormant P5 S0 possession surface, the dormant P5 S1 release surface, then the dormant P5 S2 occupancy surface, then the T-ACT2 A3→A2 combined V1 history verifier, then FORCE-1a's commitment and formation rules
+// the checkpoint-only verifier segments are additive and appended in slice order: Act 1A.1, the Temporal health guard (G), the dormant P5 S0 possession surface, the dormant P5 S1 release surface, then the dormant P5 S2 occupancy surface, then the T-ACT2 A3→A2 combined V1 history verifier, then FORCE-1a's commitment and formation rules, then FORCE-2a's loss and count rules
 const checkpointSuffix =
   ACT_1A1_CHECKPOINT_SUFFIX +
   HEALTH_GUARD_CHECKPOINT_SEGMENT +
@@ -22,7 +23,8 @@ const checkpointSuffix =
   PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
   T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
   FORCE_1A_CHECKPOINT_SEGMENT +
-  E_OWNER_V2_CHECKPOINT_SEGMENT;
+  E_OWNER_V2_CHECKPOINT_SEGMENT +
+  FORCE_2A_CHECKPOINT_SEGMENT;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

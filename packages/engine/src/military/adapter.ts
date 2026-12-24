@@ -1,9 +1,16 @@
 import {
+  ForceEventRecordSchema,
   MilitaryFormationSchema,
   PublicationSchema,
+  TEMPORAL_STATE_KEY,
   fail,
+  militaryForceEventsKey,
   militaryFormationKey,
+  militaryLossRegisterKey,
   populationCommitmentKey,
+  populationLedgerKey,
+  type AssemblyRuling,
+  type CanonicalTime,
   type CommitGroup,
   type MilitaryFormation,
   type Publication,
@@ -18,6 +25,7 @@ import {
   type CommitmentErrorCode,
 } from "../population/commitment.ts";
 import { COMMITTER, afterDetach, afterRecombine, retired } from "./admission.ts";
+import { firstRecordedDead, lossWrites } from "./loss.ts";
 
 type Outcome = Promise<Result<CommitOutcome, CommitmentErrorCode>>;
 
@@ -154,6 +162,66 @@ export class MilitaryFormationAdapter {
         if (!f) return refuse("NO_FORMATION", "the formation is not committed");
         return this.#commit(p, [], [retired(f)]);
       },
+    );
+  }
+
+  /**
+   * FORCE-2a: the GM's ruling that these members of one formation died, now. The caller names people and says what happened; the time is the
+   * campaign's own and is never stated. The formation record, the ledger and every other owner's facts are left exactly as they are.
+   */
+  recordLosses(
+    input: Publication & {
+      readonly formation_id: string;
+      readonly unit_ids: readonly string[];
+      readonly statement: string;
+      readonly ruling: AssemblyRuling;
+    },
+  ): Outcome {
+    const { formation_id, unit_ids, statement, ruling, ...rest } = input;
+    const p = PublicationSchema.safeParse(rest);
+    if (!p.success) return Promise.resolve(fail("INPUT_INVALID", "publication failed validation"));
+    const authored = { formation_id, unit_ids: [...unit_ids].sort(), statement, ruling };
+    const store = this.#store;
+    const replayed = replayOriginal(store, p.data, (g) => {
+      const last = ForceEventRecordSchema.safeParse(g.writes[0]?.value).data?.events.at(-1);
+      return (
+        !!last &&
+        canonicalEqual(last, { ...authored, event_id: g.group_id, at: last.at }) &&
+        g.writes.length === 2
+      );
+    });
+    if (replayed) return replayed;
+    const formation = this.#formation(formation_id);
+    if (!formation) return refuse("NO_FORMATION", "the formation is not committed");
+    const ledgerId = formation.commitment.ledger_id;
+    const clock = store.getFact(TEMPORAL_STATE_KEY)?.value as
+      { canonical_time: CanonicalTime } | undefined;
+    if (!clock) return refuse("NO_CANONICAL_TIME", "no canonical time is committed");
+    const facts = { get: (key: string) => store.getFact(key) };
+    // the record's own contract refuses a second death as well; here the answer names the person
+    const dead = firstRecordedDead(facts, ledgerId, authored.unit_ids);
+    if (dead)
+      return Promise.resolve(
+        fail("CLAIM_INCOMPATIBLE", `${dead}'s death is already recorded`, {
+          reason: "UNIT_DEAD",
+          unit_id: dead,
+        }),
+      );
+    const event = { ...authored, event_id: p.data.group_id, at: clock.canonical_time };
+    const records = [militaryForceEventsKey(ledgerId), militaryLossRegisterKey(ledgerId)];
+    return store.commit(
+      ownerGroup(
+        store,
+        "military_force_events",
+        p.data,
+        [
+          militaryFormationKey(formation_id),
+          populationLedgerKey(ledgerId),
+          TEMPORAL_STATE_KEY,
+          ...records.filter((key) => store.getFact(key)),
+        ],
+        lossWrites(facts, ledgerId, event),
+      ),
     );
   }
 

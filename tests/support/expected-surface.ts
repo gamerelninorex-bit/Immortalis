@@ -1155,6 +1155,23 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     group: "FORCE_FACT_KINDS",
     exampleKey: "military/formation/f1",
   },
+  // FORCE-2a: the GM's rulings on deaths in a formation, and the loss register Population's later count reads (a new facet of the Military owner)
+  {
+    id: "military_force_events",
+    owner: "military",
+    facet: "military_loss",
+    lifecycle: "ADVANCING",
+    group: "FORCE_LOSS_FACT_KINDS",
+    exampleKey: "military/force-events/l1",
+  },
+  {
+    id: "military_loss_register",
+    owner: "military",
+    facet: "military_loss",
+    lifecycle: "ADVANCING",
+    group: "FORCE_LOSS_FACT_KINDS",
+    exampleKey: "military/losses/l1",
+  },
 ];
 
 /** The owner → facet registration, written out independently of the kind table above. */
@@ -1206,7 +1223,7 @@ export const EXPECTED_OWNER_FACETS: Readonly<Record<string, readonly string[]>> 
   causal_draw_kernel: ["draw_provenance"],
   culture_adjudication_kernel: ["adjudication_provenance"],
   referee_adjudication_kernel: ["referee_provenance"],
-  military: ["military_formation"],
+  military: ["military_formation", "military_loss"],
 };
 
 /**
@@ -1609,10 +1626,13 @@ export const EXPECTED_ADAPTER_SURFACES: Readonly<Record<string, ExpectedAdapterS
     },
   },
   MilitaryFormationAdapter: {
-    methods: ["detach", "disband", "muster", "recombine"],
+    methods: ["detach", "disband", "muster", "recombine", "recordLosses"],
   },
   PopulationCommitmentAdapter: {
     methods: ["register", "release"],
+  },
+  PopulationCountAdapter: {
+    methods: ["register"],
   },
   PopulationAdapter: {
     methods: ["close", "cohort", "cohortView", "establishLedger", "instantiateCohort", "ledger"],

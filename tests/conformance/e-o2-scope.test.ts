@@ -39,6 +39,7 @@ import {
   E_O2_TEST_PATHS,
 } from "../support/e-o2-scoped-deltas.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
+import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 import { V2_LANDING_E_O2_HEAD } from "../support/v2-landing-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
@@ -89,7 +90,10 @@ it("case 13: the setup segment follows FORCE-1a's; the V1 segment and the record
   expect(LIVE_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2");
   expect(E_OWNER_V2_CHECKPOINT_SEGMENT).toBe(LIVE_SEGMENT);
   expect(T_ACT2_V1_CHECKPOINT_SEGMENT).toBe("+T-ACT2-A3-D1-A2-B1-HISTORY-V1");
-  const parts = canonicalAdmission.checkpointVerifierId!.split(LIVE_SEGMENT);
+  // FORCE-2a, the later slice, appended its own segment last
+  const parts = canonicalAdmission
+    .checkpointVerifierId!.replace(FORCE_2A_CHECKPOINT_SEGMENT, "")
+    .split(LIVE_SEGMENT);
   expect(parts).toHaveLength(2);
   expect(parts[0]!.endsWith(T_ACT2_V1_CHECKPOINT_SEGMENT + FORCE_1A_CHECKPOINT_SEGMENT)).toBe(true);
   // the same two literals E-O1b's guard computes: the rest of the identity (main's own), and the history identity

@@ -62,6 +62,7 @@ import {
   EconomyAdapter,
   ProductionAdapter,
   canonicalEqual,
+  recordedDeaths,
   type FsOps,
 } from "@immortalis/engine";
 import { establishedLocality, type EstablishedLocality } from "./additional-source.ts";
@@ -1139,6 +1140,16 @@ async function run(a: RunArgs): Promise<InitialLocalDemandResult> {
 
   const carrier = carrierOf(store, locality, doc);
   if (!carrier.ok) return result(carrier.problem.status, [carrier.problem.reason]);
+  // the Economy owner's own rule, stated here so the refusal is a clear one; a demand already committed stands, and its start may follow
+  const named = doc.demand.carrier;
+  if (
+    committed.kind !== "DEMAND" &&
+    named.kind === "POPULATION_UNIT" &&
+    recordedDeaths({ get: (key) => store.getFact(key) }, named.ledger_id).has(named.unit_id)
+  )
+    return result("CARRIER_NOT_COMMITTED", [
+      `${named.unit_id} is recorded dead and carries no new demand`,
+    ]);
   const clock = clockOf(store);
   if (!clock.ok) return result(clock.problem.status, [clock.problem.reason]);
   const horizon = horizonProblem(clock.time, doc);

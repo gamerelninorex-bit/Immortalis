@@ -15,6 +15,12 @@ import {
   FORCE_1A_TEST_PATHS,
 } from "../support/force-1a-scoped-deltas.ts";
 import {
+  FORCE_2A_CATALOGUE,
+  FORCE_2A_MANIFEST,
+  FORCE_2A_SOURCE_PATHS,
+  FORCE_2A_TEST_PATHS,
+} from "../support/force-2a-scoped-deltas.ts";
+import {
   S1_B_MANIFEST,
   S1_B_SOURCE_PATHS,
   S1_B_TEST_PATHS,
@@ -88,7 +94,6 @@ import {
   E_O2_TEST_PATHS,
 } from "../support/e-o2-scoped-deltas.ts";
 import {
-  V2_LANDING_CATALOGUE,
   V2_LANDING_MANIFEST,
   V2_LANDING_SOURCE_PATHS,
   V2_LANDING_NEW_TEST_PATHS,
@@ -147,6 +152,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...E_O2_SOURCE_PATHS,
           ...FORCE_1A_SOURCE_PATHS,
           ...V2_LANDING_SOURCE_PATHS,
+          ...FORCE_2A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -173,6 +179,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...CI_1_TEST_PATHS,
           ...FORCE_1A_TEST_PATHS,
           ...V2_LANDING_NEW_TEST_PATHS,
+          ...FORCE_2A_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -215,6 +222,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         E_O2_MANIFEST,
         FORCE_1A_MANIFEST,
         V2_LANDING_MANIFEST,
+        FORCE_2A_MANIFEST,
       ].sort(),
     );
     for (const path of prior)
@@ -222,7 +230,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         true,
       );
     // SET-1 strict setup S3's catalogue stays retained and byte-exact below; the current pointer is P5 Package A's, the later slice
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2A_CATALOGUE);
     expect(createHash("sha256").update(readFileSync(SET_1_STRICT_S3_MANIFEST)).digest("hex")).toBe(
       SET_1_STRICT_S3_CATALOGUE,
     );

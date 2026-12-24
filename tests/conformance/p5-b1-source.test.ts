@@ -15,6 +15,12 @@ import {
   FORCE_1A_TEST_PATHS,
 } from "../support/force-1a-scoped-deltas.ts";
 import {
+  FORCE_2A_CATALOGUE,
+  FORCE_2A_MANIFEST,
+  FORCE_2A_SOURCE_PATHS,
+  FORCE_2A_TEST_PATHS,
+} from "../support/force-2a-scoped-deltas.ts";
+import {
   S1_B_MANIFEST,
   S1_B_SOURCE_PATHS,
   S1_B_TEST_PATHS,
@@ -99,7 +105,6 @@ import {
   E_O2_TEST_PATHS,
 } from "../support/e-o2-scoped-deltas.ts";
 import {
-  V2_LANDING_CATALOGUE,
   V2_LANDING_MANIFEST,
   V2_LANDING_SOURCE_PATHS,
   V2_LANDING_NEW_TEST_PATHS,
@@ -155,6 +160,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...E_O2_SOURCE_PATHS,
           ...FORCE_1A_SOURCE_PATHS,
           ...V2_LANDING_SOURCE_PATHS,
+          ...FORCE_2A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -217,6 +223,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...CI_1_TEST_PATHS,
           ...FORCE_1A_TEST_PATHS,
           ...V2_LANDING_NEW_TEST_PATHS,
+          ...FORCE_2A_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -300,6 +307,8 @@ describe("P5 Package B1 scoped source custody", () => {
       // FORCE-1a: the two additive exports of the commitment register and the formation (the later slice's declared seam)
       '+export * from "./population-commitment.ts";',
       '+export * from "./military.ts";',
+      // FORCE-2a: the one additive export of the loss records (the later slice's declared seam)
+      '+export * from "./military-loss.ts";',
       // E-O1b: the one additive export of the setup acquisition contract (the later slice's declared seam)
       '+export * from "./setup-acquisition.ts";',
       // E-O2: the one additive export of the setup recognition contract (the later slice's declared seam)
@@ -395,10 +404,11 @@ describe("P5 Package B1 catalogue chain", () => {
         E_O2_MANIFEST,
         FORCE_1A_MANIFEST,
         V2_LANDING_MANIFEST,
+        FORCE_2A_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(V2_LANDING_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2A_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

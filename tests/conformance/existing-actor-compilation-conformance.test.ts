@@ -233,6 +233,8 @@ describe("IA-03 owner exclusivity: no new owner, facet, key space, fact kind, ad
       "PcCollectionAdapter",
       "PopulationAdapter",
       "PopulationCommitmentAdapter",
+      // FORCE-2a adds one: the later count a recorded death calls for
+      "PopulationCountAdapter",
       "ProductionAdapter",
       "ProductionFreightAdapter",
       "RefereeAdjudicationAdapter",

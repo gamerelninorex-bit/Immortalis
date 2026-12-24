@@ -1,25 +1,42 @@
 import {
+  BoundaryIndexSchema,
   CANON_WRITE_AUTHORITY,
   COMMITMENT_LAYER,
+  CanonicalTimeSchema,
+  CohortFactSchema,
+  EXTRACTION_OBJECT_PREFIX,
+  EntityId,
   FACET_POPULATION_COMMITMENT,
   MilitaryFormationSchema,
+  OWNER_MILITARY,
   OWNER_POPULATION,
   PLAYER_CHARACTER_BINDING_KEY,
   POPULATION_CLOSE_BASIS,
+  POPULATION_OPERATION_RECONCILE,
   PlayerCharacterBindingSchema,
   PopulationBasisSchema,
   PopulationCommitmentRegisterSchema,
   PublicationSchema,
   ReconciliationCloseSchema,
   ConsequenceRegisterSchema,
+  TEMPORAL_BOUNDARY_INDEX_KEY,
   TEMPORAL_STATE_KEY,
+  TemporalObjectSchema,
   TemporalStateSchema,
+  compareTime,
   fail,
   militaryFormationKey,
-  pcExistenceContractKey,
+  militaryLossRegisterKey,
+  pcCollectionRequestId,
   populationCloseKey,
+  populationCohortKey,
   populationCommitmentKey,
   populationLedgerKey,
+  productionExtractionKey,
+  productionExtractionObjectId,
+  temporalObjectKey,
+  type BoundaryIndex,
+  type CanonicalTime,
   type CommitGroup,
   type OwnerFact,
   type PopulationCommitment,
@@ -27,14 +44,24 @@ import {
   type Publication,
   type Result,
   type SourceFactRef,
+  type TemporalObject,
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
+import {
+  firstRecordedDead,
+  personalHolds,
+  recordedDeaths,
+  uncountedDeaths,
+  type UnitHeld,
+} from "../military/loss.ts";
 import { factKind } from "../owners/registry.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
 import { pcOccupancyState } from "../pc-collection/state.ts";
 import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../persistence/store.ts";
+import type { TemporalCoordinator } from "../temporal/coordinator.ts";
 import { populationBarrierEvaluator } from "./barrier.ts";
+import { populationReconcileDeclaration, populationTemporalObject } from "./declaration.ts";
 
 /**
  * FORCE-1a — Population's explicit commitments (WS-001 §28; F-017 PC-01 and PCB-01; brief revision 2, T2, T3, T5, T8).
@@ -45,14 +72,14 @@ import { populationBarrierEvaluator } from "./barrier.ts";
  *  - the ledger stands at its own latest ordinary close (T2: before the first close there is none), and no consequence that is already
  *    committed, due and not yet reconciled touches the units (PCB-01, answered by Population's existing evaluator);
  *  - each unit is in the ledger, is not a player character, and is held by no occupancy record and no other claim;
+ *  - no unit is recorded dead (FORCE-2a), counted or not: Military's loss register is read here by this rule itself, whatever sources the
+ *    claim names. A later producer of Population consequences is not covered by that read and must be added to it before it ships;
  *  - the GM's ruling is part of the claim (the contract refuses a claim without it).
  *
- * Nothing here reconciles, counts available people, reads a labour figure or moves time.
+ * The second half of this module is the count a recorded death calls for. Nothing here reconciles, counts available people, reads a labour
+ * figure or moves time.
  */
 type Facts = CampaignState["facts"];
-
-/** Is the unit held by an occupancy record this module does not name? Supplied by the owner dispatch, which knows every one. */
-export type UnitHeld = (unitId: string) => boolean;
 
 const latest = <T>(
   facts: Pick<Facts, "get">,
@@ -185,20 +212,23 @@ function registrationCheck(
       "FORMATION_ID_USED",
       "a formation identifier is used once: this one already has a record",
     );
-  const boundPc = latest(facts, PLAYER_CHARACTER_BINDING_KEY, PlayerCharacterBindingSchema)?.value
-    .active_pc.entity_id;
+  const dead = firstRecordedDead(facts, ledgerId, claim.unit_ids);
+  if (dead !== undefined)
+    return incompatible("UNIT_DEAD", "a person recorded dead is never claimed", { unit_id: dead });
   const inLedger = new Set(ledger.value.units.map((u) => u.unit_id));
+  const holdOf = personalHolds(facts, heldElsewhere);
   for (const unit_id of claim.unit_ids) {
     if (!inLedger.has(unit_id))
       return incompatible("UNIT_NOT_IN_LEDGER", "the ledger does not hold this unit", { unit_id });
-    if (unit_id === boundPc || facts.has(pcExistenceContractKey(unit_id)))
-      return incompatible("UNIT_IS_PLAYER_CHARACTER", "a player character is never enlisted", {
-        unit_id,
-      });
-    if (pcOccupancyState(facts, unit_id).state === "OPEN" || heldElsewhere(unit_id))
-      return incompatible("UNIT_OCCUPIED", "a current occupancy record holds this unit", {
-        unit_id,
-      });
+    const hold = holdOf(unit_id);
+    if (hold)
+      return incompatible(
+        hold,
+        hold === "UNIT_OCCUPIED"
+          ? "a current occupancy record holds this unit"
+          : "a player character is never enlisted",
+        { unit_id },
+      );
   }
   const pending = pendingFor(facts, ledgerId, claim);
   if (pending.length > 0)
@@ -277,13 +307,15 @@ export function populationCommitmentGroupCheck(
 const REGISTER_KEY_LEDGER = /^population\/([^/]+)\/ledger$/;
 
 /**
- * T3 and T8, the other direction: a person any ledger's register claims is neither taken into a personal occupied interval nor made a
- * player character. Used only when one of those is written. The ledgers are found the way the occupancy's own aggregate check already
- * finds them; one register is then read for each.
+ * T3 and T8, the other direction: a person any ledger's register claims, or any ledger's loss register records dead (FORCE-2a), is
+ * neither taken into a personal occupied interval nor made a player character. Used only when one of those is written. The ledgers are
+ * found the way the occupancy's own aggregate check already finds them; two registers are then read for each.
  */
 export function claimedPersonViolation(facts: Facts, unitId: string): Rejection | null {
   for (const key of facts.keys()) {
     const ledgerId = REGISTER_KEY_LEDGER.exec(key)?.[1];
+    if (ledgerId && recordedDeaths(facts, ledgerId).has(unitId))
+      return incompatible("UNIT_DEAD", "this person is recorded dead", { unit_id: unitId });
     const register =
       ledgerId &&
       latest(facts, populationCommitmentKey(ledgerId), PopulationCommitmentRegisterSchema);
@@ -296,6 +328,185 @@ export function claimedPersonViolation(facts: Facts, unitId: string): Rejection 
           unit_id: unitId,
           formation_id: claim.formation_id,
         },
+      );
+  }
+  return null;
+}
+
+// -- the count a recorded death calls for (FORCE-2a, brief revision 5, T3) ------------------------------------------
+
+/** One later count of a ledger that already had its first: its identity and the time the GM states for it. */
+export interface PopulationCount {
+  readonly ledger_id: string;
+  readonly count_id: string;
+  readonly at: CanonicalTime;
+}
+
+/** The indexed boundary of a reconciliation of this ledger that is registered and has not run, whoever registered it. */
+export function pendingCount(
+  facts: Pick<Facts, "get">,
+  ledgerId: string,
+): BoundaryIndex["entries"][number] | undefined {
+  const ledgerKey = populationLedgerKey(ledgerId);
+  return latest(facts, TEMPORAL_BOUNDARY_INDEX_KEY, BoundaryIndexSchema)?.value.entries.find((e) =>
+    latest(facts, temporalObjectKey(e.object_id), TemporalObjectSchema)?.value.dependencies.some(
+      (d) => d.stage.owner_operation.owner === OWNER_POPULATION && d.produces.includes(ledgerKey),
+    ),
+  );
+}
+
+/**
+ * The one object a count may be: Population's own reconciliation of the ledger, resolved so far to its latest close, reading Military's loss
+ * register, and recomposing exactly the Cohorts that close recomposed. Every count is held to that, so they are the ones the first count's
+ * declaration named.
+ */
+function countObject(
+  facts: Pick<Facts, "get">,
+  { ledger_id, count_id, at }: PopulationCount,
+): TemporalObject | undefined {
+  const close = latest(facts, populationCloseKey(ledger_id), ReconciliationCloseSchema)?.value;
+  return (
+    close &&
+    populationTemporalObject({
+      objectId: count_id,
+      ledgerId: ledger_id,
+      lastResolvedBasis: close.resolution_point,
+      nextBoundary: { boundary_id: `${count_id}:boundary`, at },
+      declaration: populationReconcileDeclaration({
+        ledgerId: ledger_id,
+        resultId: count_id,
+        cohortIds: close.cohorts.map((c) => c.cohort_id),
+        criteria: [],
+        consequenceSources: [
+          { owner: OWNER_MILITARY, fact_key: militaryLossRegisterKey(ledger_id) },
+        ],
+      }),
+    })
+  );
+}
+
+/**
+ * Has the bound character a gathering whose start was cut short: its work recorded, its finish never scheduled? Read by fixed key. The
+ * occupancy is asked by the engine's own rule, because the stored status stays `OPEN` after an ordinary finish; and a finish that was ever
+ * scheduled keeps its temporal object, so a gathering that was stopped or settled, even partway, is never taken for this.
+ */
+function hasCutStart(facts: Pick<Facts, "get">): boolean {
+  const has = (key: string) => facts.get(key) !== undefined;
+  const pcId = latest(facts, PLAYER_CHARACTER_BINDING_KEY, PlayerCharacterBindingSchema)?.value
+    .active_pc.entity_id;
+  if (pcId === undefined) return false;
+  const occupancy = pcOccupancyState({ get: (key) => facts.get(key), has }, pcId);
+  if (occupancy.state !== "OPEN") return false;
+  const work = pcCollectionRequestId(pcId, occupancy.act_id);
+  return (
+    has(productionExtractionKey(work)) &&
+    !has(temporalObjectKey(productionExtractionObjectId(work)))
+  );
+}
+
+/** Why this ledger cannot be counted at this time, or null. Nothing here proposes another. */
+export function countViolation(
+  facts: Pick<Facts, "get">,
+  { ledger_id, at }: PopulationCount,
+): Rejection | null {
+  const close = latest(facts, populationCloseKey(ledger_id), ReconciliationCloseSchema)?.value;
+  const now = latest(facts, TEMPORAL_STATE_KEY, TemporalStateSchema)?.value.canonical_time;
+  if (!close || !now)
+    return reject(
+      "PREREQUISITE_MISSING",
+      "no Population ordinary close of this ledger is committed: a later count follows a first one",
+      { reason: "NO_POPULATION_CLOSE" },
+    );
+  const pending = pendingCount(facts, ledger_id);
+  if (pending)
+    return incompatible(
+      "COUNT_PENDING",
+      `a count of this ledger is already registered for ${pending.at.value} ${pending.at.unit} and has not run`,
+      { at: pending.at },
+    );
+  if (uncountedDeaths(facts, ledger_id).length === 0)
+    return incompatible(
+      "NO_UNCOUNTED_DEATH",
+      "no recorded death of this ledger is still to be counted: a count is called for by a death, never by a calendar",
+    );
+  if (compareTime(now, at) !== -1)
+    return incompatible(
+      "COUNT_NOT_LATER",
+      `a count is stated for a time after the campaign's own, ${now.value} ${now.unit}, in the same unit`,
+      { now },
+    );
+  const external = close.cohorts.find(
+    ({ cohort_id }) =>
+      latest(facts, populationCohortKey(ledger_id, cohort_id), CohortFactSchema)?.value.ref
+        .criterion.ref !== null,
+  );
+  if (external)
+    return incompatible(
+      "EXTERNAL_CRITERION",
+      "a Cohort this count recomposes depends on another owner's criterion, which nothing here can supply",
+      { cohort_id: external.cohort_id },
+    );
+  // Whatever time is stated. A count moves the ledger a gathering in progress has pinned, and is one more boundary to cross: an advance of
+  // that gathering left unfinished or held keeps its first target, and could then never be finished, resumed or settled.
+  const gathering = latest(
+    facts,
+    TEMPORAL_BOUNDARY_INDEX_KEY,
+    BoundaryIndexSchema,
+  )?.value.entries.find((e) => e.object_id.startsWith(EXTRACTION_OBJECT_PREFIX));
+  if (gathering)
+    return incompatible(
+      "GATHERING_IN_PROGRESS",
+      `a gathering is in progress, due to finish at ${gathering.at.value} ${gathering.at.unit}: wait until it has ended, whatever time is stated`,
+      { at: gathering.at },
+    );
+  // A finish scheduled after the count was registered would get round the rule that none may fall at or after one.
+  return hasCutStart(facts)
+    ? incompatible(
+        "GATHERING_IN_PROGRESS",
+        "a gathering's start was cut short, and waiting does not end that: present the confirmed start again (collect-continue), which completes it",
+      )
+    : null;
+}
+
+/**
+ * T3, live and on replay. It judges only the registration of a count that reads a loss register: a first count reads none, so every
+ * campaign without a recorded death is registered and replayed exactly as before. Such a count is registered alone: everything here is
+ * judged on the state before the group, where two counts, or a count and a gathering, would not see each other.
+ */
+export function populationCountCheck(group: CommitGroup, state: CampaignState): Rejection | null {
+  const lossRegister = factKind("military_loss_register");
+  for (const w of group.writes) {
+    if (w.expected_version !== 0 || !factKind("temporal_object").keyPattern.test(w.key)) continue;
+    const object = TemporalObjectSchema.safeParse(w.value).data;
+    const declaration = object?.dependencies.find(
+      (d) =>
+        d.stage.owner_operation.owner === OWNER_POPULATION &&
+        d.stage.owner_operation.operation === POPULATION_OPERATION_RECONCILE &&
+        d.reads.some((r) => lossRegister.keyPattern.test(r.source.fact_key)),
+    );
+    if (!object || !declaration) continue;
+    if (
+      group.writes.length !== 2 ||
+      !group.writes.some(({ key }) => key === TEMPORAL_BOUNDARY_INDEX_KEY)
+    )
+      return reject(
+        "VALUE_INVALID",
+        "a group that registers a later count writes that count's object and the temporal boundary index, and nothing else",
+        { reason: "COUNT_NOT_ALONE" },
+      );
+    const count = {
+      ledger_id: declaration.reads
+        .map((r) => lossRegister.keyPattern.exec(r.source.fact_key)?.[1])
+        .find((id) => id !== undefined)!,
+      count_id: object.object_id,
+      at: object.next_boundary?.at ?? object.last_resolved_basis,
+    };
+    const refused = countViolation(state.facts, count);
+    if (refused) return refused;
+    if (!canonicalEqual(object, countObject(state.facts, count)))
+      return reject(
+        "VALUE_INVALID",
+        "a later count is exactly Population's own reconciliation of the ledger its deaths are recorded against, at one stated time",
       );
   }
   return null;
@@ -545,3 +756,38 @@ const registerValue = (ledger_id: string, commitments: readonly unknown[]) => ({
   commitments,
   committer: { owner: OWNER_POPULATION, facet: FACET_POPULATION_COMMITMENT },
 });
+
+/** Registers the later count of a ledger the GM stated a time for. It runs nothing: an explicit advance that reaches the time does. */
+export class PopulationCountAdapter {
+  readonly #store: CampaignStore;
+  readonly #time: Pick<TemporalCoordinator, "registerObject">;
+  constructor(store: CampaignStore, time: Pick<TemporalCoordinator, "registerObject">) {
+    this.#store = store;
+    this.#time = time;
+  }
+
+  register(
+    input: Publication & { readonly ledger_id: string; readonly at: CanonicalTime },
+  ): Promise<Result<CommitOutcome, string>> {
+    const { ledger_id, at, ...rest } = input;
+    const p = PublicationSchema.safeParse(rest);
+    const time = CanonicalTimeSchema.safeParse(at);
+    const id = EntityId.safeParse(rest.group_id);
+    if (!p.success || !time.success || !id.success)
+      return Promise.resolve(fail("INPUT_INVALID", "publication failed validation"));
+    const count = { ledger_id, count_id: id.data, at: time.data };
+    const replayed = replayOriginal(this.#store, p.data, (g) => {
+      const o = TemporalObjectSchema.safeParse(g.writes[0]?.value).data;
+      return (
+        o?.object_id === count.count_id &&
+        canonicalEqual(o.next_boundary?.at, count.at) &&
+        o.dependencies.some((d) => d.produces.includes(populationLedgerKey(ledger_id)))
+      );
+    });
+    if (replayed) return replayed;
+    const facts = views(this.#store);
+    const refused = countViolation(facts, count);
+    if (refused) return Promise.resolve({ ok: false, error: refused });
+    return this.#time.registerObject({ ...p.data, object: countObject(facts, count) });
+  }
+}

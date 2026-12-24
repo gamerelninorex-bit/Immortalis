@@ -203,13 +203,16 @@ import {
   CohortFactSchema,
   FACET_PLAYER_CHARACTER_BINDING,
   FACET_MILITARY_FORMATION,
+  FACET_MILITARY_LOSS,
   FACET_POPULATION_COMMITMENT,
   FACET_POPULATION_STATE,
   FACET_TEMPORAL_COORDINATION,
   FACET_WORLD_LOCUS,
   FACET_WORLD_PROFILE,
   OWNER_PC_EXISTENCE,
+  ForceEventRecordSchema,
   MilitaryFormationSchema,
+  MilitaryLossRegisterSchema,
   OWNER_MILITARY,
   OWNER_POPULATION,
   PopulationCommitmentRegisterSchema,
@@ -466,6 +469,11 @@ export const POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KIND_IDS = [
 ] as const;
 /** FORCE-1a: Population's register of explicit commitments and the Military formation record: see `FORCE_FACT_KINDS`. */
 export const FORCE_FACT_KIND_IDS = ["population_commitment", "military_formation"] as const;
+/** FORCE-2a: Military's force-event record and its register of losses for Population's count: see `FORCE_LOSS_FACT_KINDS`. */
+export const FORCE_LOSS_FACT_KIND_IDS = [
+  "military_force_events",
+  "military_loss_register",
+] as const;
 export const WORLD_SCENE_FACT_KIND_IDS = ["world_pc_current_viewing"] as const;
 export const WORLD_ACTOR_PRESENCE_FACT_KIND_IDS = [
   "actor_setup_placement",
@@ -619,6 +627,7 @@ export type FactKindId =
   | (typeof GIP_WORKSHOP_PICKUP_RELEASE_FACT_KIND_IDS)[number]
   | (typeof POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KIND_IDS)[number]
   | (typeof FORCE_FACT_KIND_IDS)[number]
+  | (typeof FORCE_LOSS_FACT_KIND_IDS)[number]
   | (typeof WORLD_SCENE_FACT_KIND_IDS)[number]
   | (typeof WORLD_ACTOR_PRESENCE_FACT_KIND_IDS)[number]
   | (typeof WORLD_AUDITORY_PREMISES_FACT_KIND_IDS)[number]
@@ -4679,6 +4688,41 @@ export const FORCE_FACT_KINDS: readonly FactKind[] = [
   },
 ];
 
+const MILITARY_LOSS_RULE = rule(
+  WS009_SOURCE,
+  "§2 and §4 as conformed by the F-018 MA-1 overlay (Military is the causal owner of a loss it adjudicates and commits it as a typed consequence; Population alone changes its membership and count); §15 (the force event a loss belongs to)",
+  [F017_LINEAGE, RUNTIME_TRANSLATION_LINEAGE],
+);
+
+/**
+ * FORCE-2a (brief revision 3, §3 T2): what the GM ruled, and the same deaths as Population consumes them. One facet and one rule, because
+ * every group writes both (`military/loss.ts`).
+ */
+export const FORCE_LOSS_FACT_KINDS: readonly FactKind[] = [
+  {
+    id: "military_force_events",
+    owner: OWNER_MILITARY,
+    facet: FACET_MILITARY_LOSS,
+    im: "IM-08",
+    rc: ["RC-02"],
+    lifecycle: "ADVANCING",
+    keyPattern: new RegExp(`^military/force-events/${ID}$`),
+    valueSchema: ForceEventRecordSchema,
+    rule: MILITARY_LOSS_RULE,
+  },
+  {
+    id: "military_loss_register",
+    owner: OWNER_MILITARY,
+    facet: FACET_MILITARY_LOSS,
+    im: "IM-08",
+    rc: ["RC-02", "RC-08"],
+    lifecycle: "ADVANCING",
+    keyPattern: new RegExp(`^military/losses/${ID}$`),
+    valueSchema: MilitaryLossRegisterSchema,
+    rule: MILITARY_LOSS_RULE,
+  },
+];
+
 export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...withLedgerBindingRule(FACT_KINDS),
   ...TEMPORAL_FACT_KINDS_WITH_GM_WAIT_OPENING,
@@ -4726,6 +4770,8 @@ export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...CIVIC_INITIAL_FACT_KINDS,
   // FORCE-1a: the commitment register and the formation record, appended after every earlier registry order.
   ...FORCE_FACT_KINDS,
+  // FORCE-2a: the force-event record and the loss register, appended after every earlier registry order.
+  ...FORCE_LOSS_FACT_KINDS,
 ];
 
 export const factKind = (id: FactKindId): FactKind => {

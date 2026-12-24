@@ -293,6 +293,11 @@ describe("the package composes only the existing gateways and canonical reads", 
         "populationTemporalObject",
         "readFormation",
         "readPopulationCommitments",
+        // FORCE-2a: the later count's adapter, and what the console says of a ledger's dead and of the count that is due
+        "PopulationCountAdapter",
+        "pendingCount",
+        "recordedDeaths",
+        "uncountedDeaths",
       ].sort(),
     );
     expect(
