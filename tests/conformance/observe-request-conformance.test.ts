@@ -128,6 +128,7 @@ describe("existing owners, the gateway, the read transport, the referee surface 
         "additional-locality.ts",
         "corridor-interval.ts",
         "setup-acquisition.ts", // E-O1b: the unwired trusted producer
+        "setup-recognition.ts", // E-O2: the unwired trusted producer
         "setup-author-link.ts",
         // ROADBED GM freight bridge: the six modules of the GM freight transport (added mechanically; the lane modules below are unchanged)
         "gm-freight-bin.ts",

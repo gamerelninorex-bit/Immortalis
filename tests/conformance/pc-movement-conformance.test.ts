@@ -234,6 +234,8 @@ describe("IA-03 owner exclusivity: one facet and two kinds under the existing PC
       "world_entity_transition",
       "world_actor_coupling",
       "world_pc_locus_custody",
+      // E-O2: the one sealed setup correspondence, under the existing World-State owner
+      "world_setup_place_correspondence",
       "world_pc_current_viewing",
       "actor_setup_placement",
       "world_setup_closure",

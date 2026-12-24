@@ -82,11 +82,12 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
     // world_locus facet of the World-State owner, UNDECLARED): it adds no owner, no facet and no ADVANCING kind
     // 133 = those 131 plus E-O1b's two sealed setup slots (the setup acquisition and the dormant outcome), under the EXISTING
     // epistemic_access facet of its existing owner: no owner, facet or ADVANCING kind is added
-    expect(manifest.kinds.length).toBe(133);
-    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(133);
+    // 134 = those 133 plus E-O2's one sealed setup correspondence, under the EXISTING World-State owner and facet
+    expect(manifest.kinds.length).toBe(134);
+    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(134);
     expect(new Set(manifest.kinds.map((k) => k.owner)).size).toBe(17);
     expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(40);
-    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(91);
+    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(92);
     expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(42);
     // the owner policy is a second structure (the owner registry) and must agree with the kinds
     const pairs = manifest.policy.owner_policy.owners
@@ -138,7 +139,8 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
     // T-ACT2 A3→A2: ONE additive alternate on each of four kinds (the Logistics commitment, already a carrier, the PC movement request and
     // commitment, and the World-State corridor): 27 carriers, 43 alternates, and no other count moves
     expect(withAlt.length).toBe(27);
-    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(43);
+    // 44 = those 43 plus E-O2's setup recognition ruling on the referee record, which already carried alternates
+    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(44);
     expect(manifest.kinds.find((k) => k.id === "initial_setup_input")!.alternate_refs).toHaveLength(
       4,
     );

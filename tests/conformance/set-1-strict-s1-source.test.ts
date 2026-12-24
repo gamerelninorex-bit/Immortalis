@@ -127,7 +127,12 @@ describe("SET-1 strict setup S1 source custody", () => {
       ),
     );
     const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
-    const alreadyAdded = new Set([...SET_1_STRICT_S1_NEW_SOURCE_PATHS, ...S1_C_NEW_SOURCE_PATHS]);
+    const alreadyAdded = new Set([
+      ...SET_1_STRICT_S1_NEW_SOURCE_PATHS,
+      ...S1_C_NEW_SOURCE_PATHS,
+      // E-O1b added these after S1's base, so E-O2's edits to them are still additions from here
+      ...E_O1B_NEW_SOURCE_PATHS,
+    ]);
     const expected = [
       ...new Set(
         [

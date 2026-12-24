@@ -260,7 +260,7 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
   {
     id: "world_setup_place_correspondence",
     owner: "world_state",
-    facet: "world_fallback_physical_entity",
+    facet: "world_locus",
     lifecycle: "SEALED",
     group: "WORLD_SETUP_CORRESPONDENCE_FACT_KINDS",
     exampleKey: "world/w1/pc/p1/setup-place-correspondence",

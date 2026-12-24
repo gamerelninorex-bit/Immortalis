@@ -285,6 +285,8 @@ describe("P5 Package B1 scoped source custody", () => {
       '+export * from "./civic-p0.ts";',
       // E-O1b: the one additive export of the setup acquisition contract (the later slice's declared seam)
       '+export * from "./setup-acquisition.ts";',
+      // E-O2: the one additive export of the setup recognition contract (the later slice's declared seam)
+      '+export * from "./setup-recognition.ts";',
       // T-ACT2 A3→A2: the one additive export of the author-qualified corridor interval (the later slice's declared seam)
       '+export * from "./world-corridor-interval.ts";',
       '+export * from "./workshop-release-message.ts";',
