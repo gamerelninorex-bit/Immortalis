@@ -49,7 +49,6 @@ import {
   committedAcquisition,
   exactReadsViolation,
   invalid,
-  missing,
   pinOf,
   soleWrite,
   unreferenced,
@@ -180,7 +179,7 @@ export function setupAbsenceReason(p: {
   world_id: string;
   locus_id: string;
   additional_locality_id: string;
-  standing_locus: string;
+  standing_locus: string | undefined;
   groupOf: CommittedGroupLookup;
 }): SetupAbsenceReason | null {
   if (p.standing_locus === p.locus_id) return "PLACE_IS_CURRENT_LOCUS";
@@ -340,15 +339,13 @@ export function recognitionViolation(
         "the setup cut has closed: something was committed after the acquisition",
         w.key,
       );
-    const standing = stationaryLocusOf(factOf(custodyKey));
-    if (standing === undefined) return missing("no physical-locus custody is held", custodyKey);
     const { locus_id, additional_locality_id, reason } = record.absence!;
     const applies = setupAbsenceReason({
       campaign_id: state.campaign_id,
       world_id: record.world_id,
       locus_id,
       additional_locality_id,
-      standing_locus: standing,
+      standing_locus: stationaryLocusOf(factOf(custodyKey)),
       groupOf,
     });
     if (applies === null)
@@ -362,8 +359,8 @@ export function recognitionViolation(
         w.key,
       );
   }
-  const contract = currentContract(factOf, pcId);
-  if (!contract) return missing("no Existence Contract is held", pcExistenceContractKey(pcId));
+  // the custody commit pins the contract, so an acquired character holds one
+  const contract = currentContract(factOf, pcId)!;
   const delivered = setupRecognitionQuestion(
     acquired,
     contract,

@@ -29,7 +29,6 @@ import {
   committedAcquisition,
   exactReadsViolation,
   invalid,
-  missing,
   pinOf,
   soleWrite,
   unreferenced,
@@ -41,24 +40,25 @@ import {
 export const recomputedLocalityId = (campaignId: string, locus: unknown, source: unknown): string =>
   sha256Canonical({ campaign_id: campaignId, locus, source }).slice(0, 32);
 
-/** Whether these are exactly the two values the additional-locality command writes for one authored document, and its identity. */
+/** The identity of these values if they are exactly what the additional-locality command writes for this locus, else null. */
 function authoredIdentity(
   campaignId: string,
   worldId: string,
+  locusId: string,
   locus: WorldLocus,
   source: WorldSourceCondition,
 ): string | null {
   const world = { fact_key: worldProfileKey(worldId), entity_id: worldId };
-  const { designation, constraints, locus_id } = locus;
+  const { designation, constraints } = locus;
   const { quantity, statement } = source.establishment;
   const { source_key, dimension, material_class, access_facts } = source;
   const wrote = {
-    locus: { locus_id, world, designation, constraints },
+    locus: { locus_id: locusId, world, designation, constraints },
     source: {
       source_key,
       locality: {
         world,
-        locus: { fact_key: worldLocusKey(worldId, locus_id), entity_id: locus_id },
+        locus: { fact_key: worldLocusKey(worldId, locusId), entity_id: locusId },
       },
       dimension,
       material_class,
@@ -74,11 +74,11 @@ function authoredIdentity(
   if (!canonicalEqual(locus, wrote.locus) || !canonicalEqual(source, wrote.source)) return null;
   return recomputedLocalityId(
     campaignId,
-    { world_id: worldId, locus_id, designation, constraints },
+    { world_id: worldId, locus_id: locusId, designation, constraints },
     {
       source_key,
       world_id: worldId,
-      locus_id,
+      locus_id: locusId,
       dimension,
       material_class,
       quantity,
@@ -124,10 +124,10 @@ export function establishedPlace(
     schema: WorldSourceConditionSchema,
     campaign_id: campaignId,
   });
-  if (!place || !held || place.value.locus_id !== locusId) return null;
+  if (!place || !held) return null;
   if (held.key !== worldSourceConditionKey(worldId, held.value.source_key)) return null;
-  if (held.value.locality.locus.entity_id !== locusId) return null;
-  if (authoredIdentity(campaignId, worldId, place.value, held.value) !== localityId) return null;
+  if (authoredIdentity(campaignId, worldId, locusId, place.value, held.value) !== localityId)
+    return null;
   return { locus, source, locusKey: place.key, sourceKey: held.key };
 }
 
@@ -230,9 +230,8 @@ export function correspondenceViolation(
       w.key,
     );
   const custodyKey = worldPcLocusCustodyKey(record.pc_id);
-  const standing = stationaryLocusOf(factOf(custodyKey));
-  if (standing === undefined) return missing("no physical-locus custody is held", custodyKey);
-  if (standing === record.locus_id)
+  // the acquisition pins the custody commit, so the custody is held; an absent one would fail the exact reads below
+  if (stationaryLocusOf(factOf(custodyKey)) === record.locus_id)
     return unreferenced(
       "the linked place is where the character stands: no correspondence is recorded",
       w.key,
