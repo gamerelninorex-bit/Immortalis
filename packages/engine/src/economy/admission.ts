@@ -33,6 +33,7 @@ import {
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
+import { recordedDeaths } from "../military/loss.ts";
 import { resolveKey } from "../owners/registry.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
 import { stageAuthorityViolation } from "../production/admission.ts";
@@ -115,6 +116,26 @@ export function economyGroupCheck(group: CommitGroup, state: CampaignState): Rej
     "VALUE_INVALID",
     "Economy state changes only by issuing one demand with its one Production Request, recording the realized access of an accepted result, or establishing, holding against, releasing and reallocating between conserved holdings",
   );
+}
+
+/**
+ * FORCE-2a: a person recorded dead, counted or not, carries no new demand. Live and on replay. A demand they already carried stands, and a
+ * Cohort still counts them until Population's next count.
+ */
+export function deadCarrierCheck(group: CommitGroup, state: CampaignState): Rejection | null {
+  for (const w of group.writes) {
+    if (w.expected_version !== 0 || resolveKey(w.key)?.kind.id !== "economy_demand") continue;
+    const carrier = EconomyDemandEnvelopeSchema.safeParse(w.value).data?.carrier_ref;
+    if (
+      carrier?.kind === "POPULATION_UNIT" &&
+      recordedDeaths(state.facts, carrier.ledger_id).has(carrier.unit_id)
+    )
+      return reject("CLAIM_INCOMPATIBLE", "a person recorded dead carries no new demand", {
+        reason: "UNIT_DEAD",
+        unit_id: carrier.unit_id,
+      });
+  }
+  return null;
 }
 
 type Write = CommitGroup["writes"][number];

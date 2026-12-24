@@ -2,14 +2,20 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import { z } from "zod";
 import {
+  CanonicalTimeSchema,
   EntityId,
   PopulationBasisSchema,
+  TEMPORAL_STATE_KEY,
+  TemporalObjectSchema,
+  TemporalStateSchema,
   Text,
   canonicalJson,
   fail,
   ok,
   populationCommitmentKey,
   populationLedgerKey,
+  temporalObjectKey,
+  type CanonicalTime,
   type Publication,
   type Result,
 } from "@immortalis/contracts";
@@ -17,8 +23,14 @@ import {
   CanonicalCampaign,
   MilitaryFormationAdapter,
   PopulationCommitmentAdapter,
+  PopulationCountAdapter,
+  StageProviderRegistry,
+  TemporalCoordinator,
+  pendingCount,
   readFormation,
   readPopulationCommitments,
+  recordedDeaths,
+  uncountedDeaths,
   type CommitOutcome,
   type FsOps,
 } from "@immortalis/engine";
@@ -38,6 +50,9 @@ import type { OperatorTerminal } from "./terminal.ts";
  * crash or a lost reply finishes the original act and never repeats it. A DISBAND names no claim, only an identifier that can be claimed
  * again, so it also counts its uses: it is finished only when no claim stands there. The operator speaks here as GM: a muster carries the
  * GM's own ruling in words, and no player wish, model or command-line flag can stand for it.
+ *
+ * FORCE-2a adds two acts under the same rules. LOSSES is the GM's ruling that named members of one formation died, now; Military records
+ * it. COUNT is the later time the GM states for Population to count again, once a death calls for it; an explicit advance runs it.
  */
 export const FORMATION_ACT_FORMAT = "immortalis-formation-act";
 const FORMATION_ACT_FORMAT_VERSION = 1;
@@ -71,6 +86,23 @@ const FormationActSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("RECOMBINE"), formation_id: EntityId }),
   z.strictObject({ kind: z.literal("DISBAND"), ledger_id: EntityId, formation_id: EntityId }),
+  z.strictObject({
+    kind: z.literal("LOSSES"),
+    formation_id: EntityId,
+    unit_ids: Units,
+    /** what happened */
+    statement: Text,
+    /** the GM's ruling that these people died of it, in the GM's own words */
+    ruling: Text,
+  }),
+  z.strictObject({
+    kind: z.literal("COUNT"),
+    ledger_id: EntityId,
+    /** the later canonical time the GM states: never computed, defaulted or suggested */
+    at: CanonicalTimeSchema,
+    /** why then: confirmed and part of the act's identity; canon does not keep its words */
+    reason: Text,
+  }),
 ]);
 export type FormationAct = z.infer<typeof FormationActSchema>;
 
@@ -82,6 +114,8 @@ const FormationActFileSchema = z.strictObject({
 
 export type FormationStatus =
   | "FORMATION_CHANGED"
+  | "FORMATION_LOSSES_RECORDED"
+  | "FORMATION_COUNT_REGISTERED"
   | "FORMATION_INCOMPLETE"
   | "FORMATION_REFUSED"
   | "FORMATION_OUTCOME_UNKNOWN"
@@ -102,6 +136,10 @@ export interface FormationResult {
 const MESSAGES: Record<FormationStatus, string> = {
   FORMATION_CHANGED:
     "the act is committed and an owner-verified reopen of the package reads it back; it says who acts together, under what command and for what, and nothing about how well they would do it",
+  FORMATION_LOSSES_RECORDED:
+    "the deaths are committed and an owner-verified reopen of the package reads them back; Population still counts these people until its next count runs",
+  FORMATION_COUNT_REGISTERED:
+    "the count is registered and an owner-verified reopen of the package reads it back; registering it moved no time and counted nobody",
   FORMATION_INCOMPLETE:
     "the first owner's part is committed and the second's is NOT; the people named stay claimed; rerun the same command with the same file to finish it (a muster that is refused again is let go with a DISBAND of the same identifier)",
   FORMATION_REFUSED: "an owner refused the act; this run changed nothing",
@@ -179,6 +217,11 @@ const claimedFor = (store: Store, ledgerId: string, formationId: string) =>
     (c) => c.formation_id === formationId,
   );
 
+const gmRuling = (statement: string) => ({
+  statement,
+  authority: { role: "role.gm" as const, permission: "permission.rule.adjudicate" as const },
+});
+
 /** Each owner's part of the act, in the order it must commit. */
 function stepsOf(store: Store, id: string, act: FormationAct): readonly Step[] {
   const population = new PopulationCommitmentAdapter(store);
@@ -197,10 +240,7 @@ function stepsOf(store: Store, id: string, act: FormationAct): readonly Step[] {
   switch (act.kind) {
     case "MUSTER": {
       const { ledger_id, formation, unit_ids } = act;
-      const ruling = {
-        statement: act.ruling,
-        authority: { role: "role.gm", permission: "permission.rule.adjudicate" },
-      };
+      const ruling = gmRuling(act.ruling);
       const claim = { ledger_id, formation_id: formation.formation_id, unit_ids, ruling };
       const claiming = step("claim", (p) => () => population.register({ ...p, claim }));
       const registered_by = claiming.publication.group_id;
@@ -239,7 +279,34 @@ function stepsOf(store: Store, id: string, act: FormationAct): readonly Step[] {
         ? [standDown, release(use)]
         : [release(use)];
     }
+    // Each of these two names something that happens once: a person dies once, and a stated time is passed once. So one file is one act for
+    // good, whatever is recorded after it, and using it again only reads back what it did.
+    case "LOSSES": {
+      const { formation_id, unit_ids, statement } = act;
+      const loss = { formation_id, unit_ids, statement, ruling: gmRuling(act.ruling) };
+      return [step("losses", (p) => () => military.recordLosses({ ...p, ...loss }))];
+    }
+    case "COUNT": {
+      const { ledger_id, at } = act;
+      const time = new TemporalCoordinator(store, new StageProviderRegistry());
+      const counts = new PopulationCountAdapter(store, time);
+      return [step("count", (p) => () => counts.register({ ...p, ledger_id, at }))];
+    }
   }
+}
+
+const factsOf = (store: Store) => ({ get: (key: string) => store.getFact(key) });
+const timeOf = (t: CanonicalTime): string => `${t.value} ${quoted(t.unit)}`;
+
+/** What stands between a ledger and its dead: how many are recorded, who is still to be counted, and when that is due. */
+function deathsOf(store: Store, ledgerId: string): string[] {
+  const facts = factsOf(store);
+  const uncounted = uncountedDeaths(facts, ledgerId).flatMap((e) => e.affected.unit_ids);
+  const next = pendingCount(facts, ledgerId);
+  return [
+    `deaths recorded in ledger ${quoted(ledgerId)}: ${recordedDeaths(facts, ledgerId).size}; not yet counted by Population: ${uncounted.length === 0 ? "none" : uncounted.map(quoted).join(", ")}`,
+    `next count of this ledger: ${next ? `registered for canonical time ${timeOf(next.at)}, not yet run` : "none registered"}`,
+  ];
 }
 
 const quoted = (s: string): string =>
@@ -305,6 +372,26 @@ function described(store: Store, act: FormationAct): string[] {
           : []),
       ];
     }
+    case "LOSSES": {
+      const ledger = readFormation(store, act.formation_id)?.formation.commitment.ledger_id;
+      const now = TemporalStateSchema.safeParse(store.getFact(TEMPORAL_STATE_KEY)?.value).data;
+      return [
+        `LOSSES in formation ${quoted(act.formation_id)}`,
+        `  what happened: ${quoted(act.statement)}`,
+        `  your ruling as GM that these people died of it: ${quoted(act.ruling)}`,
+        `  at the campaign's own canonical time${now ? `, ${timeOf(now.canonical_time)}` : ""}: no other time can be stated`,
+        ...people(ledger, act.unit_ids),
+        `  A recorded death cannot be taken back.`,
+      ];
+    }
+    case "COUNT":
+      return [
+        `COUNT the people of ledger ${quoted(act.ledger_id)} again at canonical time ${timeOf(act.at)}`,
+        `  because: ${quoted(act.reason)} (part of this act's identity; the campaign does not keep the words)`,
+        ...deathsOf(store, act.ledger_id).map((line) => `  ${line}`),
+        `  A registered count cannot be withdrawn. The first explicit advance that reaches it runs it, with whatever else is due by then.`,
+        `  Afterwards a closed setting declared where these people live is out of date: declare it again before the next gathering there.`,
+      ];
   }
 }
 
@@ -321,14 +408,30 @@ function report(store: Store, formationId: string): string[] {
     `members recorded: ${r.members_recorded}; still in the ledger: ${r.members_in_ledger}; missing: ${r.missing.length}`,
     ...r.members.map(
       (m) =>
-        `  - ${quoted(m.unit_id)}: ${m.presence === null ? "MISSING from the ledger" : `present at ${quoted(m.presence)}`}`,
+        `  - ${quoted(m.unit_id)}: ${m.death === "COUNTED" ? "DEAD, and counted: no longer in the ledger" : m.death === "UNCOUNTED" ? "DEAD, not yet counted: still in the ledger until its next count" : m.presence === null ? "MISSING from the ledger" : `present at ${quoted(m.presence)}`}`,
+    ),
+    ...(r.deaths.length > 0 ? [`deaths ruled in this formation: ${r.deaths.length}`] : []),
+    ...r.deaths.map(
+      (d) =>
+        `  - ${quoted(d.unit_id)}: at canonical time ${timeOf(d.at)}, ${d.counted ? "counted" : "not yet counted"}: ${quoted(d.statement)}`,
     ),
     `not modelled, so not reported: ${r.not_modelled.join(", ")}`,
   ];
 }
 
-const subjectFormation = (act: FormationAct): string =>
+const subjectFormation = (act: Exclude<FormationAct, { kind: "COUNT" }>): string =>
   "formation" in act ? act.formation.formation_id : act.formation_id;
+
+/** What the last screen says the act does not do. */
+const LIMITS: Record<"LOSSES" | "COUNT", readonly string[]> = {
+  LOSSES: [
+    `This records that these people are dead. From now on nobody can claim them, take them into a new unit, play them, occupy them or give`,
+    `them a new demand to carry; they stay on this formation's roll. It moves no time, counts nobody, and says nothing about anyone else.`,
+  ],
+  COUNT: [
+    `This states when Population next counts this ledger. It moves no time and counts nobody now. Nothing computed or suggested the time.`,
+  ],
+};
 
 interface FormationParams {
   readonly campaignDir: string;
@@ -415,8 +518,12 @@ export async function changeFormation(params: ChangeFormationParams): Promise<Fo
           ``,
           ...described(store, act),
           ``,
-          `This records who acts together, under what command and for what. It moves nobody, takes no time, and says nothing about`,
-          `strength, morale, readiness, equipment, supply or lawful authority. No player character can be named in it.`,
+          ...(act.kind === "LOSSES" || act.kind === "COUNT"
+            ? LIMITS[act.kind]
+            : [
+                `This records who acts together, under what command and for what. It moves nobody, takes no time, and says nothing about`,
+                `strength, morale, readiness, equipment, supply or lawful authority. No player character can be named in it.`,
+              ]),
         ],
       );
       if (!confirmation || !consumeConfirmation(confirmation, "change-formation", subject))
@@ -451,7 +558,7 @@ export async function changeFormation(params: ChangeFormationParams): Promise<Fo
       terminal.say(`PROGRESS ${step.name} COMMITTED`);
     }
     await session.close();
-    return verified(params, act, id);
+    return verified(params, act, id, pending.length === 0);
   });
 }
 
@@ -460,6 +567,7 @@ async function verified(
   params: ChangeFormationParams,
   act: FormationAct,
   id: string,
+  usedBefore: boolean,
 ): Promise<FormationResult> {
   const back = await CanonicalCampaign.open(params.campaignDir, {
     buildId: BUILD_ID,
@@ -471,6 +579,28 @@ async function verified(
     // the act's steps are derived again from what was reopened: a claim that still stands leaves a DISBAND one step it has not committed
     if (back.value.verify().length > 0 || stepsOf(store, id, act).some((s) => !committed(store, s)))
       return result("FORMATION_VERIFICATION_FAILED");
+    const again = usedBefore
+      ? [`this file was used before: its act was already committed, and this run recorded nothing`]
+      : [];
+    if (act.kind === "LOSSES") {
+      const ledger = readFormation(store, act.formation_id)!.formation.commitment.ledger_id;
+      return result("FORMATION_LOSSES_RECORDED", [
+        ...again,
+        ...report(store, act.formation_id),
+        ...deathsOf(store, ledger),
+      ]);
+    }
+    if (act.kind === "COUNT") {
+      const [step] = stepsOf(store, id, act);
+      const object = TemporalObjectSchema.parse(
+        store.getFact(temporalObjectKey(step!.publication.group_id))?.value,
+      );
+      return result("FORMATION_COUNT_REGISTERED", [
+        ...again,
+        `this file's count, for canonical time ${timeOf(act.at)}: ${object.next_boundary ? "not yet run" : "has run"}`,
+        ...deathsOf(store, act.ledger_id),
+      ]);
+    }
     const claims =
       "ledger_id" in act
         ? [

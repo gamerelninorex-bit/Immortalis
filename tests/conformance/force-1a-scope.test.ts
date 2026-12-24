@@ -28,11 +28,19 @@ import {
   FORCE_1A_RETAINED_TEST_PATHS,
   withoutForce1aKinds,
 } from "../support/force-1a-scoped-deltas.ts";
+import {
+  FORCE_2A_BASE,
+  FORCE_2A_CATALOGUE,
+  FORCE_2A_MANIFEST,
+  withoutForce2aKinds,
+} from "../support/force-2a-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
     .split("\n")
     .filter(Boolean);
+/** FORCE-1a's own accepted commits: its base to its merge, which is FORCE-2a's base. What came after is policed live by force-2a-scope.test.ts. */
+const RANGE = [FORCE_1A_BASE, FORCE_2A_BASE];
 const directory = "packages/engine/gm-wait-catalogue/manifests";
 const manifest = (digest: string) =>
   GmWaitCatalogueManifestV2Schema.parse(
@@ -41,10 +49,7 @@ const manifest = (digest: string) =>
 
 describe("FORCE-1a scope", () => {
   it("owns only its declared paths and stays within the adopted limit of 2,300 added production lines", () => {
-    const paths = [
-      ...git("diff", "--name-status", "--no-renames", FORCE_1A_BASE),
-      ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-    ];
+    const paths = git("diff", "--name-status", "--no-renames", ...RANGE);
     expect(paths.sort()).toEqual(
       [
         ...[
@@ -55,7 +60,7 @@ describe("FORCE-1a scope", () => {
         ...[...FORCE_1A_NEW_SOURCE_PATHS, ...FORCE_1A_NEW_TEST_PATHS].map((path) => `A\t${path}`),
       ].sort(),
     );
-    const added = git("diff", "--numstat", FORCE_1A_BASE, "--", ...FORCE_1A_PRODUCTION_PATHS)
+    const added = git("diff", "--numstat", ...RANGE, "--", ...FORCE_1A_PRODUCTION_PATHS)
       .map((row) => Number(row.split("\t")[0]))
       .reduce((sum, n) => sum + n, 0);
     // the brief's 2,000, raised to 2,300 for corrections only by the Sovereign's order on issue #224; the build itself was finished under 2,000
@@ -64,7 +69,7 @@ describe("FORCE-1a scope", () => {
 
   it("changes the three files the brief did not list by exactly the lines the Sovereign approved (issue #224, PR #226)", () => {
     const change = (path: string) =>
-      git("diff", "--unified=0", FORCE_1A_BASE, "--", path).filter(
+      git("diff", "--unified=0", ...RANGE, "--", path).filter(
         (line) => /^[+-]/.test(line) && !/^(?:\+\+\+|---) /.test(line),
       );
     expect(change("packages/operator/src/confirmation.ts")).toEqual(['+  | "change-formation"']);
@@ -92,8 +97,9 @@ describe("FORCE-1a scope", () => {
   });
 
   it("adds exactly two kinds, last in registry order, and leaves every earlier kind as it was", () => {
-    expect(ALL_FACT_KINDS.slice(-2).map((k) => k.id)).toEqual([...FORCE_1A_KIND_IDS]);
-    expect(withoutForce1aKinds(ALL_FACT_KINDS)).toHaveLength(ALL_FACT_KINDS.length - 2);
+    const kinds = withoutForce2aKinds(ALL_FACT_KINDS);
+    expect(kinds.slice(-2).map((k) => k.id)).toEqual([...FORCE_1A_KIND_IDS]);
+    expect(withoutForce1aKinds(kinds)).toHaveLength(kinds.length - 2);
   });
 
   it("gives both kinds a withholding sunset row and changes no earlier row", () => {
@@ -116,14 +122,17 @@ describe("FORCE-1a catalogue", () => {
       readdirSync(directory)
         .map((name) => `${directory}/${name}`)
         .sort(),
-    ).toEqual([...prior, FORCE_1A_MANIFEST].sort());
+    ).toEqual([...prior, FORCE_1A_MANIFEST, FORCE_2A_MANIFEST].sort());
     expect(
       git("diff", "--name-only", "--diff-filter=DMRT", FORCE_1A_BASE, "--", directory),
     ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(FORCE_1A_MANIFEST)).digest("hex")).toBe(
       FORCE_1A_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
+    expect(
+      git("show", `${FORCE_2A_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${FORCE_1A_CATALOGUE}"`);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2A_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([FORCE_1A_PREVIOUS_CATALOGUE, FORCE_1A_CATALOGUE]),
     );

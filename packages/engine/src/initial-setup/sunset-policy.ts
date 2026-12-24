@@ -1,5 +1,6 @@
 import {
   FORCE_FACT_KIND_IDS,
+  FORCE_LOSS_FACT_KIND_IDS,
   FREIGHT_FACT_KIND_IDS,
   PC_STANDING_LEDGER_FACT_KIND_IDS,
 } from "../owners/registry.ts";
@@ -716,4 +717,22 @@ export const FORCE_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = FORCE_FACT_
 export const BOOTSTRAP_SUNSET_POLICY_FORCE_1A: readonly SunsetPolicyRow[] = [
   ...BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1,
   ...FORCE_SUNSET_POLICY_DELTA,
+];
+
+/**
+ * Restrictive additive delta under FORCE-2a (brief revision 3, T6). A recorded death places nobody either, but no review has found it
+ * harmless to a player character's recorded solitude: both kinds take `UNREVIEWED_BLOCK`, as a kind with no row already would.
+ */
+export const FORCE_LOSS_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] =
+  FORCE_LOSS_FACT_KIND_IDS.map((kind) => ({
+    kind,
+    policy: "UNREVIEWED_BLOCK" as const,
+    effect:
+      "A post-Completion recorded loss conservatively withholds this bounded exception until its effect has an explicitly reviewed policy. Existing canon is retained; this is not rejection of the owner's lawful write.",
+  }));
+
+/** The FORCE-1a table and the 2 FORCE-2a rows. */
+export const BOOTSTRAP_SUNSET_POLICY_FORCE_2A: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_FORCE_1A,
+  ...FORCE_LOSS_SUNSET_POLICY_DELTA,
 ];

@@ -29,6 +29,7 @@ import {
   logisticsDeliveryProvider,
   logisticsRetirementProvider,
   logisticsTemporalObject,
+  populationBarrierEvaluator,
   populationStageProvider,
   worldEntityTransitionProvider,
   type CanonicalCampaign,
@@ -258,8 +259,9 @@ function isHeldPcContinuation(
 
 /**
  * The owner stage providers this advance registers, as the engine ships them (the real owners, no fixture): the PC delivery chain's
- * World-State destination custody and Logistics delivery and retirement, Population's own reconciliation, so a first close registered at
- * or before the PC delivery boundary is run by Population alone at its own boundary, and GIP's own sunset expiry, so a previously registered
+ * World-State destination custody and Logistics delivery and retirement, Population's own reconciliation, so a first close or a later count
+ * registered at or before the PC delivery boundary is run by Population alone at its own boundary (its pending-consequence evaluator is
+ * passed with these, as every other advance passes it), and GIP's own sunset expiry, so a previously registered
  * Governance Instrument whose exact `sunset_condition` is earned at or before the PC delivery boundary is closed by GIP alone at its
  * own boundary, in the kernel's order. Registering the provider adds no authority, request field or source: the kernel still
  * selects what is due, and a committed-but-unregistered sunset still refuses the whole request (`ENROLLMENT_PENDING`).
@@ -289,7 +291,11 @@ export async function advanceConfirmedPcTransferToDelivery(
     const { campaign, pc_id: pcId, transaction } = bound;
     store = campaign.store;
     before = store.head().revision;
-    const coordinator = new TemporalCoordinator(store, ownerProviders());
+    const coordinator = new TemporalCoordinator(
+      store,
+      ownerProviders(),
+      populationBarrierEvaluator,
+    );
     const requestId = pcMovementRequestId(pcId);
     const own = {
       object_id: logisticsObjectId(requestId),

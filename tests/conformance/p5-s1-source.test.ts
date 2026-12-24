@@ -1,4 +1,5 @@
 import { FORCE_1A_CATALOGUE, FORCE_1A_SOURCE_PATHS } from "../support/force-1a-scoped-deltas.ts";
+import { FORCE_2A_CATALOGUE, FORCE_2A_SOURCE_PATHS } from "../support/force-2a-scoped-deltas.ts";
 import { S1_B_CATALOGUE, S1_B_SOURCE_PATHS } from "../support/s1-b-scoped-deltas.ts";
 import { S1_W_CATALOGUE, S1_W_SOURCE_PATHS } from "../support/s1-w-scoped-deltas.ts";
 import {
@@ -88,6 +89,7 @@ describe("P5 S1 scoped source custody", () => {
           ...T_ACT2_A3_A2_SOURCE_PATHS,
           ...S1_B_SOURCE_PATHS,
           ...FORCE_1A_SOURCE_PATHS,
+          ...FORCE_2A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -143,11 +145,12 @@ describe("P5 S1 scoped source custody", () => {
         `${directory}/${T_ACT2_A3_A2_CATALOGUE}.json`,
         `${directory}/${S1_B_CATALOGUE}.json`,
         `${directory}/${FORCE_1A_CATALOGUE}.json`,
+        `${directory}/${FORCE_2A_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S1_PREVIOUS_CATALOGUE}.json`);
     // S1's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_1A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2A_CATALOGUE);
   });
 });
 

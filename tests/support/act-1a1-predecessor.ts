@@ -4,6 +4,12 @@ import {
   beforeForce1aOver,
   withoutForce1aKinds,
 } from "./force-1a-scoped-deltas.ts";
+import {
+  FORCE_2A_DOCUMENT_PATHS,
+  FORCE_2A_SOURCE_PATHS,
+  beforeForce2aOver,
+  withoutForce2aKinds,
+} from "./force-2a-scoped-deltas.ts";
 import { S1_B_SOURCE_PATHS, beforeS1BOver } from "./s1-b-scoped-deltas.ts";
 import { S1_W_BASE, S1_W_SOURCE_PATHS } from "./s1-w-scoped-deltas.ts";
 import { SET_1_RELAY_SOURCE_PATHS, beforeSet1Relay } from "./set-1-relay-scoped-deltas.ts";
@@ -169,7 +175,9 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...T_ACT2_A3_A2_SOURCE_PATHS,
     ...S1_B_SOURCE_PATHS,
     ...FORCE_1A_SOURCE_PATHS,
+    ...FORCE_2A_SOURCE_PATHS,
     ...FORCE_1A_DOCUMENT_PATHS,
+    ...FORCE_2A_DOCUMENT_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -207,7 +215,9 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
           : // P5 Package B1: a shared file it edits (and Package A did not) is read as it was before Package B1
             P5_B1_CHANGED_SOURCE_PATHS.includes(path)
             ? beforeP5B1(path)
-            : beforeForce1aOver(beforeS1BOver(beforeTActA3A2Over(beforeSet1Relay)))(path)))
+            : beforeForce2aOver(
+                beforeForce1aOver(beforeS1BOver(beforeTActA3A2Over(beforeSet1Relay))),
+              )(path)))
     : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
 }
 
@@ -230,10 +240,12 @@ export function predecessorCode(path: string): string {
  * sealed civic kinds of ACT-1B / CIVIC-1A P0 (profile and competence). None
  * has a policy row, so `sunsetPolicyOf` is undefined and the guard withholds it (fail closed); p5-s0-inert-possession.test.ts,
  * p5-s1-inert-release.test.ts and p5-s2-inert-occupancy.test.ts pin exactly that for the S0, S1 and S2 kinds.
- * FORCE-1a's two kinds are also later than every one of those tables; unlike the six they DO have rows, both withholding, in FORCE-1a's own
- * delta (tests/conformance/force-1a-scope.test.ts).
+ * FORCE-1a's two kinds and FORCE-2a's two are also later than every one of those tables; unlike the six they DO have rows, all withholding,
+ * in each slice's own delta (tests/conformance/force-1a-scope.test.ts and force-2a-scope.test.ts).
  */
 export const preDevelopmentKinds = <T extends { readonly id: string }>(kinds: readonly T[]): T[] =>
   withoutForce1aKinds(
-    withoutCivicP0Kinds(withoutP5S0Kind(withoutP5S1Kind(withoutP5S2Kind(kinds)))),
+    withoutCivicP0Kinds(
+      withoutP5S0Kind(withoutP5S1Kind(withoutP5S2Kind(withoutForce2aKinds(kinds)))),
+    ),
   ).filter((kind) => kind.id !== "pc_intrinsic_amendment");

@@ -8,15 +8,15 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 
 export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
-    "dcae1fd6a23e8c44cf069bc4b2b79b60740f46a4189cb6a7cd0615d6aa7c69ed",
+    "b3885c47d72addc5ae83278065b0b014961ab4113dbdb06006dd38b35ea023bc",
   "packages/contracts/src/referee.ts":
     "dd4a8a062d31e17ef5879edf8edf6be5ea625209910a70368a5d5a99fcf176f9",
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
-    "17e728c1b466e9aa1d1900e4f23b619b8c9a853f7b3f0ba28edaf57a050b3890",
+    "ed5179d7b5cb64a5603a2360ec6117e7ad45cb713a82c1f643bb6ab68ceb4f8c",
   "packages/engine/src/owners/admission.ts":
-    "1254fbd28eb9a843f7ac31b6742ed3b501730cc117a2b5ebe370fc3dbff88d49",
+    "89aea3e03b057f977449a4f2486a52420d25c5f5cd82bf291e80bb438b0e8b45",
   "packages/engine/src/referee/adapter.ts":
     "3ebc0640f6cad202b506ecdc52382dc3c210dcb559ffa97f369ef71c6419b6a0",
   "packages/engine/src/referee/admission.ts":
@@ -32,7 +32,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/world/integrity.ts":
     "cc11fb78fefbcbfd520ee43a7e39aa6a9cb47b1d5600c3771d3a20d43cbe788d",
   "packages/operator/src/cli.ts":
-    "ef581c26d4826ed6e8b70de16e9a9b4044448b13c21e00b3ca51a2c5b8923abf",
+    "03d7bccef51b8b873abe72494dc181fc9e6bffd564800ddcf4ad87455bd5dff2",
   "packages/operator/src/confirmation.ts":
     "f125ba3402ca5d26f60b6aba90a956263757f8417356f8adf87eaddf55bb86ec",
   "packages/operator/src/index.ts":
@@ -53,8 +53,8 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "a6039c077f0f8977e8b1dcd0f7067b38a0aa7b71e2605b176e6318c982bcc8e9",
   "packages/engine/src/referee": "38464f4285cbc6f737ef25750e08b2478efda376288165196039fa07537d9bf9",
-  "packages/operator/src": "45b2610dff851fae341ec066894099acd8ed9ca2bcde318a1b058ba73156109d",
-  "packages/protocol/src": "325c8b339a489771eb9cf2a186399cd129a5727d9e867f4489509afefaf960f5",
+  "packages/operator/src": "ff9793a1b17763aab940e005d52d882347fc05fe429c65985c0da54e5a68150e",
+  "packages/protocol/src": "4d3a712e1b8eeaabb562353af8b7deb4fca7abb7c7784ef15c83ab71fbb2cdad",
 };
 
 const fileSha256 = (path: string): string =>

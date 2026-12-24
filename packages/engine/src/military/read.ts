@@ -4,15 +4,31 @@ import {
   PopulationBasisSchema,
   militaryFormationKey,
   populationLedgerKey,
+  lossEnvelopeId,
+  type CanonicalTime,
   type MilitaryFormation,
 } from "@immortalis/contracts";
 import type { CampaignStore } from "../persistence/store.ts";
 import { readPopulationCommitments } from "../population/commitment.ts";
+import { forceEvents } from "./loss.ts";
 
-/** One recorded member as Population holds it now; `presence` is null when the ledger no longer holds the unit. */
+/**
+ * One recorded member as Population holds it now; `presence` is null when the ledger no longer holds the unit. `death` says whether the
+ * GM ruled this person dead, and whether Population has counted it: a death is on record from the ruling, not from the count.
+ */
 export interface FormationMemberNow {
   readonly unit_id: string;
   readonly presence: string | null;
+  readonly death: "COUNTED" | "UNCOUNTED" | null;
+}
+
+/** One death ruled against this formation's own identifier, whatever has become of the formation since. */
+export interface FormationDeath {
+  readonly unit_id: string;
+  readonly event_id: string;
+  readonly statement: string;
+  readonly at: CanonicalTime;
+  readonly counted: boolean;
 }
 
 export interface FormationReport {
@@ -23,16 +39,19 @@ export interface FormationReport {
   /** the units recorded in this formation itself; a detachment's are read from the detachment */
   readonly members_recorded: number;
   readonly members_in_ledger: number;
+  /** gone from the ledger with no death recorded for them */
   readonly missing: readonly string[];
   readonly members: readonly FormationMemberNow[];
+  /** FORCE-2a: a death ruled in a detachment is listed under the detachment */
+  readonly deaths: readonly FormationDeath[];
   /** T7: what this report does not know. Nothing above is an estimate of any of it. */
   readonly not_modelled: readonly string[];
 }
 
 /**
  * T7 — a GM-side read of one formation: what is recorded, and what Population's ledger says about those same people now. It writes
- * nothing, corrects nothing and scores nothing: a unit that has left the ledger is shown as missing and stays on the record. Three
- * point reads, whatever else the campaign holds.
+ * nothing, corrects nothing and scores nothing: a unit that has left the ledger is shown as missing, or as dead when the GM ruled it so,
+ * and stays on the record. Four point reads, whatever else the campaign holds.
  */
 export function readFormation(
   store: Pick<CampaignStore, "getFact">,
@@ -49,11 +68,31 @@ export function readFormation(
   const presence = new Map(
     (ledger.success ? ledger.data.units : []).map((u) => [u.unit_id, u.presence]),
   );
+  const consumed = new Set(ledger.success ? ledger.data.consumed_envelopes : []);
+  const ruled = forceEvents({ get: (k) => store.getFact(k) }, ledger_id).flatMap((e) =>
+    e.unit_ids.map((unit_id) => ({
+      formation_id: e.formation_id,
+      death: {
+        unit_id,
+        event_id: e.event_id,
+        statement: e.statement,
+        at: e.at,
+        counted: consumed.has(lossEnvelopeId(e.event_id, unit_id)),
+      },
+    })),
+  );
+  const dead = new Map(
+    ruled.map(({ death: d }) => [
+      d.unit_id,
+      d.counted ? ("COUNTED" as const) : ("UNCOUNTED" as const),
+    ]),
+  );
   const members = formation.members.map((unit_id) => ({
     unit_id,
     presence: presence.get(unit_id) ?? null,
+    death: dead.get(unit_id) ?? null,
   }));
-  const missing = members.filter((m) => m.presence === null).map((m) => m.unit_id);
+  const absent = members.filter((m) => m.presence === null);
   return {
     formation,
     version: fact.version,
@@ -61,9 +100,10 @@ export function readFormation(
       (c) => c.formation_id === root,
     ),
     members_recorded: members.length,
-    members_in_ledger: members.length - missing.length,
-    missing,
+    members_in_ledger: members.length - absent.length,
+    missing: absent.filter((m) => m.death === null).map((m) => m.unit_id),
     members,
+    deaths: ruled.filter((r) => r.formation_id === formation.formation_id).map((r) => r.death),
     not_modelled: FORMATION_NOT_MODELLED,
   };
 }

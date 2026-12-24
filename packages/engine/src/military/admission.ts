@@ -11,6 +11,7 @@ import {
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
+import { firstRecordedDead } from "./loss.ts";
 
 /**
  * FORCE-1a — the Military owner's whole rule (WS-009 §§3, 5, 7 with MA-1; brief revision 2, T1, T4, T5, T6). Live admission and strict
@@ -23,6 +24,9 @@ import { isRejection, reject, requirePrerequisite, type Rejection } from "../own
  *
  * The next values are derived here from the committed ones and compared whole, so no unit can be added, lost or held twice, and nothing
  * but these changes is representable. Detaching and recombining touch no Population fact.
+ *
+ * FORCE-2a: a person recorded dead joins no new formation, whether or not Population has counted the death. They stay on the roster they
+ * died on, so recombining and disbanding, which only return or end what already stands, are never refused for them.
  */
 export const COMMITTER = { owner: OWNER_MILITARY, facet: FACET_MILITARY_FORMATION } as const;
 
@@ -62,6 +66,17 @@ export const retired = (f: MilitaryFormation): MilitaryFormation => ({
 const topology = (reason: string, message: string) =>
   reject("CLAIM_INCOMPATIBLE", message, { reason });
 
+/** FORCE-2a T4: nobody recorded dead is taken into a formation that did not already hold them. */
+function deadMember(state: CampaignState, f: MilitaryFormation): Rejection | null {
+  const unit_id = firstRecordedDead(state.facts, f.commitment.ledger_id, f.members);
+  return unit_id === undefined
+    ? null
+    : reject("CLAIM_INCOMPATIBLE", "a person recorded dead joins no new formation", {
+        reason: "UNIT_DEAD",
+        unit_id,
+      });
+}
+
 function musterCheck(
   group: CommitGroup,
   state: CampaignState,
@@ -85,7 +100,7 @@ function musterCheck(
       { reason: "NO_COMMITMENT" },
     );
   return register_version === held.fact.version && canonicalEqual(f.members, claim.unit_ids)
-    ? null
+    ? deadMember(state, f)
     : reject(
         "REFERENCE_INVALID",
         "a mustered formation holds exactly the units its commitment claims, at the register version it read",
@@ -145,7 +160,7 @@ export function militaryGroupCheck(group: CommitGroup, state: CampaignState): Re
       canonicalEqual(child.commitment, parentWas.commitment) &&
       canonicalEqual(parent, afterDetach(parentWas, child));
     return lawful
-      ? null
+      ? deadMember(state, child)
       : topology(
           "UNITS_NOT_CONSERVED",
           "a detachment takes units its parent itself holds, and the parent keeps exactly the rest",

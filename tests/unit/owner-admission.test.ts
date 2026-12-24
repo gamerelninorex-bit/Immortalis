@@ -219,7 +219,7 @@ describe("registry: every key space has exactly one owner/facet and there is no 
       expect(FACT_KINDS.filter((k) => k.keyPattern.test(key))).toHaveLength(1);
     }
   });
-  it("registers world_state/{world_profile, world_locus}, pc_existence/{existence_contract, pc_capability_profile}, role_registry/player_character_binding, the IM-02 kernel temporal_kernel/temporal_coordination, the IM-04 owner population/population_state, the IM-05 owner production/production_state, the IM-06 owner economy/economy_state, the IM-05 Logistics owner logistics/logistics_state, the IM-07 Named-Actor owner named_actor/actor_profile, the IM-10 Epistemic Access owner epistemic_access/epistemic_access, the IM-09 KTI owner kti/kti_development, the IM-06 GIP owner gip/gip_institution_identity, the IM-06 Diplomacy owner diplomacy/diplomacy_external_recognition, the infrastructure-only IM-12 Causal Draw owner causal_draw_kernel/draw_provenance, the infrastructure-only IM-12 Culture adjudication-record owner culture_adjudication_kernel/adjudication_provenance, the infrastructure-only IM-12 referee owner referee_adjudication_kernel/referee_provenance, the IM-08 Military owner military/military_formation, the World-State fallback physical-entity facet, the World-State Source Condition facet, and nothing else", () => {
+  it("registers world_state/{world_profile, world_locus}, pc_existence/{existence_contract, pc_capability_profile}, role_registry/player_character_binding, the IM-02 kernel temporal_kernel/temporal_coordination, the IM-04 owner population/population_state, the IM-05 owner production/production_state, the IM-06 owner economy/economy_state, the IM-05 Logistics owner logistics/logistics_state, the IM-07 Named-Actor owner named_actor/actor_profile, the IM-10 Epistemic Access owner epistemic_access/epistemic_access, the IM-09 KTI owner kti/kti_development, the IM-06 GIP owner gip/gip_institution_identity, the IM-06 Diplomacy owner diplomacy/diplomacy_external_recognition, the infrastructure-only IM-12 Causal Draw owner causal_draw_kernel/draw_provenance, the infrastructure-only IM-12 Culture adjudication-record owner culture_adjudication_kernel/adjudication_provenance, the infrastructure-only IM-12 referee owner referee_adjudication_kernel/referee_provenance, the IM-08 Military owner military/{military_formation, military_loss}, the World-State fallback physical-entity facet, the World-State Source Condition facet, and nothing else", () => {
     const flat = [...CANONICAL_OWNER_REGISTRY].map(([o, fs]) => [o, [...fs].sort()]);
     expect(flat).toEqual([
       // the fifth slice adds World-State's fallback physical-entity custody (WG, F-016 R-1) as one more facet
@@ -305,8 +305,8 @@ describe("registry: every key space has exactly one owner/facet and there is no 
       ["culture_adjudication_kernel", ["adjudication_provenance"]],
       // IM-12 (PR #61, B61-A3): the infrastructure-only host-driven AI referee provenance owner, one facet; it owns no world, PC or binding fact
       ["referee_adjudication_kernel", ["referee_provenance"]],
-      // IM-08 (FORCE-1a): the Military owner, one formation facet; it holds no person, count, strength or score
-      ["military", ["military_formation"]],
+      // IM-08 (FORCE-1a): the Military owner, one formation facet; it holds no person, count, strength or score. FORCE-2a: one more facet, for ruled deaths
+      ["military", ["military_formation", "military_loss"]],
     ]);
   });
 });

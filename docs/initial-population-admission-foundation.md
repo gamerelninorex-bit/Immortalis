@@ -55,18 +55,32 @@ Authority: the FORCE-1a build brief, revision 2 (pin `2026-12-23T13:19:52.278Z`)
 - **What is written.** After the ledger and the Cohort, and under the same single confirmation, a third publication (`<name>` = `first-close`) registers **one Temporal object** through the Temporal owner's existing `TemporalCoordinator.registerObject`: Population's existing reconciliation of this ledger and this one Cohort, last resolved at the opening point, with one earned boundary at the stated time. No new owner, kind, stage or rule exists for it.
 - **What is not.** Nothing is run and no time is advanced here. The close is run by whichever later, separate and explicit advance of time first reaches or passes it: `null-advance`, `pc-target-advance`, the stop-at-delivery `advance`, or the resume of one of them (`null-resume`, `pc-target-resume`, or `advance` again). An advance one unit short earns no close. That advance also resolves whatever else is due by then.
 - **The order it belongs to.** (1) `establish-locality`; (2) `initialize-time`; (3) `establish-population` with its first close; (4) the opening's other setup (`establish-reserve`, `establish-local-demand`, `establish-timed-governance`), while time still stands at the opening; (5) an explicit advance to the first close, which is `null-advance` while the campaign has no active character; (6) character setup and binding; (7) what waits for a close, such as a muster. **Nothing enforces that (5) comes before (6).** With a character already bound or placed, the close is run by that character's own advance of time when it reaches or passes it. A muster waits for the close either way.
-- **It happens once.** The first close is part of this population's identity. The same ledger with another time, another statement, one added or one removed is `LEDGER_CONFLICT`. No later close is scheduled here or anywhere else.
+- **It happens once.** The first close is part of this population's identity. The same ledger with another time, another statement, one added or one removed is `LEDGER_CONFLICT`. No later close is scheduled here. One later count at a time can be stated elsewhere, by the GM and only once a death calls for it: see "A later count" below.
 - **Interruption.** A registration that did not land is `FIRST_CLOSE_INCOMPLETE` (a known refusal) or `POPULATION_OUTCOME_UNKNOWN`, never a success; the same command finishes it. If time has meanwhile reached the stated close, it is `FIRST_CLOSE_PASSED`: a past close cannot be registered, nothing is written, and the ledger has none.
 - **The statement is shown and bound, not stored.** It is part of the confirmed text and of the identity hash. The Temporal object has no field for it, so canon does not hold its words; keep the file.
 
 ### Known gaps in the pending-consequence check
 
-A recorded exception to brief T2 and PCB-01, accepted by the Sovereign on 23 December 2026 (order recorded on [PR #226](https://github.com/gamerelninorex-bit/Immortalis/pull/226#issuecomment-8008526051)). No rule was changed for it. Nothing shipped produces a Population consequence, so neither gap can be reached in shipped play today.
+A recorded exception to brief T2 and PCB-01, accepted by the Sovereign on 23 December 2026 (order recorded on [PR #226](https://github.com/gamerelninorex-bit/Immortalis/pull/226#issuecomment-8008526051)). No rule was changed for it. When it was recorded nothing shipped produced a Population consequence. FORCE-2a ships the first producer, Military's loss register, and closes both gaps for it, below.
 
 1. **The check is inert in a shipped campaign.** A muster is refused as "reconciliation due" only over registers of consequences that the ledger's latest close read, or that the claim names. The first close registered here reads none, and a muster file cannot name one. A consequence that is due would therefore not stop a muster.
 2. **Military membership does not check again.** Population judges the people when it claims them. A consequence committed after the claim and before Military records the formation does not stop the formation.
 
-**Condition: whoever ships the first consequence producer must close both gaps before it ships.** `tests/integration/formation-muster.test.ts` pins both as they are, on fixture evidence over the first close this command registers; those tests then change to the refusals.
+**Condition: whoever ships the first consequence producer must close both gaps before it ships.** FORCE-2a does so for the register it ships, at a fixed place that the engine reads for itself:
+
+1. **A claim is judged against the ledger's loss register whether or not anything names it.** A person recorded dead is refused as `UNIT_DEAD`, before the count, after it, and after their formation was stood down.
+2. **Military judges the members again.** A formation that would record somebody recorded dead is refused, and a loss can name only a member already recorded, so none can fall between the claim and the membership.
+
+`tests/integration/formation-losses.test.ts` proves both. The two gaps still stand, as `tests/integration/formation-muster.test.ts` pins them on fixture evidence, for a register of any **other** owner. None ships one, and the condition binds whoever does next.
+
+### A later count (FORCE-2a)
+
+Authority: the FORCE-2a build brief, revision 3 (pin `2026-12-24T07:46:55.309Z`), on base `9551b7d32e9ede0716542cc84852b2aec316ce0c`. It replaces "no recurrence and no second close" (FORCE-1a, hole H7) for a campaign whose first count has run.
+
+- **When.** `change-formation` with a `COUNT` act registers one further count of a ledger, at a later canonical time the GM states. It is refused with no uncounted death (`NO_UNCOUNTED_DEATH`), with a count registered and not yet run (`COUNT_PENDING`), at or before the campaign's current time (`COUNT_NOT_LATER`), at or before the finish of a gathering in progress (`GATHERING_IN_PROGRESS`), before the first count has run (`NO_POPULATION_CLOSE`), and where a Cohort it must recompose depends on another owner's criterion (`EXTERNAL_CRITERION`).
+- **What.** The same reconciliation by the same owner, of the Cohorts the ledger's last count named, reading the ledger's loss register: it removes exactly the recorded dead. The first count's declaration is not touched and its history replays as it stands.
+- **How.** As the first one: an explicit advance that reaches it runs it, and the stated reason is confirmed and bound in the act's identity, not stored.
+- **Afterwards** a closed setting declared where these people live is out of date, and a gathering there needs it declared again. While a count is registered, a gathering that would finish at or after it is refused.
 
 ## Identity, convergence and fail-closed
 

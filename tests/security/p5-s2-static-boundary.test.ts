@@ -1,4 +1,5 @@
 import { withoutForce1aKinds } from "../support/force-1a-scoped-deltas.ts";
+import { withoutForce2aKinds } from "../support/force-2a-scoped-deltas.ts";
 // P5 S2 (static half) — the dormant typed Population workshop pickup occupancy surface has NO writer, adopted profile, activation, endpoint,
 // stage, provider, allowlist entry or owner-capability grant. STATIC source inspection only: it judges which production files name the
 // surface and what the pure modules may import and call. The integration tests judge behaviour (tests/integration/p5-s2-inert-occupancy.test.ts).
@@ -179,7 +180,9 @@ describe("P5 S2 static boundary of the dormant occupancy surface", () => {
       ],
     ]);
     // last as S2 registered it: the later ACT-1B / CIVIC-1A P0 slice appends its two sealed civic kinds after it
-    expect(withoutForce1aKinds(withoutCivicP0Kinds(ALL_FACT_KINDS)).at(-1)?.id).toBe(P5_S2_KIND_ID);
+    expect(
+      withoutForce1aKinds(withoutCivicP0Kinds(withoutForce2aKinds(ALL_FACT_KINDS))).at(-1)?.id,
+    ).toBe(P5_S2_KIND_ID);
     // none of the other Population kinds moved into, or out of, the new facet
     expect(
       ALL_FACT_KINDS.filter((k) => k.owner === "population" && k.facet === P5_S2_KIND_ID).map(

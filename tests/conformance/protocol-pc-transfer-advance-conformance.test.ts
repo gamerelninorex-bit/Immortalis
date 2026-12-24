@@ -134,7 +134,7 @@ describe("existing owners, the Temporal kernel, the relocation gateway and the f
 });
 
 describe("the module composes the existing kernel and owner providers only, and takes no authority or time from the host", () => {
-  it("imports the contracts and the engine only, and from the engine only the Logistics adapter, the existing Temporal coordinator and registry, the five real stage providers, the canonical equality, the existing helper and the campaign type", () => {
+  it("imports the contracts and the engine only, and from the engine only the Logistics adapter, the existing Temporal coordinator and registry, the five real stage providers, Population's own evaluator, the canonical equality, the existing helper and the campaign type", () => {
     expect(specifiersOf(MODULE).sort()).toEqual(["@immortalis/contracts", "@immortalis/engine"]);
     const engineImport = readFileSync(MODULE, "utf8").match(
       /import \{([^}]*)\} from "@immortalis\/engine"/,
@@ -154,6 +154,7 @@ describe("the module composes the existing kernel and owner providers only, and 
       "logisticsDeliveryProvider",
       "logisticsRetirementProvider",
       "logisticsTemporalObject",
+      "populationBarrierEvaluator", // FORCE-2a: Population's own pending-consequence evaluator, as every other advance passes it
       "populationStageProvider", // FORCE-1a, round 3 order on PR #226: a first close due before the delivery is run, not left holding time
       "type CanonicalCampaign",
       "worldEntityTransitionProvider",

@@ -214,7 +214,13 @@ change-formation: YOU, as GM, muster, detach, recombine or disband ONE formation
   "RECOMBINE" with "formation_id"; "DISBAND" with "ledger_id", "formation_id". "ruling" is your own statement that these people assemble.
   People can be mustered only after their ledger's first ordinary close, never twice, and never a player character. The act is shown back
   for ONE typed confirmation; rerunning the same file finishes an interrupted act and never repeats it. A formation identifier is used once.
-formation-status: reads one formation: who is recorded, who is still in the ledger and where, and what is not modelled. It changes nothing.
+  Two more acts: "LOSSES" with "formation_id", "unit_ids", "statement" (what happened) and "ruling" (your own statement that these members of
+  that formation died of it): recorded at the campaign's current time, for good, all of them or none, never a player character or a named
+  actor. And "COUNT" with "ledger_id", "at": { "unit", "value" } and "reason": the later time YOU state for Population to count that ledger
+  again, possible only while a recorded death is uncounted and no count is pending. It is run by whichever advance first reaches it, and
+  must fall after the finish of any gathering in progress. From the ruling on, counted or not, a dead person joins nothing new.
+formation-status: reads one formation: who is recorded, who is still in the ledger and where, who died in it, and what is not modelled. It
+  changes nothing.
 locality-status: reports what a campaign holds of an operator-confirmed locality and says READY only when all three facts are
   committed and the campaign verifies; a partially constructed campaign is INCOMPLETE.
 author-character: for a campaign whose --world and --locus are ALREADY established (this command never creates, defaults or infers
@@ -361,6 +367,8 @@ const exitOf = (
     case "RESERVE_OUTCOME_UNKNOWN":
       return EXIT.UNKNOWN;
     case "FORMATION_CHANGED":
+    case "FORMATION_LOSSES_RECORDED":
+    case "FORMATION_COUNT_REGISTERED":
     case "FORMATION_REPORT":
     case "POPULATION_READY":
       return EXIT.OK;

@@ -1,4 +1,5 @@
 import { withoutForce1aKinds } from "../support/force-1a-scoped-deltas.ts";
+import { withoutForce2aKinds } from "../support/force-2a-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -179,11 +180,13 @@ describe("the module and kind surface", () => {
 
   it("registers exactly the two sealed civic kinds, last, under their own owners", () => {
     expect(
-      withoutForce1aKinds(ALL_FACT_KINDS)
+      withoutForce1aKinds(withoutForce2aKinds(ALL_FACT_KINDS))
         .slice(-2)
         .map((kind) => kind.id),
     ).toEqual([...CIVIC_INITIAL_FACT_KIND_IDS]);
-    const [profile, competence] = withoutForce1aKinds(ALL_FACT_KINDS).slice(-2);
+    const [profile, competence] = withoutForce1aKinds(withoutForce2aKinds(ALL_FACT_KINDS)).slice(
+      -2,
+    );
     expect([profile!.owner, profile!.facet]).toEqual(["named_actor", "actor_profile"]);
     expect([competence!.owner, competence!.facet]).toEqual(["gip", "gip_institution_identity"]);
     for (const kind of [profile!, competence!]) expect(kind.lifecycle, kind.id).toBeDefined();

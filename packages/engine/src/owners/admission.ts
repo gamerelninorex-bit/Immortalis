@@ -13,9 +13,11 @@ import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "./pickup-possession.ts";
 import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "./pickup-occupancy.ts";
 import { militaryGroupCheck } from "../military/admission.ts";
+import { militaryLossCheck } from "../military/loss.ts";
 import {
   claimedPersonViolation,
   populationCommitmentGroupCheck,
+  populationCountCheck,
 } from "../population/commitment.ts";
 import {
   P5_FIXTURE_CAMPAIGN_PREFIX,
@@ -62,9 +64,11 @@ import {
   FACET_PC_INTRINSIC_CLARIFICATION,
   FACET_PC_VOLUNTARY_COMMITMENT,
   FACET_PC_STANDING_INSTRUCTION_LEDGER,
+  FACET_MILITARY_LOSS,
   FACET_POPULATION_COMMITMENT,
   FACET_POPULATION_PC_OCCUPANCY,
   FACET_POPULATION_WORKFORCE_SCOPE,
+  FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY,
   FACET_WORLD_SCENE_CLOSURE,
   pcCollectionRequestId,
   FACET_WORLD_FALLBACK_ENTITY,
@@ -155,7 +159,7 @@ import {
   MS_V3_CLOCK_ORIGIN_HISTORY_POLICY_SEGMENT,
 } from "../initial-setup/rules.ts";
 import { diplomacyGroupCheck } from "../diplomacy/admission.ts";
-import { economyGroupCheck } from "../economy/admission.ts";
+import { deadCarrierCheck, economyGroupCheck } from "../economy/admission.ts";
 import { epistemicGroupCheck } from "../epistemic/admission.ts";
 import { gipGroupCheck } from "../gip/admission.ts";
 import { cultureGroupCheck } from "../culture/admission.ts";
@@ -827,6 +831,8 @@ function currentObservationHistoricalCheck(
  * player character; evidence earned under the reviewed draft's V1 was not judged by that rule.
  */
 const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V2";
+/** FORCE-2a: the same, for the historical verification of losses, of the counts they call for, and of every refusal a recorded death makes. */
+const FORCE_2A_CHECKPOINT_SEGMENT = "+FORCE-2A-LOSS-COUNT-V1";
 
 /**
  * ACT-2 V1 strict-replay judgement, at the ACTUAL incremental prestate of each group (never the final state): the authored-interval
@@ -968,7 +974,10 @@ function buildCanonicalAdmission(
     // IM-02 kernel groups: cross-fact rules over the whole group (a transaction with its state,
     // boundary-index and engaged-object updates).
     if (group.owner === OWNER_TEMPORAL_KERNEL)
-      return temporalGroupCheck(group, state, { policy: custody, live: true });
+      return (
+        forceGroupCheck(group, state) ??
+        temporalGroupCheck(group, state, { policy: custody, live: true })
+      );
     // IM-04 Population groups: conservation and Cohort derivation are re-derived over the whole group.
     if (group.owner === OWNER_POPULATION)
       return group.facet === FACET_POPULATION_PC_OCCUPANCY
@@ -986,7 +995,8 @@ function buildCanonicalAdmission(
         ? sourceDrawdownGroupCheck(group, state, history)
         : productionGroupCheck(group, state);
     // IM-06 Economy groups: the request is re-derived from its demand and realized access from the accepted chain.
-    if (group.owner === OWNER_ECONOMY) return economyGroupCheck(group, state);
+    if (group.owner === OWNER_ECONOMY)
+      return economyGroupCheck(group, state) ?? forceGroupCheck(group, state);
     // IM-05 Logistics groups: a commitment, a dispatch, a delivery result and a retirement are each re-derived.
     if (group.owner === OWNER_LOGISTICS) return logisticsGroupCheck(group, state);
     // IM-07 Named-Actor capability groups: an establishment basis and a capability close are each re-derived.
@@ -1090,6 +1100,7 @@ function buildCanonicalAdmission(
       // ACT-2 A3/D1/A2/B1: the V1 historical verifier (checkpoint identity only; the recorded history identity is unchanged)
       T_ACT2_V1_CHECKPOINT_SEGMENT +
       FORCE_1A_CHECKPOINT_SEGMENT +
+      FORCE_2A_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +
@@ -1539,11 +1550,32 @@ function legacyContractSurface(group: CommitGroup): Rejection | null {
 }
 
 /**
+ * FORCE-2a: the same refusal for the dormant workshop pickup occupancy. It has no writer and is refused to everyone before this is asked;
+ * the rule stands here so that opening it cannot forget that a person claimed or recorded dead is not held for a pickup.
+ */
+export function pickupOfClaimedPersonCheck(
+  group: CommitGroup,
+  state: CampaignState,
+): Rejection | null {
+  const occ = PopulationWorkshopPickupOccupancySchema.safeParse(group.writes[0]?.value).data;
+  return occ?.status === "OPEN" ? claimedPersonViolation(state.facts, occ.pc.pc_id) : null;
+}
+
+/**
  * FORCE-1a: the one route of both owners' rules, and of T8's (a claimed person is never made a player character), for a live group and a
- * replayed one; any other group is untouched.
+ * replayed one; any other group is untouched. FORCE-2a adds to the same route a loss, the count it calls for, and what a recorded death
+ * refuses, so that none of them can be judged live and forgotten on replay.
  */
 function forceGroupCheck(group: CommitGroup, state: CampaignState): Rejection | null {
-  if (group.owner === OWNER_MILITARY) return militaryGroupCheck(group, state);
+  // the dormant pickup occupancy has no writer; were one ever recorded, it holds its person like any other
+  const heldForPickup = (unitId: string) =>
+    state.facts.has(populationWorkshopPickupOccupancyKey(unitId));
+  if (group.owner === OWNER_MILITARY)
+    return group.facet === FACET_MILITARY_LOSS
+      ? militaryLossCheck(group, state, heldForPickup)
+      : militaryGroupCheck(group, state);
+  if (group.owner === OWNER_TEMPORAL_KERNEL) return populationCountCheck(group, state);
+  if (group.owner === OWNER_ECONOMY) return deadCarrierCheck(group, state);
   if (group.owner !== OWNER_POPULATION) {
     for (const w of group.writes) {
       const pcId =
@@ -1557,11 +1589,10 @@ function forceGroupCheck(group: CommitGroup, state: CampaignState): Rejection | 
   }
   if (group.facet === FACET_POPULATION_PC_OCCUPANCY)
     return occupancyOfClaimedPersonCheck(group, state);
+  if (group.facet === FACET_POPULATION_WORKSHOP_PICKUP_OCCUPANCY)
+    return pickupOfClaimedPersonCheck(group, state);
   return group.facet === FACET_POPULATION_COMMITMENT
-    ? populationCommitmentGroupCheck(group, state, (unitId) =>
-        // the dormant pickup occupancy has no writer; were one ever recorded, it holds its person like any other
-        state.facts.has(populationWorkshopPickupOccupancyKey(unitId)),
-      )
+    ? populationCommitmentGroupCheck(group, state, heldForPickup)
     : null;
 }
 
@@ -1672,6 +1703,8 @@ export function identityMismatch(
       return v["transaction_id"] === ids[0] ? null : "transaction_id does not match the key";
     case "military_formation":
       return v["formation_id"] === ids[0] ? null : "formation_id does not match the key";
+    case "military_force_events":
+    case "military_loss_register":
     case "population_commitment":
     case "population_ledger":
     case "population_close":
@@ -2027,6 +2060,7 @@ import {
   gipWorkshopPickupReleaseKey,
   namedActorExistenceBasisKey,
   populationWorkshopPickupOccupancyIdentityViolation,
+  PopulationWorkshopPickupOccupancySchema,
   populationWorkshopPickupOccupancyKey,
   reservedGipWorkshopPickupReleaseKey,
   reservedPopulationWorkshopPickupOccupancyKey,

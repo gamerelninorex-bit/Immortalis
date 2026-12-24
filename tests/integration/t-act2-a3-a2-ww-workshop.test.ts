@@ -30,6 +30,7 @@ import {
   strictOriginal,
 } from "../support/t-act2-a3-a2-fixture.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
+import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 
 const W = FIXTURE_WORLD_ID;
 const EXCLUDED = "ACT2_V1_WORKSHOP_EXCLUDED";
@@ -116,7 +117,9 @@ describe("WW2: a Workshop-parameterized composition refuses the V1 citations liv
     const id = a.checkpointVerifierId!;
     expect(id.indexOf("WORKSHOP")).toBeGreaterThan(-1);
     expect(id.indexOf("WORKSHOP")).toBeLessThan(id.indexOf("+ACT-1A.1-V1@"));
-    expect(id.endsWith(OCCUPANCY + V1 + FORCE_1A_CHECKPOINT_SEGMENT)).toBe(true);
+    expect(
+      id.endsWith(OCCUPANCY + V1 + FORCE_1A_CHECKPOINT_SEGMENT + FORCE_2A_CHECKPOINT_SEGMENT),
+    ).toBe(true);
     expect(a.historyVerificationId!.includes(V1)).toBe(false);
   }, 300000);
 });
