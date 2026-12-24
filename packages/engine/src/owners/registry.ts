@@ -107,6 +107,8 @@ import {
   RefereeDecisionRecordSchema,
   SetupAcquisitionSchema,
   SetupEarnedPlaceSchema,
+  SetupPlaceCorrespondenceSchema,
+  SetupRecognitionRecordSchema,
   CollectionExecutionObservationSchema,
   FACET_ADJUDICATION_PROVENANCE,
   OWNER_CULTURE_ADJUDICATION_KERNEL,
@@ -440,6 +442,9 @@ export const WORLD_FALLBACK_FACT_KIND_IDS = ["world_fallback_entity"] as const;
 export const WORLD_ENTITY_TRANSITION_FACT_KIND_IDS = ["world_entity_transition"] as const;
 export const WORLD_ACTOR_COUPLING_FACT_KIND_IDS = ["world_actor_coupling"] as const;
 export const WORLD_PC_LOCUS_CUSTODY_FACT_KIND_IDS = ["world_pc_locus_custody"] as const;
+export const WORLD_SETUP_CORRESPONDENCE_FACT_KIND_IDS = [
+  "world_setup_place_correspondence",
+] as const;
 /** P5 S0: the DORMANT workshop pickup possession relation (inert shape only; no writer): see `WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KINDS`. */
 export const WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KIND_IDS = [
   "world_workshop_pickup_possession",
@@ -598,6 +603,7 @@ export type FactKindId =
   | (typeof WORLD_ENTITY_TRANSITION_FACT_KIND_IDS)[number]
   | (typeof WORLD_ACTOR_COUPLING_FACT_KIND_IDS)[number]
   | (typeof WORLD_PC_LOCUS_CUSTODY_FACT_KIND_IDS)[number]
+  | (typeof WORLD_SETUP_CORRESPONDENCE_FACT_KIND_IDS)[number]
   | (typeof WORLD_WORKSHOP_PICKUP_POSSESSION_FACT_KIND_IDS)[number]
   | (typeof GIP_WORKSHOP_PICKUP_RELEASE_FACT_KIND_IDS)[number]
   | (typeof POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KIND_IDS)[number]
@@ -3164,6 +3170,34 @@ export const REFEREE_SCENE_RULE: SourceRef = currentLookRule(
   [REFEREE_LINEAGE, GM_FIRST_PLAY_LINEAGE, RUNTIME_TRANSLATION_LINEAGE],
 );
 
+const SETUP_PLACE_RULE_BASE = {
+  artifact: "https://app.notion.com/p/43a20af901e08170be3bcb6e9af3f2c2",
+  native_pin: "2026-12-18T04:11:18.157Z",
+  authority_lineage: [
+    "Sovereign design-level approval of E (Earned Place Record v4) @2026-12-18T05:11:33.421Z (https://app.notion.com/p/43a20af901e081d6b2c6d9cc01fdaf37): design lineage only, not a spec-lock pin",
+    "E-O2 brief v2 @2026-12-24T02:00:08.125Z (https://app.notion.com/p/44020af901e081afadf7e1887a4d4b1b) and construction order #229: construction source only",
+    RUNTIME_TRANSLATION_LINEAGE,
+  ],
+  effective_basis: "ratified-design-brief-not-spec-locked",
+  supersedes: null,
+} as const;
+
+/** E-O2 T1: the positive correspondence of one authored link (E v4 §4 E2.1, E2.2). */
+export const SETUP_CORRESPONDENCE_RULE: SourceRef = {
+  ...SETUP_PLACE_RULE_BASE,
+  clause:
+    "E v4 §4 E2.1/E2.2: world/{world}/pc/{pc}/setup-place-correspondence, immutable positive correspondence only, citing the exact authored link, acquisition statement and independent locus establishment; committed after placement and acquisition and before the game-master ruling; no locus creation or recognition; a failed correspondence never writes a positive link",
+  authority_lineage: [...SETUP_PLACE_RULE_BASE.authority_lineage],
+};
+
+/** E-O2 T8: the one recognition ruling at the setup cut (E v4 §4 E3, E3.1): an alternate rule of \`referee_decision\`. */
+export const SETUP_RECOGNITION_RULE: SourceRef = {
+  ...SETUP_PLACE_RULE_BASE,
+  clause:
+    "E v4 §4 E3.1: an unequivocal accepted authored referent with lawful positive correspondence and no established incompatible condition yields RECOGNIZED, with no preference-based GM veto, random check or arbitrary downgrading; a WITHHELD result is admitted and durable, with exact inputs, GM authority and receipt, and final for that cut",
+  authority_lineage: [...SETUP_PLACE_RULE_BASE.authority_lineage],
+};
+
 /**
  * `referee_adjudication_kernel / referee_provenance`: an INFRASTRUCTURE-ONLY adjudication-provenance owner/facet, distinct from the
  * Culture one. IM-03 routes only the dedicated key space `referee/<64 lowercase hex>/decision` to it; the kind is SEALED, i.e.
@@ -3184,6 +3218,7 @@ export const REFEREE_FACT_KINDS: readonly FactKind[] = [
       RefereeDecisionRecordSchema,
       ScopeDecisionRecordSchema,
       CollectionExecutionObservationSchema,
+      SetupRecognitionRecordSchema,
     ]),
     rule: REFEREE_RULE,
     alternateRules: [
@@ -3218,6 +3253,10 @@ export const REFEREE_FACT_KINDS: readonly FactKind[] = [
       {
         rule: PC_COLLECTION_EXECUTION_OBSERVATION_RULE,
         admits: (value) => CollectionExecutionObservationSchema.safeParse(value).success,
+      },
+      {
+        rule: SETUP_RECOGNITION_RULE,
+        admits: (value) => SetupRecognitionRecordSchema.safeParse(value).success,
       },
     ],
   },
@@ -4576,6 +4615,21 @@ export const EPISTEMIC_SETUP_FACT_KINDS: readonly FactKind[] = (
   rule: EPISTEMIC_SETUP_RULE,
 }));
 
+/** E-O2 T1: one create-only, sealed World-State slot per PC: that the authored statement and an established place correspond. */
+export const WORLD_SETUP_CORRESPONDENCE_FACT_KINDS: readonly FactKind[] = [
+  {
+    id: "world_setup_place_correspondence",
+    owner: OWNER_WORLD_STATE,
+    facet: FACET_WORLD_LOCUS,
+    im: "IM-03",
+    rc: ["RC-02"],
+    lifecycle: "SEALED",
+    keyPattern: new RegExp(`^world/${ID}/pc/${ID}/setup-place-correspondence$`),
+    valueSchema: SetupPlaceCorrespondenceSchema,
+    rule: SETUP_CORRESPONDENCE_RULE,
+  },
+];
+
 export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...withLedgerBindingRule(FACT_KINDS),
   ...TEMPORAL_FACT_KINDS_WITH_GM_WAIT_OPENING,
@@ -4587,6 +4641,7 @@ export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...WORLD_ENTITY_TRANSITION_FACT_KINDS,
   ...WORLD_ACTOR_COUPLING_FACT_KINDS,
   ...WORLD_PC_LOCUS_CUSTODY_FACT_KINDS,
+  ...WORLD_SETUP_CORRESPONDENCE_FACT_KINDS,
   ...WORLD_SCENE_FACT_KINDS,
   ...WORLD_ACTOR_PRESENCE_FACT_KINDS,
   ...WORLD_AUDITORY_PREMISES_FACT_KINDS,

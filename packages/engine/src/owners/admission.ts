@@ -1856,6 +1856,10 @@ export function identityMismatch(
         (v["event"] as { fact_key: string }).fact_key === `access/${ids[0]}/event`
         ? null
         : "event and recipient identity does not match the key";
+    case "world_setup_place_correspondence":
+      return v["world_id"] === ids[0] && v["pc_id"] === ids[1]
+        ? null
+        : "world and PC identity do not match the key";
     case "epistemic_setup_acquisition":
     case "epistemic_setup_earned_place":
       return v["pc_id"] === ids[0] ? null : "PC identity does not match the key";

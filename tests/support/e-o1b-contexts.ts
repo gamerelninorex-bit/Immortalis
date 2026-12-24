@@ -104,6 +104,10 @@ export interface SetupOptions {
   readonly destination?: boolean;
   /** `null` keeps no optional statement */
   readonly statement?: string | null;
+  /** E-O2: the authored additional locality the link names (and, with `destination`, the one established) */
+  readonly locality?: ReturnType<typeof localityDoc>;
+  /** E-O2: what the author link names instead of that locality: its place and the locality identity */
+  readonly link?: { readonly locusId?: string; readonly additionalLocalityId?: string };
 }
 
 const realCreate = CanonicalCampaign.create.bind(CanonicalCampaign);
@@ -256,6 +260,8 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
   );
   const host = startScriptedHost(dirs, endowmentPolicy());
 
+  const doc = options.locality ?? localityDoc();
+  const linked = options.link?.locusId ?? NEW_LOCUS_ID;
   const linkFile = join(tempDir(), "author-link.json");
   writeFileSync(
     linkFile,
@@ -266,11 +272,12 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
       world_id: WORLD_ID,
       pc_id: PC_ID,
       reserved_id: RESERVED_ID,
-      place: { world_id: WORLD_ID, locus_id: NEW_LOCUS_ID },
+      place: { world_id: WORLD_ID, locus_id: linked },
       source: {
         world_id: WORLD_ID,
-        locus_id: NEW_LOCUS_ID,
-        additional_locality_id: additionalLocalityId(LOCALITY_CAMPAIGN, localityDoc()),
+        locus_id: linked,
+        additional_locality_id:
+          options.link?.additionalLocalityId ?? additionalLocalityId(LOCALITY_CAMPAIGN, doc),
       },
     }),
     { mode: 0o600 },
@@ -286,7 +293,7 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
     if (options.destination) {
       const added = await enrol().establishDestination(
         request,
-        writeLocality(localityDoc()),
+        writeLocality(doc),
         scriptedTerminal("confirm"),
       );
       if (added.status !== "ADDITIONAL_LOCALITY_READY")
