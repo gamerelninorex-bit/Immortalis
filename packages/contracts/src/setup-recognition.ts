@@ -14,7 +14,11 @@ import { EntityId } from "./world-foundation.ts";
 // ---- the author link (moved unchanged from the operator so the engine can rebuild it; same bytes, same hash) ----
 
 export const SETUP_AUTHOR_LINK_FORMAT = "immortalis-setup-author-link";
-export const AdditionalLocalityIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
+/** An additional locality's identity is this many hex characters (brief D7). */
+export const ADDITIONAL_LOCALITY_ID_LENGTH = 32;
+export const AdditionalLocalityIdSchema = z
+  .string()
+  .regex(new RegExp(`^[a-f0-9]{${ADDITIONAL_LOCALITY_ID_LENGTH}}$`));
 const PlaceIdentitySchema = z.strictObject({ world_id: EntityId, locus_id: EntityId });
 
 export const SetupAuthorLinkDocumentSchema = z.strictObject({

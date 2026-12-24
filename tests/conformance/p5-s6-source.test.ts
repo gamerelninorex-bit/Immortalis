@@ -105,11 +105,16 @@ import {
   SET_1_STRICT_S3_TEST_PATHS,
 } from "../support/set-1-strict-s3-scoped-deltas.ts";
 import {
-  E_O1B_CATALOGUE,
   E_O1B_MANIFEST,
   E_O1B_SOURCE_PATHS,
   E_O1B_TEST_PATHS,
 } from "../support/e-o1b-scoped-deltas.ts";
+import {
+  E_O2_CATALOGUE,
+  E_O2_MANIFEST,
+  E_O2_SOURCE_PATHS,
+  E_O2_TEST_PATHS,
+} from "../support/e-o2-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const source = () => readFileSync(join(ROOT, P5_S6_MODULE_PATH), "utf8");
@@ -352,6 +357,7 @@ describe("P5 S6 scoped source custody", () => {
           ...S1_C_SOURCE_PATHS,
           ...E_O1A_SOURCE_PATHS,
           ...E_O1B_SOURCE_PATHS,
+          ...E_O2_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -385,6 +391,7 @@ describe("P5 S6 scoped source custody", () => {
           ...S1_C_TEST_PATHS,
           ...E_O1A_TEST_PATHS,
           ...E_O1B_TEST_PATHS,
+          ...E_O2_TEST_PATHS,
           ...CI_1_TEST_PATHS,
         ]),
       ].sort(),
@@ -478,10 +485,11 @@ describe("P5 S6 scoped source custody", () => {
         S1_C_MANIFEST,
         E_O1A_MANIFEST,
         E_O1B_MANIFEST,
+        E_O2_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S6_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1B_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O2_CATALOGUE);
   });
 });
 

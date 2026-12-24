@@ -258,6 +258,14 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     exampleKey: "world-state/pc/p1/locus-custody",
   },
   {
+    id: "world_setup_place_correspondence",
+    owner: "world_state",
+    facet: "world_fallback_physical_entity",
+    lifecycle: "SEALED",
+    group: "WORLD_SETUP_CORRESPONDENCE_FACT_KINDS",
+    exampleKey: "world/w1/pc/p1/setup-place-correspondence",
+  },
+  {
     id: "world_pc_current_viewing",
     owner: "world_state",
     facet: "world_fallback_physical_entity",

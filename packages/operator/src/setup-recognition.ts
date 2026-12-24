@@ -10,26 +10,26 @@ import {
   setupRecognitionAnswerViolation,
   type CommitReceipt,
   type Publication,
-  type Result,
   type SetupAcquisition,
   type SetupEarnedPlace,
   type SetupRecognitionContext,
 } from "@immortalis/contracts";
 import {
   msChain,
+  nodeFs,
   sha256Canonical,
-  type CanonicalCommitCode,
-  type CommitOutcome,
+  type CanonicalCampaign,
   type FsOps,
 } from "@immortalis/engine";
+import { join } from "node:path";
 import { z } from "zod";
 import type { LedgerVersion } from "./ledger.ts";
 import { UNKNOWN_OUTCOME, closeQuietly, openSession } from "./original-pc.ts";
 import {
   publishRefereeDocument,
   readConfig,
+  refereeDir,
   vouchedDecision,
-  withdrawRefusedAnswer,
   type ExchangeParams,
 } from "./referee-exchange.ts";
 import { defaultOperatorDir } from "./session.ts";
@@ -100,6 +100,27 @@ export function setupRecognitionDocument(
   };
 }
 
+type Commit = ReturnType<CanonicalCampaign["recordSetupPlaceRecognition"]>;
+type Committed = Extract<Awaited<Commit>, { ok: true }>["value"];
+
+/**
+ * A question with ONE identity per setup cut has no further attempt. A refused answer is noted and withdrawn, so the bound host can
+ * answer the same question again. Nothing here touches an admitted record.
+ */
+async function withdrawRefusedAnswer(p: ExchangeParams, taskId: string, reason: string) {
+  const fs = p.fs ?? nodeFs;
+  const decisions = join(refereeDir(p), "decisions");
+  try {
+    await fs.writeFileDurable(
+      join(decisions, `${taskId}.refused.json`),
+      `${JSON.stringify({ task_id: taskId, reason }, null, 2)}\n`,
+    );
+    await fs.remove(join(decisions, `${taskId}.json`));
+  } catch {
+    // the next run reads the same answer and refuses it again; nothing is lost
+  }
+}
+
 export async function recordSetupRecognition(
   p: RecordSetupRecognitionParams,
 ): Promise<SetupRecognitionResult> {
@@ -111,9 +132,7 @@ export async function recordSetupRecognition(
   const factOf = (k: string) => campaign.store.getFact(k);
 
   /** A committed step, or the result that ends the run. */
-  const step = async (
-    publication: Promise<Result<CommitOutcome, CanonicalCommitCode>>,
-  ): Promise<CommitOutcome | SetupRecognitionResult> => {
+  const step = async (publication: Commit): Promise<Committed | SetupRecognitionResult> => {
     const committed = await publication;
     if (committed.ok) return committed.value;
     const { code, message } = committed.error;

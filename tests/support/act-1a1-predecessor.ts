@@ -53,6 +53,7 @@ import {
   SET_1_STRICT_S1_PACKAGE_PATHS,
 } from "./set-1-strict-s1-scoped-deltas.ts";
 import { E_O1B_SOURCE_PATHS, beforeEO1bOver } from "./e-o1b-scoped-deltas.ts";
+import { E_O2_SOURCE_PATHS, beforeEO2Over } from "./e-o2-scoped-deltas.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -168,6 +169,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...S1_C_SOURCE_PATHS,
     ...E_O1A_SOURCE_PATHS,
     ...E_O1B_SOURCE_PATHS,
+    ...E_O2_SOURCE_PATHS,
   ]),
 ];
 export const ACT_1A1_PACKAGE_PATHS = ACT_1A1_SOURCE_PATHS.filter(
@@ -205,9 +207,9 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
           : // P5 Package B1: a shared file it edits (and Package A did not) is read as it was before Package B1
             P5_B1_CHANGED_SOURCE_PATHS.includes(path)
             ? beforeP5B1(path)
-            : beforeEO1bOver(beforeEO1aOver(beforeS1BOver(beforeTActA3A2Over(beforeSet1Relay))))(
-                path,
-              )))
+            : beforeEO2Over(
+                beforeEO1bOver(beforeEO1aOver(beforeS1BOver(beforeTActA3A2Over(beforeSet1Relay)))),
+              )(path)))
     : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
 }
 
@@ -235,8 +237,9 @@ export const preDevelopmentKinds = <T extends { readonly id: string }>(kinds: re
   withoutCivicP0Kinds(withoutP5S0Kind(withoutP5S1Kind(withoutP5S2Kind(kinds)))).filter(
     (kind) =>
       kind.id !== "pc_intrinsic_amendment" &&
-      // E-O1b's two setup slots post-date every retained table; their rows are the successor table's own delta, whose full
-      // coverage of today's kinds is judged in tests/conformance/e-o1b-scope.test.ts
+      // E-O1b's two setup slots and E-O2's correspondence post-date every retained table; their rows are the successor tables' own
+      // deltas, judged in tests/conformance/e-o1b-scope.test.ts and tests/conformance/e-o2-scope.test.ts
+      kind.id !== "world_setup_place_correspondence" &&
       kind.id !== "epistemic_setup_acquisition" &&
       kind.id !== "epistemic_setup_earned_place",
   );

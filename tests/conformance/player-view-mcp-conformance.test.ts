@@ -21,11 +21,12 @@ import {
   SET_1_STRICT_S1_NEW_OPERATOR_MODULES,
 } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { beforeEO1bOver } from "../support/e-o1b-scoped-deltas.ts";
+import { beforeEO2Over } from "../support/e-o2-scoped-deltas.ts";
 
 const sha = (file: string) =>
   createHash("sha256")
     .update(
-      beforeEO1bOver(beforeEO1aOver(beforeStrictSetupS1))(file)
+      beforeEO2Over(beforeEO1bOver(beforeEO1aOver(beforeStrictSetupS1)))(file)
         .toString("utf8")
         .replace(/\r\n/g, "\n"),
       "utf8",

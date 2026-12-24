@@ -1,4 +1,5 @@
 import {
+  ADDITIONAL_LOCALITY_ID_LENGTH,
   ACCESS_CLASS_ENGINE_SEALED,
   additionalLocalityGroupId,
   FACET_WORLD_LOCUS,
@@ -36,9 +37,12 @@ import {
   type CommittedGroupLookup,
 } from "./setup-acquisition.ts";
 
-/** The identity the author link names: the first 32 hex characters over exactly the authored locus and source (brief D7). */
+/** The identity the author link names: the leading hex characters over exactly the authored locus and source (brief D7). */
 export const recomputedLocalityId = (campaignId: string, locus: unknown, source: unknown): string =>
-  sha256Canonical({ campaign_id: campaignId, locus, source }).slice(0, 32);
+  sha256Canonical({ campaign_id: campaignId, locus, source }).slice(
+    0,
+    ADDITIONAL_LOCALITY_ID_LENGTH,
+  );
 
 /** The identity of these values if they are exactly what the additional-locality command writes for this locus, else null. */
 function authoredIdentity(

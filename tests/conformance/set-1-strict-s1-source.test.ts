@@ -81,6 +81,11 @@ import {
   E_O1B_CHANGED_SOURCE_PATHS,
   E_O1B_NEW_SOURCE_PATHS,
 } from "../support/e-o1b-scoped-deltas.ts";
+import {
+  E_O2_CATALOGUE,
+  E_O2_CHANGED_SOURCE_PATHS,
+  E_O2_NEW_SOURCE_PATHS,
+} from "../support/e-o2-scoped-deltas.ts";
 
 const directory = "packages/engine/gm-wait-catalogue/manifests";
 /**
@@ -158,6 +163,7 @@ describe("SET-1 strict setup S1 source custody", () => {
           ),
           // and E-O1b's (tests/support/e-o1b-scoped-deltas.ts), policed live against its exact base by e-o1b-scope.test.ts
           ...E_O1B_CHANGED_SOURCE_PATHS,
+          ...E_O2_CHANGED_SOURCE_PATHS,
         ]
           .filter((path) => !alreadyAdded.has(path))
           .map((path) => `M\t${path}`),
@@ -194,6 +200,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...S1_C_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...E_O1A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...E_O1B_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...E_O2_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
       [...new Set(expected)].sort(),
@@ -236,6 +243,7 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(S1_C_CATALOGUE),
         manifestPath(E_O1A_CATALOGUE),
         manifestPath(E_O1B_CATALOGUE),
+        manifestPath(E_O2_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -246,7 +254,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
     // P5 Package B1 carries the current pointer, after P5 Package A, SET-1 strict setup S3 and P5 S6.
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1B_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O2_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });

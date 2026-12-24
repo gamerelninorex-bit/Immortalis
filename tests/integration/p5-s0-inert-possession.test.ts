@@ -84,7 +84,7 @@ import {
   P5_WORLD,
   noncanonicalPossession,
 } from "../support/p5-s0-possession-fixture.ts";
-import { E_O1B_CATALOGUE, E_O1B_CHECKPOINT_SEGMENT } from "../support/e-o1b-scoped-deltas.ts";
+import { E_O2_CATALOGUE, E_O2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
 
 const REFUSAL = "dormant workshop pickup possession surface";
 const FACET = FACET_WORLD_WORKSHOP_PICKUP_POSSESSION;
@@ -546,7 +546,7 @@ describe("S0 checkpoint identity: the verifier segment is additive and the selec
         PICKUP_RELEASE_CHECKPOINT_SEGMENT +
         PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
         T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
-        E_O1B_CHECKPOINT_SEGMENT,
+        E_O2_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.checkpointVerifierId).toBe(
       FIXTURE_ADMISSION.historyVerificationId! +
@@ -556,7 +556,7 @@ describe("S0 checkpoint identity: the verifier segment is additive and the selec
         PICKUP_RELEASE_CHECKPOINT_SEGMENT +
         PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
         T_ACT2_A3_A2_CHECKPOINT_SEGMENT +
-        E_O1B_CHECKPOINT_SEGMENT,
+        E_O2_CHECKPOINT_SEGMENT,
     );
     expect(FIXTURE_ADMISSION.historyVerificationId).not.toContain("P5-S0");
     expect(canonicalAdmission.historyVerificationId).not.toContain("P5-S0");
@@ -608,7 +608,7 @@ describe("S0 catalogue rotation: histories recorded under the previous catalogue
   it("rotated the current catalogue once, to the one S0 names, and keeps every retained manifest (later P5 and SET-1 rotations follow)", () => {
     expect(P5_S0_PREVIOUS_CATALOGUE).not.toBe(P5_S0_CATALOGUE);
     // S0's catalogue is retained and byte-identical; the latest rotation (SET-1 strict setup S2's) is the current one, and S2's and SET-1's are retained
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O1B_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(E_O2_CATALOGUE);
     expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
       `${T_ACT2_A1_CATALOGUE}.json`,
     );
