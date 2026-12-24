@@ -347,7 +347,14 @@ describe("reuse, not fork: IM-02, IM-03, IM-11, IM-12 and IM-17 are the existing
   it("the active-PC capability is read only through the existing PC close-read builder and classified only by the committed Role Registry binding: the Epistemic modules never receive, declare, close or key a PC capability, and the Named-Actor boundary is reused, not relaxed", () => {
     expect(code(`${EPISTEMIC_DIR}/declaration.ts`)).toMatch(/pcCapabilityCloseRead\(/);
     for (const f of EPISTEMIC_SOURCES.filter((f) => !/contracts/.test(f)))
-      expect(code(f), f).not.toMatch(
+      expect(
+        // E-O2: the ruled setup recognition delivers the released Existence Contract as a pinned ref (brief T7). That one
+        // module may name its key, and nothing else in this list
+        /setup-recognition\.ts$/.test(f)
+          ? code(f).replace(/\bpcExistenceContractKey\b/g, "")
+          : code(f),
+        f,
+      ).not.toMatch(
         /pcCapabilityDeclaration|pcCapabilityCloseProvider|PcCapabilityAdapter|receiveCapabilityBasis|pcCapabilityBasisKey|PcCapabilityBasisSchema|PC_OPERATION_|PC_CAPABILITY_RULE|FACET_PC_CAPABILITY_PROFILE|pcExistenceContractKey|ExistenceContractSchema/,
       );
     // classification: the Role Registry binding by identity in the one derive module; the Named-Actor boundary is called, never copied
@@ -404,7 +411,10 @@ describe("IA-04 turnless: no tick, phase, scheduler, clock, RNG, cadence or glob
 describe("scope: nothing outside the bounded slice was implemented", () => {
   it("no comprehension, recognition, inference, credibility, belief, stance, goal, relationship, mandate, KTI, broadcast lowering, cohort membership, message travel, courier, durable-record, memory, monitoring, relay, deception, narrative, projection or host construct exists in the Epistemic modules", () => {
     for (const f of EPISTEMIC_SOURCES) {
+      // E-O2 is the ruled setup recognition: in its own two modules that word, and no other forbidden one, is in scope
+      const scoped = /setup-(recognition|correspondence)\.ts$/;
       const text = identifiers(f)
+        .replace(scoped.test(f) ? /\b\w*recogni\w*\b/gi : /(?!)/g, "")
         // the event-only BROADCAST_EXPOSURE mode (F-014D §4.4) is in scope: only its own identifiers (broadcast, audience
         // reference, reach/channel conditions) are exempt; lowering, receipt, cohort or membership expansion stay forbidden
         .replace(/\b\w*(broadcast|audience|reach)\w*\b/gi, "")
@@ -501,6 +511,11 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "integrity.ts",
       "observation.ts",
       "provider.ts",
+      // E-O1b: the sealed setup acquisition rule
+      "setup-acquisition.ts",
+      // E-O2: the establishment of the authored place, and the recognition record and outcome rules
+      "setup-correspondence.ts",
+      "setup-recognition.ts",
     ]);
     expect(
       readdirSync("packages/engine/src")

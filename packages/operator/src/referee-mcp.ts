@@ -16,6 +16,10 @@ import {
   SceneHostDecisionSchema,
   REFEREE_OP_PHYSICAL,
   RefereeTaskIdSchema,
+  REFEREE_OP_SETUP_RECOGNITION,
+  SetupRecognitionAnswerSchema,
+  setupRecognitionAnswerViolation,
+  type SetupRecognitionContext,
 } from "@immortalis/contracts";
 import {
   deriveI002,
@@ -314,6 +318,18 @@ export async function serveRefereeMcp(o: RefereeMcpOptions): Promise<void> {
         );
       const d = deriveScene(ctx as SceneContext, parsed.data);
       if (!d.ok) return text(`${d.refusal.code}: ${d.refusal.message}`, true);
+    } else if (op === REFEREE_OP_SETUP_RECOGNITION) {
+      const parsed = SetupRecognitionAnswerSchema.safeParse(answer);
+      if (!parsed.success)
+        return text(
+          `the answer does not satisfy the shape: ${parsed.error.issues
+            .slice(0, 3)
+            .map((i) => `${i.path.join(".")}: ${i.message}`)
+            .join("; ")}`,
+          true,
+        );
+      const why = setupRecognitionAnswerViolation(ctx as SetupRecognitionContext, parsed.data);
+      if (why !== null) return text(why, true);
     }
     const written = await submitDecision(p, {
       host_id: o.hostId,

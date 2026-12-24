@@ -1,4 +1,13 @@
 import {
+  E_O1A_CHANGED_SOURCE_PATHS,
+  E_O1A_RETAINED_TEST_PATHS,
+} from "../support/e-o1a-scoped-deltas.ts";
+import { CI_1_RETAINED_TEST_PATHS } from "../support/ci-1-scoped-deltas.ts";
+import {
+  S1_C_CHANGED_SOURCE_PATHS,
+  S1_C_RETAINED_TEST_PATHS,
+} from "../support/s1-c-scoped-deltas.ts";
+import {
   FORCE_1A_CHANGED_SOURCE_PATHS,
   FORCE_1A_RETAINED_TEST_PATHS,
 } from "../support/force-1a-scoped-deltas.ts";
@@ -46,6 +55,15 @@ import {
   T_ACT2_R1_TEST_PATHS,
   T_ACT2_R1_TOOL_PATHS,
 } from "../support/t-act2-r1-scoped-deltas.ts";
+import {
+  E_O1B_CHANGED_SOURCE_PATHS,
+  E_O1B_RETAINED_TEST_PATHS,
+} from "../support/e-o1b-scoped-deltas.ts";
+import {
+  E_O2_CHANGED_SOURCE_PATHS,
+  E_O2_RETAINED_TEST_PATHS,
+} from "../support/e-o2-scoped-deltas.ts";
+import { V2_LANDING_NEW_TEST_PATHS } from "../support/v2-landing-scoped-deltas.ts";
 
 /**
  * T-ACT2-R1 scope guard. The construction is bounded: one derived shared clock-version custody record, its genesis policy and journal
@@ -176,11 +194,21 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...S1_W_RETAINED_TEST_PATHS,
       ...T_ACT2_A3_A2_CHANGED_SOURCE_PATHS,
       ...S1_B_CHANGED_SOURCE_PATHS,
+      ...S1_C_CHANGED_SOURCE_PATHS,
+      ...E_O1A_CHANGED_SOURCE_PATHS,
+      ...E_O1B_CHANGED_SOURCE_PATHS,
+      ...E_O2_CHANGED_SOURCE_PATHS,
       ...FORCE_1A_CHANGED_SOURCE_PATHS,
       ...FORCE_2A_CHANGED_SOURCE_PATHS,
       ...T_ACT2_A3_A2_RETAINED_TEST_PATHS,
       ...S1_B_RETAINED_TEST_PATHS,
+      ...S1_C_RETAINED_TEST_PATHS,
+      ...E_O1A_RETAINED_TEST_PATHS,
+      ...E_O1B_RETAINED_TEST_PATHS,
+      ...E_O2_RETAINED_TEST_PATHS,
+      ...CI_1_RETAINED_TEST_PATHS,
       ...FORCE_1A_RETAINED_TEST_PATHS,
+      ...V2_LANDING_NEW_TEST_PATHS,
       ...FORCE_2A_RETAINED_TEST_PATHS,
     ]);
   const owned = (): string[] => [

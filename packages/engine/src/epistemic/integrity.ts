@@ -9,6 +9,7 @@ import {
   PcCapabilitySchema,
   ResolutionTransactionSchema,
   SealedEngineProvenanceSchema,
+  SetupAcquisitionSchema,
   TEMPORAL_STATE_KEY,
   TemporalObjectSchema,
   TemporalStateSchema,
@@ -19,6 +20,7 @@ import {
   accessProvenanceKey,
   temporalTransactionAuthorityKey,
   temporalTransactionKey,
+  setupAcquisitionKey,
   timeAtOrBefore,
   type BroadcastExposureEvent,
   type OwnerFact,
@@ -40,6 +42,8 @@ import {
   isObservationEarnedFact,
   observationTriggerViolation,
 } from "./declaration.ts";
+import { setupEvidenceViolation } from "./setup-acquisition.ts";
+import { setupSlotIntegrity, storeGroupLookup } from "./setup-recognition.ts";
 import { observationEventViolation } from "./observation.ts";
 import {
   broadcastReferenceViolation,
@@ -102,6 +106,28 @@ export function verifyEpistemicIntegrity(
       ? [{ fact: f, value: o.data }]
       : [];
   });
+  // E-O1b/E-O2: judged BEFORE the early return below, or a campaign that carries only setup facts would skip them. Final state
+  // shows access class, identity, shapes, hashes and pins against addressed commits; it cannot show a setup cut, which strict
+  // replay judges, and it does not re-judge establishment or the current place against facts that may since have moved.
+  const committed = storeGroupLookup(store);
+  for (const f of all) {
+    for (const why of setupSlotIntegrity(f, store.head().campaign_id, byKey, committed))
+      bad(f.key, why);
+    if (kindOf(f) !== "epistemic_setup_acquisition") continue;
+    if (f.secrecy !== ACCESS_CLASS_ENGINE_SEALED)
+      bad(f.key, "a persisted setup acquisition carries the engine-sealed access class");
+    const record = SetupAcquisitionSchema.safeParse(f.value);
+    if (
+      !record.success ||
+      f.key !== setupAcquisitionKey(record.data.pc_id) ||
+      record.data.campaign_id !== store.head().campaign_id
+    ) {
+      bad(f.key, "a setup acquisition is at the key of its character, in its own campaign");
+      continue;
+    }
+    const why = setupEvidenceViolation(record.data, (k) => byKey.get(k), committed);
+    if (why) bad(f.key, why.message);
+  }
   if (events.length + packets.length + provenances.length + objects.length === 0) return out;
 
   const revisionOf = (f: OwnerFact) => store.lookupReceipt(f.provenance.intent_id)?.revision ?? 0;

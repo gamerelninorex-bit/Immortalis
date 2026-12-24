@@ -9,6 +9,12 @@ import {
   FORCE_2A_NEW_SOURCE_PATHS,
 } from "../support/force-2a-scoped-deltas.ts";
 import {
+  E_O1A_CATALOGUE,
+  E_O1A_CHANGED_SOURCE_PATHS,
+  E_O1A_NEW_SOURCE_PATHS,
+} from "../support/e-o1a-scoped-deltas.ts";
+import { S1_C_CATALOGUE, S1_C_NEW_SOURCE_PATHS } from "../support/s1-c-scoped-deltas.ts";
+import {
   S1_B_CATALOGUE,
   S1_B_CHANGED_SOURCE_PATHS,
   S1_B_NEW_SOURCE_PATHS,
@@ -80,6 +86,20 @@ import {
   SET_1_STRICT_S1_REVIEWED_HEAD,
 } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
+import {
+  E_O1B_CATALOGUE,
+  E_O1B_CHANGED_SOURCE_PATHS,
+  E_O1B_NEW_SOURCE_PATHS,
+} from "../support/e-o1b-scoped-deltas.ts";
+import {
+  E_O2_CATALOGUE,
+  E_O2_CHANGED_SOURCE_PATHS,
+  E_O2_NEW_SOURCE_PATHS,
+} from "../support/e-o2-scoped-deltas.ts";
+import {
+  V2_LANDING_CATALOGUE,
+  V2_LANDING_SOURCE_PATHS,
+} from "../support/v2-landing-scoped-deltas.ts";
 
 const directory = "packages/engine/gm-wait-catalogue/manifests";
 /**
@@ -121,7 +141,12 @@ describe("SET-1 strict setup S1 source custody", () => {
       ),
     );
     const untracked = lines(git("ls-files", "--others", "--exclude-standard", "--", ...roots));
-    const alreadyAdded = new Set(SET_1_STRICT_S1_NEW_SOURCE_PATHS);
+    const alreadyAdded = new Set([
+      ...SET_1_STRICT_S1_NEW_SOURCE_PATHS,
+      ...S1_C_NEW_SOURCE_PATHS,
+      // E-O1b added these after S1's base, so E-O2's edits to them are still additions from here
+      ...E_O1B_NEW_SOURCE_PATHS,
+    ]);
     const expected = [
       ...new Set(
         [
@@ -149,6 +174,9 @@ describe("SET-1 strict setup S1 source custody", () => {
           ),
           // and T-ACT2 A3→A2's (tests/support/t-act2-a3-a2-scoped-deltas.ts), policed live against its exact base by t-act2-a3-a2-scope.test.ts
           ...T_ACT2_A3_A2_CHANGED_SOURCE_PATHS,
+          ...E_O1A_CHANGED_SOURCE_PATHS.filter(
+            (path) => !SET_1_STRICT_S2_NEW_SOURCE_PATHS.includes(path),
+          ),
           // and FORCE-1a's (tests/support/force-1a-scoped-deltas.ts), policed live against its exact base by force-1a-scope.test.ts; a path a P5
           // slice added after S1's base is an addition there and is listed below
           ...FORCE_1A_CHANGED_SOURCE_PATHS.filter((path) => !P5_S3_NEW_SOURCE_PATHS.includes(path)),
@@ -160,6 +188,9 @@ describe("SET-1 strict setup S1 source custody", () => {
           ...S1_B_CHANGED_SOURCE_PATHS.filter(
             (path) => !SET_1_STRICT_S2_NEW_SOURCE_PATHS.includes(path),
           ),
+          // and E-O1b's (tests/support/e-o1b-scoped-deltas.ts), policed live against its exact base by e-o1b-scope.test.ts
+          ...E_O1B_CHANGED_SOURCE_PATHS,
+          ...E_O2_CHANGED_SOURCE_PATHS,
         ]
           .filter((path) => !alreadyAdded.has(path))
           .map((path) => `M\t${path}`),
@@ -193,7 +224,12 @@ describe("SET-1 strict setup S1 source custody", () => {
       // and T-ACT2 A3→A2's: its new modules and its one generated manifest
       ...T_ACT2_A3_A2_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...S1_B_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...S1_C_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...E_O1A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...E_O1B_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...E_O2_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...FORCE_1A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...V2_LANDING_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...FORCE_2A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
@@ -234,7 +270,12 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(S1_W_CATALOGUE),
         manifestPath(T_ACT2_A3_A2_CATALOGUE),
         manifestPath(S1_B_CATALOGUE),
+        manifestPath(S1_C_CATALOGUE),
+        manifestPath(E_O1A_CATALOGUE),
+        manifestPath(E_O1B_CATALOGUE),
+        manifestPath(E_O2_CATALOGUE),
         manifestPath(FORCE_1A_CATALOGUE),
+        manifestPath(V2_LANDING_CATALOGUE),
         manifestPath(FORCE_2A_CATALOGUE),
       ].sort(),
     );

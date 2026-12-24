@@ -74,6 +74,8 @@ export * from "./presentation.ts";
 export * from "./projection.ts";
 export * from "./referee.ts";
 export * from "./scene.ts";
+export * from "./setup-acquisition.ts";
+export * from "./setup-recognition.ts";
 export * from "./production.ts";
 export * from "./source-drawdown.ts";
 export * from "./protocol-advance.ts";

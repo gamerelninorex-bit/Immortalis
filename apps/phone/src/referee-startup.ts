@@ -17,6 +17,7 @@ import {
   REFEREE_OP_OBSERVATION,
   REFEREE_OP_PHYSICAL,
   REFEREE_OP_SCENE,
+  REFEREE_OP_SETUP_RECOGNITION,
 } from "@immortalis/contracts";
 import {
   bindHost,
@@ -43,6 +44,8 @@ const DEFAULT_BINDINGS: Readonly<Record<string, readonly ExchangeOperation[]>> =
   // H1: the delegated selection of the one missing handling duration (I-002 section 9). Another SEPARATE least-privilege host, for the same
   // reason: gm-collection keeps its two operations, so a registered deployment keeps starting; listing gm-delegate opts in.
   "gm-delegate": DELEGATION_REFEREE_OPERATIONS,
+  // E-O2: the game master's one setup place recognition. SEPARATE and opt-in: a deployment that does not list it starts unchanged.
+  "gm-setup-place": [REFEREE_OP_SETUP_RECOGNITION],
 };
 const OPERATIONS = [
   ...Object.values(DEFAULT_BINDINGS).flat(),

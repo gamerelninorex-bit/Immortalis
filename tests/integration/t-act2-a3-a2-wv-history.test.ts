@@ -46,6 +46,7 @@ import {
   strictOriginal,
   type StrictOriginal,
 } from "../support/t-act2-a3-a2-fixture.ts";
+import { E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 
@@ -53,10 +54,10 @@ const W = FIXTURE_WORLD_ID;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const V1 = "+T-ACT2-A3-D1-A2-B1-HISTORY-V1";
 const OCCUPANCY = "+P5-S2-INERT-OCCUPANCY-V1";
-/** The checkpoint identity as this slice left it: the later FORCE-1a and FORCE-2a slices each append exactly one segment of their own, and change nothing else in it. */
+/** The checkpoint identity as this slice left it: FORCE-1a, the V2 landing and FORCE-2a each append exactly one segment of their own, in that order, and change nothing else in it. */
 const beforeForce = (a: { readonly checkpointVerifierId?: string }): string => {
   const parts = a.checkpointVerifierId!.split(
-    FORCE_1A_CHECKPOINT_SEGMENT + FORCE_2A_CHECKPOINT_SEGMENT,
+    FORCE_1A_CHECKPOINT_SEGMENT + E_OWNER_V2_CHECKPOINT_SEGMENT + FORCE_2A_CHECKPOINT_SEGMENT,
   );
   expect(parts).toHaveLength(2);
   return parts.join("");
@@ -92,7 +93,11 @@ describe("WV1: the identities — recorded history byte-identical, the V1 segmen
     // the segment is the checkpoint identity's, after the P5 S2 occupancy segment and before every P5/civic/relay suffix
     expect(
       fixture.checkpointVerifierId!.endsWith(
-        OCCUPANCY + V1 + FORCE_1A_CHECKPOINT_SEGMENT + FORCE_2A_CHECKPOINT_SEGMENT,
+        OCCUPANCY +
+          V1 +
+          FORCE_1A_CHECKPOINT_SEGMENT +
+          E_OWNER_V2_CHECKPOINT_SEGMENT +
+          FORCE_2A_CHECKPOINT_SEGMENT,
       ),
     ).toBe(true);
     expect(fixture.historyVerificationId!.includes(V1)).toBe(false);

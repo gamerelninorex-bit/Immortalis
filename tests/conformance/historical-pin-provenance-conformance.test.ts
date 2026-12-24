@@ -1,3 +1,5 @@
+import { E_O1A_CATALOGUE, E_O1A_SOURCE_PATHS } from "../support/e-o1a-scoped-deltas.ts";
+import { S1_C_CATALOGUE, S1_C_SOURCE_PATHS } from "../support/s1-c-scoped-deltas.ts";
 import {
   FORCE_1A_CATALOGUE,
   FORCE_1A_DOCUMENT_PATHS,
@@ -193,6 +195,12 @@ import {
   SOC_1A_PRODUCTION_PATHS,
   SOC_1A_WORKSHOP_GENERATION,
 } from "../support/soc-1a-scoped-delta.ts";
+import { E_O1B_CATALOGUE, E_O1B_SOURCE_PATHS } from "../support/e-o1b-scoped-deltas.ts";
+import { E_O2_CATALOGUE, E_O2_SOURCE_PATHS } from "../support/e-o2-scoped-deltas.ts";
+import {
+  V2_LANDING_CATALOGUE,
+  V2_LANDING_SOURCE_PATHS,
+} from "../support/v2-landing-scoped-deltas.ts";
 
 /** A path-to-hash pin, in either shape the older suites use: `"path": "hash"` or `"path": { base: "hash", head: "hash" }`. */
 const PIN =
@@ -761,8 +769,13 @@ describe("ACT-1A.1 source custody", () => {
         S1_W_SOURCE_PATHS,
         T_ACT2_A3_A2_SOURCE_PATHS,
         S1_B_SOURCE_PATHS,
+        S1_C_SOURCE_PATHS,
+        E_O1A_SOURCE_PATHS,
+        E_O1B_SOURCE_PATHS,
+        E_O2_SOURCE_PATHS,
         T_ACT2_R1_DOCUMENT_PATHS,
         FORCE_1A_SOURCE_PATHS,
+        V2_LANDING_SOURCE_PATHS,
         FORCE_2A_SOURCE_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
         FORCE_2A_DOCUMENT_PATHS,
@@ -799,8 +812,13 @@ describe("ACT-1A.1 source custody", () => {
         S1_W_SOURCE_PATHS,
         T_ACT2_A3_A2_SOURCE_PATHS,
         S1_B_SOURCE_PATHS,
+        S1_C_SOURCE_PATHS,
+        E_O1A_SOURCE_PATHS,
+        E_O1B_SOURCE_PATHS,
+        E_O2_SOURCE_PATHS,
         T_ACT2_R1_DOCUMENT_PATHS,
         FORCE_1A_SOURCE_PATHS,
+        V2_LANDING_SOURCE_PATHS,
         FORCE_2A_SOURCE_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
         FORCE_2A_DOCUMENT_PATHS,
@@ -955,7 +973,12 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       S1_W_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       T_ACT2_A3_A2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       S1_B_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      S1_C_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      E_O1A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      E_O1B_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      E_O2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_1A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      V2_LANDING_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_2A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
@@ -1029,7 +1052,12 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       S1_W_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       T_ACT2_A3_A2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       S1_B_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      S1_C_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      E_O1A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      E_O1B_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      E_O2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_1A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      V2_LANDING_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_2A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
@@ -1098,7 +1126,12 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       S1_W_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       T_ACT2_A3_A2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       S1_B_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      S1_C_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      E_O1A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      E_O1B_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      E_O2_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_1A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      V2_LANDING_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_2A_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
@@ -1137,7 +1170,12 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       S1_W_CATALOGUE,
       T_ACT2_A3_A2_CATALOGUE,
       S1_B_CATALOGUE,
+      S1_C_CATALOGUE,
+      E_O1A_CATALOGUE,
+      E_O1B_CATALOGUE,
+      E_O2_CATALOGUE,
       FORCE_1A_CATALOGUE,
+      V2_LANDING_CATALOGUE,
       FORCE_2A_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)

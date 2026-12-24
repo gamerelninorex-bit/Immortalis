@@ -3,8 +3,11 @@ import {
   OWNER_REFEREE_KERNEL,
   PLAYER_CHARACTER_BINDING_KEY,
   PlayerCharacterBindingSchema,
+  ACCESS_CLASS_ENGINE_SEALED,
   REFEREE_AUTHORITY,
   REFEREE_OP_INITIAL_DELEGATION,
+  REFEREE_OP_SETUP_RECOGNITION,
+  SetupRecognitionRecordSchema,
   REFEREE_OP_OBSERVATION,
   REFEREE_OP_PHYSICAL,
   REFEREE_OP_SCENE,
@@ -26,12 +29,14 @@ import {
   REFEREE_OBSERVATION_RULE,
   REFEREE_PHYSICAL_RULE,
   REFEREE_SCENE_RULE,
+  SETUP_RECOGNITION_RULE,
   resolveKey,
 } from "../owners/registry.ts";
 import type { CampaignStore } from "../persistence/store.ts";
 import type { IntegrityViolation } from "../world/integrity.ts";
 import { recordContextViolation } from "./derive.ts";
 import { refereeQualificationViolation } from "./admission.ts";
+import { recognitionEvidenceViolation, storeGroupLookup } from "../epistemic/setup-recognition.ts";
 
 /**
  * Re-verifies, from committed state and the journal alone, that a loaded campaign's referee decisions tell one story (like the
@@ -71,6 +76,12 @@ export function verifyRefereeIntegrity(store: CampaignStore): readonly Integrity
           f.key,
           "the observation lacks exact receipt and historically verified original admission",
         );
+      continue;
+    }
+    // E-O2 T10: the setup recognition record is its own strict branch; it reads more than its two cited refs, so the
+    // reads-equal-refs check below is not its rule
+    if ((f.value as { operation?: unknown } | null)?.operation === REFEREE_OP_SETUP_RECOGNITION) {
+      verifySetupRecognition(f, store, byKey, bad);
       continue;
     }
     const parsed = RefereeDecisionRecordSchema.safeParse(f.value);
@@ -187,4 +198,41 @@ function verifyScopeDecision(
     !canonicalEqual(group.rule, INITIAL_SETUP_SCOPE_RULE)
   )
     bad(f.key, "the record carries INITIAL_SETUP_SCOPE_V9_RULE exclusively");
+}
+
+/** The setup recognition record: identities, shape, digest and pins against addressed commits; no re-judging of current facts. */
+function verifySetupRecognition(
+  f: OwnerFact,
+  store: CampaignStore,
+  byKey: ReadonlyMap<string, OwnerFact>,
+  bad: (key: string, message: string) => void,
+): void {
+  const parsed = SetupRecognitionRecordSchema.safeParse(f.value);
+  if (!parsed.success) return bad(f.key, "a setup recognition satisfies its record contract");
+  const r = parsed.data;
+  if (f.key !== refereeDecisionKey(r.task_id))
+    return bad(f.key, "a record is at the key its task identity derives");
+  if (f.owner !== OWNER_REFEREE_KERNEL) bad(f.key, "a record carries the referee owner");
+  if (f.secrecy !== ACCESS_CLASS_ENGINE_SEALED)
+    bad(f.key, "a persisted setup recognition carries the engine-sealed access class");
+  if (r.campaign_id !== store.head().campaign_id)
+    bad(f.key, "a setup recognition records this campaign only");
+  if (!canonicalEqual(r.authority, REFEREE_AUTHORITY))
+    bad(f.key, "a record carries role.gm + permission.rule.adjudicate");
+  const group = store.committedGroup(f.provenance.intent_id);
+  if (!group || group.writes.length !== 1 || group.writes[0]!.key !== f.key)
+    return bad(f.key, "the committing group is in the journal and writes only this record");
+  if (
+    group.group_id !== refereeDecisionGroupId(r.task_id) ||
+    group.intent_id !== refereeDecisionIntentId(r.task_id) ||
+    group.cause !== refereeDecisionCause(r.task_id)
+  )
+    bad(f.key, "the record was committed under the deterministic identities of its task");
+  if (
+    !canonicalEqual(group.rule, SETUP_RECOGNITION_RULE) ||
+    !canonicalEqual(f.provenance.rule, group.rule)
+  )
+    bad(f.key, "the record carries the governing citation of its own operation");
+  const why = recognitionEvidenceViolation(r, (k) => byKey.get(k), storeGroupLookup(store));
+  if (why) bad(f.key, why.message);
 }

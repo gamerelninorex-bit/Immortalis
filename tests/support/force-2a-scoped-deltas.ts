@@ -1,15 +1,18 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-/** FORCE-2a (issue #230): the exact paths this slice owns, over the head of main its build order names (FORCE-1a's own merge). */
-export const FORCE_2A_BASE = "9551b7d32e9ede0716542cc84852b2aec316ce0c";
+/**
+ * FORCE-2a (issue #230): the exact paths this slice owns, over the main it was last merged with (the V2 landing's own merge, PR #233).
+ * It was first built over FORCE-1a's merge; nothing of the landing is this slice's.
+ */
+export const FORCE_2A_BASE = "1f033f92426bf1d59810c6699331f8875e3b8a46";
 export const FORCE_2A_KIND_IDS = ["military_force_events", "military_loss_register"] as const;
 /** Appended last to the checkpoint-cache identity only; written out here, never read back from production. */
 export const FORCE_2A_CHECKPOINT_SEGMENT = "+FORCE-2A-LOSS-COUNT-V1";
 export const FORCE_2A_PREVIOUS_CATALOGUE =
-  "7ba1316aa5e8c7b01dd4fffb29af16501e8bb671eabe303066ff3e181651b20e";
+  "bcafece8a6faaece7722ba7544cf2558fcbd299482343e7b00aa679c6abf8203";
 export const FORCE_2A_CATALOGUE =
-  "7bf49bd72fa697973b97b947c1f6d2f3d7c6cb7fe7de047fc5dad9d8199d5611";
+  "60c4bc9b11a8a634d92eb9551bcb8bb34a67e82b9778875979044214d16ab3d3";
 export const FORCE_2A_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${FORCE_2A_CATALOGUE}.json`;
 export const FORCE_2A_DOCUMENT_PATHS: readonly string[] = [
   "docs/initial-population-admission-foundation.md",
@@ -58,6 +61,8 @@ export const FORCE_2A_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/b1-s1-scope-conformance.test.ts",
   "tests/conformance/b1-s2s3-scope-conformance.test.ts",
   "tests/conformance/civic-p0-scope.test.ts",
+  "tests/conformance/e-o1b-scope.test.ts",
+  "tests/conformance/e-o2-scope.test.ts",
   "tests/conformance/economy-conformance.test.ts",
   "tests/conformance/entity-transition-conformance.test.ts",
   "tests/conformance/existing-actor-compilation-conformance.test.ts",
@@ -87,6 +92,7 @@ export const FORCE_2A_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-a1-scope.test.ts",
   "tests/conformance/t-act2-a3-a2-scope.test.ts",
   "tests/conformance/t-act2-r1-scope.test.ts",
+  "tests/conformance/v2-landing-scope.test.ts",
   "tests/integration/f014b-checkpoint-identity.test.ts",
   "tests/integration/f014b-combined-history.test.ts",
   "tests/integration/formation-cost.test.ts",
@@ -96,6 +102,7 @@ export const FORCE_2A_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/integration/p5-s2-inert-occupancy.test.ts",
   "tests/integration/t-act2-a3-a2-wv-history.test.ts",
   "tests/integration/t-act2-a3-a2-ww-workshop.test.ts",
+  "tests/integration/v2-landing.test.ts",
   "tests/security/p5-s1-static-boundary.test.ts",
   "tests/security/p5-s2-static-boundary.test.ts",
   "tests/support/act-1a1-predecessor.ts",

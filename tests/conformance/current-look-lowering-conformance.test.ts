@@ -43,6 +43,7 @@ import {
   WORLD_PC_CURRENT_VIEWING_RULE,
   factKind,
 } from "@immortalis/engine";
+import { SETUP_RECOGNITION_RULE } from "../../packages/engine/src/owners/registry.ts";
 import {
   REQUIRED_DESIGN_LINEAGE,
   REQUIRED_EXECUTABLE_LOWERINGS,
@@ -734,6 +735,8 @@ describe("the registry: the two citations are the lowering page itself, built by
       // Initial Locality Bootstrap v0.9: the world-subject scope classification is a fourth, exclusive value class
       INITIAL_SETUP_SCOPE_RULE,
       PC_COLLECTION_EXECUTION_OBSERVATION_RULE,
+      // E-O2: the one setup recognition ruling, appended as a further exclusive value class
+      SETUP_RECOGNITION_RULE,
     ]);
   });
 

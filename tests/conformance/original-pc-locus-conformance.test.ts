@@ -168,7 +168,8 @@ describe("one fact kind, no new owner, no new facet: the second basis is an excl
     // the physical-placement citation, (BLUE v5.2) the direct-perception citation and (GM-led first play) the scene-resolution citation,
     // each exclusive to its own value class
     // + the v0.9 world-subject scope classification (Initial Locality Bootstrap): a fourth exclusive value class
-    expect(referee.alternateRules).toHaveLength(5);
+    // + the collection execution observation, and E-O2's setup recognition ruling
+    expect(referee.alternateRules).toHaveLength(6);
     expect(referee.alternateRules![0]!.rule).toEqual(REFEREE_PHYSICAL_RULE);
     expect(referee.alternateRules![1]!.admits({ operation: "IR_PHYSICAL_PLACEMENT" })).toBe(false);
     expect(referee.alternateRules![2]!.admits({ operation: "IR_PHYSICAL_PLACEMENT" })).toBe(false);

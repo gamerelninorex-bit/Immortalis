@@ -1,6 +1,8 @@
 import type { LedgerVersion } from "./ledger.ts";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import {
+  ACCESS_CLASS_ENGINE_SEALED,
+  ENDOWMENT_ITEM_ID,
   EntityId,
   ExistenceContractSchema,
   I002_ADMITTED_CLASS,
@@ -23,14 +25,22 @@ import {
   canonicalEqual,
   refereeCandidateItems,
   refereeQualificationViolation,
+  type CandidateItem,
   type FsOps,
 } from "@immortalis/engine";
 import { OPERATOR_PUBLICATION_BASIS, OPERATOR_PUBLICATION_SECRECY } from "./commands.ts";
 import { consumeConfirmation, requestOperatorDecision, subjectOf } from "./confirmation.ts";
 import { OOC_BANNER } from "./ooc.ts";
-import { newKeepSecret, readKeep, writeKeep, type KeepRecord } from "./original-pc-keep.ts";
+import {
+  endowmentSeal,
+  newKeepSecret,
+  readKeep,
+  writeKeep,
+  type KeepRecord,
+} from "./original-pc-keep.ts";
 import { askI002, askIr, refereeConfigured, type RefereeRuntime } from "./referee-session.ts";
 import { LocalOperatorSession, defaultOperatorDir } from "./session.ts";
+import type { SetupAuthorLinkPins } from "./setup-author-link.ts";
 import { strictSetupRefuses } from "./strict-setup-selection.ts";
 import type { OperatorTerminal } from "./terminal.ts";
 
@@ -74,6 +84,7 @@ export interface CharacterDraft {
   readonly exceptions: readonly string[];
   readonly open: readonly string[];
   readonly possessions: readonly string[];
+  readonly endowment?: string;
 }
 
 export const EMPTY_DRAFT: CharacterDraft = {
@@ -229,6 +240,9 @@ export const DELEGATION_NONE_TEXT =
 export const WORLD_CLAIMS_NONE_TEXT =
   "Nothing about the wider world (places, offices, followers, institutions, other people) is part of this character. Only what the AI referee host classified as your own was accepted; anything it did not is left out and listed.";
 
+const ENDOWMENT_WORLD_CLAIMS_TEXT =
+  "Nothing about the wider world (places, offices, followers, institutions, other people) is part of this character as established fact. The statement above about what your character remembers or believes is a belief only. Only what the AI referee host classified as your own was accepted; anything it did not is left out and listed.";
+
 const LABELS: Readonly<Record<string, string>> = {
   identity: "who or what you are",
   embodiment: "your form",
@@ -285,6 +299,32 @@ export function mirrorItems(c: ContractBody): readonly MirrorItem[] {
     fixed("world-claims-none", "About the world", WORLD_CLAIMS_NONE_TEXT),
     fixed("delegation-none", "How this character came to be", DELEGATION_NONE_TEXT),
   ];
+}
+
+function endowmentCandidate(
+  contract: ExistenceContract,
+  text: string | undefined,
+): readonly CandidateItem[] {
+  const items = refereeCandidateItems(contract);
+  return text === undefined
+    ? items
+    : [...items, { item_id: ENDOWMENT_ITEM_ID, slot: "endowment", text }];
+}
+
+function endowmentMirror(items: readonly MirrorItem[], text: string): readonly MirrorItem[] {
+  return items.flatMap((item) =>
+    item.text === WORLD_CLAIMS_NONE_TEXT && item.section === "About the world"
+      ? [
+          {
+            id: ENDOWMENT_ITEM_ID,
+            section: "How this character came to be",
+            label: "what your character remembers or believes (a belief, not established fact)",
+            text,
+          },
+          { ...item, text: ENDOWMENT_WORLD_CLAIMS_TEXT },
+        ]
+      : [item],
+  );
 }
 
 const authored = (statement: string) => ({ statement, provenance: "PLAYER-AUTHORED" as const });
@@ -390,12 +430,20 @@ export const bindingIdOf = (
     statement,
   });
 
-export const publicationOf = (stage: "release" | "bind" | "locus", id: string): Publication => ({
+/** E-O1b: one acquisition per character. The identity holds no content, so other content under it conflicts. */
+export const acquisitionIdOf = (secret: string, campaignId: string, pcId: string): string =>
+  keyed(secret, { stage: "acquisition", campaign_id: campaignId, pc_id: pcId });
+
+export const publicationOf = (
+  stage: "release" | "bind" | "locus" | "acquisition",
+  id: string,
+): Publication => ({
   group_id: `operator-pc:${id}:${stage}`,
   intent_id: `operator-pc-intent:${id}:${stage}`,
   cause: `operator-pc-cause:${id}`,
   basis: OPERATOR_PUBLICATION_BASIS,
-  secrecy: OPERATOR_PUBLICATION_SECRECY,
+  // the acquisition is an engine-side record: it never carries the console operator's class
+  secrecy: stage === "acquisition" ? ACCESS_CLASS_ENGINE_SEALED : OPERATOR_PUBLICATION_SECRECY,
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -614,6 +662,12 @@ export function releaseEvidenceProblems(
     return [
       "the cited classification is not the answer the host gave to the question the player saw before keeping",
     ];
+  const item = record.data.input.candidate?.find((i) => i.slot === "endowment");
+  if (!item && keep.endowment) return ["the release evidence omits the kept endowment"];
+  if (item && !keep.endowment)
+    return ["the release evidence includes an endowment absent from the keep"];
+  if (item && (item.item_id !== ENDOWMENT_ITEM_ID || item.text !== keep.endowment?.text))
+    return ["the release evidence does not match the kept endowment text"];
   return [];
 }
 
@@ -764,8 +818,9 @@ export interface AuthorCharacterParams {
   readonly refereePollMs?: number;
   /** a chat front end's staged run (see `ChatAuthoring`); absent for the console */
   readonly chat?: ChatAuthoring;
-  /** Trusted operator custody for staged placement after verified B2. */
+  /** Trusted operator custody for staged KEEP and placement after verified B2. */
   readonly strictSetupMacKey?: Buffer;
+  readonly endowmentPins?: SetupAuthorLinkPins;
 }
 
 export const BUILD_ID = "immortalis-operator";
@@ -942,14 +997,21 @@ export function findingsLines(
   host: { host_id: string; claimed_model: string | null },
 ): string[] {
   const byId = new Map(items.map((i) => [i.item_id, i]));
+  const endowment = items.some((i) => i.slot === "endowment");
   const lines = [
-    `+--- AI REFEREE FINDINGS (host ${host.host_id}${host.claimed_model ? `, self-reported model ${quoted(host.claimed_model)}` : ""}; verdict ${verdict}) ---`,
+    endowment
+      ? `+--- AI REFEREE FINDINGS (verdict ${verdict}) ---`
+      : `+--- AI REFEREE FINDINGS (host ${host.host_id}${host.claimed_model ? `, self-reported model ${quoted(host.claimed_model)}` : ""}; verdict ${verdict}) ---`,
   ];
   for (const d of decision.items) {
     const item = byId.get(d.item_id);
     const text = item ? quoted(item.text) : d.item_id;
     if (d.class === I002_ADMITTED_CLASS[d.slot]) {
-      lines.push(`|   [accepted as yours: ${d.class}] ${text}`);
+      lines.push(
+        d.slot === "endowment"
+          ? "|   [accepted as yours: ORIGIN_MEMORY] The character's memory or belief was accepted."
+          : `|   [accepted as yours: ${d.class}] ${text}`,
+      );
       continue;
     }
     lines.push(`|   [NOT accepted: ${d.class}] ${text}`);
@@ -1000,7 +1062,7 @@ async function review(
       terminal.say('Type "change" to continue revising. Anything else leaves without a character.');
       line = await terminal.ask(">");
     } else {
-      const candidate = refereeCandidateItems(contract);
+      const candidate = endowmentCandidate(contract, draft.endowment);
       terminal.say("Asking the AI referee host to read what you wrote ...");
       const asked = await askI002(adapter, rt, {
         campaign_id: campaignId,
@@ -1008,6 +1070,11 @@ async function review(
         items: candidate,
       });
       if (asked.kind !== "ANSWERED") return { kind: "REFEREE", result: refereeResult(asked) };
+      if (draft.endowment !== undefined && asked.verdict !== "CLOSED")
+        return {
+          kind: "LEFT",
+          why: "the AI referee host did not accept the whole endowment offer",
+        };
       const findings = findingsLines(candidate, asked.decision, asked.verdict, asked.host);
       if (asked.verdict !== "CLOSED") {
         for (const l of [
@@ -1036,7 +1103,12 @@ async function review(
           "keep-character",
           subject,
           [
-            ...mirrorPanel(pcId, items, `display ${revision}`, []),
+            ...mirrorPanel(
+              pcId,
+              draft.endowment === undefined ? items : endowmentMirror(items, draft.endowment),
+              `display ${revision}`,
+              [],
+            ),
             ...findings,
             "This is how IMMORTALIS understands your character.",
             env.chat
@@ -1046,7 +1118,7 @@ async function review(
           env.chat
             ? "Anything else declines; to change something, tell your assistant what to change."
             : 'To revise instead, type "change". Anything else leaves without a character.',
-          asked.decision,
+          draft.endowment === undefined ? asked.decision : undefined,
         );
         if (decision.kind === "END_OF_INPUT") return { kind: "LEFT" };
         if (decision.kind === "CONFIRMED") {
@@ -1180,6 +1252,43 @@ export function runtimeOf(p: AuthorCharacterParams, session: LocalOperatorSessio
   };
 }
 
+function endowmentConflict(
+  p: AuthorCharacterParams,
+  keep: KeepRecord,
+  releasing: boolean,
+): CharacterResult | undefined {
+  const draft = p.chat?.draft;
+  const held = keep.endowment;
+  const offered = draft?.endowment;
+  const conflict = (message: string) => result("CHARACTER_CONFLICT", [message]);
+  if (draft && offered !== held?.text) {
+    if (offered === undefined) return conflict("the offer omits the kept endowment");
+    if (!held) return conflict("the offer adds an endowment to a character kept without one");
+    return conflict("the offered words differ from the kept endowment");
+  }
+  if (!held || (!draft && !releasing)) return;
+  const key = p.strictSetupMacKey;
+  if (!key || key.length < 32)
+    return result("CHARACTER_REFUSED", [
+      "finishing or offering a kept endowment requires the strict setup route",
+    ]);
+  if (
+    !timingSafeEqual(
+      Buffer.from(held.seal, "hex"),
+      Buffer.from(endowmentSeal(key, keep, held), "hex"),
+    )
+  )
+    return result("CHARACTER_REFUSED", ["the kept endowment seal does not verify"]);
+  if (!draft) return;
+  const pins = p.endowmentPins;
+  if (pins?.reserved_id !== held.reserved_id)
+    return conflict("the endowment reservation differs from the keep");
+  if (pins.link_hash !== held.link_hash)
+    return conflict("the endowment link hash differs from the keep");
+  if (pins.subject_hash !== held.subject_hash)
+    return conflict("the endowment receipt subject differs from the keep");
+}
+
 async function run(
   p: AuthorCharacterParams,
   session: LocalOperatorSession,
@@ -1241,6 +1350,8 @@ async function run(
         ? boundReport(campaign, pcId, campaignId)
         : result("BINDING_CONFLICT", why);
     }
+    const endowment = endowmentConflict(p, keep, false);
+    if (endowment) return endowment;
     // a draft offered after the keep must be the very character that was kept: a kept character is never replaced
     if (
       chat?.draft !== undefined &&
@@ -1271,6 +1382,8 @@ async function run(
 
   let retained: KeepRecord;
   if (keep !== null) {
+    const endowment = endowmentConflict(p, keep, true);
+    if (endowment) return endowment;
     if (
       chat?.draft !== undefined &&
       !canonicalEqual(compileContract(pcId, chat.draft), keep.contract)
@@ -1286,6 +1399,20 @@ async function run(
       terminal.say(l);
     retained = keep;
   } else {
+    const text = chat?.draft?.endowment;
+    const custodyKey = text === undefined ? undefined : p.strictSetupMacKey;
+    const pins = text === undefined ? undefined : p.endowmentPins;
+    if (text !== undefined) {
+      if (!custodyKey || custodyKey.length < 32)
+        return result("CHARACTER_REFUSED", ["an endowment offer requires the strict setup route"]);
+      if (!pins)
+        return result("CHARACTER_REFUSED", [
+          "an endowment offer requires retained author link pins",
+        ]);
+      const judged = judgeStatement(text);
+      if (!judged.ok || judged.text !== text)
+        return result("INVALID_REQUEST", ["the endowment is not a valid bounded statement"]);
+    }
     const configured = await refereeConfigured(campaignId, rt);
     if (!configured.ok) return result("REFEREE_UNAVAILABLE", [configured.message], configured.code);
     const drafted = chat ? (chat.draft ?? null) : await elicit(terminal);
@@ -1301,7 +1428,7 @@ async function run(
     if (reviewed.kind === "LEFT")
       return result("DECLINED", [reviewed.why ?? "the character was not kept"]);
     // the proof of the keep is retained BEFORE anything is released, so the release can be recognised as having come from it
-    const record = {
+    const record: Parameters<typeof writeKeep>[0]["record"] = {
       pc_id: pcId,
       secret: newKeepSecret(),
       contract: reviewed.contract,
@@ -1312,6 +1439,13 @@ async function run(
         answer: reviewed.referee.answer,
       },
     };
+    if (text !== undefined && custodyKey && pins) {
+      const endowment = { item_id: ENDOWMENT_ITEM_ID, text, ...pins } as const;
+      record.endowment = {
+        ...endowment,
+        seal: endowmentSeal(custodyKey, { campaign_id: campaignId, ...record }, endowment),
+      };
+    }
     const kept = await writeKeep({
       dir: rt.stateDir,
       campaignId,
@@ -1339,7 +1473,7 @@ async function run(
     host: { host_id: retained.referee.host_id, claimed_model: retained.referee.claimed_model },
     pc_id: pcId,
     attempt: retained.referee.attempt,
-    items: refereeCandidateItems(retained.contract),
+    items: endowmentCandidate(retained.contract, retained.endowment?.text),
     answer: retained.referee.answer,
   });
   if (!recorded.ok) {

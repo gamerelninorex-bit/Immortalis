@@ -700,6 +700,52 @@ export const BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1: readonly SunsetPolicyRow[] = [
 ];
 
 /**
+ * Additive delta under E-O1b: the sealed setup acquisition and the dormant outcome slot are Epistemic-owned belief bookkeeping
+ * about the Player Character alone. Neither asserts a non-PC presence, solitude, workforce or rights premise, and without a row
+ * their presence would withhold every later qualification. The existing rows are untouched.
+ */
+export const SETUP_ACQUISITION_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = [
+  {
+    kind: "epistemic_setup_acquisition",
+    policy: "OWNER_CHECKS_ONLY",
+    effect:
+      "No direct new non-PC presence/rights assertion from this kind alone. All existing owner, standing, scope, foreign-engagement, conservation, timing and due-event checks remain effective; actual adverse outcomes still withhold.",
+  },
+  {
+    kind: "epistemic_setup_earned_place",
+    policy: "OWNER_CHECKS_ONLY",
+    effect:
+      "No direct new non-PC presence/rights assertion from this kind alone. All existing owner, standing, scope, foreign-engagement, conservation, timing and due-event checks remain effective; actual adverse outcomes still withhold.",
+  },
+];
+
+/** The GM-wait table (125 rows) and the 2 E-O1b rows. */
+export const BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1,
+  ...SETUP_ACQUISITION_SUNSET_POLICY_DELTA,
+];
+
+/**
+ * Additive delta under E-O2: the sealed setup correspondence records that one authored statement and one established place match,
+ * for the Player Character alone. It asserts no presence, solitude, workforce or rights premise about anyone else. The E-O1b
+ * outcome row was rechecked now that the slot has a writer and stays as it is: an earned place is that character's knowledge only.
+ */
+export const SETUP_CORRESPONDENCE_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = [
+  {
+    kind: "world_setup_place_correspondence",
+    policy: "OWNER_CHECKS_ONLY",
+    effect:
+      "No direct new non-PC presence/rights assertion from this kind alone. All existing owner, standing, scope, foreign-engagement, conservation, timing and due-event checks remain effective; actual adverse outcomes still withhold.",
+  },
+];
+
+/** The E-O1b table (127 rows) and the 1 E-O2 row. */
+export const BOOTSTRAP_SUNSET_POLICY_SETUP_RECOGNITION_V1: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1,
+  ...SETUP_CORRESPONDENCE_SUNSET_POLICY_DELTA,
+];
+
+/**
  * Restrictive additive delta under FORCE-1a (brief revision 2, T10). A claim or a formation places nobody, but it does say that people
  * act together, and no review has found that harmless to a player character's recorded solitude. Both kinds therefore take
  * `UNREVIEWED_BLOCK`, which is exactly what a kind with no row already is: the delta grants nothing and changes no existing row.
@@ -720,6 +766,16 @@ export const BOOTSTRAP_SUNSET_POLICY_FORCE_1A: readonly SunsetPolicyRow[] = [
 ];
 
 /**
+ * The V2 landing: the FORCE-1a table and then the E-O1b and E-O2 rows. FORCE-1a's two kinds keep `UNREVIEWED_BLOCK` and the setup
+ * kinds keep `OWNER_CHECKS_ONLY`; no existing table or row changes.
+ */
+export const BOOTSTRAP_SUNSET_POLICY_E_OWNER_V2: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_FORCE_1A,
+  ...SETUP_ACQUISITION_SUNSET_POLICY_DELTA,
+  ...SETUP_CORRESPONDENCE_SUNSET_POLICY_DELTA,
+];
+
+/**
  * Restrictive additive delta under FORCE-2a (brief revision 3, T6). A recorded death places nobody either, but no review has found it
  * harmless to a player character's recorded solitude: both kinds take `UNREVIEWED_BLOCK`, as a kind with no row already would.
  */
@@ -731,8 +787,8 @@ export const FORCE_LOSS_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] =
       "A post-Completion recorded loss conservatively withholds this bounded exception until its effect has an explicitly reviewed policy. Existing canon is retained; this is not rejection of the owner's lawful write.",
   }));
 
-/** The FORCE-1a table and the 2 FORCE-2a rows. */
+/** The V2 landing table and the 2 FORCE-2a rows. */
 export const BOOTSTRAP_SUNSET_POLICY_FORCE_2A: readonly SunsetPolicyRow[] = [
-  ...BOOTSTRAP_SUNSET_POLICY_FORCE_1A,
+  ...BOOTSTRAP_SUNSET_POLICY_E_OWNER_V2,
   ...FORCE_LOSS_SUNSET_POLICY_DELTA,
 ];

@@ -1,3 +1,4 @@
+import { S1_C_NEW_SOURCE_PATHS } from "../support/s1-c-scoped-deltas.ts";
 import { FORCE_1A_NEW_SOURCE_PATHS } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_NEW_SOURCE_PATHS } from "../support/force-2a-scoped-deltas.ts";
 import { S1_B_NEW_SOURCE_PATHS } from "../support/s1-b-scoped-deltas.ts";
@@ -55,6 +56,8 @@ import {
 } from "../support/b2-scoped-deltas.ts";
 import { code } from "../support/f027.ts";
 import { PRESENT_DAY_CODE_IDENTITIES, identityOf } from "../support/present-day-identities.ts";
+import { E_O1B_NEW_SOURCE_PATHS } from "../support/e-o1b-scoped-deltas.ts";
+import { E_O2_NEW_SOURCE_PATHS } from "../support/e-o2-scoped-deltas.ts";
 
 /** The census base of the contract (section 5.1) and the commit at which BLUE accepted the source lock. */
 const BASE = "0c9e74b9d5dc8845751a543ace777277b2cb1308";
@@ -323,6 +326,9 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
           ...P5_B1_NEW_SOURCE_PATHS,
           ...SET_1_RELAY_NEW_SOURCE_PATHS,
           ...S1_B_NEW_SOURCE_PATHS,
+          ...S1_C_NEW_SOURCE_PATHS,
+          ...E_O1B_NEW_SOURCE_PATHS,
+          ...E_O2_NEW_SOURCE_PATHS,
           ...FORCE_1A_NEW_SOURCE_PATHS,
           ...FORCE_2A_NEW_SOURCE_PATHS,
         ].filter((p) => p.startsWith(`${tree}/`));

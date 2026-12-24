@@ -256,6 +256,8 @@ const RuleIds = z.array(RefereeRuleIdSchema).min(1).max(6);
 // ---------------------------------------------------------------------------------------------
 
 /** The slots of a candidate character, as the delivered items name them. */
+export const ENDOWMENT_ITEM_ID = "mirror/endowment";
+
 export const REFEREE_CANDIDATE_SLOTS = [
   "identity",
   "embodiment",
@@ -265,6 +267,7 @@ export const REFEREE_CANDIDATE_SLOTS = [
   "exception",
   "possession",
   "open",
+  "endowment",
 ] as const;
 export type RefereeCandidateSlot = (typeof REFEREE_CANDIDATE_SLOTS)[number];
 
@@ -305,6 +308,7 @@ export const I002_ADMITTED_CLASS: Readonly<Record<RefereeCandidateSlot, I002Item
   exception: "INTRINSIC_PC",
   possession: "ENTRY_ENVELOPE_FINITE",
   open: "UNRESOLVED_PC",
+  endowment: "ORIGIN_MEMORY",
 };
 
 export const I002ItemDecisionSchema = z.strictObject({

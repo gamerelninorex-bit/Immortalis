@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import {
   INITIAL_LOCALITY_PARSER_V2,
   InitialSetupInputSchema,
+  PLAYER_CHARACTER_BINDING_KEY,
   pcExistenceContractKey,
   type InitialSetupInput,
 } from "@immortalis/contracts";
@@ -51,7 +52,14 @@ import type { MsActorRunner } from "./ms-actor-runner.ts";
 import { MsInitialActorService } from "./ms-initial-actor.ts";
 import { establishCharacterLocus } from "./original-pc-locus.ts";
 import { authorCharacter, judgeStatement, type CharacterDraft } from "./original-pc.ts";
-import { defaultOperatorDir } from "./session.ts";
+import { defaultOperatorDir, LocalOperatorSession } from "./session.ts";
+import {
+  readSetupAuthorLinkPins,
+  retainSetupAuthorLink,
+  type SetupAuthorLink,
+  type SetupAuthorLinkReceipt,
+  type SetupAuthorLinkPins,
+} from "./setup-author-link.ts";
 import {
   continuityProved,
   UnavailableSetupContinuity,
@@ -70,10 +78,9 @@ export const STRICT_SETUP_NOT_READY =
 const TERMINAL_OPENING = "This campaign cannot complete its opening. We cannot start play in it.";
 
 type StrictSetupStatus = "UNAVAILABLE" | "PARKED_UNKNOWN" | "REFUSED" | "TERMINAL" | "B2";
-export interface StrictSetupResult {
-  readonly status: StrictSetupStatus;
-  readonly message?: string;
-}
+export type StrictSetupResult =
+  | { readonly status: StrictSetupStatus; readonly message?: string }
+  | { readonly status: "AUTHOR_LINK_RETAINED"; readonly receipt: SetupAuthorLinkReceipt };
 
 type TrustedReview = NonNullable<OperatorTerminal["review"]>;
 
@@ -178,12 +185,15 @@ export class StrictSetupConductor {
     this.#enrollment = enrollment;
   }
 
-  async start(request: StrictSetupRequest): Promise<StrictSetupResult> {
+  async start(
+    request: StrictSetupRequest,
+    authorLink?: SetupAuthorLink,
+  ): Promise<StrictSetupResult> {
     try {
       const ctx = this.#context(request);
       if (!ctx) return outcome("UNAVAILABLE");
       const selection = await ctx.selections.read(ctx.record);
-      if (selection.state === "VALID") return await this.#resume(ctx);
+      if (selection.state === "VALID") return await this.#resume(ctx, authorLink);
       if (selection.state !== "MISSING") return outcome("REFUSED");
       if (!(await this.#verifyRelay(ctx))) return outcome("UNAVAILABLE");
       if (!(await this.#prove(ctx.record, { phase: "START" }))) return outcome("UNAVAILABLE");
@@ -202,16 +212,19 @@ export class StrictSetupConductor {
       });
       if (!created.ok) return outcome("PARKED_UNKNOWN");
       await created.value.close();
-      return await this.#resume(ctx);
+      return await this.#resume(ctx, authorLink);
     } catch {
       return outcome("PARKED_UNKNOWN");
     }
   }
 
-  async resume(request: StrictSetupRequest): Promise<StrictSetupResult> {
+  async resume(
+    request: StrictSetupRequest,
+    authorLink?: SetupAuthorLink,
+  ): Promise<StrictSetupResult> {
     try {
       const ctx = this.#context(request);
-      return ctx ? await this.#resume(ctx) : outcome("UNAVAILABLE");
+      return ctx ? await this.#resume(ctx, authorLink) : outcome("UNAVAILABLE");
     } catch {
       return outcome("PARKED_UNKNOWN");
     }
@@ -502,7 +515,7 @@ export class StrictSetupConductor {
     });
   }
 
-  async #resume(ctx: StrictContext): Promise<StrictSetupResult> {
+  async #resume(ctx: StrictContext, authorLink?: SetupAuthorLink): Promise<StrictSetupResult> {
     const { request, selections, record } = ctx;
     const selection = await selections.read(record);
     const entries = await (this.#enrollment.campaignFs ?? nodeFs).list(request.campaignDir);
@@ -519,6 +532,11 @@ export class StrictSetupConductor {
     )
       return outcome("PARKED_UNKNOWN");
 
+    if (authorLink) {
+      const linkResult = await this.#retainAuthorLink(ctx, authorLink);
+      if (linkResult) return linkResult;
+    }
+
     const opened = await this.#open(ctx);
     if (!opened.ok) return outcome("PARKED_UNKNOWN");
     try {
@@ -529,6 +547,25 @@ export class StrictSetupConductor {
       await opened.value.close();
     }
 
+    const { worldId, locusId, pcId, draft, review } = request.character;
+    const { selectionMacKey, selectionFs } = this.#enrollment;
+    let offer: CharacterDraft | undefined = draft;
+    let pins: SetupAuthorLinkPins | undefined;
+    if (draft?.endowment !== undefined) {
+      const statement = judgeStatement(draft.endowment);
+      if (!statement.ok) return outcome("REFUSED");
+      const receipt = await readSetupAuthorLinkPins({
+        campaignDir: request.campaignDir,
+        campaignId: request.campaignId,
+        worldId,
+        pcId,
+        macKey: selectionMacKey,
+        ...(selectionFs ? { fs: selectionFs } : {}),
+      });
+      if (!receipt.ok) return outcome("REFUSED");
+      pins = receipt.value;
+      offer = { ...draft, endowment: statement.text };
+    }
     const campaign = {
       campaignDir: request.campaignDir,
       campaignId: request.campaignId,
@@ -541,14 +578,15 @@ export class StrictSetupConductor {
     });
     if (locality.status !== "LOCALITY_READY")
       return outcome(locality.status === "LOCALITY_OUTCOME_UNKNOWN" ? "PARKED_UNKNOWN" : "REFUSED");
-    const { worldId, locusId, pcId, draft, review } = request.character;
     const character = await authorCharacter({
       ...campaign,
       worldId,
       locusId,
       pcId,
       terminal: reviewTerminal(review),
-      chat: { stage: "KEEP", ...(draft ? { draft } : {}) },
+      chat: { stage: "KEEP", ...(offer ? { draft: offer } : {}) },
+      strictSetupMacKey: selectionMacKey,
+      ...(pins ? { endowmentPins: pins } : {}),
     });
     if (character.status !== "CHARACTER_RELEASED_UNBOUND")
       return outcome(
@@ -561,6 +599,58 @@ export class StrictSetupConductor {
       return await this.#advance(ctx, ready.value);
     } finally {
       await ready.value.close();
+    }
+  }
+
+  async #retainAuthorLink(
+    ctx: StrictContext,
+    authorLink: SetupAuthorLink,
+  ): Promise<StrictSetupResult | undefined> {
+    const { request, record, selections, verifier } = ctx;
+    const { author, chronology, message } = request.original;
+    if (!relayMethod(author.method_id) && !relayMethod(chronology.source.method_id)) {
+      // originalSourceMatches already checked the grade and exact message hash. Use Input's proof verifier.
+      const verified = await Promise.resolve()
+        .then(() => verifySourceProof(verifier, authorClaim(author, setupMessageHash(message))))
+        .catch(() => false);
+      if (!verified) return outcome("REFUSED");
+    }
+
+    const { campaignId, campaignDir, character } = request;
+    const { selectionMacKey, selectionFs } = this.#enrollment;
+    const opened = await LocalOperatorSession.open(
+      { campaignDir, expectedCampaignId: campaignId },
+      () => this.#open(ctx),
+    );
+    if (!opened.ok) return outcome("REFUSED");
+    const session = opened.value;
+    try {
+      const { store } = session.campaign;
+      const view = inspectMsFenceView(store.canonicalState());
+      if (
+        !view ||
+        (await selections.read(record)).state !== "VALID" ||
+        (view.input && !this.#matchesInput(ctx, store.getFact(view.input.fact_key)?.value))
+      )
+        return outcome("REFUSED");
+      const result = await retainSetupAuthorLink(authorLink, {
+        campaignDir,
+        campaignId,
+        worldId: character.worldId,
+        pcId: character.pcId,
+        setupId: record.setup_id,
+        proofHash: author.proof_hash,
+        macKey: selectionMacKey,
+        cutClosed: !!view.input || !!store.getFact(PLAYER_CHARACTER_BINDING_KEY),
+        ...(selectionFs ? { fs: selectionFs } : {}),
+      });
+      if (result.kind === "CREATED") return undefined;
+      if (result.kind === "REPLAYED")
+        return { status: "AUTHOR_LINK_RETAINED", receipt: result.receipt };
+      if (result.kind === "UNKNOWN") session.markAmbiguous();
+      return outcome(result.kind === "UNKNOWN" ? "PARKED_UNKNOWN" : "REFUSED");
+    } finally {
+      await session.close();
     }
   }
 

@@ -1,5 +1,6 @@
 import {
   canonicalJson,
+  ENDOWMENT_ITEM_ID,
   EntityId,
   ExistenceContractSchema,
   FACET_WORLD_SOURCE_CONDITION,
@@ -938,6 +939,27 @@ export interface RefereeRefusal {
 }
 const refuse = (code: RefereeRefusalCode, message: string): RefereeRefusal => ({ code, message });
 
+export function refereeCandidateViolation(ctx: RefereeContext): RefereeRefusal | null {
+  if (ctx.operation !== REFEREE_OP_I002 || ctx.clarification) {
+    const items =
+      ctx.operation === REFEREE_OP_I002
+        ? [...ctx.candidate, ...(ctx.clarification?.baseline ?? [])]
+        : ctx.pc;
+    if (items.some((item) => item.slot === "endowment" || item.item_id === ENDOWMENT_ITEM_ID))
+      return refuse("DECISION_INCOHERENT", "only initial character KEEP classifies an endowment");
+  }
+  if (ctx.operation !== REFEREE_OP_I002) return null;
+  const ids = new Set<string>();
+  for (const item of ctx.candidate) {
+    if (ids.has(item.item_id))
+      return refuse("COVERAGE_INCOMPLETE", "the candidate contains a duplicate item id");
+    if (item.slot === "endowment" && item.item_id !== ENDOWMENT_ITEM_ID)
+      return refuse("DECISION_INCOHERENT", "the endowment must have the fixed item id");
+    ids.add(item.item_id);
+  }
+  return null;
+}
+
 const isNonIntrinsic = (c: string): boolean =>
   (I002_NON_INTRINSIC_CLASSES as readonly string[]).includes(c);
 
@@ -953,6 +975,8 @@ export function deriveI002(
 ):
   | { ok: true; verdict: RefereeVerdict & ("CLOSED" | "BLOCKED" | "CLARIFY") }
   | { ok: false; refusal: RefereeRefusal } {
+  const invalid = refereeCandidateViolation(ctx);
+  if (invalid) return { ok: false, refusal: invalid };
   if (decision.task_id !== refereeTaskId(ctx))
     return { ok: false, refusal: refuse("TASK_MISMATCH", "the answer is for another task") };
   const byId = new Map(ctx.candidate.map((i) => [i.item_id, i]));
@@ -1160,6 +1184,8 @@ export function deriveIr(
 ):
   | { ok: true; verdict: "BIND_ELIGIBLE" | "UNSUPPORTED_BRIDGE" | "WORLD_CONFLICT" | "UNRESOLVED" }
   | { ok: false; refusal: RefereeRefusal } {
+  const invalid = refereeCandidateViolation(ctx);
+  if (invalid) return { ok: false, refusal: invalid };
   if (decision.task_id !== refereeTaskId(ctx))
     return { ok: false, refusal: refuse("TASK_MISMATCH", "the answer is for another task") };
   if (!ctx.statement.includes(decision.reading.evidence_quote))
@@ -1306,6 +1332,8 @@ export function derivePhysical(
   ctx: PhysicalContext,
   decision: PhysicalHostDecision,
 ): { ok: true; verdict: PhysicalVerdict } | { ok: false; refusal: RefereeRefusal } {
+  const invalid = refereeCandidateViolation(ctx);
+  if (invalid) return { ok: false, refusal: invalid };
   if (decision.task_id !== refereeTaskId(ctx))
     return { ok: false, refusal: refuse("TASK_MISMATCH", "the answer is for another task") };
   const item = ctx.pc.find((i) => i.item_id === decision.embodiment.item_id);
@@ -1466,6 +1494,8 @@ export function deriveObservation(
   decision: ObservationHostDecision,
   withheld: ObservationWithheld = NOTHING_WITHHELD,
 ): { ok: true; verdict: ObservationVerdict } | { ok: false; refusal: RefereeRefusal } {
+  const invalid = refereeCandidateViolation(ctx);
+  if (invalid) return { ok: false, refusal: invalid };
   if (decision.task_id !== refereeTaskId(ctx))
     return { ok: false, refusal: refuse("TASK_MISMATCH", "the answer is for another task") };
   const elements = [
@@ -1787,6 +1817,8 @@ export function deriveScene(
   ctx: SceneContext,
   decision: SceneHostDecision,
 ): { ok: true; verdict: SceneVerdict } | { ok: false; refusal: RefereeRefusal } {
+  const invalid = refereeCandidateViolation(ctx);
+  if (invalid) return { ok: false, refusal: invalid };
   const incoherent = (message: string) => ({
     ok: false as const,
     refusal: refuse("DECISION_INCOHERENT", message),

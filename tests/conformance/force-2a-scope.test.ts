@@ -10,7 +10,7 @@ import {
 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { sunsetPolicyOf } from "../../packages/engine/src/initial-setup/sunset-guard.ts";
 import {
-  BOOTSTRAP_SUNSET_POLICY_FORCE_1A,
+  BOOTSTRAP_SUNSET_POLICY_E_OWNER_V2,
   BOOTSTRAP_SUNSET_POLICY_FORCE_2A,
   FORCE_LOSS_SUNSET_POLICY_DELTA,
 } from "../../packages/engine/src/initial-setup/sunset-policy.ts";
@@ -39,7 +39,7 @@ const manifest = (digest: string) =>
     JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8")),
   );
 
-/** Brief revision 3, section 8: every production path this slice may touch, written out from the brief. */
+/** Brief section 8: every production path this slice may touch, written out from the brief. */
 const LISTED = [
   /^packages\/contracts\/src\/(military-loss|military|index)\.ts$/,
   /^packages\/engine\/src\/military\/[a-z]+\.ts$/,
@@ -87,7 +87,7 @@ describe("FORCE-2a scope", () => {
       FORCE_2A_KIND_IDS.map((kind) => [kind, "UNREVIEWED_BLOCK"]),
     );
     expect(BOOTSTRAP_SUNSET_POLICY_FORCE_2A).toEqual([
-      ...BOOTSTRAP_SUNSET_POLICY_FORCE_1A,
+      ...BOOTSTRAP_SUNSET_POLICY_E_OWNER_V2,
       ...FORCE_LOSS_SUNSET_POLICY_DELTA,
     ]);
     for (const kind of FORCE_2A_KIND_IDS)
