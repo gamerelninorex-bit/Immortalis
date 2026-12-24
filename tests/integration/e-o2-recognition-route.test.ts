@@ -46,6 +46,7 @@ import {
   rebuildHistory,
   recognitionGroup,
   recognized,
+  refereeTools,
   repin,
   retarget,
   RESERVED_ID,
@@ -1022,6 +1023,25 @@ describe("case 8: the answers", () => {
     expect(setup.journal()).toBe(before);
     expect(await pendingQuestions(setup)).toMatchObject([{ task_id: pending!.task_id }]);
     await must(hostAnswers(setup, pending!.task_id, recognized()));
+    expect(await produce(setup)).toMatchObject({ status: "RECORDED", outcome: "RECOGNIZED" });
+  });
+
+  it("destination: the referee tool refuses a malformed or ill-paired answer and keeps the question open", async () => {
+    const setup = cloneSetup(placed);
+    await bindPlaceHost(setup);
+    await produce(setup);
+    const [pending] = await pendingQuestions(setup);
+    const tools = refereeTools(setup);
+    const shapeless = await tools.submit(pending!.task_id, { ...recognized(), verdict: "MAYBE" });
+    expect(shapeless.refused).toBe(true);
+    expect(shapeless.text).toMatch(/^the answer does not satisfy the shape: verdict/);
+    expect(await tools.submit(pending!.task_id, withheld("NO_CORRESPONDENCE"))).toEqual({
+      refused: true,
+      text: "with a correspondence, WITHHELD rests on REFERENT_AMBIGUOUS or ESTABLISHED_INCOMPATIBILITY",
+    });
+    expect(await pendingQuestions(setup)).toMatchObject([{ task_id: pending!.task_id }]);
+    expect((await tools.submit(pending!.task_id, recognized())).refused).toBe(false);
+    await tools.end();
     expect(await produce(setup)).toMatchObject({ status: "RECORDED", outcome: "RECOGNIZED" });
   });
 

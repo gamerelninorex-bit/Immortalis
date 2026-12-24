@@ -38,9 +38,12 @@ import {
 } from "@immortalis/engine";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
 import { expect } from "vitest";
 import { bindHost } from "@immortalis/operator";
 import { ProtectedStore } from "../../packages/operator/src/protected-store.ts";
+import { serveRefereeMcp } from "../../packages/operator/src/referee-mcp.ts";
 import { additionalLocalityId } from "../../packages/operator/src/additional-locality.ts";
 import {
   pendingTasks,
@@ -259,11 +262,49 @@ export async function questionDocument(setup: StrictSetup, taskId: string) {
   if (!task.ok) throw new Error(task.error.message);
   return task.value.document as Record<string, unknown> & { context: SetupRecognitionContext };
 }
+const hostSecret = (setup: StrictSetup) =>
+  readFileSync(secretPath(exchangeOf(setup), HOST.host_id), "utf8").trim();
+
+/** The real referee tool server over in-memory streams, authenticated as the bound host. */
+export function refereeTools(setup: StrictSetup) {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const served = serveRefereeMcp({
+    ...exchangeOf(setup),
+    hostId: HOST.host_id,
+    secret: hostSecret(setup),
+    input,
+    output,
+  });
+  const replies = createInterface({ input: output })[Symbol.asyncIterator]();
+  let id = 0;
+  return {
+    async submit(taskId: string, answer: unknown) {
+      input.write(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: ++id,
+          method: "tools/call",
+          params: { name: "referee_submit_decision", arguments: { task_id: taskId, answer } },
+        })}\n`,
+      );
+      const reply = JSON.parse((await replies.next()).value as string) as {
+        result: { isError?: boolean; content: { text: string }[] };
+      };
+      return { refused: reply.result.isError === true, text: reply.result.content[0]!.text };
+    },
+    async end() {
+      input.end();
+      await served;
+    },
+  };
+}
+
 export async function hostAnswers(setup: StrictSetup, taskId: string, answer: unknown) {
   const exchange = exchangeOf(setup);
   return submitDecision(exchange, {
     host_id: HOST.host_id,
-    secret: readFileSync(secretPath(exchange, HOST.host_id), "utf8").trim(),
+    secret: hostSecret(setup),
     task_id: taskId,
     claimed_model: HOST.claimed_model,
     answer,
