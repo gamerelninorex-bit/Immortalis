@@ -23,6 +23,7 @@ import {
   SCENE_REQUEST_CLASSES,
   SCENE_VIEWING_STATES,
   REFEREE_SOURCES,
+  REFEREE_OP_SETUP_RECOGNITION,
   REFEREE_OP_PC_COLLECTION_EXECUTION,
   REFEREE_OP_I002_DEVELOPMENT,
   RefereeOperationSchema,
@@ -89,6 +90,7 @@ const ExchangeOperationSchema = z.union([
     ...DELEGATION_REFEREE_OPERATIONS,
     REFEREE_OP_PC_COLLECTION_EXECUTION,
     REFEREE_OP_I002_DEVELOPMENT,
+    REFEREE_OP_SETUP_RECOGNITION,
   ]),
 ]);
 export type ExchangeOperation = z.infer<typeof ExchangeOperationSchema>;
@@ -1044,6 +1046,27 @@ export async function setAsideDecision(
     );
   } catch {
     // the next run reads the same answer and refuses it again; nothing is lost
+  }
+}
+
+/**
+ * E-O2: a question with ONE identity per setup cut has no further attempt. A refused answer is noted and withdrawn, so the bound host
+ * can answer the same question again. Nothing here touches an admitted record.
+ */
+export async function withdrawRefusedAnswer(
+  p: ExchangeParams,
+  taskId: string,
+  reason: string,
+): Promise<boolean> {
+  try {
+    await fsOf(p).writeFileDurable(
+      join(refereeDir(p), "decisions", `${taskId}.refused.json`),
+      `${JSON.stringify({ task_id: taskId, reason }, null, 2)}\n`,
+    );
+    await fsOf(p).remove(decisionPath(p, taskId));
+    return true;
+  } catch {
+    return false;
   }
 }
 

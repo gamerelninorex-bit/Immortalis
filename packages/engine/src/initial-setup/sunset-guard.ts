@@ -19,7 +19,7 @@ import {
 import { sha256Canonical } from "../hash.ts";
 import { resolveKey } from "../owners/registry.ts";
 import {
-  BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1,
+  BOOTSTRAP_SUNSET_POLICY_SETUP_RECOGNITION_V1,
   type SunsetPolicyRow,
 } from "./sunset-policy.ts";
 
@@ -65,7 +65,7 @@ export interface OccupiedInterval {
 }
 
 const POLICY_BY_KIND: ReadonlyMap<string, SunsetPolicyRow> = new Map(
-  BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1.map((r) => [r.kind, r]),
+  BOOTSTRAP_SUNSET_POLICY_SETUP_RECOGNITION_V1.map((r) => [r.kind, r]),
 );
 
 /** The reviewed policy row of a kind, or undefined for a kind with no row (which withholds). */

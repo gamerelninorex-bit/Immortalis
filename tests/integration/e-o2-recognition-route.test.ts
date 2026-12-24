@@ -5,7 +5,14 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { setupAcquisitionKey } from "@immortalis/contracts";
 import {
   at,
+  bindPlaceHost,
   correspondenceGroup,
+  hostAnswers,
+  pendingQuestions,
+  produce,
+  questionDocument,
+  recognized,
+  withheld,
   localityIdOf,
   PC_ID,
   recognitionGroup,
@@ -84,5 +91,34 @@ describe("first check 2: the recognition record is admitted after the correspond
     const result = await campaign.store.commit(group);
     expect(result.ok ? "ok" : result.error).toBe("ok");
     await campaign.close();
+  });
+});
+
+describe("case 1: the producer takes the recognised route: three one-write groups", () => {
+  it("publishes the correspondence and one question, then records the ruling and the earned place", async () => {
+    const setup = cloneSetup(placed);
+    await bindPlaceHost(setup);
+    const asked = await produce(setup);
+    expect(asked).toMatchObject({ status: "REFEREE_PENDING" });
+    const [pending] = await pendingQuestions(setup);
+    expect(pending).toMatchObject({ operation: "SETUP_PLACE_RECOGNITION" });
+    const document = await questionDocument(setup, pending!.task_id);
+    expect(document.context.correspondence_exists).toBe(true);
+    expect(await hostAnswers(setup, pending!.task_id, recognized())).toMatchObject({ ok: true });
+    expect(await produce(setup)).toMatchObject({ status: "RECORDED", outcome: "RECOGNIZED" });
+    expect(await produce(setup)).toMatchObject({ status: "RECORDED", replayed: true });
+  });
+
+  it("asks the host even with no place established, and records WITHHELD with no World-State fact", async () => {
+    const setup = await setupWithAcquisition({});
+    await bindPlaceHost(setup);
+    expect(await produce(setup)).toMatchObject({ status: "REFEREE_PENDING" });
+    const [pending] = await pendingQuestions(setup);
+    expect(await hostAnswers(setup, pending!.task_id, withheld("NO_CORRESPONDENCE"))).toMatchObject(
+      {
+        ok: true,
+      },
+    );
+    expect(await produce(setup)).toMatchObject({ status: "RECORDED", outcome: "WITHHELD" });
   });
 });

@@ -763,11 +763,11 @@ function developmentCheck(
 export const T_ACT2_V1_CHECKPOINT_SEGMENT = "+T-ACT2-A3-D1-A2-B1-HISTORY-V1";
 
 /**
- * E-O1b: the identity segment of the setup-slot historical rule, appended to the CHECKPOINT verifier identity only. A checkpoint
- * earned without the rule is never trusted by a build that has it, so its first open replays the journal strictly. A draft
- * literal: the activation that completes the owner history does not reuse it.
+ * E-O1b/E-O2: the identity segment of the setup-slot historical rules, appended to the CHECKPOINT verifier identity only. A
+ * checkpoint earned without the rules (the E-O1b draft included) is never trusted by a build that has them, so its first open
+ * replays the journal strictly. A draft literal: the activation that completes the owner history does not reuse it.
  */
-export const E_O1B_CHECKPOINT_SEGMENT = "+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O1B";
+export const E_O2_CHECKPOINT_SEGMENT = "+T-ACT2-E-OWNER-HISTORY-V2-DRAFT-E-O2";
 
 /** The citations only the ACT-2 V1 original-journey and authored-interval publications carry. */
 const ACT2_V1_RULES = [WORLD_CORRIDOR_INTERVAL_RULE, PC_MOVEMENT_ORIGINAL_RULE, LOGISTICS_B1_RULE];
@@ -1079,7 +1079,7 @@ function buildCanonicalAdmission(
       PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT +
       // ACT-2 A3/D1/A2/B1: the V1 historical verifier (checkpoint identity only; the recorded history identity is unchanged)
       T_ACT2_V1_CHECKPOINT_SEGMENT +
-      E_O1B_CHECKPOINT_SEGMENT +
+      E_O2_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +

@@ -1,6 +1,13 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { canonicalJson, EntityId, Sha256, fail, ok, type Result } from "@immortalis/contracts";
+import {
+  canonicalJson,
+  Sha256,
+  fail,
+  ok,
+  SetupAuthorLinkDocumentSchema,
+  type Result,
+} from "@immortalis/contracts";
 import {
   canonicalEqual,
   nodeFs,
@@ -17,26 +24,8 @@ import { defaultOperatorDir } from "./session.ts";
 import type { OperatorTerminal } from "./terminal.ts";
 
 const VERB = "retain-setup-author-link";
-const PlaceIdentitySchema = z.strictObject({ world_id: EntityId, locus_id: EntityId });
-const AuthorLinkSchema = z.strictObject({
-  format: z.literal("immortalis-setup-author-link"),
-  format_version: z.literal(1),
-  campaign_id: EntityId,
-  world_id: EntityId,
-  pc_id: EntityId,
-  reserved_id: z
-    .string()
-    .min(16)
-    .max(96)
-    .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
-  place: PlaceIdentitySchema,
-  source: PlaceIdentitySchema.extend({
-    additional_locality_id: z.string().regex(/^[a-f0-9]{32}$/),
-  }),
-});
-
 const ReceiptSchema = z.strictObject({
-  link: AuthorLinkSchema,
+  link: SetupAuthorLinkDocumentSchema,
   link_hash: Sha256,
   verb: z.literal(VERB),
   subject_hash: Sha256,
@@ -136,6 +125,35 @@ export async function readSetupAuthorLinkEvidence(
   return ok({ reserved_id: link.reserved_id, link_hash, subject_hash, setup_id, proof_hash });
 }
 
+/**
+ * E-O2: the same authenticated receipt with the two identities of the linked place, for the recognition producer alone. The
+ * readers above stay exactly as they are: their results are sealed or compared whole.
+ */
+export async function readSetupAuthorLinkPlace(ctx: ReadContext): Promise<
+  Result<
+    SetupAuthorLinkPins & {
+      setup_id: string;
+      proof_hash: string;
+      locus_id: string;
+      additional_locality_id: string;
+    },
+    LinkReadError
+  >
+> {
+  const receipt = await readReceipt(ctx);
+  if (!receipt.ok) return receipt;
+  const { link, link_hash, subject_hash, setup_id, proof_hash } = receipt.value;
+  return ok({
+    reserved_id: link.reserved_id,
+    link_hash,
+    subject_hash,
+    setup_id,
+    proof_hash,
+    locus_id: link.source.locus_id,
+    additional_locality_id: link.source.additional_locality_id,
+  });
+}
+
 // Read file content once. Check its identity and change times around the read and the console wait.
 function fileStamp(path: string): string | null {
   try {
@@ -158,7 +176,7 @@ export async function retainSetupAuthorLink(
   if (stamp === null) return refused;
   const candidate = readCorridorJson(file);
   if (!candidate.ok || fileStamp(file) !== stamp) return refused;
-  const parsed = AuthorLinkSchema.safeParse(candidate.value);
+  const parsed = SetupAuthorLinkDocumentSchema.safeParse(candidate.value);
   if (!parsed.success) return refused;
   const link = parsed.data;
   if (

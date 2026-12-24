@@ -38,11 +38,8 @@ import {
 } from "./setup-acquisition.ts";
 
 /** The identity the author link names: the first 32 hex characters over exactly the authored locus and source (brief D7). */
-export const recomputedLocalityId = (
-  campaignId: string,
-  locus: unknown,
-  source: unknown,
-): string => sha256Canonical({ campaign_id: campaignId, locus, source }).slice(0, 32);
+export const recomputedLocalityId = (campaignId: string, locus: unknown, source: unknown): string =>
+  sha256Canonical({ campaign_id: campaignId, locus, source }).slice(0, 32);
 
 /** Whether these are exactly the two values the additional-locality command writes for one authored document, and its identity. */
 function authoredIdentity(
@@ -59,7 +56,10 @@ function authoredIdentity(
     locus: { locus_id, world, designation, constraints },
     source: {
       source_key,
-      locality: { world, locus: { fact_key: worldLocusKey(worldId, locus_id), entity_id: locus_id } },
+      locality: {
+        world,
+        locus: { fact_key: worldLocusKey(worldId, locus_id), entity_id: locus_id },
+      },
       dimension,
       material_class,
       depth: "EXACT_FINITE",
@@ -197,9 +197,7 @@ export function correspondenceViolation(
       "a setup correspondence is exactly one create-only write to its own slot",
       w.key,
     );
-  if (
-    [group, w].some((x) => x.owner !== OWNER_WORLD_STATE || x.facet !== FACET_WORLD_LOCUS)
-  )
+  if ([group, w].some((x) => x.owner !== OWNER_WORLD_STATE || x.facet !== FACET_WORLD_LOCUS))
     return reject(
       "KEY_NOT_ADMITTED",
       "a setup correspondence is written only by the world_state owner and world_locus facet",

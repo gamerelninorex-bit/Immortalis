@@ -27,7 +27,9 @@ import {
   type SetupPlaceCorrespondence,
   type SetupRecognitionContext,
   type SetupRecognitionRecord,
+  type SourceRef,
 } from "@immortalis/contracts";
+import type { z } from "zod";
 import {
   admissionCommittedGroup,
   type AdmissionHistory,
@@ -41,6 +43,7 @@ import {
   SETUP_RECOGNITION_RULE,
 } from "../owners/registry.ts";
 import { reject, type Rejection } from "../owners/rejection.ts";
+import type { CampaignStore } from "../persistence/store.ts";
 import {
   acquisitionViolation,
   committedAcquisition,
@@ -54,6 +57,7 @@ import {
   type CommittedGroupLookup,
 } from "./setup-acquisition.ts";
 import {
+  correspondenceEvidenceViolation,
   correspondenceViolation,
   establishedPlace,
   linkMatches,
@@ -61,6 +65,15 @@ import {
 } from "./setup-correspondence.ts";
 
 type FactOf = (key: string) => OwnerFact | undefined;
+
+/** The addressed commits of a loaded campaign, for integrity: one group by its identity, with its receipt. */
+export const storeGroupLookup =
+  (store: CampaignStore): CommittedGroupLookup =>
+  (groupId) => {
+    const group = store.committedGroupById?.(groupId);
+    const receipt = group ? store.lookupReceipt(group.intent_id) : null;
+    return group && receipt ? { group, receipt } : undefined;
+  };
 
 /** One question per cut (T7): derived from the campaign, the character and the acquisition's commit; attempt 0, no reroll. */
 export const setupRecognitionTaskId = (
@@ -233,18 +246,19 @@ export function recognitionEvidenceViolation(
     if (!held || !canonicalEqual(record.correspondence, pinOf(held.commit)))
       return unreferenced("the recognition record does not pin its correspondence commit", key);
   } else if (
-    !linkMatches(
-      acquired.record,
-      record.absence!.locus_id,
-      record.absence!.additional_locality_id,
-    )
+    !linkMatches(acquired.record, record.absence!.locus_id, record.absence!.additional_locality_id)
   )
     return unreferenced("the recorded place is not the one the authored link names", key);
   // the Existence Contract at the delivered version, from the commit that wrote it
   const [, pinned] = record.input.refs;
   const contractKey = pcExistenceContractKey(pcId);
   const wrote = pinned && groupOf(pinned.group_id)?.group.writes.find((w) => w.key === contractKey);
-  if (!pinned || !wrote || pinned.fact_key !== contractKey || wrote.expected_version + 1 !== pinned.version)
+  if (
+    !pinned ||
+    !wrote ||
+    pinned.fact_key !== contractKey ||
+    wrote.expected_version + 1 !== pinned.version
+  )
     return unreferenced("the input refs do not name a committed Existence Contract version", key);
   const question = setupRecognitionQuestion(
     acquired,
@@ -273,9 +287,7 @@ export function recognitionViolation(
   if (group.writes.length !== 1 || w.expected_version !== 0)
     return invalid("a setup recognition is exactly one create-only write to its own slot", w.key);
   if (
-    [group, w].some(
-      (x) => x.owner !== OWNER_REFEREE_KERNEL || x.facet !== FACET_REFEREE_PROVENANCE,
-    )
+    [group, w].some((x) => x.owner !== OWNER_REFEREE_KERNEL || x.facet !== FACET_REFEREE_PROVENANCE)
   )
     return reject(
       "KEY_NOT_ADMITTED",
@@ -291,7 +303,10 @@ export function recognitionViolation(
     group.intent_id !== refereeDecisionIntentId(record.task_id) ||
     group.cause !== refereeDecisionCause(record.task_id)
   )
-    return unreferenced("the record is at the key and under the identities its task derives", w.key);
+    return unreferenced(
+      "the record is at the key and under the identities its task derives",
+      w.key,
+    );
   if (!canonicalEqual(group.rule, SETUP_RECOGNITION_RULE))
     return unreferenced(
       "a setup recognition is committed under its own governing-rule citation",
@@ -342,7 +357,10 @@ export function recognitionViolation(
         w.key,
       );
     if (applies !== reason)
-      return unreferenced("the recorded reason is not the one that applies at this setup cut", w.key);
+      return unreferenced(
+        "the recorded reason is not the one that applies at this setup cut",
+        w.key,
+      );
   }
   const contract = currentContract(factOf, pcId);
   if (!contract) return missing("no Existence Contract is held", pcExistenceContractKey(pcId));
@@ -379,11 +397,7 @@ export function recognitionViolation(
 }
 
 /** The recognition ruling an outcome names, extracted by type from the addressed group. */
-function committedRecognition(
-  campaignId: string,
-  taskId: string,
-  groupOf: CommittedGroupLookup,
-) {
+function committedRecognition(campaignId: string, taskId: string, groupOf: CommittedGroupLookup) {
   const commit = groupOf(refereeDecisionGroupId(taskId));
   if (!commit) return null;
   const written = soleWrite<SetupRecognitionRecord>(commit, {
@@ -395,9 +409,7 @@ function committedRecognition(
     key: refereeDecisionKey(taskId),
     rule: SETUP_RECOGNITION_RULE,
   });
-  return written && written.value.task_id === taskId
-    ? { commit, record: written.value }
-    : null;
+  return written && written.value.task_id === taskId ? { commit, record: written.value } : null;
 }
 
 /** E-O2 T9, T10: what an outcome pins, judged against the addressed commits only. */
@@ -415,8 +427,7 @@ export function outcomeEvidenceViolation(
   if (!canonicalEqual(record.acquisition, pinOf(acquired.commit)))
     return unreferenced("the outcome does not pin the acquisition commit", key);
   if (
-    record.recognition_id !==
-    setupRecognitionId(record.campaign_id, record.pc_id, acquisitionGroup)
+    record.recognition_id !== setupRecognitionId(record.campaign_id, record.pc_id, acquisitionGroup)
   )
     return unreferenced("the recognition identity is not the one this setup cut derives", key);
   const taskId = setupRecognitionTaskId(record.campaign_id, record.pc_id, acquisitionGroup);
@@ -467,7 +478,10 @@ export function outcomeViolation(
   if (w.key !== setupEarnedPlaceKey(record.pc_id))
     return invalid("the setup outcome key names another character than its record", w.key);
   if (!canonicalEqual(group.rule, EPISTEMIC_SETUP_RULE))
-    return unreferenced("a setup outcome is committed under its own governing-rule citation", w.key);
+    return unreferenced(
+      "a setup outcome is committed under its own governing-rule citation",
+      w.key,
+    );
   if (w.secrecy !== ACCESS_CLASS_ENGINE_SEALED)
     return invalid(
       "a setup outcome is engine-side: it carries the engine-sealed access class",
@@ -500,6 +514,69 @@ export function outcomeViolation(
     },
   );
 }
+
+const sealedSlot = <T>(
+  name: string,
+  schema: z.ZodType<T>,
+  keyOf: (record: T) => string,
+  rule: SourceRef,
+  evidence: (record: T, factOf: FactOf, groupOf: CommittedGroupLookup) => Rejection | null,
+) => {
+  return (
+    f: OwnerFact,
+    campaignId: string,
+    factOf: FactOf,
+    groupOf: CommittedGroupLookup,
+  ): string[] => {
+    const why: string[] = [];
+    if (f.secrecy !== ACCESS_CLASS_ENGINE_SEALED)
+      why.push(`a persisted ${name} carries the engine-sealed access class`);
+    const parsed = schema.safeParse(f.value);
+    if (
+      !parsed.success ||
+      f.key !== keyOf(parsed.data) ||
+      (parsed.data as { campaign_id?: string }).campaign_id !== campaignId
+    )
+      return [...why, `a ${name} is at the key of its character, in its own campaign`];
+    const group = groupOf(f.provenance.group_id)?.group;
+    if (
+      !group ||
+      group.writes.length !== 1 ||
+      group.writes[0]!.key !== f.key ||
+      !canonicalEqual(group.rule, rule)
+    )
+      why.push(`a ${name} was committed alone, under its own governing-rule citation`);
+    const broken = evidence(parsed.data, factOf, groupOf);
+    return broken ? [...why, broken.message] : why;
+  };
+};
+
+const SLOT_INTEGRITY: Partial<Record<string, ReturnType<typeof sealedSlot>>> = {
+  world_setup_place_correspondence: sealedSlot(
+    "setup correspondence",
+    SetupPlaceCorrespondenceSchema,
+    (r) => setupPlaceCorrespondenceKey(r.world_id, r.pc_id),
+    SETUP_CORRESPONDENCE_RULE,
+    correspondenceEvidenceViolation,
+  ),
+  epistemic_setup_earned_place: sealedSlot(
+    "setup outcome",
+    SetupEarnedPlaceSchema,
+    (r) => setupEarnedPlaceKey(r.pc_id),
+    EPISTEMIC_SETUP_RULE,
+    outcomeEvidenceViolation,
+  ),
+};
+
+/** E-O2 T10: what final state shows of the correspondence and the outcome. The recognition record is referee integrity's. */
+export const setupSlotIntegrity = (
+  f: OwnerFact,
+  campaignId: string,
+  facts: ReadonlyMap<string, OwnerFact>,
+  groupOf: CommittedGroupLookup,
+): string[] =>
+  SLOT_INTEGRITY[resolveKey(f.key)?.kind.id ?? ""]?.(f, campaignId, (k) => facts.get(k), groupOf) ??
+  [];
 
 /** The slot a write belongs to, by its key (a referee record also by its operation), never by the group's own owner. */
 function slotOf(w: CommitGroup["writes"][number]) {

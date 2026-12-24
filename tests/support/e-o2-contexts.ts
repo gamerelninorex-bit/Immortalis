@@ -34,7 +34,16 @@ import {
   SETUP_RECOGNITION_RULE,
   sha256Canonical,
 } from "@immortalis/engine";
+import { readFileSync } from "node:fs";
+import { bindHost } from "@immortalis/operator";
 import { additionalLocalityId } from "../../packages/operator/src/additional-locality.ts";
+import {
+  pendingTasks,
+  readTask,
+  secretPath,
+  submitDecision,
+} from "../../packages/operator/src/referee-exchange.ts";
+import { recordSetupRecognition } from "../../packages/operator/src/setup-recognition.ts";
 import { recordSetupAcquisition } from "../../packages/operator/src/setup-acquisition.ts";
 import { localityDoc, NEW_LOCUS_ID, NEW_SOURCE_KEY } from "./additional-locality.ts";
 import {
@@ -210,6 +219,50 @@ export function deliveredOf(campaign: CanonicalCampaign, correspondenceExists: b
 }
 
 export const HOST = { host_id: "gm-setup-place", claimed_model: null };
+
+// ---- the producer and its scripted game-master host ----
+
+export const exchangeOf = (setup: StrictSetup) => ({
+  stateDir: setup.dirs.operatorDir,
+  campaignId: setup.campaignId,
+  operatorUid: process.getuid!(),
+});
+export async function bindPlaceHost(setup: StrictSetup) {
+  const bound = await bindHost({
+    ...exchangeOf(setup),
+    hostId: HOST.host_id,
+    operations: ["SETUP_PLACE_RECOGNITION"],
+  });
+  if (!bound.ok) throw new Error(bound.error.message);
+}
+export const produce = (
+  setup: StrictSetup,
+  over: Partial<Parameters<typeof recordSetupRecognition>[0]> = {},
+) =>
+  recordSetupRecognition({
+    campaignDir: setup.dirs.campaignDir,
+    campaignId: setup.campaignId,
+    pcId: setup.pcId,
+    strictSetupMacKey: setup.strictSetupMacKey,
+    ...over,
+  });
+/** The questions waiting for an answer, as a bound host's tool server lists them. */
+export const pendingQuestions = (setup: StrictSetup) => pendingTasks(exchangeOf(setup));
+export async function questionDocument(setup: StrictSetup, taskId: string) {
+  const task = await readTask(exchangeOf(setup), taskId);
+  if (!task.ok) throw new Error(task.error.message);
+  return task.value.document as Record<string, unknown> & { context: SetupRecognitionContext };
+}
+export async function hostAnswers(setup: StrictSetup, taskId: string, answer: unknown) {
+  const exchange = exchangeOf(setup);
+  return submitDecision(exchange, {
+    host_id: HOST.host_id,
+    secret: readFileSync(secretPath(exchange, HOST.host_id), "utf8").trim(),
+    task_id: taskId,
+    claimed_model: HOST.claimed_model,
+    answer,
+  });
+}
 export const recognized = (): SetupRecognitionAnswer => ({
   verdict: "RECOGNIZED",
   ground: null,

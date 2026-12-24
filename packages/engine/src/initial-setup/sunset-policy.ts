@@ -719,3 +719,23 @@ export const BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1: readonly SunsetPolicy
   ...BOOTSTRAP_SUNSET_POLICY_GM_WAIT_V1,
   ...SETUP_ACQUISITION_SUNSET_POLICY_DELTA,
 ];
+
+/**
+ * Additive delta under E-O2: the sealed setup correspondence records that one authored statement and one established place match,
+ * for the Player Character alone. It asserts no presence, solitude, workforce or rights premise about anyone else. The E-O1b
+ * outcome row was rechecked now that the slot has a writer and stays as it is: an earned place is that character's knowledge only.
+ */
+export const SETUP_CORRESPONDENCE_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = [
+  {
+    kind: "world_setup_place_correspondence",
+    policy: "OWNER_CHECKS_ONLY",
+    effect:
+      "No direct new non-PC presence/rights assertion from this kind alone. All existing owner, standing, scope, foreign-engagement, conservation, timing and due-event checks remain effective; actual adverse outcomes still withhold.",
+  },
+];
+
+/** The E-O1b table (127 rows) and the 1 E-O2 row. */
+export const BOOTSTRAP_SUNSET_POLICY_SETUP_RECOGNITION_V1: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_SETUP_ACQUISITION_V1,
+  ...SETUP_CORRESPONDENCE_SUNSET_POLICY_DELTA,
+];

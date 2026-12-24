@@ -43,6 +43,7 @@ import {
   observationTriggerViolation,
 } from "./declaration.ts";
 import { setupEvidenceViolation } from "./setup-acquisition.ts";
+import { setupSlotIntegrity, storeGroupLookup } from "./setup-recognition.ts";
 import { observationEventViolation } from "./observation.ts";
 import {
   broadcastReferenceViolation,
@@ -105,16 +106,13 @@ export function verifyEpistemicIntegrity(
       ? [{ fact: f, value: o.data }]
       : [];
   });
-  // E-O1b: judged BEFORE the early return below, or a campaign that carries only a setup fact would skip them. Final state shows
-  // access class, identity, pins, statement and class; it cannot show the setup cut, which strict replay judges.
-  const committed = (groupId: string) => {
-    const group = store.committedGroupById?.(groupId);
-    const receipt = group ? store.lookupReceipt(group.intent_id) : null;
-    return group && receipt ? { group, receipt } : undefined;
-  };
+  // E-O1b/E-O2: judged BEFORE the early return below, or a campaign that carries only setup facts would skip them. Final state
+  // shows access class, identity, shapes, hashes and pins against addressed commits; it cannot show a setup cut, which strict
+  // replay judges, and it does not re-judge establishment or the current place against facts that may since have moved.
+  const committed = storeGroupLookup(store);
   for (const f of all) {
-    if (kindOf(f) === "epistemic_setup_earned_place")
-      bad(f.key, "the setup recognition outcome slot is dormant: no outcome may be persisted");
+    for (const why of setupSlotIntegrity(f, store.head().campaign_id, byKey, committed))
+      bad(f.key, why);
     if (kindOf(f) !== "epistemic_setup_acquisition") continue;
     if (f.secrecy !== ACCESS_CLASS_ENGINE_SEALED)
       bad(f.key, "a persisted setup acquisition carries the engine-sealed access class");
