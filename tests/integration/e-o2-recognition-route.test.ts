@@ -4,7 +4,7 @@
  * mechanism and no judgement quality. Variants: `destination` authors the linked place (the correspondence path); `plain` does not
  * (the absent path); `current` links the place the character stands at.
  */
-import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync, cpSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -19,7 +19,7 @@ import {
   worldPcLocusCustodyKey,
   type CommitGroup,
 } from "@immortalis/contracts";
-import { EPISTEMIC_SETUP_RULE, nodeFs, type FsOps } from "@immortalis/engine";
+import { CanonicalCampaign, EPISTEMIC_SETUP_RULE, nodeFs, type FsOps } from "@immortalis/engine";
 import {
   bindTrustedCurrentPlayerContext,
   readCurrentObservationGlance,
@@ -94,6 +94,7 @@ import {
 } from "../support/e-o1b-contexts.ts";
 import { scriptedTerminal } from "../support/operator.ts";
 import { startScriptedHost } from "../support/original-pc.ts";
+import { tempDir } from "../support/tmp.ts";
 import { must } from "../support/temporal.ts";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -272,6 +273,71 @@ describe("case 1: the recognised route (destination) and, on the other setup, it
     for (const [i, step] of steps.entries())
       expect(await must(step())).toEqual({ receipt: receipts[i], replayed: true });
     expect(campaign.verify()).toEqual([]);
+    await campaign.close();
+  });
+});
+
+describe("what the canonical methods refuse from their caller (adapter)", () => {
+  const refusal = (code: string, message: string) => ({ ok: false, error: { code, message } });
+  const elsewhere = { locus_id: "locus-elsewhere" };
+
+  it("a retry of the correspondence that names another place is a conflict", async () => {
+    const setup = cloneSetup(placed);
+    const campaign = await openSetup(setup);
+    const input = { ...publication("c"), ...ids(setup) };
+    await must(campaign.recordSetupPlaceCorrespondence(input));
+    const before = setup.journal();
+    expect(await campaign.recordSetupPlaceCorrespondence({ ...input, ...elsewhere })).toMatchObject(
+      refusal("INTENT_CONFLICT", "this setup step already holds a different record"),
+    );
+    expect(setup.journal()).toBe(before);
+    await campaign.close();
+  });
+
+  it("a ruling before its correspondence, or under a link that names another place", async () => {
+    const setup = cloneSetup(placed);
+    const campaign = await openSetup(setup);
+    let before = setup.journal();
+    expect(await campaign.recordSetupPlaceRecognition(recording(setup))).toMatchObject(
+      refusal("PREREQUISITE_MISSING", "the correspondence has not been recorded"),
+    );
+    expect(setup.journal()).toBe(before);
+    await must(campaign.recordSetupPlaceCorrespondence({ ...publication("c"), ...ids(setup) }));
+    before = setup.journal();
+    expect(
+      await campaign.recordSetupPlaceRecognition({ ...recording(setup), ...elsewhere }),
+    ).toMatchObject(
+      refusal("PREREQUISITE_MISSING", "the link does not name the corresponding place"),
+    );
+    expect(setup.journal()).toBe(before);
+    await campaign.close();
+  });
+
+  // no admitted history holds such a ruling: the check keeps the method's refusal typed if one ever did
+  it("a RECOGNIZED ruling with no correspondence behind it yields no result", async () => {
+    const setup = cloneSetup(plain);
+    // a copy the harness does not know, so that the permissive admission given here is the one that applies
+    const dir = join(tempDir("immortalis-e-o2-forged-"), "campaign");
+    cpSync(setup.dirs.campaignDir, dir, { recursive: true });
+    const campaign = await must(
+      CanonicalCampaign.open(dir, {
+        buildId: "e-o2-test",
+        testkitFixtureAdmission: {
+          ...setup.admission(),
+          check: () => null,
+          verifyHistorical: () => null,
+        },
+      }),
+    );
+    const forced = set({ verdict: "RECOGNIZED", ground: null })(
+      recognitionGroup(campaign, absent()).group,
+    );
+    await must(campaign.store.commit(forced));
+    expect(
+      await campaign.recordSetupPlaceOutcome({ ...publication("o"), pc_id: PC_ID }),
+    ).toMatchObject(
+      refusal("PREREQUISITE_MISSING", "a recognised result rests on a recorded correspondence"),
+    );
     await campaign.close();
   });
 });
@@ -1037,6 +1103,17 @@ describe("case 7: invalid evidence is not a negative (producer, destination)", (
     await bindPlaceHost(setup);
     return setup;
   };
+
+  it("another strict-setup key: the setup is not verified, so the link is never read", async () => {
+    const setup = await bound();
+    const before = setup.journal();
+    expect(await produce(setup, { strictSetupMacKey: Buffer.alloc(32, 1) })).toEqual({
+      status: "REFUSED",
+      reasons: ["the strict setup of this campaign is not verified"],
+    });
+    expect(setup.journal()).toBe(before);
+    expect(await pendingQuestions(setup)).toEqual([]);
+  });
 
   it("a missing receipt", async () => {
     const setup = await bound();
