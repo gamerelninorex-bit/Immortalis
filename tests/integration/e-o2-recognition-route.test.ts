@@ -15,6 +15,7 @@ import {
   setupAcquisitionKey,
   setupEarnedPlaceKey,
   setupPlaceCorrespondenceKey,
+  worldLocusKey,
   worldPcLocusCustodyKey,
   type CommitGroup,
 } from "@immortalis/contracts";
@@ -78,6 +79,7 @@ import {
   withheld,
   withValue,
   withWrite,
+  WORLD_ID,
   type Value,
 } from "../support/e-o2-contexts.ts";
 import {
@@ -653,6 +655,30 @@ describe("case 4: the shape of each new record (raw, destination)", () => {
     expect(copy.journal()).toBe(before);
     await campaign.close();
   });
+  it.each(STEPS)("%s: a mixed group, an unrelated write first", async (step) => {
+    const { copy, campaign } = await at(placed, step);
+    const locus = campaign.store.getFact(worldLocusKey(WORLD_ID, NEW_LOCUS_ID))!;
+    const lawful = lawfulGroup(copy, campaign, step);
+    const foreign = {
+      ...lawful.writes[0]!,
+      key: worldLocusKey(WORLD_ID, "locus-mixed"),
+      owner: locus.owner,
+      facet: locus.facet,
+      value: { ...(locus.value as Value), locus_id: "locus-mixed" },
+    };
+    const group = { ...lawful, writes: [foreign, ...lawful.writes] } as CommitGroup;
+    // an older core check refuses first: owner and facet where the step's differ from the foreign write's, else citation
+    const older =
+      step === "correspondence"
+        ? ([
+            "REFERENCE_INVALID",
+            "a new write must use a current governing-rule citation for its value class",
+          ] as const)
+        : (["WRITE_OWNER_MISMATCH", "a group may only write its own owner/facet"] as const);
+    await expectRefused(copy, campaign, group, older[0], older[1]);
+    await campaign.close();
+  });
+
   it.each(STEPS)("%s: a second commit to the same slot", async (step) => {
     const { copy, campaign } = await at(placed, step);
     const group = lawfulGroup(copy, campaign, step);
@@ -828,13 +854,16 @@ describe("case 5: the link and the independent establishment (raw, store)", () =
     );
   });
 
-  it("the generic core will not store an establishment write at another expected version", async () => {
+  it.each([
+    ["the locus", locus],
+    ["the source", source],
+  ])("the generic core will not store %s written at another expected version", async (_, id) => {
     await expect(
       rebuildHistory(
         placed,
-        edit(locus, (g) => withWrite(g, { expected_version: 1 })),
+        edit(id, (g) => withWrite(g, { expected_version: 1 })),
       ),
-    ).rejects.toThrow();
+    ).rejects.toThrow("VERSION_CONFLICT");
   });
 
   it.each([
