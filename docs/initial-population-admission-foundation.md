@@ -75,12 +75,12 @@ A recorded exception to brief T2 and PCB-01, accepted by the Sovereign on 23 Dec
 
 ### A later count (FORCE-2a)
 
-Authority: the FORCE-2a build brief, revision 3 (pin `2026-12-24T07:46:55.309Z`), on base `9551b7d32e9ede0716542cc84852b2aec316ce0c`. It replaces "no recurrence and no second close" (FORCE-1a, hole H7) for a campaign whose first count has run.
+Authority: the FORCE-2a build brief, revision 4 (pin `2026-12-24T09:48:41.237Z`), on base `9551b7d32e9ede0716542cc84852b2aec316ce0c`. It replaces "no recurrence and no second close" (FORCE-1a, hole H7) for a campaign whose first count has run.
 
-- **When.** `change-formation` with a `COUNT` act registers one further count of a ledger, at a later canonical time the GM states. It is refused with no uncounted death (`NO_UNCOUNTED_DEATH`), with a count registered and not yet run (`COUNT_PENDING`), at or before the campaign's current time (`COUNT_NOT_LATER`), at or before the finish of a gathering in progress (`GATHERING_IN_PROGRESS`), before the first count has run (`NO_POPULATION_CLOSE`), and where a Cohort it must recompose depends on another owner's criterion (`EXTERNAL_CRITERION`).
+- **When.** `change-formation` with a `COUNT` act registers one further count of a ledger, at a later canonical time the GM states. It is refused with no uncounted death (`NO_UNCOUNTED_DEATH`), with a count registered and not yet run (`COUNT_PENDING`), at or before the campaign's current time (`COUNT_NOT_LATER`), while any gathering is in progress (`GATHERING_IN_PROGRESS`), before the first count has run (`NO_POPULATION_CLOSE`), and where a Cohort it must recompose depends on another owner's criterion (`EXTERNAL_CRITERION`).
 - **What.** The same reconciliation by the same owner, of the Cohorts the ledger's last count named, reading the ledger's loss register: it removes exactly the recorded dead. The first count's declaration is not touched and its history replays as it stands.
 - **How.** As the first one: an explicit advance that reaches it runs it, and the stated reason is confirmed and bound in the act's identity, not stored.
-- **Afterwards** a closed setting declared where these people live is out of date, and a gathering there needs it declared again. While a count is registered, a gathering that would finish at or after it is refused.
+- **Afterwards** a closed setting declared where these people live is out of date, and a gathering there needs it declared again. While a count is registered, a gathering that would finish at or after it is refused. While a count is registered, a gathering that finishes before it may still start; one advance past both is then refused and writes nothing, so advance to the finish first and then on.
 
 ## Identity, convergence and fail-closed
 

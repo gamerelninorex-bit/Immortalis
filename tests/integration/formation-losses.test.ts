@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests forge raw groups and facts */
 // FORCE-2a — the GM rules that named members of a formation died; a later Population count removes them; the formation shows who was lost.
-// Brief revision 3, §6 item 4 and §7 cases 2 to 5, 7, 8 and 10. The campaign is built by the two shipped owners and no fixture owner; every
+// Brief revision 4, §6 item 4 and §7 cases 2 to 5, 7, 8 and 10. The campaign is built by the two shipped owners and no fixture owner; every
 // ruling, statement and person is a labelled fixture. Nothing here is a real player or a real GM.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -170,6 +170,28 @@ const judged = (group: CommitGroup, state: CampaignState) => [
   canonicalAdmission.verifyHistorical!(group, state) ?? null,
 ];
 const both = (reason: string) => [{ details: { reason } }, { details: { reason } }];
+
+/** The registration of one count, with a second object of the same kind and its boundary put in the same group. */
+function withAnother(group: CommitGroup, t: number, edit: (object: any) => void = () => undefined) {
+  const forged = structuredClone(group) as any;
+  const [first, index] = forged.writes;
+  const id: string = first.value.object_id;
+  const other = JSON.parse(JSON.stringify(first).replaceAll(id, `${id}-another`));
+  other.value.next_boundary.at = at(t);
+  edit(other.value);
+  const { boundary_id } = other.value.next_boundary;
+  index.value.entries.push({ object_id: other.value.object_id, boundary_id, at: at(t) });
+  index.value.entries.sort(
+    (a: any, b: any) => a.at.value - b.at.value || (a.object_id < b.object_id ? -1 : 1),
+  );
+  forged.writes = [first, other, index];
+  return forged as CommitGroup;
+}
+/** The same reconciliation as an earlier build registers it. */
+const readingNoRegister = (object: any) => {
+  object.dependencies[0].reads = [];
+  object.invalidators = [];
+};
 
 /** One loss as Military publishes it, built by hand so that it exists whether or not the build registers the two kinds. */
 function rawLoss(store: CampaignStore, name: string, unit_ids: string[]): CommitGroup {
@@ -416,14 +438,14 @@ describe("case 2: the two records never part, live, raw or on replay", () => {
     await must(lose(store, "ford", "company", [A]));
     await must(count(store, "count", T_COUNT));
     await campaign.close();
-    const rebuilt = async (mutate: (value: any, key: string) => void) => {
+    const rebuilt = async (mutate: (value: any, key: string, group: CommitGroup) => void) => {
       const dir = tempDir();
       const raw = await must(
         createFileCampaign(dir, { campaignId: FIXTURE_CAMPAIGN, owners: CANONICAL_OWNER_REGISTRY }),
       );
       for (const line of journalOf(src).trimEnd().split("\n")) {
         const { group } = JSON.parse(line) as { group: CommitGroup };
-        for (const w of group.writes) mutate(w.value, w.key);
+        for (const w of group.writes) mutate(w.value, w.key, group);
         await must(raw.commit(group));
       }
       await raw.close();
@@ -449,6 +471,14 @@ describe("case 2: the two records never part, live, raw or on replay", () => {
         v.dependencies[0].produces.push(populationCohortKey(LEDGER_MAIN, "nobody"));
     };
     expect(await rebuilt(other)).toBe(false);
+    // two counts in one group, each lawful by itself: a plain second reconciliation in its place would open
+    const beside = (edit?: (object: any) => void) => (_: any, key: string, group: any) => {
+      if (key !== temporalObjectKey("force-group-count")) return;
+      group.writes = withAnother(group, 160, edit).writes;
+      if (edit) edit(group.writes[0].value);
+    };
+    expect(await rebuilt(beside(readingNoRegister))).toBe(true);
+    expect(await rebuilt(beside())).toBe(false);
   });
 });
 
@@ -552,32 +582,43 @@ describe("T3: the count a death calls for", () => {
       expect(replay, `${name}, on replay`).not.toBeNull();
     }
     // the same reconciliation reading no register is an earlier build's: this rule leaves it to the rules it was always under
-    const plain = structuredClone(group) as any;
-    plain.writes[0].value.dependencies[0].reads = [];
-    plain.writes[0].value.invalidators = [];
+    const plain = structuredClone(group);
+    readingNoRegister(plain.writes[0]!.value);
     expect(judged(plain, withFact(state, "x", {}))).toEqual([null, null]);
   });
 
-  it("FIXTURE: is refused at or before the finish of a gathering in progress, live and on replay, and admitted after it", async () => {
+  it("raw and on replay: is registered alone, beside no other count and no other object; a group with no such count is not judged", async () => {
     const { store } = await company();
     await must(lose(store, "ford", "company", [A]));
     const [registered] = await captured(store, () => must(count(store, "first", T_COUNT)));
     const { group, state } = registered!;
-    const gathering = (value: number) =>
+    const laid = withFact(state, "x", {});
+    const alone = both("COUNT_NOT_ALONE");
+    expect(judged(withAnother(group, 150), laid), "two at one instant").toMatchObject(alone);
+    for (const t of [140, 160])
+      expect(judged(withAnother(group, t), laid), `another at ${t}`).toMatchObject(alone);
+    expect(judged(withAnother(group, 160, readingNoRegister), laid)).toMatchObject(alone);
+    const plain = withAnother(group, 160, readingNoRegister);
+    readingNoRegister(plain.writes[0]!.value);
+    expect(judged(plain, laid)).toEqual([null, null]);
+  });
+
+  it("FIXTURE: is refused while any gathering is in progress, whenever it finishes, live and on replay, and by no other boundary", async () => {
+    const { store } = await company();
+    await must(lose(store, "ford", "company", [A]));
+    const [registered] = await captured(store, () => must(count(store, "first", T_COUNT)));
+    const { group, state } = registered!;
+    const boundary = (value: number, object_id: string) =>
       withFact(state, TEMPORAL_BOUNDARY_INDEX_KEY, {
-        entries: [
-          {
-            object_id: productionExtractionObjectId("pc-collection:x"),
-            boundary_id: "b",
-            at: at(value),
-          },
-        ],
+        entries: [{ object_id, boundary_id: "b", at: at(value) }],
       });
-    const reason = "GATHERING_IN_PROGRESS";
-    expect(judged(group, gathering(151))).toMatchObject(both(reason));
-    expect(judged(group, gathering(150))).toMatchObject(both(reason));
+    const gathering = productionExtractionObjectId("pc-collection:x");
+    for (const finish of [151, 150, 149, 121])
+      expect(judged(group, boundary(finish, gathering)), String(finish)).toMatchObject(
+        both("GATHERING_IN_PROGRESS"),
+      );
     // laid over the index alone, the group's own index write no longer fits it; this rule's answer is the replayed one
-    expect(judged(group, gathering(149))[1]).toBeNull();
+    expect(judged(group, boundary(149, "somebody-elses-work"))[1]).toBeNull();
   });
 });
 

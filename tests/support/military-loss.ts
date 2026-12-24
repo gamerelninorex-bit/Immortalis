@@ -41,6 +41,24 @@ export function onFirstOpening(store: CampaignStore, act: () => Promise<unknown>
   });
 }
 
+/** Runs `act` over a store whose next commit throws once `writes` groups have landed: what a crash there leaves behind. */
+export async function cutAfter(
+  store: CampaignStore,
+  writes: number,
+  act: () => Promise<unknown>,
+): Promise<void> {
+  const commit = store.commit;
+  let landed = 0;
+  store.commit = async (group) => {
+    if (landed === writes) throw new Error(`SYNTHETIC cut after ${writes} writes`);
+    landed += 1;
+    return commit.call(store, group);
+  };
+  await act().catch(() => undefined);
+  store.commit = commit;
+  if (landed !== writes) throw new Error(`the act ended after ${landed} writes, before its cut`);
+}
+
 /** One loss through Military's own path, under a fixture publication named `name`. */
 export const lose = (
   store: CampaignStore,

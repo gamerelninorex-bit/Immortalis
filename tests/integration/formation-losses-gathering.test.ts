@@ -1,4 +1,4 @@
-// FORCE-2a — a count of the dead and a player character's gathering (brief revision 3, T3 and §7 case 3). FIXTURE EVIDENCE: the character,
+// FORCE-2a — a count of the dead and a player character's gathering (brief revision 4, T3 and §7 case 3). FIXTURE EVIDENCE: the character,
 // its mechanism, source and ledgers come from the collection suite's own support; every owner and gateway that acts on them is the real one.
 import { describe, expect, it } from "vitest";
 import {
@@ -56,6 +56,7 @@ import {
   DEATH_RULING,
   clock,
   count,
+  cutAfter,
   lose,
   onFirstOpening,
   refusal,
@@ -99,23 +100,39 @@ const unitsOf = (s: Seeded) =>
     }
   ).units.map((u) => u.unit_id);
 
+/** Each of these times is refused for the gathering in progress, and nothing is written. */
+async function noCount(s: Seeded, times: readonly number[]) {
+  const before = s.campaign.store.head();
+  for (const t of times) {
+    const answer = await count(s.campaign.store, `c-${t}`, at(t), LEDGER_COL);
+    expect(answer, String(t)).toMatchObject(refusal("GATHERING_IN_PROGRESS"));
+    expect(!answer.ok && answer.error.message).toContain("wait until it has ended");
+  }
+  expect(s.campaign.store.head()).toEqual(before);
+}
+/** The gathering is over: a count of the same dead is accepted now, and an ordinary advance runs it. */
+async function countsAfter(s: Seeded, due: number) {
+  await must(count(s.campaign.store, "count", at(due), LEDGER_COL));
+  expect((await advanceTo(s, due, "tx-count")).ok).toBe(true);
+  expect(stateOf(s)).toMatchObject({ canonical_time: at(due), continuation: null });
+  expect(unitsOf(s)).toEqual(["unit-b", "unit-c"]);
+  expect(s.campaign.verify()).toEqual([]);
+}
+
 describe("case 3: a count and a gathering in progress", () => {
-  it("is refused at or before the gathering's finish and accepted after it; both complete; each then binds the other as the owners already rule", async () => {
+  it("is refused while they gather, whatever time is stated, and accepted once they have finished; a count set first lets a gathering that ends before it start, and one advance past both writes nothing", async () => {
     const s = await afterLoss();
     const { store } = s.campaign;
     const started = async (act: string, units: number) =>
       (await confirmAndStart(s, act, units)).started.ok;
     expect(await started(ACT_A, 2)).toBe(true);
     const finish = T0.value + 2 + 2 * TAU;
-    for (const t of [finish - 1, finish])
-      expect(await count(store, `c-${t}`, at(t), LEDGER_COL), String(t)).toMatchObject(
-        refusal("GATHERING_IN_PROGRESS"),
-      );
     const due = finish + 10;
-    await must(count(store, "count", at(due), LEDGER_COL));
+    await noCount(s, [finish - 1, finish, finish + 1, due]);
     expect((await advanceTo(s, finish, "tx-finish")).ok).toBe(true);
     expect([sourceRemaining(s), reserveAmount(s)]).toEqual([3, 2]);
     expect(stateOf(s)).toMatchObject({ canonical_time: at(finish), continuation: null });
+    await must(count(store, "count", at(due), LEDGER_COL));
 
     // with the count registered, a gathering that would finish at or after it does not start, and one that finishes before it does
     expect(await started(ACT_B, 2)).toBe(false);
@@ -139,6 +156,60 @@ describe("case 3: a count and a gathering in progress", () => {
     expect([sourceRemaining(s), stateOf(s).continuation]).toEqual([1, null]);
     expect(s.campaign.verify()).toEqual([]);
   }, 240_000);
+});
+
+// Both states keep the advance's first target, so a count landing between the finish and that target would leave no way forward. Each time
+// below stands there: at or before the finish a rule about the finish alone would refuse it too.
+describe("case 3: a count strands no gathering whose advance was left unfinished", () => {
+  it.each([1, 2, 3, 4])(
+    "cut off after its store write %i, it refuses the count, and the same advance then completes",
+    async (writes) => {
+      const s = await afterLoss();
+      expect((await confirmAndStart(s, ACT_A, 2)).started.ok).toBe(true);
+      const finish = T0.value + 2 + 2 * TAU;
+      const target = finish + 6;
+      await cutAfter(s.campaign.store, writes, () => advanceTo(s, target, "tx-cut"));
+      expect(stateOf(s).canonical_time).toEqual(at(T0.value + 2));
+      await noCount(s, [finish + 1, target - 1]);
+      expect((await advanceTo(s, target, "tx-cut")).ok).toBe(true);
+      expect(stateOf(s)).toMatchObject({ canonical_time: at(target), continuation: null });
+      expect([sourceRemaining(s), reserveAmount(s)]).toEqual([3, 2]);
+      await countsAfter(s, target + 1);
+    },
+    120_000,
+  );
+
+  it("held where only a resume opens the settlement, it refuses the count at every step until it is settled", async () => {
+    const s = await afterLoss();
+    expect((await confirmAndStart(s, ACT_A, 2)).started.ok).toBe(true);
+    const finish = T0.value + 2 + 2 * TAU;
+    const target = finish + 6;
+    const between = [finish + 1, target - 1];
+    const store = onFirstOpening(s.campaign.store, () =>
+      addLedger(s, "ledger-inside", [resident("unit-inside", FIXTURE_LOCUS_ID)], 956),
+    );
+    const crossing = new TemporalCoordinator(store, collectionProviders());
+    expect(await crossing.advance(advanceToRequest("tx-crossing", at(target)))).toMatchObject({
+      ok: true,
+    });
+    const heldBy = (tx: string) =>
+      expect(stateOf(s)).toMatchObject({
+        canonical_time: at(finish),
+        continuation: { from_transaction: tx, toward: at(target) },
+      });
+    heldBy("tx-crossing");
+    expect(JSON.stringify(await settle(s))).toBe(COLLECTION_REFUSAL);
+    await noCount(s, between);
+    // the case 3 order: resume and be held again, settle, resume
+    await resumeHeld(s, "tx-crossing", at(target), "tx-again");
+    heldBy("tx-again");
+    await noCount(s, between);
+    expect(await settle(s)).toEqual(COMMITTED);
+    await resumeHeld(s, "tx-again", at(target), "tx-free");
+    expect(stateOf(s)).toMatchObject({ canonical_time: at(target), continuation: null });
+    expect([sourceRemaining(s), reserveAmount(s)]).toEqual([5, 0]);
+    await countsAfter(s, target + 1);
+  }, 120_000);
 });
 
 describe("T4: an occupied interval", () => {

@@ -1550,8 +1550,9 @@ function legacyContractSurface(group: CommitGroup): Rejection | null {
 }
 
 /**
- * FORCE-2a: the same refusal for the dormant workshop pickup occupancy. It has no writer and is refused to everyone before this is asked;
- * the rule stands here so that opening it cannot forget that a person claimed or recorded dead is not held for a pickup.
+ * FORCE-2a: the same refusal for the dormant workshop pickup occupancy. It has no writer and is refused to everyone before this is asked.
+ * This is reached on replay only: live Population dispatch does not route the pickup facet to `forceGroupCheck`, so whoever opens the
+ * facet must add that route as well.
  */
 export function pickupOfClaimedPersonCheck(
   group: CommitGroup,

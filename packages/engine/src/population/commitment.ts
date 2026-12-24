@@ -327,7 +327,7 @@ export function claimedPersonViolation(facts: Facts, unitId: string): Rejection 
   return null;
 }
 
-// -- the count a recorded death calls for (FORCE-2a, brief revision 3, T3) ------------------------------------------
+// -- the count a recorded death calls for (FORCE-2a, brief revision 4, T3) ------------------------------------------
 
 /** One later count of a ledger that already had its first: its identity and the time the GM states for it. */
 export interface PopulationCount {
@@ -421,18 +421,17 @@ export function countViolation(
       "a Cohort this count recomposes depends on another owner's criterion, which nothing here can supply",
       { cohort_id: external.cohort_id },
     );
-  // a count moves the ledger a gathering in progress has pinned: crossed by one advance, the gathering would refuse and hold the campaign
+  // Whatever time is stated. A count moves the ledger a gathering in progress has pinned, and is one more boundary to cross: an advance of
+  // that gathering left unfinished or held keeps its first target, and could then never be finished, resumed or settled.
   const gathering = latest(
     facts,
     TEMPORAL_BOUNDARY_INDEX_KEY,
     BoundaryIndexSchema,
-  )?.value.entries.find(
-    (e) => e.object_id.startsWith(EXTRACTION_OBJECT_PREFIX) && compareTime(e.at, at) !== -1,
-  );
+  )?.value.entries.find((e) => e.object_id.startsWith(EXTRACTION_OBJECT_PREFIX));
   return gathering
     ? incompatible(
         "GATHERING_IN_PROGRESS",
-        `a gathering in progress finishes at ${gathering.at.value} ${gathering.at.unit}: state a later time, or wait until it has`,
+        `a gathering is in progress, due to finish at ${gathering.at.value} ${gathering.at.unit}: wait until it has ended, whatever time is stated`,
         { at: gathering.at },
       )
     : null;
@@ -440,7 +439,8 @@ export function countViolation(
 
 /**
  * T3, live and on replay. It judges only the registration of a count that reads a loss register: a first count reads none, so every
- * campaign without a recorded death is registered and replayed exactly as before.
+ * campaign without a recorded death is registered and replayed exactly as before. Such a count is registered alone: everything here is
+ * judged on the state before the group, where two counts, or a count and a gathering, would not see each other.
  */
 export function populationCountCheck(group: CommitGroup, state: CampaignState): Rejection | null {
   const lossRegister = factKind("military_loss_register");
@@ -454,6 +454,15 @@ export function populationCountCheck(group: CommitGroup, state: CampaignState): 
         d.reads.some((r) => lossRegister.keyPattern.test(r.source.fact_key)),
     );
     if (!object || !declaration) continue;
+    if (
+      group.writes.length !== 2 ||
+      !group.writes.some(({ key }) => key === TEMPORAL_BOUNDARY_INDEX_KEY)
+    )
+      return reject(
+        "VALUE_INVALID",
+        "a group that registers a later count writes that count's object and the temporal boundary index, and nothing else",
+        { reason: "COUNT_NOT_ALONE" },
+      );
     const count = {
       ledger_id: declaration.reads
         .map((r) => lossRegister.keyPattern.exec(r.source.fact_key)?.[1])

@@ -217,8 +217,8 @@ change-formation: YOU, as GM, muster, detach, recombine or disband ONE formation
   Two more acts: "LOSSES" with "formation_id", "unit_ids", "statement" (what happened) and "ruling" (your own statement that these members of
   that formation died of it): recorded at the campaign's current time, for good, all of them or none, never a player character or a named
   actor. And "COUNT" with "ledger_id", "at": { "unit", "value" } and "reason": the later time YOU state for Population to count that ledger
-  again, possible only while a recorded death is uncounted and no count is pending. It is run by whichever advance first reaches it, and
-  must fall after the finish of any gathering in progress. From the ruling on, counted or not, a dead person joins nothing new.
+  again, possible only while a recorded death is uncounted and no count is pending, and never while any gathering is in progress: wait until
+  it has ended. It is run by whichever advance first reaches it. From the ruling on, counted or not, a dead person joins nothing new.
 formation-status: reads one formation: who is recorded, who is still in the ledger and where, who died in it, and what is not modelled. It
   changes nothing.
 locality-status: reports what a campaign holds of an operator-confirmed locality and says READY only when all three facts are
