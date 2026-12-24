@@ -13,15 +13,14 @@ import {
   setupAcquisitionKey,
   worldPcLocusCustodyKey,
   type CommitGroup,
+  type CommitPin,
   type CommitReceipt,
   type OwnerFact,
   type SetupAcquisition,
+  type SourceRef,
 } from "@immortalis/contracts";
-import {
-  admissionCommittedGroup,
-  type AdmissionHistory,
-  type CampaignState,
-} from "../commit/campaign-core.ts";
+import type { z } from "zod";
+import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
 import {
   EPISTEMIC_SETUP_RULE,
@@ -36,15 +35,109 @@ export type CommittedGroupLookup = (
   groupId: string,
 ) => { readonly group: CommitGroup; readonly receipt: CommitReceipt } | undefined;
 
-const invalid = (message: string, key?: string) =>
+export const invalid = (message: string, key?: string) =>
   reject("VALUE_INVALID", message, key === undefined ? undefined : { key });
-const unreferenced = (message: string, key?: string) =>
+export const unreferenced = (message: string, key?: string) =>
   reject("REFERENCE_INVALID", message, key === undefined ? undefined : { key });
-const missing = (message: string, key?: string) =>
+export const missing = (message: string, key?: string) =>
   reject("PREREQUISITE_MISSING", message, key === undefined ? undefined : { key });
 
+export type AddressedGroup = NonNullable<ReturnType<CommittedGroupLookup>>;
+
+export const pinOf = ({ group, receipt }: AddressedGroup): CommitPin => ({
+  group_id: group.group_id,
+  revision: receipt.revision,
+  group_sha256: receipt.group_sha256,
+});
+
+/**
+ * E-O2 T2: the one write of an addressed commit, extracted by type: owner, facet, exactly one create-only write, kind, key, strict
+ * value, governing rule and campaign. The caller judges the world and character the value names.
+ */
+export function soleWrite<T>(
+  { group }: AddressedGroup,
+  expected: {
+    readonly owner: string;
+    readonly facet: string;
+    readonly kind: string;
+    readonly schema: z.ZodType<T>;
+    readonly campaign_id: string;
+    readonly key?: string;
+    readonly rule?: SourceRef;
+  },
+): { readonly key: string; readonly value: T } | null {
+  const { owner, facet, kind, key, rule } = expected;
+  if (group.campaign_id !== expected.campaign_id || group.writes.length !== 1) return null;
+  const w = group.writes[0]!;
+  if ([group, w].some((x) => x.owner !== owner || x.facet !== facet) || w.expected_version !== 0)
+    return null;
+  if (resolveKey(w.key)?.kind.id !== kind || (key !== undefined && w.key !== key)) return null;
+  if (rule && !canonicalEqual(group.rule, rule)) return null;
+  const parsed = expected.schema.safeParse(w.value);
+  return parsed.success ? { key: w.key, value: parsed.data } : null;
+}
+
+export interface CommittedAcquisition {
+  readonly record: SetupAcquisition;
+  readonly fact: OwnerFact;
+  readonly commit: AddressedGroup;
+}
+
+/** The setup acquisition of one character, extracted by type from the commit that wrote it. */
+export function committedAcquisition(
+  campaignId: string,
+  pcId: string,
+  factOf: (key: string) => OwnerFact | undefined,
+  groupOf: CommittedGroupLookup,
+): CommittedAcquisition | Rejection {
+  const key = setupAcquisitionKey(pcId);
+  const fact = factOf(key);
+  const commit = fact && groupOf(fact.provenance.group_id);
+  if (!fact || !commit) return missing("no setup acquisition of this character is held", key);
+  const written = soleWrite(commit, {
+    owner: OWNER_EPISTEMIC_ACCESS,
+    facet: FACET_EPISTEMIC_ACCESS,
+    kind: "epistemic_setup_acquisition",
+    schema: SetupAcquisitionSchema,
+    campaign_id: campaignId,
+    key,
+    rule: EPISTEMIC_SETUP_RULE,
+  });
+  if (!written || written.value.pc_id !== pcId || written.value.campaign_id !== campaignId)
+    return unreferenced("the cited commit is not the setup acquisition of this character", key);
+  return { record: written.value, fact, commit };
+}
+
+/**
+ * The group reads exactly these facts, in this order, at their current versions, and depends on exactly the groups that committed
+ * them: every committing group present and no more ids than groups, so a repeated id cannot stand in for a missing one.
+ */
+export function exactReadsViolation(
+  group: CommitGroup,
+  state: CampaignState,
+  keys: readonly string[],
+  messages: { readonly reads: string; readonly depends: string },
+): Rejection | null {
+  const key = group.writes[0]!.key;
+  const pinned = keys.map((k) => state.facts.get(k));
+  if (
+    group.reads.length !== pinned.length ||
+    pinned.some(
+      (f, i) => !f || group.reads[i]!.key !== f.key || group.reads[i]!.version !== f.version,
+    )
+  )
+    return unreferenced(messages.reads, key);
+  const committed = new Set(pinned.map((f) => f!.provenance.group_id));
+  if (
+    group.depends_on.length !== committed.size ||
+    [...committed].some((id) => !group.depends_on.includes(id))
+  )
+    return unreferenced(messages.depends, key);
+  return null;
+}
+
 /** The character's contract as the custody commit itself pinned it: the custody stands on exactly this fact. */
-const contractPinnedBy = (custody: CommitGroup, pcId: string): string | undefined =>
+export const contractPinnedBy = (custody: CommitGroup, pcId: string): string | undefined =>
   custody.reads.find((read) => {
     const found = resolveKey(read.key);
     return found?.kind.id === "pc_existence_contract" && found.ids[0] === pcId;
@@ -137,7 +230,7 @@ export function setupEvidenceViolation(
 }
 
 /** E-O1b T2 and T4: the one acquisition write, at the setup cut. */
-function acquisitionViolation(
+export function acquisitionViolation(
   group: CommitGroup,
   state: CampaignState,
   groupOf: CommittedGroupLookup,
@@ -182,57 +275,18 @@ function acquisitionViolation(
       w.key,
     );
 
-  const pinned = [
-    worldPcLocusCustodyKey(record.pc_id),
-    contractPinnedBy(custody.group, record.pc_id)!,
-    record.referee.fact_key,
-  ].map((key) => state.facts.get(key));
-  if (
-    group.reads.length !== pinned.length ||
-    pinned.some(
-      (f, i) => !f || group.reads[i]!.key !== f.key || group.reads[i]!.version !== f.version,
-    )
-  )
-    return unreferenced(
-      "a setup acquisition reads exactly the custody, the character and the cited classification at their current versions",
-      w.key,
-    );
-  const committed = new Set(pinned.map((f) => f!.provenance.group_id));
-  // every committing group present and no more ids than groups: a repeated id cannot stand in for a missing one
-  if (
-    group.depends_on.length !== committed.size ||
-    [...committed].some((id) => !group.depends_on.includes(id))
-  )
-    return unreferenced(
-      "a setup acquisition depends on exactly the groups that committed what it reads",
-      w.key,
-    );
-  return null;
-}
-
-/**
- * The one rule of the two setup slots, applied by live admission and, explicitly, by strict replay at the actual incremental
- * prestate. It selects by WRITTEN KEY, not group owner, because replay does not rerun registry, schema or lifecycle checks.
- * `undefined` means the group writes neither slot and takes its ordinary path; otherwise this is the whole owner verdict.
- */
-export function setupSlotViolation(
-  group: CommitGroup,
-  state: CampaignState,
-  history: AdmissionHistory | undefined,
-): Rejection | null | undefined {
-  const written = group.writes.flatMap((w) => {
-    const kind = resolveKey(w.key)?.kind.id;
-    return kind === "epistemic_setup_acquisition" || kind === "epistemic_setup_earned_place"
-      ? [{ key: w.key, kind }]
-      : [];
-  });
-  if (written.length === 0) return undefined;
-  const dormant = written.find((x) => x.kind === "epistemic_setup_earned_place");
-  if (dormant)
-    return reject(
-      "KEY_NOT_ADMITTED",
-      "the setup recognition outcome slot is dormant: it has no writer",
-      { key: dormant.key },
-    );
-  return acquisitionViolation(group, state, (id) => admissionCommittedGroup(history, state, id));
+  return exactReadsViolation(
+    group,
+    state,
+    [
+      worldPcLocusCustodyKey(record.pc_id),
+      contractPinnedBy(custody.group, record.pc_id)!,
+      record.referee.fact_key,
+    ],
+    {
+      reads:
+        "a setup acquisition reads exactly the custody, the character and the cited classification at their current versions",
+      depends: "a setup acquisition depends on exactly the groups that committed what it reads",
+    },
+  );
 }
