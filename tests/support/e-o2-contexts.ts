@@ -6,6 +6,7 @@
 import {
   ACCESS_CLASS_ENGINE_SEALED,
   CANON_WRITE_AUTHORITY,
+  canonicalJson,
   pcExistenceContractKey,
   REFEREE_AUTHORITY,
   refereeDecisionCause,
@@ -30,6 +31,7 @@ import {
 import {
   CanonicalCampaign,
   EPISTEMIC_SETUP_RULE,
+  nodeFs,
   SETUP_CORRESPONDENCE_RULE,
   SETUP_RECOGNITION_RULE,
   sha256Canonical,
@@ -37,8 +39,6 @@ import {
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";
-import { canonicalJson } from "@immortalis/contracts";
-import { nodeFs } from "@immortalis/engine";
 import { bindHost } from "@immortalis/operator";
 import { ProtectedStore } from "../../packages/operator/src/protected-store.ts";
 import { additionalLocalityId } from "../../packages/operator/src/additional-locality.ts";
@@ -405,6 +405,7 @@ export async function at(
   return { copy, campaign };
 }
 export { RESERVED_ID };
+export { WORLD_ID } from "./locality.ts";
 
 // ---- negatives ----
 
@@ -510,3 +511,35 @@ export async function rewriteReceipt(
   mkdirSync(dir, { mode: 0o700 });
   await must(store().create(name, alter(held as { link: Value })));
 }
+
+export const STEPS = ["correspondence", "recognition", "outcome"] as const;
+export type Step = (typeof STEPS)[number];
+export const BAD_HASH = "b".repeat(64);
+export const without = (group: CommitGroup, readKey: (key: string) => boolean): CommitGroup => ({
+  ...group,
+  reads: group.reads.filter((r) => !readKey(r.key)),
+});
+export const dropDependency = (group: CommitGroup, id: string): CommitGroup => ({
+  ...group,
+  depends_on: group.depends_on.filter((d) => d !== id),
+});
+export const set = (patch: Value) => (g: CommitGroup) => withValue(g, (v) => ({ ...v, ...patch }));
+export const refsOf = (g: CommitGroup) =>
+  (valueOf(g)["input"] as { refs: { group_id: string }[] }).refs;
+
+/** A second, separately lawful write of the same kind: only the one-write rule can refuse the group. */
+export function second(step: Step, g: CommitGroup): CommitGroup {
+  const w = g.writes[0]!;
+  const v = valueOf(g);
+  const other =
+    step === "recognition"
+      ? { key: refereeDecisionKey(BAD_HASH), value: { ...v, task_id: BAD_HASH } }
+      : {
+          key: w.key.replace(`/pc/${PC_ID}/`, "/pc/pc-other/"),
+          value: { ...v, pc_id: "pc-other" },
+        };
+  return { ...g, writes: [w, { ...w, ...(other as Pick<typeof w, "key" | "value">) }] };
+}
+
+export const omit = (value: Value, key: string): Value =>
+  Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));

@@ -50,6 +50,15 @@ import {
   retarget,
   RESERVED_ID,
   rewriteReceipt,
+  omit,
+  second,
+  set,
+  STEPS,
+  BAD_HASH,
+  type Step,
+  without,
+  dropDependency,
+  refsOf,
   setupTaskId,
   setupWithAcquisition,
   twoFactLocality,
@@ -93,7 +102,6 @@ beforeAll(async () => {
 
 const absent = () => ({ absence: absentAt(plain, "PLACE_NOT_ESTABLISHED") });
 const NOT_ESTABLISHED = "the linked place was not independently established by the author";
-const BAD_HASH = "b".repeat(64);
 const ids = (setup: StrictSetup) => ({
   pc_id: PC_ID,
   locus_id: NEW_LOCUS_ID,
@@ -314,17 +322,6 @@ type Fault = readonly [
   message: string,
   edit: (g: CommitGroup) => CommitGroup,
 ];
-const without = (group: CommitGroup, readKey: (key: string) => boolean): CommitGroup => ({
-  ...group,
-  reads: group.reads.filter((r) => !readKey(r.key)),
-});
-const dropDependency = (group: CommitGroup, id: string): CommitGroup => ({
-  ...group,
-  depends_on: group.depends_on.filter((d) => d !== id),
-});
-const set = (patch: Value) => (g: CommitGroup) => withValue(g, (v) => ({ ...v, ...patch }));
-const refsOf = (g: CommitGroup) => (valueOf(g)["input"] as { refs: { group_id: string }[] }).refs;
-
 describe("case 3: the wrong predecessor, one fault at a time (raw)", () => {
   const acquisitionPin = "the correspondence does not pin the acquisition commit";
   const correspondence: Fault[] = [
@@ -510,22 +507,6 @@ describe("case 3: the wrong predecessor, one fault at a time (raw)", () => {
   });
 });
 
-const STEPS = ["correspondence", "recognition", "outcome"] as const;
-type Step = (typeof STEPS)[number];
-/** A second, separately lawful write of the same kind: only the one-write rule can refuse the group. */
-function second(step: Step, g: CommitGroup): CommitGroup {
-  const w = g.writes[0]!;
-  const v = valueOf(g);
-  const other =
-    step === "recognition"
-      ? { key: refereeDecisionKey(BAD_HASH), value: { ...v, task_id: BAD_HASH } }
-      : {
-          key: w.key.replace(`/pc/${PC_ID}/`, "/pc/pc-other/"),
-          value: { ...v, pc_id: "pc-other" },
-        };
-  return { ...g, writes: [w, { ...w, ...(other as Pick<typeof w, "key" | "value">) }] };
-}
-
 describe("case 4: the shape of each new record (raw, destination)", () => {
   it.each(STEPS)("%s: a second write", async (step) => {
     const { copy, campaign } = await at(placed, step);
@@ -585,10 +566,7 @@ describe("case 4: the shape of each new record (raw, destination)", () => {
   });
   it.each(STEPS)("%s: a missing field", async (step) => {
     const { copy, campaign } = await at(placed, step);
-    const group = withValue(
-      lawfulGroup(copy, campaign, step),
-      ({ campaign_id: _drop, ...rest }) => rest,
-    );
+    const group = withValue(lawfulGroup(copy, campaign, step), (v) => omit(v, "campaign_id"));
     await expectRefused(copy, campaign, group, "VALUE_INVALID", contracts[step]);
     await campaign.close();
   });
@@ -634,7 +612,7 @@ describe("case 4: the shape of each new record (raw, destination)", () => {
       "both correspondence and absence",
       (v: Value) => ({ ...v, absence: absentAt(plain, "PLACE_NOT_ESTABLISHED") }),
     ],
-    ["neither", ({ correspondence: _drop, ...rest }: Value) => rest],
+    ["neither", (v: Value) => omit(v, "correspondence")],
   ])("recognition: %s", async (_, edit) => {
     const { copy, campaign } = await at(placed, "recognition");
     const group = withValue(lawfulGroup(copy, campaign, "recognition"), edit);
@@ -1333,8 +1311,9 @@ describe("case 10: the question (destination)", () => {
       NEW_SOURCE_KEY,
       record.world_id,
       doc.locus.designation,
-      ...doc.locus.constraints.map((c) => c.statement),
-      ...doc.source.access_facts.map((c) => c.statement),
+      ...[...doc.locus.constraints, ...doc.source.access_facts].map(
+        (c: { statement: string }) => c.statement,
+      ),
     ];
     // each is really present on the trusted side, so its absence from the question means something
     const trusted = setup.journal();
