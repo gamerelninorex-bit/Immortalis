@@ -12,6 +12,9 @@ import {
   PLAYER_CHOICE_AUTHORITY,
   PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION,
   worldCorridorKey,
+  refereeDecisionCause,
+  refereeDecisionGroupId,
+  refereeDecisionIntentId,
   refereeDecisionKey,
   setupAcquisitionKey,
   setupEarnedPlaceKey,
@@ -457,8 +460,14 @@ describe("case 8, replay: the recognition record (destination)", () => {
 });
 
 /** A warm open: the checkpoint already trusts the forged entry under the current verifier identity. */
-async function refusedByIntegrity(step: Step, edit: Edit, message: string) {
-  const { twin } = await forged(placed, step, edit);
+async function refusedByIntegrity(
+  step: Step,
+  edit: Edit,
+  message: string,
+  source = placed,
+  options: RecordOptions = {},
+) {
+  const { twin } = await forged(source, step, edit, options);
   await earnCheckpoint(twin, placed.admission().checkpointVerifierId!);
   const opened = await coldOpen(twin);
   if (opened.ok) await opened.value.close();
@@ -607,6 +616,74 @@ describe("case 12, warm: broken pins where the campaign holds no other epistemic
   it.each(cases)("%s: %s", async (step, _, edit, message) =>
     refusedByIntegrity(step, edit, message),
   );
+
+  // values that stay well formed and keyed consistently, so only the pinned-evidence check can see them
+  const otherWorld = "world-other";
+  const retask: Edit = (g) => ({
+    ...withWrite(set({ task_id: BAD_HASH })(g), { key: refereeDecisionKey(BAD_HASH) }),
+    group_id: refereeDecisionGroupId(BAD_HASH),
+    intent_id: refereeDecisionIntentId(BAD_HASH),
+    cause: refereeDecisionCause(BAD_HASH),
+  });
+  const further: [Step, string, Edit, string][] = [
+    [
+      "correspondence",
+      "the world",
+      (g) =>
+        withWrite(set({ world_id: otherWorld })(g), {
+          key: setupPlaceCorrespondenceKey(otherWorld, PC_ID),
+        }),
+      "the correspondence names another world than its acquisition",
+    ],
+    [
+      "recognition",
+      "the world",
+      set({ world_id: otherWorld }),
+      "the recognition record names another world than its acquisition",
+    ],
+    ["recognition", "the task", retask, "the task identity is not the one this setup cut derives"],
+    [
+      "recognition",
+      "the statement's version",
+      refs((r) => [{ ...r[0], version: 2 }, r[1]]),
+      "the input refs are not exactly the two delivered sources at their committed versions",
+    ],
+    [
+      "recognition",
+      "the answer's pairing",
+      set({ verdict: "WITHHELD", ground: "NO_CORRESPONDENCE", cited: [] }),
+      "with a correspondence, WITHHELD rests on REFERENT_AMBIGUOUS or ESTABLISHED_INCOMPATIBILITY",
+    ],
+    [
+      "outcome",
+      "the world",
+      set({ world_id: otherWorld }),
+      "the outcome names another world than its acquisition",
+    ],
+    [
+      "outcome",
+      "the recognition identity",
+      set({ recognition_id: BAD_HASH }),
+      "the recognition identity is not the one this setup cut derives",
+    ],
+  ];
+  it.each(further)("%s: %s", async (step, _, edit, message) =>
+    refusedByIntegrity(step, edit, message),
+  );
+
+  it("plain, recognition: an absence that names a place the link does not", async () => {
+    const absence = absentAt(plain, "PLACE_NOT_ESTABLISHED");
+    await refusedByIntegrity(
+      "recognition",
+      value((v) => ({
+        ...v,
+        absence: { ...(v["absence"] as Value), locus_id: "locus-elsewhere" },
+      })),
+      "the recorded place is not the one the authored link names",
+      plain,
+      { absence },
+    );
+  });
 });
 
 describe("the slot key is the record's own", () => {
