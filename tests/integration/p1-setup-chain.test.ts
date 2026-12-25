@@ -365,6 +365,32 @@ describe("case 7: a recorded outcome is final", () => {
 });
 
 describe("case 8: no outcome and a missing or altered author link", () => {
+  it.each([
+    [
+      "the host unbound",
+      (setup: StrictSetup) =>
+        writeFileSync(
+          join(refereeDir(exchangeOf(setup)), "config.json"),
+          JSON.stringify({ hosts: [] }),
+        ),
+    ],
+    ["the link removed", (setup: StrictSetup) => rmSync(linkDir(setup), { recursive: true })],
+  ])(
+    "the ruling recorded and the outcome not, then %s: incomplete, and the journal unchanged",
+    async (_, take) => {
+      const setup = await bound(placed);
+      await open(setup);
+      await must(hostAnswers(setup, await asked(setup), recognized()));
+      expect(await open(setup, failingAppend(2, "before"))).toMatchObject({
+        status: "PARKED_UNKNOWN",
+      });
+      take(setup);
+      const journal = setup.journal();
+      expect(await open(setup)).toMatchObject({ status: "RECOGNITION_INCOMPLETE" });
+      expect(setup.journal()).toBe(journal);
+    },
+  );
+
   it("removed before anything: incomplete on every run, with no question and no write", async () => {
     const setup = await bound(placed);
     rmSync(linkDir(setup), { recursive: true });

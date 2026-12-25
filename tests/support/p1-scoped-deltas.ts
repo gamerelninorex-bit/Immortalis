@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { FORCE_2A_CATALOGUE } from "./force-2a-scoped-deltas.ts";
 
-/** P1 (issue #214): the exact paths this package owns, over the main it was built on (FORCE-2a's merge, PR #231). */
+/** P1 (issue #214): the exact paths this package owns, over the main it was built on (the merge of PR #237, test time limits). */
 export const P1_BASE = "8d9e69d934feafb634be14bc0a4a2dbd5fa1bdec";
 /** P1's merge into `main` (PR #239). Its guard compares these two commits: a later slice edits the live tree. */
 export const P1_MERGE = "9444733c7aab526e65b69f5c7dad5494e030f82a";

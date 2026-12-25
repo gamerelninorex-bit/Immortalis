@@ -133,35 +133,40 @@ describe("the package composes only the existing gateways and canonical reads", 
     });
   });
 
-  it("takes from the protocol package exactly the six binders and the five operations: relocation and progression, NULL-PC advance and held resume, and the active-PC target advance", () => {
+  it("takes from the protocol package exactly the seven binders and the six operations: relocation and progression, NULL-PC advance and held resume, the active-PC target advance, and A5-T's corridor journey", () => {
     // the local player-view transport (BLUE v5.2 bounded brief 2026-10-15) is bound by its own, narrower check below
     const names = walk(SRC)
       .filter((f) => !f.includes("/player-view"))
       .flatMap((f) => importedNames(f, "@immortalis/protocol"));
-    expect(names.sort()).toEqual([
-      "NativeCollectionFinish",
-      "advanceActivePcToTarget",
-      "advanceConfirmedPcTransferToDelivery",
-      "advanceNullPcOocToTarget",
-      "bindTrustedActivePcHeldTargetAdvanceContext",
-      "bindTrustedActivePcTargetAdvanceContext",
-      "bindTrustedCausalEventSignalContext",
-      "bindTrustedConfirmedPcCessationContext",
-      "bindTrustedConfirmedPcCollectionContext",
-      "bindTrustedConfirmedPcRelocationContext",
-      "bindTrustedConfirmedPcTransferAdvanceContext",
-      "bindTrustedNullPcOocHeldContinuationContext",
-      "bindTrustedNullPcOocTargetAdvanceContext",
-      "ceaseConfirmedPcCollection",
-      "commitConfirmedPcCollection",
-      "commitConfirmedPcRelocation",
-      "deliverCausalEventSignalPresentation",
-      "getPcCollectionReachTask",
-      "resumeNullPcOocHeldAdvance",
-      "settlePcCollectionLapse",
-      "startConfirmedPcCollection",
-      "submitPcCollectionReach",
-    ]);
+    expect(names.sort()).toEqual(
+      [
+        "NativeCollectionFinish",
+        "advanceActivePcToTarget",
+        "advanceConfirmedPcTransferToDelivery",
+        "advanceNullPcOocToTarget",
+        "bindTrustedActivePcHeldTargetAdvanceContext",
+        "bindTrustedActivePcTargetAdvanceContext",
+        "bindTrustedCausalEventSignalContext",
+        "bindTrustedConfirmedPcCessationContext",
+        "bindTrustedConfirmedPcCollectionContext",
+        "bindTrustedConfirmedPcRelocationContext",
+        "bindTrustedConfirmedPcTransferAdvanceContext",
+        "bindTrustedNullPcOocHeldContinuationContext",
+        "bindTrustedNullPcOocTargetAdvanceContext",
+        "ceaseConfirmedPcCollection",
+        "commitConfirmedPcCollection",
+        "commitConfirmedPcRelocation",
+        "deliverCausalEventSignalPresentation",
+        "getPcCollectionReachTask",
+        "resumeNullPcOocHeldAdvance",
+        "settlePcCollectionLapse",
+        "startConfirmedPcCollection",
+        "submitPcCollectionReach",
+        // A5-T: the shipped corridor gateway, for the one journey to a known place (known-place-travel.ts alone)
+        "bindTrustedConfirmedPcCorridorRelocationContext",
+        "commitConfirmedPcCorridorRelocation",
+      ].sort(),
+    );
   });
 
   it("the local player-view transport takes from the protocol package only the Glance binder, the Glance read and its result type, and nothing else", () => {
@@ -319,6 +324,16 @@ describe("the package composes only the existing gateways and canonical reads", 
   it("exposes exactly the local operator surface and nothing that names a host operation, a role or a confirmation flag", () => {
     expect(Object.keys(operator).sort()).toEqual(
       [
+        // A5-T: the one journey to a known place, its referee question and the game master's private note
+        "NO_TRAVEL_NOTE",
+        "REFEREE_OP_KNOWN_PLACE",
+        "TRAVEL_NOTES",
+        "clearTravelNote",
+        "goToKnownPlace",
+        "isAnswered",
+        "readTravelNote",
+        "withdrawAnswer",
+        "writeTravelNote",
         "CLOSED_SETTING_FORMAT",
         "COLLECTION_REFEREE_OPERATIONS",
         "CURRENT_RUNNER_PROFILE",

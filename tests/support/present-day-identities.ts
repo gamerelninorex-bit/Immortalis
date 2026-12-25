@@ -32,9 +32,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/world/integrity.ts":
     "cc11fb78fefbcbfd520ee43a7e39aa6a9cb47b1d5600c3771d3a20d43cbe788d",
   "packages/operator/src/cli.ts":
-    "b4f8523132f2516ddaf1402afd341d487aa4cb7fade567d1c99cc1b4f05e58d9",
+    "874d6e1de01464fdaf1e3396b4bbdbff6db8f1751c489781fe799c036a2e2f04",
   "packages/operator/src/confirmation.ts":
-    "1e258045aadf804344840bd17cfa7955c8414bcdc7eef42493f25203e4b88e35",
+    "86835a92ff9fc677681e4f6b3dc6c2fc63abf3ad08e9056ac1f7d90363ed916a",
   "packages/operator/src/index.ts":
     "617daf3ad87a6d39f11758bfcb13a678cab24a6dcfaba69dae372a4bb9296725",
   "packages/operator/src/observation.ts":
@@ -42,9 +42,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/original-pc.ts":
     "da7ae2c0e081acfe9b7953c5f07933fc396512ae882e0cb48eb4f0023370fe89",
   "packages/operator/src/referee-exchange.ts":
-    "a1acb0cdb9f05fc4b0a52bd22b282ace9cef134020f9035007ff06fb8c169d2e",
+    "abcd3eeff063cb1f73030f33a797b56a80a744065169de699f6670aa79955716",
   "packages/operator/src/referee-mcp.ts":
-    "c620cbfcf0c314b002caaed9b02e699ec07d7e021a281fac7514df8fd8dde092",
+    "cf85741e97e076df8449c87673e89e98ce28fccf02eb4938063537b7e3fcdb5b",
   "packages/operator/src/referee-session.ts":
     "9bcaac5ba355405becb2563f3257f68a7e8b0c50525d6ed3107cd720b1ca973b",
   "packages/protocol/src/current-observation-glance.ts":
@@ -53,7 +53,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "cc307551593a63952c4d4304d4cd460efe131bb10f3631da9ad250be1ebdfbd7",
   "packages/engine/src/referee": "f3437f65448d5841a60b1e64c54870c13f6be07c72fe097e80de0317c798ed16",
-  "packages/operator/src": "9ca1fd11b8296df267ef007abb12145a03bb2907194f3af019367c147e8b5d37",
+  "packages/operator/src": "ff8882f89e1216e588cd1fb50e154fa85351c321d53f7b217445894cf3c08404",
   "packages/protocol/src": "4d3a712e1b8eeaabb562353af8b7deb4fca7abb7c7784ef15c83ab71fbb2cdad",
 };
 

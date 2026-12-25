@@ -306,6 +306,22 @@ export async function captureObservation(
   }
 }
 
+/** The campaign's own active character, for a request that names none (A5-T travel). */
+export async function captureActiveCharacter(config: PhoneConfig): Promise<string | null> {
+  const opened = await CanonicalCampaign.open(config.campaignDir, { buildId: BUILD });
+  if (!opened.ok) return null;
+  const c = opened.value;
+  try {
+    return c.store.head().campaign_id === config.campaignId
+      ? (c.binding()?.value.active_pc.entity_id ?? null)
+      : null;
+  } catch {
+    return null;
+  } finally {
+    await c.close().catch(() => undefined);
+  }
+}
+
 function readPlayerViewCredential(path: string): string | null {
   const entry = lstatSync(path, { throwIfNoEntry: false });
   if (entry === undefined) return null;

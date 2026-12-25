@@ -66,6 +66,7 @@ import {
   B2_PACKAGE_PATHS,
   unionPaths,
 } from "../support/b2-scoped-deltas.ts";
+import { A5T_DOCUMENT_PATHS } from "../support/a5t-scoped-deltas.ts";
 
 /** The lines the base commit carried inline in the stage-bearing arm and the production file no longer does: the moved comparison (see B1S1-C2). */
 const MOVED_BLOCK_DELETIONS = 13;
@@ -259,6 +260,7 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
         ...FORCE_2A_DOCUMENT_PATHS,
         ...FORCE_2B_DOCUMENT_PATHS,
         ...OFFICE_1_DOCUMENT_PATHS,
+        ...A5T_DOCUMENT_PATHS,
         ...s2s3,
       ]);
       expect(

@@ -161,7 +161,6 @@ import {
 } from "../support/v2-landing-scoped-deltas.ts";
 import { P1_MANIFEST, P1_SOURCE_PATHS, P1_TEST_PATHS } from "../support/p1-scoped-deltas.ts";
 import {
-  FORCE_2C_CATALOGUE,
   FORCE_2C_MANIFEST,
   FORCE_2C_SOURCE_PATHS,
   FORCE_2C_TEST_PATHS,
@@ -171,6 +170,12 @@ import {
   OFFICE_1_SOURCE_PATHS,
   OFFICE_1_TEST_PATHS,
 } from "../support/office-1-scoped-deltas.ts";
+import {
+  A5T_CATALOGUE,
+  A5T_MANIFEST,
+  A5T_SOURCE_PATHS,
+  A5T_TEST_PATHS,
+} from "../support/a5t-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const POPULATION = ALL_FACT_KINDS.filter((k) => k.owner === "population");
@@ -374,6 +379,7 @@ describe("P5 S3 scoped source custody", () => {
           ...FORCE_2B_SOURCE_PATHS,
           ...OFFICE_1_SOURCE_PATHS,
           ...FORCE_2C_SOURCE_PATHS,
+          ...A5T_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -423,6 +429,7 @@ describe("P5 S3 scoped source custody", () => {
           ...FORCE_2B_TEST_PATHS,
           ...OFFICE_1_TEST_PATHS,
           ...FORCE_2C_TEST_PATHS,
+          ...A5T_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -526,11 +533,12 @@ describe("P5 S3 scoped source custody", () => {
         FORCE_2B_MANIFEST,
         OFFICE_1_MANIFEST,
         FORCE_2C_MANIFEST,
+        A5T_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S3_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S3_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2C_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(A5T_CATALOGUE);
   });
 });
 

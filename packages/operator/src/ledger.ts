@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   CanonicalTimeSchema,
+  CommitPinSchema,
   EntityId,
   Id,
   PcCollectionCessationInputSchema,
@@ -10,6 +11,7 @@ import {
   PcMovementCommitInputSchema,
   PublicationSchema,
   ResolutionRequestSchema,
+  Sha256,
   fail,
   ok,
   type Result,
@@ -58,6 +60,30 @@ const RelocationIntentSchema = z.strictObject({
   publication: Material,
 });
 export type RelocationIntent = z.infer<typeof RelocationIntentSchema>;
+
+/** A5-T: one player request to set off to the earned place, retained with everything its cause fingerprints (brief T6). */
+const TravelIntentSchema = z.strictObject({
+  kind: z.literal("TRAVEL"),
+  seq: z.number().int().positive(),
+  intent_id: Id,
+  status: Status,
+  campaign_id: Id,
+  pc_id: EntityId,
+  words: z.string().min(1).max(240),
+  request_id: Id,
+  question: z.strictObject({
+    task_id: Sha256,
+    classification: z.strictObject({ fact_key: Id, version: z.number().int().positive() }),
+  }),
+  answer: z.strictObject({ verdict: z.literal("MATCH"), reason: z.string().min(1).max(2000) }),
+  host: z.strictObject({ host_id: z.string().min(1), claimed_model: z.string().nullable() }),
+  outcome: CommitPinSchema,
+  choice: PcMovementCommitInputSchema,
+  corridor_key: Id,
+  publication: Material,
+});
+export type TravelIntent = z.infer<typeof TravelIntentSchema>;
+export type NewTravelIntent = Omit<TravelIntent, "seq" | "status">;
 
 const AdvanceTransaction = ResolutionRequestSchema.pick({
   transaction_id: true,
@@ -172,9 +198,13 @@ const CollectionCessationIntentSchema = z.strictObject({
 });
 export type CollectionCessationIntent = z.infer<typeof CollectionCessationIntentSchema>;
 
+const isJourney = (i: { readonly kind: string }): boolean =>
+  i.kind === "RELOCATION" || i.kind === "TRAVEL";
+
 const intentSchemaFor = (collection: z.ZodType) =>
   z.discriminatedUnion("kind", [
     RelocationIntentSchema,
+    TravelIntentSchema,
     AdvanceIntentSchema,
     NullAdvanceIntentSchema,
     NullResumeIntentSchema,
@@ -354,7 +384,8 @@ export class IntentLedger {
       return fail("LEDGER_OPERATOR_MISMATCH", "the retained intents belong to another operator");
     const seqs = file.intents.map((i) => i.seq);
     const ids = new Set(file.intents.map((i) => i.intent_id));
-    const relocations = file.intents.filter((i) => i.kind === "RELOCATION");
+    // a campaign holds at most one journey, by either command
+    const relocations = file.intents.filter(isJourney);
     const acts = file.intents.flatMap((i) => (i.kind === "COLLECTION" ? [i.choice.act_id] : []));
     const ceased = file.intents.flatMap((i) =>
       i.kind === "COLLECTION_CESSATION" ? [i.choice.act_id] : [],
@@ -383,6 +414,10 @@ export class IntentLedger {
 
   relocation(): RelocationIntent | undefined {
     return this.intents().find((i): i is RelocationIntent => i.kind === "RELOCATION");
+  }
+
+  travel(): TravelIntent | undefined {
+    return this.intents().find((i): i is TravelIntent => i.kind === "TRAVEL");
   }
 
   /** The confirmed collection attempts, in the order they were confirmed. */
@@ -454,6 +489,7 @@ export class IntentLedger {
   record(
     intent:
       | NewRelocationIntent
+      | NewTravelIntent
       | NewAdvanceIntent
       | NewNullAdvanceIntent
       | NewNullResumeIntent
@@ -497,7 +533,7 @@ export class IntentLedger {
           "LEDGER_CONFLICT",
           "a cessation names one retained collection act, and a collection is ceased once",
         );
-      if (intent.kind === "RELOCATION" && taken.some((i) => i.kind === "RELOCATION"))
+      if (isJourney(intent) && taken.some(isJourney))
         return fail("LEDGER_CONFLICT", "a relocation is already retained for this campaign");
       const next = this.#schema().safeParse({
         ...intent,

@@ -80,6 +80,7 @@ import {
   beforeOffice1Over,
   withoutOffice1Kinds,
 } from "./office-1-scoped-deltas.ts";
+import { A5T_SOURCE_PATHS } from "./a5t-scoped-deltas.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -202,6 +203,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...FORCE_2B_SOURCE_PATHS,
     ...OFFICE_1_SOURCE_PATHS,
     ...FORCE_2C_SOURCE_PATHS,
+    ...A5T_SOURCE_PATHS,
     ...FORCE_1A_DOCUMENT_PATHS,
     ...V2_LANDING_SOURCE_PATHS,
     ...FORCE_2A_DOCUMENT_PATHS,
