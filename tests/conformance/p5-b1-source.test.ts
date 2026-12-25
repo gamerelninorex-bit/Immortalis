@@ -115,7 +115,12 @@ import {
 } from "../support/v2-landing-scoped-deltas.ts";
 import { P1_MANIFEST, P1_SOURCE_PATHS, P1_TEST_PATHS } from "../support/p1-scoped-deltas.ts";
 import {
-  OFFICE_1_CATALOGUE,
+  FORCE_2C_CATALOGUE,
+  FORCE_2C_MANIFEST,
+  FORCE_2C_SOURCE_PATHS,
+  FORCE_2C_TEST_PATHS,
+} from "../support/force-2c-scoped-deltas.ts";
+import {
   OFFICE_1_MANIFEST,
   OFFICE_1_SOURCE_PATHS,
   OFFICE_1_TEST_PATHS,
@@ -175,6 +180,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...P1_SOURCE_PATHS,
           ...FORCE_2B_SOURCE_PATHS,
           ...OFFICE_1_SOURCE_PATHS,
+          ...FORCE_2C_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -241,6 +247,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...P1_TEST_PATHS,
           ...FORCE_2B_TEST_PATHS,
           ...OFFICE_1_TEST_PATHS,
+          ...FORCE_2C_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -430,10 +437,11 @@ describe("P5 Package B1 catalogue chain", () => {
         P1_MANIFEST,
         FORCE_2B_MANIFEST,
         OFFICE_1_MANIFEST,
+        FORCE_2C_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2C_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

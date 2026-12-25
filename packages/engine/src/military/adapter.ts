@@ -27,7 +27,7 @@ import {
 } from "../population/commitment.ts";
 import { COMMITTER, afterDetach, afterRecombine, retired } from "./admission.ts";
 import { afterCapture } from "./capture.ts";
-import { captivityKeys, firstRecordedDead, lossWrites } from "./loss.ts";
+import { captivityBasis, firstRecordedDead, lossWrites } from "./loss.ts";
 
 type Outcome = Promise<Result<CommitOutcome, CommitmentErrorCode>>;
 
@@ -171,6 +171,7 @@ export class MilitaryFormationAdapter {
    * FORCE-2a: the GM's ruling that these members of one formation died, now. The caller names people and says what happened; the time is the
    * campaign's own and is never stated. The formation record, the ledger and every other owner's facts are left exactly as they are.
    * FORCE-2b D9: once the formation has stood down, it can only be of people taken from it who are held now, and the group reads that too.
+   * FORCE-2c: taken from it, or from a detachment that has rejoined it, whose record the group then reads as well.
    */
   recordLosses(
     input: Publication & {
@@ -214,7 +215,7 @@ export class MilitaryFormationAdapter {
     const records = [
       militaryForceEventsKey(ledgerId),
       militaryLossRegisterKey(ledgerId),
-      ...(formation.status === "ACTIVE" ? [] : captivityKeys(ledgerId, authored.unit_ids)),
+      ...(formation.status === "ACTIVE" ? [] : captivityBasis(facts, ledgerId, authored).keys),
     ];
     return store.commit(
       ownerGroup(

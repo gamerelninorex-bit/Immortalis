@@ -25,6 +25,7 @@ import {
   type ConsequenceRegister,
   type ForceEvent,
   type ForceEventRecord,
+  type MilitaryFormation,
   type PersonCustody,
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
@@ -45,6 +46,7 @@ import { pcOccupancyState } from "../pc-collection/state.ts";
  * other owners ask the register itself (`recordedDeaths`) and not the ledger, and need no caller to name it.
  *
  * FORCE-2b adds one case and changes no other: people taken from a formation that has since stood down are on no roll, and can still die.
+ * FORCE-2c widens that case, and what a formation's report lists, by one rule (`rejoinedThrough`).
  */
 type Facts = Pick<CampaignState["facts"], "get">;
 
@@ -101,33 +103,79 @@ export function personalHolds(facts: CampaignState["facts"], heldElsewhere: Unit
 const incompatible = (reason: string, message: string, more: Record<string, unknown> = {}) =>
   reject("CLAIM_INCOMPATIBLE", message, { reason, ...more });
 
-/** What a captive's death rests on once their formation has stood down: Military's record of captures and each person's custody. */
-export const captivityKeys = (ledgerId: string, unitIds: readonly string[]): string[] => [
-  militaryCaptureEventsKey(ledgerId),
-  ...unitIds.map((u) => personCustodyKey(ledgerId, u)),
-];
+/**
+ * FORCE-2c T1: a capture ruled in a detachment that has since rejoined also counts for the formation it returned to, and so on upward while
+ * each formation on the way has rejoined its parent. Answers with those detachments, the one it was ruled in first: none for a capture of
+ * the formation's own, and undefined for one that does not count for it. A detachment is never stood down on its own, so one that is
+ * retired has rejoined. One point read for each formation asked about or passed through, and none for the formation itself.
+ */
+export function rejoinedThrough(facts: Facts, formationId: string) {
+  const parents = new Map<string, string | null>();
+  const rejoined = (id: string): string | null => {
+    let parent = parents.get(id);
+    if (parent === undefined) {
+      const f = valueAt<MilitaryFormation>(facts, militaryFormationKey(id));
+      parents.set(id, (parent = f?.status === "RETIRED" ? f.parent : null));
+    }
+    return parent;
+  };
+  return (ruledIn: string): readonly string[] | undefined => {
+    const through: string[] = [];
+    let id: string | null = ruledIn;
+    while (id !== formationId) {
+      if (id === null) return undefined;
+      through.push(id);
+      id = rejoined(id);
+    }
+    return through;
+  };
+}
+
+/**
+ * What a captive's death rests on once their formation has stood down: Military's record of captures, each person's custody and, since
+ * FORCE-2c, every detachment through which such a capture came to count here. `taken` says whether each is held now by one that does.
+ */
+export function captivityBasis(
+  facts: Facts,
+  ledgerId: string,
+  { formation_id, unit_ids }: Pick<ForceEvent, "formation_id" | "unit_ids">,
+): { readonly taken: boolean; readonly keys: readonly string[] } {
+  const eventsKey = militaryCaptureEventsKey(ledgerId);
+  const ruledIn = new Map(
+    (valueAt<CaptureEventRecord>(facts, eventsKey)?.events ?? []).map((e) => [
+      e.event_id,
+      e.formation_id,
+    ]),
+  );
+  const custody = unit_ids.map((u) => personCustodyKey(ledgerId, u));
+  const through = rejoinedThrough(facts, formation_id);
+  const paths = custody.map((key) => {
+    const held = openEpisode(valueAt<PersonCustody>(facts, key));
+    const from = held && ruledIn.get(held.cause.event_id);
+    return from === undefined ? undefined : through(from);
+  });
+  const passed = new Set(paths.flatMap((path) => path ?? []));
+  return {
+    taken: paths.every((path) => path !== undefined),
+    keys: [eventsKey, ...custody, ...[...passed].map(militaryFormationKey)],
+  };
+}
 
 /**
  * FORCE-2b D9: a formation that has stood down can still lose people it no longer lists, when every one of them is held now and was last
- * taken from this very formation. Anything else is refused as it always was. The dead are not held, but nothing here has to say so: the
- * force-event record's own contract already refuses a second death.
+ * taken from this very formation or, since FORCE-2c, from a detachment that has rejoined it. Anything else is refused as it always was. The
+ * dead are not held, but nothing here has to say so: the force-event record's own contract already refuses a second death.
  */
 function captivesOnly(
   group: CommitGroup,
   state: CampaignState,
   ledgerId: string,
-  { formation_id, unit_ids }: ForceEvent,
+  event: ForceEvent,
 ): Rejection | null {
-  const [eventsKey, ...custody] = captivityKeys(ledgerId, unit_ids);
-  const takenHere = new Set(
-    (valueAt<CaptureEventRecord>(state.facts, eventsKey!)?.events ?? [])
-      .filter((e) => e.formation_id === formation_id)
-      .map((e) => e.event_id),
-  );
-  const held = custody.map((key) => openEpisode(valueAt<PersonCustody>(state.facts, key)));
-  if (!held.every((e) => e && takenHere.has(e.cause.event_id)))
+  const { taken, keys } = captivityBasis(state.facts, ledgerId, event);
+  if (!taken)
     return incompatible("FORMATION_RETIRED", "a formation that was stood down has nobody to lose");
-  for (const key of [eventsKey!, ...custody]) {
+  for (const key of keys) {
     const read = requirePrerequisite(group, state, key, "the captivity these people died in");
     if (isRejection(read)) return read;
   }

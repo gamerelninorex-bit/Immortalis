@@ -50,6 +50,7 @@ import { E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts"
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
+import { FORCE_2C_CHECKPOINT_SEGMENT } from "../support/force-2c-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
 
 const W = FIXTURE_WORLD_ID;
@@ -63,7 +64,8 @@ const beforeForce = (a: { readonly checkpointVerifierId?: string }): string => {
       E_OWNER_V2_CHECKPOINT_SEGMENT +
       FORCE_2A_CHECKPOINT_SEGMENT +
       FORCE_2B_CHECKPOINT_SEGMENT +
-      OFFICE_1_CHECKPOINT_SEGMENT,
+      OFFICE_1_CHECKPOINT_SEGMENT +
+      FORCE_2C_CHECKPOINT_SEGMENT,
   );
   expect(parts).toHaveLength(2);
   return parts.join("");
@@ -105,7 +107,8 @@ describe("WV1: the identities — recorded history byte-identical, the V1 segmen
           E_OWNER_V2_CHECKPOINT_SEGMENT +
           FORCE_2A_CHECKPOINT_SEGMENT +
           FORCE_2B_CHECKPOINT_SEGMENT +
-          OFFICE_1_CHECKPOINT_SEGMENT,
+          OFFICE_1_CHECKPOINT_SEGMENT +
+          FORCE_2C_CHECKPOINT_SEGMENT,
       ),
     ).toBe(true);
     expect(fixture.historyVerificationId!.includes(V1)).toBe(false);

@@ -4,24 +4,21 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { sunsetPolicyOf } from "../../packages/engine/src/initial-setup/sunset-guard.ts";
 import { canonicalAdmission } from "../../packages/engine/src/owners/admission.ts";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
   OFFICE_1_BASE,
   OFFICE_1_CATALOGUE,
   OFFICE_1_CHECKPOINT_SEGMENT,
-  OFFICE_1_CHANGED_PRODUCTION_PATHS,
   OFFICE_1_CHANGED_SOURCE_PATHS,
   OFFICE_1_DOCUMENT_PATHS,
   OFFICE_1_KIND_IDS,
   OFFICE_1_MANIFEST,
+  OFFICE_1_MERGE,
   OFFICE_1_NEW_PRODUCTION_PATHS,
   OFFICE_1_NEW_SOURCE_PATHS,
   OFFICE_1_NEW_TEST_PATHS,
@@ -44,10 +41,8 @@ const manifest = (digest: string) =>
   );
 
 it("OFFICE-1 owns exactly its declared paths and stays under its production-line stop", () => {
-  const paths = [
-    ...git("diff", "--name-status", "--no-renames", OFFICE_1_BASE),
-    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-  ];
+  // FORCE-2c froze this package's path list, limit and catalogue custody at its own merge into `main`
+  const paths = git("diff", "--name-status", "--no-renames", OFFICE_1_BASE, OFFICE_1_MERGE);
   expect(paths.sort()).toEqual(
     [
       ...[...OFFICE_1_CHANGED_SOURCE_PATHS, ...OFFICE_1_RETAINED_TEST_PATHS].map((p) => `M\t${p}`),
@@ -56,31 +51,44 @@ it("OFFICE-1 owns exactly its declared paths and stays under its production-line
       ),
     ].sort(),
   );
-  const added = git("diff", "--numstat", OFFICE_1_BASE, "--", ...OFFICE_1_CHANGED_PRODUCTION_PATHS)
+  // its three new files are counted whole: every line of them was added
+  const added = git(
+    "diff",
+    "--numstat",
+    OFFICE_1_BASE,
+    OFFICE_1_MERGE,
+    "--",
+    ...OFFICE_1_PRODUCTION_PATHS,
+  )
     .map((row) => Number(row.split("\t")[0]))
     .reduce((sum, n) => sum + n, 0);
-  // a new file counts whether or not it is committed yet
-  const created = OFFICE_1_NEW_PRODUCTION_PATHS.map(
-    (path) => readFileSync(path, "utf8").split("\n").length - 1,
-  ).reduce((sum, n) => sum + n, 0);
-  expect(added + created).toBeLessThan(1300);
+  expect(added).toBeLessThan(1300);
+  expect(OFFICE_1_NEW_PRODUCTION_PATHS.length).toBe(3);
   expect(OFFICE_1_PRODUCTION_PATHS.length).toBe(17);
 });
 
 it("every earlier manifest is byte-identical and exactly one is added, the current one", () => {
   const prior = git("ls-tree", "-r", "--name-only", OFFICE_1_BASE, directory);
-  expect(
-    readdirSync(directory)
-      .map((name) => `${directory}/${name}`)
-      .sort(),
-  ).toEqual([...prior, OFFICE_1_MANIFEST].sort());
-  expect(git("diff", "--name-only", "--diff-filter=DMRT", OFFICE_1_BASE, "--", directory)).toEqual(
-    [],
+  expect(git("ls-tree", "-r", "--name-only", OFFICE_1_MERGE, directory).sort()).toEqual(
+    [...prior, OFFICE_1_MANIFEST].sort(),
   );
+  expect(
+    git(
+      "diff",
+      "--name-only",
+      "--diff-filter=DMRT",
+      OFFICE_1_BASE,
+      OFFICE_1_MERGE,
+      "--",
+      directory,
+    ),
+  ).toEqual([]);
   expect(createHash("sha256").update(readFileSync(OFFICE_1_MANIFEST)).digest("hex")).toBe(
     OFFICE_1_CATALOGUE,
   );
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_1_CATALOGUE);
+  expect(
+    git("show", `${OFFICE_1_MERGE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+  ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${OFFICE_1_CATALOGUE}"`);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
     expect.arrayContaining([OFFICE_1_PREVIOUS_CATALOGUE, OFFICE_1_CATALOGUE]),
   );
@@ -123,7 +131,7 @@ it("the change module uses each thing it is alone allowed for exactly that purpo
   expect(text).not.toMatch(/listFacts|\.entries\(|\.values\(|\bfor \(|\.startsWith\(/);
 });
 
-it("the new kind withholds under a sunset, and its historical verification is named last in the checkpoint identity", () => {
+it("the new kind withholds under a sunset, and its historical verification is named after FORCE-2b's in the checkpoint identity", () => {
   for (const kind of OFFICE_1_KIND_IDS)
     expect(sunsetPolicyOf(kind)?.policy, kind).toBe("UNREVIEWED_BLOCK");
   expect(canonicalAdmission.checkpointVerifierId).toContain(

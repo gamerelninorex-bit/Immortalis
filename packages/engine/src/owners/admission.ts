@@ -849,6 +849,8 @@ const FORCE_2A_CHECKPOINT_SEGMENT = "+FORCE-2A-LOSS-COUNT-V1";
 const FORCE_2B_CHECKPOINT_SEGMENT = "+FORCE-2B-CAPTURE-CUSTODY-V1";
 /** OFFICE-1: the same, for the historical verification of holder changes and of everything that rests on a vacancy. */
 const OFFICE_1_CHECKPOINT_SEGMENT = "+OFFICE-1-HOLDER-CHANGE-V1";
+/** FORCE-2c: the same, for the historical verification of a captive's death under the formation their detachment had rejoined. */
+const FORCE_2C_CHECKPOINT_SEGMENT = "+FORCE-2C-DETACHMENT-CAPTIVES-V1";
 
 /**
  * ACT-2 V1 strict-replay judgement, at the ACTUAL incremental prestate of each group (never the final state): the authored-interval
@@ -1124,6 +1126,7 @@ function buildCanonicalAdmission(
       FORCE_2A_CHECKPOINT_SEGMENT +
       FORCE_2B_CHECKPOINT_SEGMENT +
       OFFICE_1_CHECKPOINT_SEGMENT +
+      FORCE_2C_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +
