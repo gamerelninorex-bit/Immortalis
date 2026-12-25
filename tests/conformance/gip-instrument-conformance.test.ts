@@ -30,6 +30,7 @@ import {
 } from "../support/expected-surface.ts";
 import { adapterMethods } from "../support/surface-checks.ts";
 import { PROTOCOL_ONLY_EVENT_SIGNAL_READ, protocolIndexExports } from "../support/protocol.ts";
+import { withoutOffice1Allowance } from "../support/office-1-scoped-deltas.ts";
 
 /** Source with comments AND string literals removed: only the identifiers and operators of the code remain. */
 const identifiers = (file: string): string =>
@@ -275,6 +276,7 @@ describe("IA-03 owner exclusivity: one more kind of the one GIP owner, ADVANCING
       "declaration.ts",
       "derive.ts",
       "integrity.ts",
+      "office-change.ts",
       "provider.ts",
     ]);
     for (const f of SOURCES)
@@ -392,7 +394,7 @@ describe("IA-02 strict executable contract: the §4.1 mandatory fields, nothing 
     ))
       expect(identifiers(f), f).not.toMatch(/\.lifecycle_status\b/);
     for (const f of ENGINE_SOURCES)
-      expect(identifiers(f), f).not.toMatch(
+      expect(withoutOffice1Allowance(f, identifiers(f), "exactMembership"), f).not.toMatch(
         /\b(switch|JSON\.parse|eval|Function|split|replaceAll)\b|\.split\(|\.trim\(|\.toLowerCase\(|\.toUpperCase\(|\.includes\(|\.startsWith\(\s*[^"')]|localeCompare|RegExp\(|\.match\(|\.matchAll\(|\.test\(/,
       );
   });
@@ -411,7 +413,7 @@ describe("IA-02 strict executable contract: the §4.1 mandatory fields, nothing 
     const foreign =
       /actorBoundaryViolation|actorCapability|namedActor|OWNER_NAMED_ACTOR|OWNER_POPULATION|OWNER_KTI|OWNER_EPISTEMIC_ACCESS|OWNER_ECONOMY|OWNER_PRODUCTION|OWNER_LOGISTICS|OWNER_WORLD_STATE|OWNER_TEMPORAL_KERNEL|OWNER_PC_EXISTENCE|OWNER_ROLE_REGISTRY|accessEventKey|ktiTransfer|ktiDevelopmentObjectKey|populationLedgerKey|pcExistenceContractKey|PLAYER_CHARACTER_BINDING_KEY|worldFallbackEntityKey/;
     for (const f of [...ENGINE_SOURCES.filter((f) => !f.endsWith("integrity.ts")), CONTRACT])
-      expect(code(f), f).not.toMatch(foreign);
+      expect(withoutOffice1Allowance(f, code(f), "playerCharacter"), f).not.toMatch(foreign);
     // (the one permitted foreign name is the Temporal kernel's sunset-object key, READ for existence - gip-conformance.test.ts)
   });
 
@@ -419,7 +421,7 @@ describe("IA-02 strict executable contract: the §4.1 mandatory fields, nothing 
     for (const f of SOURCES) {
       // the authored field names that the earlier slices carry (`succession_rule`, `inheritance_rule`) and the one §4.3 field the
       // twenty-first slice carries (`predecessor_instrument_ref`) are carried, never acted on
-      const text = identifiers(f).replace(
+      const text = withoutOffice1Allowance(f, identifiers(f), "charter").replace(
         /\b(succession_rule|inheritance_rule|predecessor_instrument_ref)\b/g,
         "",
       );

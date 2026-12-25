@@ -128,7 +128,7 @@ export const gipOfficeAuthorityLocusKey = (institutionId: string, officeId: stri
  *    interpreted. No status vocabulary or special literal exists, and a missing, null or non-text (structured) rule fails
  *    closed.
  */
-const officeCommonShape = {
+export const officeCommonShape = {
   office_id: EntityId,
   institution_id: EntityId,
   authority_source_ref: EntityId,
@@ -173,6 +173,9 @@ export type OfficeAuthorityLocusDecisionBody = z.infer<
  * a strict object carrying one of them, so an office carrying both, neither, or any unmodelled field matches no branch and
  * fails closed. There is no discriminator field (the source defines none): the branch IS the one reference field present.
  * An existing holder-branch value is exactly a value of the holder branch, so no existing save is reinterpreted or migrated.
+ *
+ * This is the schema of every office ESTABLISHMENT input, and both statements above are about establishment only. An office
+ * that has since been vacated is stored in the separate vacant form of `gip-office-change.ts`.
  *
  * Not fields: `delegations[]`, `concurrence_requirements[]`, `review_veto_override[]`, `conditional_authority[]`, any
  * appointment/removal/succession state, any holder or body history, any exercise or reach state, any membership, and any

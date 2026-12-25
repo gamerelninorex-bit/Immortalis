@@ -120,6 +120,7 @@ export * from "./epistemic/integrity.ts";
 export * from "./epistemic/provider.ts";
 export * from "./gip/adapter.ts";
 export * from "./gip/admission.ts";
+export * from "./gip/office-change.ts";
 export * from "./gip/declaration.ts";
 export * from "./gip/derive.ts";
 export * from "./gip/provider.ts";

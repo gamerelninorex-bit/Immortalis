@@ -182,7 +182,9 @@ import {
   FallbackPhysicalEntitySchema,
   InstitutionIdentitySchema,
   OfficeAuthorityLocusHolderSchema,
-  OfficeAuthorityLocusSchema,
+  OfficeAuthorityLocusVacantSchema,
+  OfficeHolderChangeSchema,
+  StoredOfficeAuthorityLocusSchema,
   OWNER_DIPLOMACY,
   OWNER_GIP,
   GIP_SUNSET_ENROLLMENT_KEY,
@@ -559,6 +561,7 @@ export const CULTURE_FACT_KIND_IDS = ["culture_update_context", "culture_shared_
 export const GIP_FACT_KIND_IDS = [
   "gip_institution_identity",
   "gip_office_authority_locus",
+  "gip_office_holder_change",
   "gip_scope_binding",
   "gip_governance_instrument",
   "gip_sunset_enrollment",
@@ -3647,6 +3650,18 @@ export const GIP_OFFICE_RULE_THIRTEENTH_SLICE: SourceRef = rule(
 );
 
 /**
+ * OFFICE-1: the governing rule of one CHANGE to an established office, and of the record of that change. It is additive: it
+ * supersedes nothing, and `GIP_OFFICE_RULE` stays the rule of every establishment. The office kind's two current citations are
+ * told apart by VERSION, which GIP admission and GIP integrity decide (version 1 is established, version 2 or later changed):
+ * the value alone cannot, because a changed but held office looks like an established one.
+ */
+export const GIP_OFFICE_CHANGE_RULE: SourceRef = rule(
+  WS007_SOURCE,
+  "Draft v2.1 §2.1 GIP-owned persistent state (office succession, appointment, removal) and §2.2 Explicit non-ownership (individual motive, loyalty, belief, personality); §3.2 Office / Authority Locus (holder_ref; authority belongs to the office/order, not personally to the current holder; an explicitly vacant office, which the section gives no field, is the Sovereign's OFFICE-1 decision D1); §21.2 Update (holder/office change is a material update) and §22 triggers (succession, vacancy, appointment/removal), by the GM's recorded ruling under one of the office's own rules; seizure, dispute, delegation and every change of power, duty, rule or decision body not implemented; with Scaling Profile v1.1 §3 Cardinality basis (authority persisted once at the office) and §5 Retrieval cost (no scan of former office holders)",
+  [WS007_LINEAGE, F017_LINEAGE, RUNTIME_TRANSLATION_LINEAGE],
+);
+
+/**
  * The governing rule for the GIP Scope Binding kind (fifteenth slice): one group, written once at establishment beneath one
  * committed Office / Authority Locus (the binding is ADVANCING in kind but no transition exists yet), and every load
  * re-verifies it against this citation. The clauses are the ones the state relies on: Draft v2.1 §2.1 (GIP owns Scope /
@@ -3726,6 +3741,7 @@ export const GIP_INSTRUMENT_RULE: SourceRef = rule(
  * Office / Authority Locus is ADVANCING, because an office can later lawfully change holder, powers, delegation or
  * appointment/removal state under the owner's own expected-version chain; this foundation implements initial establishment
  * only (with either the `holder_ref` or the `decision_body_ref` reference branch, one key space and one kind for both), and
+ * the one change OFFICE-1 adds (vacate, appoint or replace a holder, with one SEALED record of it in its own key space);
  * GIP admission refuses every other change to it. The Scope Binding is likewise ADVANCING in kind (a scope, exception or
  * priority-or-conflict change is later lawful work) and establishment-only here: it lives beneath exactly one committed
  * office, at that office's key plus its own `scope_binding_id`, and GIP admission refuses every other change to it. The
@@ -3756,13 +3772,33 @@ export const GIP_FACT_KINDS: readonly FactKind[] = [
     rc: ["RC-02"],
     lifecycle: "ADVANCING",
     keyPattern: new RegExp(`^gip/institution/${ID}/office/${ID}$`),
-    valueSchema: OfficeAuthorityLocusSchema,
+    valueSchema: StoredOfficeAuthorityLocusSchema,
     rule: GIP_OFFICE_RULE,
+    // a CHANGED office (held or vacant; never a decision body's) carries the change citation; admission and integrity decide by version
+    alternateRules: [
+      {
+        rule: GIP_OFFICE_CHANGE_RULE,
+        admits: (value) =>
+          OfficeAuthorityLocusHolderSchema.safeParse(value).success ||
+          OfficeAuthorityLocusVacantSchema.safeParse(value).success,
+      },
+    ],
     // only a genuine thirteenth-slice holder-branch office may still carry the superseded citation
     legacyRule: {
       rule: GIP_OFFICE_RULE_THIRTEENTH_SLICE,
       admits: (value) => OfficeAuthorityLocusHolderSchema.safeParse(value).success,
     },
+  },
+  {
+    id: "gip_office_holder_change",
+    owner: OWNER_GIP,
+    facet: FACET_GIP_INSTITUTION_IDENTITY,
+    im: "IM-06",
+    rc: ["RC-02"],
+    lifecycle: "SEALED",
+    keyPattern: new RegExp(`^gip/institution/${ID}/office/${ID}/holder-change/([1-9][0-9]*)$`),
+    valueSchema: OfficeHolderChangeSchema,
+    rule: GIP_OFFICE_CHANGE_RULE,
   },
   {
     id: "gip_scope_binding",

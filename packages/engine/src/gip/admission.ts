@@ -5,6 +5,7 @@ import {
   GovernanceInstrumentSchema,
   OfficeAuthorityLocusSchema,
   ScopeBindingSchema,
+  StoredOfficeAuthorityLocusSchema,
   SunsetEnrollmentSchema,
   TEMPORAL_STATE_KEY,
   TemporalObjectSchema,
@@ -31,6 +32,7 @@ import { civicStructuralViolation } from "../initial-setup/civic-verify.ts";
 import { canonicalEqual } from "../hash.ts";
 import {
   GIP_INSTRUMENT_RULE,
+  GIP_OFFICE_CHANGE_RULE,
   GIP_OFFICE_RULE,
   GIP_SCOPE_BINDING_RULE,
   resolveKey,
@@ -38,6 +40,7 @@ import {
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
 import { stageAuthorityViolation } from "../production/admission.ts";
 import { deriveSunsetExpiry } from "./derive.ts";
+import { officeChangeCheck } from "./office-change.ts";
 import {
   gipObjectViolation,
   instrumentSourceKeys,
@@ -68,6 +71,8 @@ import {
  *     an office forward under its own expected-version chain; NO such transition exists yet, so every write to an office
  *     other than its first creation (expected version 0) is refused here as not supported, and a second creation of an
  *     occupied slot is refused by the store's version chain. No sibling record, ledger or second authority is minted.
+ *     OFFICE-1 adds the one change: a holder change as exactly one two-write group, the office at n+1 and its change record,
+ *     judged by `officeChangeCheck`. Every other write to an established office is still refused.
  *  3. AUTHORITY SCOPE BINDING: one authored applicability envelope of one already-committed office, at the one key its exact
  *     `institution_id`, `office_id` and `scope_binding_id` derive, created once. It rests on exactly one committed fact it
  *     pins — that office, read by exact key at its current version and depended on — whose own Institution Identity ancestry
@@ -108,6 +113,14 @@ import {
 export function gipGroupCheck(group: CommitGroup, state: CampaignState): Rejection | null {
   const kindOf = (key: string) => resolveKey(key)?.kind.id;
   if (group.writes.length === 2) {
+    const [office, record] = group.writes as [Write, Write];
+    if (
+      kindOf(office.key) === "gip_office_authority_locus" &&
+      office.expected_version > 0 &&
+      kindOf(record.key) === "gip_office_holder_change"
+    ) {
+      return officeChangeCheck(group, state);
+    }
     const [instrument, receipt] = group.writes as [Write, Write];
     if (
       kindOf(instrument.key) === "gip_governance_instrument" &&
@@ -130,7 +143,7 @@ export function gipGroupCheck(group: CommitGroup, state: CampaignState): Rejecti
       if (w.expected_version !== 0) {
         return reject(
           "AMENDMENT_NOT_SUPPORTED",
-          "an office is created once; no appointment, removal, succession, delegation, authority amendment, holder or decision-body change or holder/body switch is implemented",
+          "no appointment, removal, succession, delegation, authority amendment, holder or decision-body change or holder/body switch is made by writing an office alone: a holder changes only as one group with its record",
           { key: w.key },
         );
       }
@@ -161,6 +174,44 @@ export function gipGroupCheck(group: CommitGroup, state: CampaignState): Rejecti
 }
 
 type Write = CommitGroup["writes"][number];
+
+/**
+ * What strict replay re-derives for OFFICE-1 at a recorded group's actual pre-state: a change, anything citing the change rule,
+ * a vacant office, and a binding or rule made beneath one. Null for every group that could exist before; a bare office advance
+ * without its record is refused on open, as it always was.
+ */
+export function officeReplayViolation(group: CommitGroup, state: CampaignState): Rejection | null {
+  const kindOf = (key: string) => resolveKey(key)?.kind.id;
+  const vacant = (value: unknown) => typeof value === "object" && !!value && "vacant" in value;
+  const concerned =
+    canonicalEqual(group.rule, GIP_OFFICE_CHANGE_RULE) ||
+    group.writes.some(
+      (w) =>
+        kindOf(w.key) === "gip_office_holder_change" ||
+        (kindOf(w.key) === "gip_office_authority_locus" && vacant(w.value)),
+    ) ||
+    (group.writes.some(
+      (w) =>
+        w.expected_version === 0 &&
+        (kindOf(w.key) === "gip_scope_binding" || kindOf(w.key) === "gip_governance_instrument"),
+    ) &&
+      group.reads.some(
+        (r) =>
+          kindOf(r.key) === "gip_office_authority_locus" && vacant(state.facts.get(r.key)?.value),
+      ));
+  return concerned ? gipGroupCheck(group, state) : null;
+}
+
+/** D8 / T7: nothing new rests on a vacant office. A cautious engine rule, not source law. */
+function vacancy(value: unknown, key: string): Rejection | null {
+  const office = StoredOfficeAuthorityLocusSchema.safeParse(value);
+  return office.success && "vacant" in office.data
+    ? reject("REFERENCE_INVALID", "a new binding or rule cannot be made under a vacant office", {
+        key,
+        reason: "OFFICE_VACANT",
+      })
+    : null;
+}
 
 function checkIdentity(group: CommitGroup, w: Write): Rejection | null {
   const parsed = InstitutionIdentitySchema.safeParse(w.value);
@@ -271,6 +322,8 @@ function checkScopeBinding(group: CommitGroup, state: CampaignState, w: Write): 
       { key: w.key },
     );
   }
+  const empty = vacancy(pinned.fact.value, officeKey);
+  if (empty) return empty;
   const office = OfficeAuthorityLocusSchema.safeParse(pinned.fact.value);
   if (
     !office.success ||
@@ -374,6 +427,8 @@ function checkInstrument(
       { key: w.key },
     );
   }
+  const empty = vacancy(pinnedOffice.fact.value, officeKey);
+  if (empty) return empty;
   const officeValue = OfficeAuthorityLocusSchema.safeParse(pinnedOffice.fact.value);
   if (
     !officeValue.success ||
@@ -579,7 +634,7 @@ function checkSunsetExpiry(group: CommitGroup, state: CampaignState, w: Write): 
     !bindingFact ||
     officeFact.owner !== OWNER_GIP ||
     bindingFact.owner !== OWNER_GIP ||
-    !OfficeAuthorityLocusSchema.safeParse(officeFact.value).success ||
+    !StoredOfficeAuthorityLocusSchema.safeParse(officeFact.value).success ||
     !ScopeBindingSchema.safeParse(bindingFact.value).success
   ) {
     return reject(

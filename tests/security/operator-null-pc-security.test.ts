@@ -47,6 +47,9 @@ describe("the NULL-PC commands cannot author a world fact, a time, or an authori
     // `initial-population.ts` registers the first close the operator states (FORCE-1a H7): it may name that registration, the boundary index
     // it verifies afterwards and, in its throwaway dry run only, a canonical time. It is bound by its own checks
     // (tests/security/initial-population-security.test.ts), which allow it that one registration and forbid it any advance.
+    // `office.ts` (OFFICE-1) is the GM's one command that changes who holds an established office: it may name the GIP adapter and the
+    // two exact keys it reads by and the seal key it looks for any seal under, and nothing else GIP; the one writer it calls is the holder
+    // change
     for (const f of files.filter(
       (x) => !x.endsWith("/initial-timed-governance.ts") && !x.endsWith("/initial-local-demand.ts"),
     ))
@@ -56,13 +59,23 @@ describe("the NULL-PC commands cannot author a world fact, a time, or an authori
               /\b(registerObject|TEMPORAL_BOUNDARY_INDEX_KEY|establishCanonicalTime)\b/g,
               "",
             )
-          : identifiers(f),
+          : f.endsWith("/office.ts")
+            ? identifiers(f).replace(
+                /\b(GipAdapter|gipOfficeAuthorityLocusKey|gipOfficeHolderChangeKey|gipReadinessSealKey)\b/g,
+                "",
+              )
+            : identifiers(f),
         f,
       ).not.toMatch(
         f.endsWith("/time-initialization.ts")
           ? /\bgip|expired|lifecycle|sunset|\bInstrument\b|resolveStage|StageKey|boundary_index|temporalBoundary|registerObject/i
           : /\bgip|expired|lifecycle|sunset|\bInstrument\b|resolveStage|StageKey|boundary_index|temporalBoundary|registerObject|establishCanonicalTime/i,
       );
+    const office = identifiers(`${SRC}/office.ts`);
+    expect(office.match(/new GipAdapter\(\w+\)\.\w+/g)).toEqual([
+      "new GipAdapter(store).changeOfficeHolder",
+    ]);
+    expect(office).not.toMatch(/\.commit\(|\.establish\w*\(|\.advance\(/);
   });
 
   it("reaches the Temporal kernel only through the two NULL-PC gateways: it reads state, never advances", () => {

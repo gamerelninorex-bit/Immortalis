@@ -1,13 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ALL_FACT_KINDS, canonicalAdmission } from "@immortalis/engine";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { sunsetPolicyOf } from "../../packages/engine/src/initial-setup/sunset-guard.ts";
 import {
   BOOTSTRAP_SUNSET_POLICY_FORCE_2A,
@@ -23,6 +20,7 @@ import {
   FORCE_2B_DOCUMENT_PATHS,
   FORCE_2B_KIND_IDS,
   FORCE_2B_MANIFEST,
+  FORCE_2B_MERGE,
   FORCE_2B_NEW_SOURCE_PATHS,
   FORCE_2B_NEW_TEST_PATHS,
   FORCE_2B_PREVIOUS_CATALOGUE,
@@ -30,6 +28,7 @@ import {
   FORCE_2B_RETAINED_TEST_PATHS,
   withoutForce2bKinds,
 } from "../support/force-2b-scoped-deltas.ts";
+import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -54,10 +53,8 @@ const LISTED = [
 
 describe("FORCE-2b scope", () => {
   it("owns only its declared paths, all of them the brief's, within its limit of 2,000 added production lines", () => {
-    const paths = [
-      ...git("diff", "--name-status", "--no-renames", FORCE_2B_BASE),
-      ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-    ];
+    // OFFICE-1 froze this slice's path list, limit and catalogue custody at its own merge into `main`
+    const paths = git("diff", "--name-status", "--no-renames", FORCE_2B_BASE, FORCE_2B_MERGE);
     expect(paths.sort()).toEqual(
       [
         ...[
@@ -73,7 +70,14 @@ describe("FORCE-2b scope", () => {
         LISTED.some((listed) => listed.test(path)),
         path,
       ).toBe(true);
-    const added = git("diff", "--numstat", FORCE_2B_BASE, "--", ...FORCE_2B_PRODUCTION_PATHS)
+    const added = git(
+      "diff",
+      "--numstat",
+      FORCE_2B_BASE,
+      FORCE_2B_MERGE,
+      "--",
+      ...FORCE_2B_PRODUCTION_PATHS,
+    )
       .map((row) => Number(row.split("\t")[0]))
       .reduce((sum, n) => sum + n, 0);
     expect(added).toBeLessThan(2000);
@@ -97,7 +101,12 @@ describe("FORCE-2b scope", () => {
 
   it("appends exactly one segment to the checkpoint identity, last, and moves no other part of it", () => {
     const id = canonicalAdmission.checkpointVerifierId!;
-    expect(id.endsWith(FORCE_2A_CHECKPOINT_SEGMENT + FORCE_2B_CHECKPOINT_SEGMENT)).toBe(true);
+    // only OFFICE-1, the later slice, appended a segment after this one
+    expect(
+      id.endsWith(
+        FORCE_2A_CHECKPOINT_SEGMENT + FORCE_2B_CHECKPOINT_SEGMENT + OFFICE_1_CHECKPOINT_SEGMENT,
+      ),
+    ).toBe(true);
     expect(id.split(FORCE_2B_CHECKPOINT_SEGMENT)).toHaveLength(2);
     expect(canonicalAdmission.historyVerificationId).not.toContain("FORCE-2B");
   });
@@ -106,18 +115,26 @@ describe("FORCE-2b scope", () => {
 describe("FORCE-2b catalogue", () => {
   it("retains every earlier manifest byte for byte and adds exactly one, the current one", () => {
     const prior = git("ls-tree", "-r", "--name-only", FORCE_2B_BASE, directory);
+    expect(git("ls-tree", "-r", "--name-only", FORCE_2B_MERGE, directory).sort()).toEqual(
+      [...prior, FORCE_2B_MANIFEST].sort(),
+    );
     expect(
-      readdirSync(directory)
-        .map((name) => `${directory}/${name}`)
-        .sort(),
-    ).toEqual([...prior, FORCE_2B_MANIFEST].sort());
-    expect(
-      git("diff", "--name-only", "--diff-filter=DMRT", FORCE_2B_BASE, "--", directory),
+      git(
+        "diff",
+        "--name-only",
+        "--diff-filter=DMRT",
+        FORCE_2B_BASE,
+        FORCE_2B_MERGE,
+        "--",
+        directory,
+      ),
     ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(FORCE_2B_MANIFEST)).digest("hex")).toBe(
       FORCE_2B_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2B_CATALOGUE);
+    expect(
+      git("show", `${FORCE_2B_MERGE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${FORCE_2B_CATALOGUE}"`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([FORCE_2B_PREVIOUS_CATALOGUE, FORCE_2B_CATALOGUE]),
     );

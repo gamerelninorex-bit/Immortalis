@@ -127,6 +127,7 @@ describe("IA-03 owner/key exclusivity: no new owner, facet, fact kind, key space
       "declaration.ts",
       "derive.ts",
       "integrity.ts",
+      "office-change.ts",
       "provider.ts",
     ]);
   });

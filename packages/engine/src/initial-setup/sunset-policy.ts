@@ -811,3 +811,22 @@ export const BOOTSTRAP_SUNSET_POLICY_FORCE_2B: readonly SunsetPolicyRow[] = [
   ...BOOTSTRAP_SUNSET_POLICY_FORCE_2A,
   ...FORCE_CAPTURE_SUNSET_POLICY_DELTA,
 ];
+
+/**
+ * Restrictive additive delta under OFFICE-1: a recorded change of an office's holder has no reviewed effect on the bounded sunset
+ * exception, so its kind takes `UNREVIEWED_BLOCK`, as the office's own kind already does.
+ */
+export const OFFICE_CHANGE_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = [
+  {
+    kind: "gip_office_holder_change",
+    policy: "UNREVIEWED_BLOCK",
+    effect:
+      "A post-Completion office change conservatively withholds this bounded exception until its effect has an explicitly reviewed policy. Existing canon is retained; this is not rejection of the owner's lawful write.",
+  },
+];
+
+/** The FORCE-2b table and the 1 OFFICE-1 row. */
+export const BOOTSTRAP_SUNSET_POLICY_OFFICE_1: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_FORCE_2B,
+  ...OFFICE_CHANGE_SUNSET_POLICY_DELTA,
+];

@@ -27,6 +27,7 @@ import { establishAdditionalSource, type AdditionalSourceStatus } from "./additi
 import { establishCorridor, type CorridorStatus } from "./corridor.ts";
 import { establishLocality, localityStatus, type LocalityStatus } from "./locality.ts";
 import { changeFormation, formationStatus, type FormationStatus } from "./military.ts";
+import { changeOffice, officeStatus, type OfficeStatusCode } from "./office.ts";
 import { OOC_BANNER, OOC_DEBUG_NOTE } from "./ooc.ts";
 import { observeSurroundings } from "./observation.ts";
 import { establishProductionReserve, type ProductionReserveStatus } from "./production-reserve.ts";
@@ -81,6 +82,8 @@ usage:
   immortalis-operator establish-local-demand --campaign <dir> --campaign-id <id> --demand-file <file>
   immortalis-operator change-formation --campaign <dir> --campaign-id <id> --formation-file <file>
   immortalis-operator formation-status --campaign <dir> --campaign-id <id> --formation <id>
+  immortalis-operator change-office     --campaign <dir> --campaign-id <id> --office-file <file>
+  immortalis-operator office-status     --campaign <dir> --campaign-id <id> --institution <id> --office <id>
   immortalis-operator author-character   --campaign <dir> --campaign-id <id> --world <id> --locus <id> --player-character <id> [--referee-wait <seconds>]
   immortalis-operator establish-character-locus --campaign <dir> --campaign-id <id> --player-character <id> [--referee-wait <seconds>]
   immortalis-operator observe-surroundings --campaign <dir> --campaign-id <id> --player-character <id> [--source <source-key>] [--attention <what the player looks at>] [--referee-wait <seconds>]
@@ -227,6 +230,13 @@ change-formation: YOU, as GM, muster, detach, recombine or disband ONE formation
   file only while the campaign's time has not moved. All three can happen to one person again: each new ruling needs different words.
 formation-status: reads one formation: who is recorded, who is still in the ledger and where, who died in it, who was taken from it and what
   became of them, and what is not modelled. It changes nothing.
+change-office: YOU, as GM, vacate an established office, appoint to a vacant one or replace its holder, from a local file you author (a regular
+  file you own that nobody else can write): { "format": "immortalis-office-act", "format_version": 1, "act": { "kind": "VACATE",
+  "institution_id", "office_id", "statement" (what happened), "relies_on": [one or more of "selection_rule", "succession_rule",
+  "removal_rule"], "ruling" (your own) } }, or "APPOINT"/"REPLACE" with "holder_ref" too. Only once a player character is bound, never to or
+  from one, and never a Workshop or P5 office. The act is shown back with the office's own rule text for ONE typed confirmation. The same
+  file is one act for good: run again it finishes or reads back the original and changes nothing more.
+office-status: reads one office: who holds it now and every holder before, with the time and ruling of each change. It changes nothing.
 locality-status: reports what a campaign holds of an operator-confirmed locality and says READY only when all three facts are
   committed and the campaign verifies; a partially constructed campaign is INCOMPLETE.
 author-character: for a campaign whose --world and --locus are ALREADY established (this command never creates, defaults or infers
@@ -346,6 +356,7 @@ const exitOf = (
     | InitialTimedGovernanceStatus
     | InitialLocalDemandStatus
     | FormationStatus
+    | OfficeStatusCode
     | CharacterStatus
     | "REFEREE_HOST_BOUND",
 ): number => {
@@ -379,9 +390,12 @@ const exitOf = (
     case "FORMATION_CAPTIVES_FREED":
     case "FORMATION_REPORT":
     case "POPULATION_READY":
+    case "OFFICE_CHANGED":
+    case "OFFICE_REPORT":
       return EXIT.OK;
     case "FORMATION_INCOMPLETE":
     case "FORMATION_OUTCOME_UNKNOWN":
+    case "OFFICE_OUTCOME_UNKNOWN":
       return EXIT.UNKNOWN;
     case "POPULATION_OUTCOME_UNKNOWN":
       return EXIT.UNKNOWN;
@@ -445,6 +459,9 @@ const OPTIONS = {
   "demand-file": { type: "string" },
   "formation-file": { type: "string" },
   formation: { type: "string" },
+  "office-file": { type: "string" },
+  institution: { type: "string" },
+  office: { type: "string" },
   "player-character": { type: "string" },
   "host-id": { type: "string" },
   "referee-wait": { type: "string" },
@@ -479,6 +496,8 @@ const COMMAND_OPTIONS: Record<string, readonly string[]> = {
   "establish-local-demand": ["demand-file"],
   "change-formation": ["formation-file"],
   "formation-status": ["formation"],
+  "change-office": ["office-file"],
+  "office-status": ["institution", "office"],
   "author-character": ["world", "locus", "player-character"],
   "establish-character-locus": ["player-character"],
   "observe-surroundings": ["player-character"],
@@ -626,6 +645,7 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
     command === "locality-status" ||
     command === "character-status" ||
     command === "formation-status" ||
+    command === "office-status" ||
     command === "referee-bind-host" ||
     command === "referee-bind-collection-host" ||
     command === "referee-bind-delegation-host"
@@ -763,6 +783,33 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
         ...(env.ledgerFs ? { ledgerFs: env.ledgerFs } : {}),
         ...(env.ledgerVersion ? { ledgerVersion: env.ledgerVersion } : {}),
       });
+      out(`STATUS ${r.status}${r.code ? ` ${r.code}` : ""}`);
+      out(r.message);
+      for (const line of r.details) out(line);
+      return exitOf(r.status);
+    }
+    if (command === "change-office" || command === "office-status") {
+      const common = {
+        campaignDir: str("campaign") ?? "",
+        campaignId: str("campaign-id") ?? "",
+        ...(str("operator-dir") !== undefined ? { operatorDir: str("operator-dir")! } : {}),
+        ...(values["reclaim-stale-lock"] === true ? { reclaimStaleLock: true } : {}),
+        ...(env.campaignFs ? { campaignFs: env.campaignFs } : {}),
+        ...(env.ledgerFs ? { ledgerFs: env.ledgerFs } : {}),
+        ...(env.ledgerVersion ? { ledgerVersion: env.ledgerVersion } : {}),
+      };
+      const r =
+        command === "office-status"
+          ? await officeStatus({
+              ...common,
+              institutionId: str("institution")!,
+              officeId: str("office")!,
+            })
+          : await changeOffice({
+              ...common,
+              officeFile: str("office-file")!,
+              terminal: terminal!,
+            });
       out(`STATUS ${r.status}${r.code ? ` ${r.code}` : ""}`);
       out(r.message);
       for (const line of r.details) out(line);

@@ -9,6 +9,7 @@ import {
   ALL_FACT_KINDS,
   CANONICAL_OWNER_REGISTRY,
   GIP_FACT_KINDS,
+  GIP_OFFICE_CHANGE_RULE,
   GIP_OFFICE_RULE,
   GIP_RULE,
   GIP_INSTRUMENT_RULE,
@@ -17,6 +18,7 @@ import {
   WS007_SOURCE,
   factKind,
 } from "@immortalis/engine";
+import { OfficeHolderStateSchema } from "@immortalis/contracts";
 import { code, gates, lock, register } from "../support/f027.ts";
 import {
   expectedKindIds,
@@ -25,6 +27,7 @@ import {
 } from "../support/expected-surface.ts";
 import { adapterMethods } from "../support/surface-checks.ts";
 import { PROTOCOL_ONLY_EVENT_SIGNAL_READ, protocolIndexExports } from "../support/protocol.ts";
+import { withoutOffice1Allowance } from "../support/office-1-scoped-deltas.ts";
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => {
@@ -54,11 +57,13 @@ describe("IA-01 source/version fidelity (GIP registration aspect)", () => {
       expect(kind.rule).toEqual(
         kind.id === "gip_office_authority_locus"
           ? GIP_OFFICE_RULE
-          : kind.id === "gip_scope_binding"
-            ? GIP_SCOPE_BINDING_RULE
-            : kind.id === "gip_governance_instrument" || kind.id === "gip_sunset_enrollment"
-              ? GIP_INSTRUMENT_RULE
-              : GIP_RULE,
+          : kind.id === "gip_office_holder_change"
+            ? GIP_OFFICE_CHANGE_RULE
+            : kind.id === "gip_scope_binding"
+              ? GIP_SCOPE_BINDING_RULE
+              : kind.id === "gip_governance_instrument" || kind.id === "gip_sunset_enrollment"
+                ? GIP_INSTRUMENT_RULE
+                : GIP_RULE,
       );
       expect(kind.rule.artifact).toBe(ws007.url);
       expect(kind.rule.native_pin).toBe(ws007.native_pin);
@@ -66,6 +71,7 @@ describe("IA-01 source/version fidelity (GIP registration aspect)", () => {
       expect(kind.rule.supersedes).toBeNull();
     }
     expect(GIP_OFFICE_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
+    expect(GIP_OFFICE_CHANGE_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
     expect(GIP_SCOPE_BINDING_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
     expect(GIP_INSTRUMENT_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
     const lineage = GIP_RULE.authority_lineage.join("\n");
@@ -131,6 +137,7 @@ describe("IA-03 owner exclusivity: the GIP owner holds the Institution Identity,
       expect(
         k.id
           .replace("gip_office_authority_locus", "")
+          .replace("gip_office_holder_change", "")
           .replace("gip_scope_binding", "")
           .replace("gip_governance_instrument", ""),
       ).not.toMatch(
@@ -144,7 +151,10 @@ describe("IA-03 owner exclusivity: the GIP owner holds the Institution Identity,
     expect(GIP_FACT_KINDS.every((k) => k.im === "IM-06")).toBe(true);
   });
 
-  it("there is no GIP writer other than the four authored establishments, and each read is by exact key", () => {
+  it("there is no GIP writer other than the four authored establishments and OFFICE-1's one holder change, and each read is by exact key", () => {
+    expect(adapterMethods(GipAdapter).filter((m) => /^change/.test(m))).toEqual([
+      "changeOfficeHolder",
+    ]);
     // (the whole adapter surface is the central oracle's: registered-surface-conformance) — every mutating verb is an
     // authored initial establishment, and no other writer-shaped method exists
     expect(adapterMethods(GipAdapter)).toEqual(expectedAdapterMethods("GipAdapter"));
@@ -161,7 +171,7 @@ describe("IA-03 owner exclusivity: the GIP owner holds the Institution Identity,
 
   it("the GIP owner never writes a foreign key space: no foreign owner or key builder appears in its modules", () => {
     for (const f of GIP_SOURCES.filter((f) => !/integrity/.test(f))) {
-      expect(code(f), f).not.toMatch(
+      expect(withoutOffice1Allowance(f, code(f), "playerCharacter"), f).not.toMatch(
         /pcExistenceContractKey|PLAYER_CHARACTER_BINDING_KEY|populationLedgerKey|worldFallbackEntityKey|actorCapability|accessEventKey|accessPacketKey|accessProvenanceKey|ktiDevelopmentObjectKey|ktiTransfer|OWNER_POPULATION|OWNER_WORLD_STATE|OWNER_NAMED_ACTOR|OWNER_ECONOMY|OWNER_LOGISTICS|OWNER_PRODUCTION|OWNER_EPISTEMIC_ACCESS|OWNER_KTI|OWNER_TEMPORAL_KERNEL/,
       );
     }
@@ -338,7 +348,11 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
     }
   });
 
-  it("no lifecycle transition exists: rename, split, merge, abolition, replacement and succession (beyond the office's authored succession_rule text) have no code, status or field", () => {
+  it("no lifecycle transition of an institution exists: rename, split, merge, abolition, replacement and succession (beyond the office's authored succession_rule text) have no code, status or field; OFFICE-1 moves an office's holder and nothing else", () => {
+    expect(
+      OfficeHolderStateSchema.safeParse({ holder_ref: "somebody", continuity_status: "renamed" })
+        .success,
+    ).toBe(false);
     for (const f of GIP_SOURCES) {
       // the office's `succession_rule` text and the Institution Identity's twentieth-slice optional `constitutive_source_ref` are the
       // two permitted names
@@ -376,6 +390,7 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "declaration.ts",
       "derive.ts",
       "integrity.ts",
+      "office-change.ts",
       "provider.ts",
     ]);
     expect(

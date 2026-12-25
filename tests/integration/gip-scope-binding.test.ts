@@ -706,7 +706,7 @@ describe("no Instrument, validity, applicability, procedure, vote, exercise, rea
 });
 
 describe("post-establishment scope mutation and replacement are rejected in this slice", () => {
-  it("the adapter exposes no method that moves a binding: the only binding writer is the initial establishment", () => {
+  it("the adapter exposes no method that moves a binding: the only binding writer is the initial establishment, and the one change method, OFFICE-1's, is for an office's holder", () => {
     const methods = Object.getOwnPropertyNames(GipAdapter.prototype)
       .filter((m) => m !== "constructor")
       .sort();
@@ -725,7 +725,8 @@ describe("post-establishment scope mutation and replacement are rejected in this
             m,
           ),
         ),
-    ).toEqual([]);
+      // OFFICE-1: the one such method moves an office's holder, and names no Instrument or binding
+    ).toEqual(["changeOfficeHolder"]);
   });
 
   it("every raw expected-version write to an established binding — new scope, condition, rule, exception, priority-or-conflict rule or branch — is an unsupported amendment; an occupied create is a version conflict", async () => {

@@ -3,6 +3,8 @@
  * tests/conformance/force-2b-scope.test.ts holds the live tree to them.
  */
 export const FORCE_2B_BASE = "9444733c7aab526e65b69f5c7dad5494e030f82a";
+/** FORCE-2b's merge into `main` (PR #240). Its guard compares these two commits: a later slice edits the live tree. */
+export const FORCE_2B_MERGE = "df724627824008adb7065b17f86ceb528e5ce235";
 export const FORCE_2B_KIND_IDS = ["military_capture_events", "world_person_custody"] as const;
 /** Appended last to the checkpoint-cache identity only; written out here, never read back from production. */
 export const FORCE_2B_CHECKPOINT_SEGMENT = "+FORCE-2B-CAPTURE-CUSTODY-V1";
