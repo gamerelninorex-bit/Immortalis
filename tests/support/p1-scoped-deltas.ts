@@ -24,7 +24,6 @@ export const P1_SOURCE_PATHS: readonly string[] = [
 
 export const P1_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/force-2a-scope.test.ts",
-  "tests/conformance/gm-wait-b0-conformance.test.ts",
   "tests/conformance/health-g-source.test.ts",
   "tests/conformance/historical-pin-provenance-conformance.test.ts",
   "tests/conformance/observe-request-conformance.test.ts",
