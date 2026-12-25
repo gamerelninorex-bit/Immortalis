@@ -1406,8 +1406,10 @@ it("E-O1a 16/19: destination, PLACE, LOCUS, status and phone consume the same re
         .status,
     ).toBe("ADDITIONAL_LOCALITY_READY");
     const locus = vi.spyOn(locusOwner, "establishCharacterLocus");
+    // P1: the statement is kept and no recognition host is bound, so the opening waits, placement done
     expect(await f.enrol().completeOpening(f.request, f.sameGrant)).toEqual({
-      status: "LOCUS_ESTABLISHED",
+      status: "RECOGNITION_INCOMPLETE",
+      reasons: ["no game-master host is bound to the setup recognition operation"],
     });
     expect(f.review.mock.calls.map(([r]) => r.verb)).toEqual([
       "place-character",

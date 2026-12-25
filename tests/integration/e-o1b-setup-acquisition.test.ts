@@ -1,6 +1,6 @@
 /**
  * E-O1b: the sealed setup acquisition on its live paths. "raw" is a hand-built group through real canonical admission;
- * "method" is `CanonicalCampaign.recordSetupAcquisition`; "producer" is the unwired operator module. The campaigns are real
+ * "method" is `CanonicalCampaign.recordSetupAcquisition`; "producer" is the operator module. The campaigns are real
  * strict setups run to original-activation custody; the referee and runners are scripted doubles, so this shows mechanism only.
  * Each test starts from a private byte copy. "plain" has no authored destination; "destination" has one.
  */
@@ -756,7 +756,7 @@ describe("case 8: the outcome slot, live under E-O2 (raw, plain)", () => {
 });
 
 describe("case 11: the ordinary path", () => {
-  it("a setup, with or without a statement, ends at custody with no epistemic record and no new slot", async () => {
+  it("the two owner steps, with or without a statement, end at custody with no epistemic record and no new slot", async () => {
     for (const source of [plain, bare])
       await onCopy(source, async (campaign, setup) => {
         const custody = campaign.store.getFact(worldPcLocusCustodyKey(setup.pcId))!;
