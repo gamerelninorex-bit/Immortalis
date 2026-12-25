@@ -60,7 +60,7 @@ export type TravelExchange = ExchangeParams & {
 };
 
 /** The player's own words, bounded like the look's attention text. */
-export const TRAVEL_WORDS = /^[^\u0000-\u001f\u007f]{1,240}$/;
+export const TRAVEL_WORDS = /^[^\p{Cc}]{1,240}$/u;
 const InputSchema = z.strictObject({ words: z.string().regex(TRAVEL_WORDS) });
 
 export const KnownPlaceAnswerSchema = z.strictObject({

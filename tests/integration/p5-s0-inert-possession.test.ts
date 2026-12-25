@@ -88,10 +88,7 @@ import {
   noncanonicalPossession,
 } from "../support/p5-s0-possession-fixture.ts";
 import { E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
-import {
-  FORCE_2C_CATALOGUE,
-  FORCE_2C_CHECKPOINT_SEGMENT,
-} from "../support/force-2c-scoped-deltas.ts";
+import { FORCE_2C_CHECKPOINT_SEGMENT } from "../support/force-2c-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
 import { A5T_CATALOGUE } from "../support/a5t-scoped-deltas.ts";
 

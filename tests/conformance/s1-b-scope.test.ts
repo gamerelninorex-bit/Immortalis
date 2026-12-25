@@ -41,7 +41,7 @@ import {
 } from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { V2_LANDING_MANIFEST } from "../support/v2-landing-scoped-deltas.ts";
 import { P1_MANIFEST } from "../support/p1-scoped-deltas.ts";
-import { FORCE_2C_CATALOGUE, FORCE_2C_MANIFEST } from "../support/force-2c-scoped-deltas.ts";
+import { FORCE_2C_MANIFEST } from "../support/force-2c-scoped-deltas.ts";
 import { OFFICE_1_MANIFEST } from "../support/office-1-scoped-deltas.ts";
 import { A5T_CATALOGUE, A5T_MANIFEST } from "../support/a5t-scoped-deltas.ts";
 

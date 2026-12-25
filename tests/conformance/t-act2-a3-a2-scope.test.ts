@@ -20,7 +20,6 @@ import {
   GM_WAIT_CATALOGUE_CURRENT_SHA256,
   GM_WAIT_CATALOGUE_RETAINED_SHA256,
 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
-import { FORCE_2C_CATALOGUE } from "../support/force-2c-scoped-deltas.ts";
 import { A5T_CATALOGUE } from "../support/a5t-scoped-deltas.ts";
 
 /**

@@ -69,7 +69,6 @@ import {
 import { V2_LANDING_NEW_TEST_PATHS } from "../support/v2-landing-scoped-deltas.ts";
 import { P1_CHANGED_SOURCE_PATHS, P1_RETAINED_TEST_PATHS } from "../support/p1-scoped-deltas.ts";
 import {
-  FORCE_2C_CATALOGUE,
   FORCE_2C_CHANGED_SOURCE_PATHS,
   FORCE_2C_RETAINED_TEST_PATHS,
 } from "../support/force-2c-scoped-deltas.ts";

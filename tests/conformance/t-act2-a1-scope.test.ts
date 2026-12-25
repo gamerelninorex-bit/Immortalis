@@ -21,7 +21,6 @@ import {
   T_ACT2_A1_RETAINED_TEST_PATHS,
   T_ACT2_A1_TEST_PATHS,
 } from "../support/t-act2-a1-scoped-deltas.ts";
-import { FORCE_2C_CATALOGUE } from "../support/force-2c-scoped-deltas.ts";
 import { A5T_CATALOGUE } from "../support/a5t-scoped-deltas.ts";
 
 /**
