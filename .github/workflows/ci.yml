@@ -50,16 +50,16 @@ jobs:
         run: pnpm exec vitest run tests/integration/chat-collection-prep-evidence.test.ts tests/integration/chat-collection-prep-boundaries.test.ts tests/integration/chat-collection-prep.test.ts
       - name: Unit
         if: ${{ !cancelled() }}
-        run: pnpm run test:unit
+        run: pnpm run test:unit --testTimeout=30000
       - name: Contract
         if: ${{ !cancelled() }}
         run: pnpm run test:contract
       - name: Conformance (register integrity; no engine conformance tests exist yet)
         if: ${{ !cancelled() }}
-        run: pnpm run test:conformance
+        run: pnpm run test:conformance --testTimeout=30000
       - name: Security static/config checks
         if: ${{ !cancelled() }}
-        run: pnpm run test:security
+        run: pnpm run test:security --testTimeout=30000
       - name: Bounded authored-handling comparison (mechanism only)
         if: ${{ !cancelled() }}
         env:

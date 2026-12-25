@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
  * It was first built over FORCE-1a's merge; nothing of the landing is this slice's.
  */
 export const FORCE_2A_BASE = "1f033f92426bf1d59810c6699331f8875e3b8a46";
+/** FORCE-2a's own merge into `main` (PR #231), where its path list was last true of a tree. */
+export const FORCE_2A_MERGE = "978612a20e1728474dce188aed7292eeda57d4b2";
 export const FORCE_2A_KIND_IDS = ["military_force_events", "military_loss_register"] as const;
 /** Appended last to the checkpoint-cache identity only; written out here, never read back from production. */
 export const FORCE_2A_CHECKPOINT_SEGMENT = "+FORCE-2A-LOSS-COUNT-V1";

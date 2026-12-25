@@ -21,6 +21,7 @@ import {
   FORCE_2A_DOCUMENT_PATHS,
   FORCE_2A_KIND_IDS,
   FORCE_2A_MANIFEST,
+  FORCE_2A_MERGE,
   FORCE_2A_NEW_SOURCE_PATHS,
   FORCE_2A_NEW_TEST_PATHS,
   FORCE_2A_PREVIOUS_CATALOGUE,
@@ -52,10 +53,8 @@ const LISTED = [
 
 describe("FORCE-2a scope", () => {
   it("owns only its declared paths, all of them the brief's, within its limit of 2,000 added production lines", () => {
-    const paths = [
-      ...git("diff", "--name-status", "--no-renames", FORCE_2A_BASE),
-      ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-    ];
+    // frozen at this slice's own merge, as the V2 landing froze FORCE-1a's list: any later edit would break a comparison with the live tree
+    const paths = git("diff", "--name-status", "--no-renames", FORCE_2A_BASE, FORCE_2A_MERGE);
     expect(paths.sort()).toEqual(
       [
         ...[
@@ -71,7 +70,14 @@ describe("FORCE-2a scope", () => {
         LISTED.some((listed) => listed.test(path)),
         path,
       ).toBe(true);
-    const added = git("diff", "--numstat", FORCE_2A_BASE, "--", ...FORCE_2A_PRODUCTION_PATHS)
+    const added = git(
+      "diff",
+      "--numstat",
+      FORCE_2A_BASE,
+      FORCE_2A_MERGE,
+      "--",
+      ...FORCE_2A_PRODUCTION_PATHS,
+    )
       .map((row) => Number(row.split("\t")[0]))
       .reduce((sum, n) => sum + n, 0);
     expect(added).toBeLessThan(2000);
