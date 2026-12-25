@@ -3,9 +3,11 @@ import {
   GIP_SUNSET_ENROLLMENT_KEY,
   GovernanceInstrumentSchema,
   InstitutionIdentitySchema,
+  OfficeActSchema,
   OfficeAuthorityLocusSchema,
   PublicationSchema,
   ScopeBindingSchema,
+  StoredOfficeAuthorityLocusSchema,
   SunsetEnrollmentSchema,
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
@@ -26,6 +28,7 @@ import {
   type InstitutionIdentity,
   type OfficeAuthorityLocus,
   type ScopeBinding,
+  type StoredOfficeAuthorityLocus,
   type OwnerFact,
   type Publication,
   type Result,
@@ -38,6 +41,7 @@ import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../pers
 import { StageProviderRegistry } from "../temporal/providers.ts";
 import { TemporalCoordinator, type TemporalErrorCode } from "../temporal/coordinator.ts";
 import { gipSunsetTemporalObject } from "./declaration.ts";
+import { groupRecordsAct, officeStateOf, planOfficeChange } from "./office-change.ts";
 
 export type GipErrorCode = StoreCommitErrorCode | TemporalErrorCode | "INPUT_INVALID";
 
@@ -82,7 +86,7 @@ export function readInstitutionIdentity(
 /** A committed Office / Authority Locus read by exact key: the fact (with its provenance) and its typed value. */
 export interface TypedOfficeAuthorityLocus {
   readonly fact: OwnerFact;
-  readonly value: OfficeAuthorityLocus;
+  readonly value: StoredOfficeAuthorityLocus;
 }
 
 /**
@@ -90,8 +94,8 @@ export interface TypedOfficeAuthorityLocus {
  * and `office_id` (GIP Scaling Profile v1.1 §5: retrieval is keyed by the current governance question, never a scan of
  * institutions or offices). It takes only the read side of a store, so reading grants no write authority, and it returns
  * undefined for an office that is not established — nothing is created, inferred or defaulted by a read. It reports what the
- * office record says (authority at the office, `holder_ref` or `decision_body_ref` a bare reference); it infers no exercise,
- * reach, membership or knowledge.
+ * office record says (authority at the office, `holder_ref` or `decision_body_ref` a bare reference, or an explicit
+ * vacancy); it infers no exercise, reach, membership or knowledge.
  */
 export function readOfficeAuthorityLocus(
   store: Pick<CampaignStore, "getFact">,
@@ -100,7 +104,7 @@ export function readOfficeAuthorityLocus(
 ): TypedOfficeAuthorityLocus | undefined {
   const fact = store.getFact(gipOfficeAuthorityLocusKey(institutionId, officeId));
   if (!fact) return undefined;
-  const value = OfficeAuthorityLocusSchema.safeParse(fact.value);
+  const value = StoredOfficeAuthorityLocusSchema.safeParse(fact.value);
   return value.success ? { fact, value: value.data } : undefined;
 }
 
@@ -163,8 +167,8 @@ export function readGovernanceInstrument(
  * of one scope binding beneath that office, and the explicit establishment of one Governance Instrument record beneath
  * that office and one of its scope bindings. Nothing else creates
  * either — not a label, a population or cohort, a culture, a charter text, a faction, a treaty, a settlement or any
- * organization-like object — and there is no rename, split, merge, abolition, replacement, appointment, removal, succession,
- * delegation, authority amendment, holder replacement, instrument amendment, enactment, validity or lifecycle method, clause, membership or property method, no tick, scan or
+ * organization-like object. OFFICE-1 adds one method that moves an established office's holder by the GM's ruling
+ * (`changeOfficeHolder`); beyond it there is no rename, split, merge, abolition, delegation, authority amendment, instrument amendment, enactment, validity or lifecycle method, clause, membership or property method, no tick, scan or
  * scheduler, and no way to write another owner's fact, so no caller can write GIP state out of order; the store's admission
  * refuses it for a raw commit as well.
  *
@@ -187,7 +191,7 @@ export function readGovernanceInstrument(
  * reaches the original receipt, and a changed input is refused as a conflict rather than silently reusing it. A conflicting
  * establishment for an already-established institution is refused by the sealed, create-only identity slot and never rewrites
  * it; a conflicting establishment for an occupied office is likewise refused and never mints a sibling authority, and no
- * path updates an established office. Nothing is re-rolled or improved: no randomness exists here.
+ * path updates an established office except OFFICE-1's holder change. Nothing is re-rolled or improved: no randomness exists here.
  */
 export class GipAdapter {
   readonly #store: CampaignStore;
@@ -237,8 +241,8 @@ export class GipAdapter {
    * body, and the reference branch (`holder_ref` or `decision_body_ref`) does not change the key, the prerequisite or the
    * write. If the
    * institution is not established, the reads are pinned at version zero and admission refuses the group as a missing
-   * prerequisite; nothing is created. There is no update, appointment, removal, succession, delegation or holder-change
-   * method: an established office is never rewritten.
+   * prerequisite; nothing is created. There is no update or delegation
+   * method here: nothing of an established office is rewritten except its holder, and only by `changeOfficeHolder`.
    */
   async establishOffice(
     input: Publication & { readonly office: unknown },
@@ -270,6 +274,37 @@ export class GipAdapter {
       ],
       prerequisite ? [prerequisite.provenance.group_id] : [],
     );
+  }
+
+  /**
+   * OFFICE-1: commits one holder change of an established office under the GM's ruling: the office at its next version and the
+   * record of the change, in one group. The act states no time and no rule text; both come from committed state. Presenting the
+   * same publication and act again reaches the original receipt, however far the office has moved since.
+   */
+  async changeOfficeHolder(
+    input: Publication & { readonly act: unknown },
+  ): Promise<Result<CommitOutcome, GipErrorCode>> {
+    const p = PublicationSchema.safeParse({
+      group_id: input.group_id,
+      intent_id: input.intent_id,
+      cause: input.cause,
+      basis: input.basis,
+      secrecy: input.secrecy,
+    });
+    if (!p.success)
+      return fail("INPUT_INVALID", "publication failed validation", { issues: issues(p.error) });
+    const act = OfficeActSchema.safeParse(input.act);
+    if (!act.success)
+      return fail("INPUT_INVALID", "office act failed validation", { issues: issues(act.error) });
+    const earlier = this.#store.committedGroup(p.data.intent_id);
+    if (earlier) {
+      return groupRecordsAct(earlier, act.data)
+        ? this.#commit(earlier)
+        : fail("INTENT_CONFLICT", "this intent already committed something else");
+    }
+    const planned = planOfficeChange(officeStateOf(this.#store), p.data, act.data);
+    if ("code" in planned) return fail(planned.code, planned.message, planned.details);
+    return this.#commit(planned);
   }
 
   /**

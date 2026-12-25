@@ -61,6 +61,8 @@ export type {
   InitialPopulationStatus,
   PopulationFileErrorCode,
 } from "./initial-population.ts";
+export { changeOffice, officeActId, officeStatus, readOfficeActFile } from "./office.ts";
+export type { ChangeOfficeParams, OfficeResult, OfficeStatusCode } from "./office.ts";
 export {
   changeFormation,
   formationActId,

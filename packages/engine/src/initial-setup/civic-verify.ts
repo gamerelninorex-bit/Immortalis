@@ -778,10 +778,14 @@ function profileViolation(
     : shapeViolation(group, state, civicActorSlot(state.campaign_id), reads);
 }
 
+/** The exact lookup of one committed group, for the pins of a retained fact. */
+type EarlierGroups = (groupId: string) => CommitGroup | null;
+
 function competenceViolation(
   group: CommitGroup,
   state: CampaignState,
   retained: boolean,
+  earlier?: EarlierGroups,
 ): Rejection | null {
   const w = group.writes[0]!;
   const parsed = CivicInitialCompetenceSchema.safeParse(w.value);
@@ -831,8 +835,13 @@ function competenceViolation(
     ],
   ];
   for (const [key, declared, pin] of foundations) {
-    const fact = atPin(state, pin);
-    if (!fact || fact.key !== key || !canonicalEqual(fact.value, declared))
+    // OFFICE-1: a retained competence stays a record of the INITIAL holder, so an office since changed is read at the pinned version
+    const value =
+      atPin(state, pin)?.value ??
+      earlier?.(pin.group_id)?.writes.find(
+        (w) => w.key === pin.key && w.expected_version + 1 === pin.version,
+      )?.value;
+    if (pin.key !== key || value === undefined || !canonicalEqual(value, declared))
       return ref("a GIP foundation is not committed exactly as the signed source declares it", {
         key,
       });
@@ -881,6 +890,7 @@ export function civicStructuralViolation(
   state: CampaignState,
   /** Integrity re-verification of a RETAINED fact: the same source, identity and binding rules, without the live clock and read-currency rules. */
   retained = false,
+  earlier?: EarlierGroups,
 ): Rejection | null {
   const civicWrites = group.writes.filter((w) => isCivicKey(w.key));
   if (civicWrites.length === 0 && !isCivicRule(group.rule)) return null;
@@ -907,7 +917,7 @@ export function civicStructuralViolation(
       : reject("REFERENCE_INVALID", "the civic profile is governed by its exact rule");
   }
   return (group.rule as { clause?: unknown }).clause === CIVIC_P0_GIP_RULE_ID
-    ? competenceViolation(group, state, retained)
+    ? competenceViolation(group, state, retained, earlier)
     : reject("REFERENCE_INVALID", "the civic competence is governed by its exact rule");
 }
 
@@ -918,7 +928,7 @@ export function civicStructuralViolation(
  * is re-derived here.
  */
 export function civicIntegrityViolations(
-  store: Pick<CampaignStore, "listFacts" | "committedGroup" | "head">,
+  store: Pick<CampaignStore, "listFacts" | "committedGroup" | "committedGroupById" | "head">,
   owner: "named_actor" | "gip",
 ): readonly { readonly key: string; readonly message: string }[] {
   const all = store.listFacts();
@@ -936,7 +946,12 @@ export function civicIntegrityViolations(
       return [
         { key: fact.key, message: "a civic fact is the one create-only write of its slot group" },
       ];
-    const violation = civicStructuralViolation(group, state, true);
+    const violation = civicStructuralViolation(
+      group,
+      state,
+      true,
+      (id) => store.committedGroupById?.(id) ?? null,
+    );
     return violation ? [{ key: fact.key, message: violation.message }] : [];
   });
 }

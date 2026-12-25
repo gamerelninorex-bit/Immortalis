@@ -57,6 +57,7 @@ export * from "./gm-freight.ts";
 export * from "./economy-holding.ts";
 export * from "./entity-transition.ts";
 export * from "./gip.ts";
+export * from "./gip-office-change.ts";
 export * from "./gip-instrument.ts";
 export * from "./gip-scope-binding.ts";
 export * from "./ids.ts";

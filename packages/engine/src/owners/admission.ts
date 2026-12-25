@@ -162,7 +162,7 @@ import { diplomacyGroupCheck } from "../diplomacy/admission.ts";
 import { deadCarrierCheck, economyGroupCheck } from "../economy/admission.ts";
 import { epistemicGroupCheck } from "../epistemic/admission.ts";
 import { setupSlotViolation } from "../epistemic/setup-recognition.ts";
-import { gipGroupCheck } from "../gip/admission.ts";
+import { gipGroupCheck, officeReplayViolation } from "../gip/admission.ts";
 import { cultureGroupCheck } from "../culture/admission.ts";
 import { cultureAdjudicationGroupCheck } from "../culture-adjudication/admission.ts";
 import { refereeGroupCheck, refereeQualificationViolation } from "../referee/admission.ts";
@@ -841,6 +841,8 @@ function currentObservationHistoricalCheck(
 const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V2";
 /** FORCE-2a: the same, for the historical verification of losses, of the counts they call for, and of every refusal a recorded death makes. */
 const FORCE_2A_CHECKPOINT_SEGMENT = "+FORCE-2A-LOSS-COUNT-V1";
+/** OFFICE-1: the same, for the historical verification of holder changes and of everything that rests on a vacancy. */
+const OFFICE_1_CHECKPOINT_SEGMENT = "+OFFICE-1-HOLDER-CHANGE-V1";
 
 /**
  * ACT-2 V1 strict-replay judgement, at the ACTUAL incremental prestate of each group (never the final state): the authored-interval
@@ -1113,6 +1115,7 @@ function buildCanonicalAdmission(
       FORCE_1A_CHECKPOINT_SEGMENT +
       E_OWNER_V2_CHECKPOINT_SEGMENT +
       FORCE_2A_CHECKPOINT_SEGMENT +
+      OFFICE_1_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +
@@ -1178,6 +1181,8 @@ function buildCanonicalAdmission(
         qualifiedTimberBasisHistoricalCheck(group, state) ??
         // ACT-1B / CIVIC-1A P0: a civic source fact is re-derived at its ACTUAL incremental pre-state, never at the latest host state
         civicStructuralViolation(group, state) ??
+        // OFFICE-1: every change of an office, and everything that rests on a vacancy, is re-derived at its ACTUAL incremental pre-state
+        officeReplayViolation(group, state) ??
         nativeCloseCheck(group, state, history, true) ??
         checkCollectionObservation(group, state, history, receipt) ??
         developmentCheck(group, state, history, receipt) ??
@@ -1957,6 +1962,10 @@ export function identityMismatch(
     case "gip_institution_identity":
       return v["institution_id"] === ids[0] ? null : "institution_id does not match the key";
     case "gip_office_authority_locus":
+      return v["institution_id"] === ids[0] && v["office_id"] === ids[1]
+        ? null
+        : "institution and office identity does not match the key";
+    case "gip_office_holder_change":
       return v["institution_id"] === ids[0] && v["office_id"] === ids[1]
         ? null
         : "institution and office identity does not match the key";
