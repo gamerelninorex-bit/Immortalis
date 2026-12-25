@@ -99,7 +99,12 @@ describe("positive delivery: ONE call gives the readings the four independent re
       expect(b.authored_starting_context.character.readback.presence).toBe(PC_WORDS.presence);
       expect(b.authored_starting_context.character.readback.mirror.length).toBeGreaterThan(3);
       // out of character: the owner-grounded play state, the same `play_status` reports
-      expect(b.out_of_character).toEqual({ play: status.play, next: status.next });
+      // A5-T: the one addition is the placed character's position, for the game master only
+      expect(b.out_of_character).toEqual({
+        play: status.play,
+        next: status.next,
+        position: "At the starting place",
+      });
       expect(b.out_of_character.play).toEqual(await readPlay(r.s.config));
       expect(b.out_of_character.play.latest.phase).toBe("COMPLETED");
       // the character's awareness: the existing tool's text, byte for byte, with nothing added to it
@@ -143,6 +148,7 @@ describe("positive delivery: ONE call gives the readings the four independent re
       expect(b.status).toBe("NOT_QUALIFIED");
       expect(b.authored_starting_context.setting.state).toBe("ESTABLISHED");
       expect(b.authored_starting_context.character).toEqual({ state: "NOT_BOUND" });
+      expect(b.out_of_character).not.toHaveProperty("position"); // no character placed: A5-T adds nothing
       expect(b.character_awareness.current_observation.ok).toBe(false);
       const status = (await r.chat.call("play_status")).data;
       expect(status.briefing).toEqual(b);

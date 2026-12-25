@@ -388,7 +388,7 @@ describe("MECHANISM: the closed command set builds the argument vector from the 
     expect(readdirSync(c.setupDir)).toEqual([]);
   });
 
-  it("offers exactly the collection loop's commands, none that move time by a stated horizon or relocate the character", () => {
+  it("offers exactly the collection loop's commands and A5-T's one journey to a known place; none moves time by a stated horizon or names where to relocate the character", () => {
     expect(Object.keys(PLAYER_COMMANDS).sort()).toEqual(
       [
         "attest-cycle",
@@ -403,6 +403,7 @@ describe("MECHANISM: the closed command set builds the argument vector from the 
         "delegate-collection-cycle",
         "establish-character-locus",
         "establish-locality",
+        "go-to-known-place",
         "initialize-time",
         "locality-status",
         "observe-surroundings",
@@ -412,6 +413,11 @@ describe("MECHANISM: the closed command set builds the argument vector from the 
         "status",
       ].sort(),
     );
+    // A5-T: the journey takes the player's words and nothing that names a place, a road or a time
+    expect(Object.keys(PLAYER_COMMANDS["go-to-known-place"]!.options).sort()).toEqual([
+      "referee-wait",
+      "words",
+    ]);
   });
 });
 
