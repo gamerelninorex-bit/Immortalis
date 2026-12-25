@@ -91,6 +91,7 @@ export const A5T_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/integration/p5-s0-inert-possession.test.ts",
   "tests/integration/p5-s1-inert-release.test.ts",
   "tests/integration/p5-s2-inert-occupancy.test.ts",
+  "tests/security/operator-security.test.ts",
   "tests/support/act-1a1-predecessor.ts",
   "tests/support/force-2c-scoped-deltas.ts",
   "tests/support/p1-scoped-deltas.ts",
