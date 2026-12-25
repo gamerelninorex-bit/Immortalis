@@ -144,6 +144,8 @@ describe("IA-03 owner exclusivity: Production owns production-side state only; W
           f !== "epistemic_access" &&
           f !== "military_formation" &&
           f !== "military_loss" && // (FORCE-2a: the same owner's one further facet, for ruled deaths)
+          f !== "military_capture" && // (FORCE-2b: and one for ruled captures; World-State's custody of a held person is its own facet)
+          f !== "world_person_custody" &&
           f !== "kti_development" &&
           f !== "culture_social" &&
           // (the exact finite raw-source drawdown slice's World-State Source Condition facet is lawful: WS-003 §4A)

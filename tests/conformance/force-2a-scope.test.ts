@@ -1,13 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ALL_FACT_KINDS } from "@immortalis/engine";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { sunsetPolicyOf } from "../../packages/engine/src/initial-setup/sunset-guard.ts";
 import {
   BOOTSTRAP_SUNSET_POLICY_E_OWNER_V2,
@@ -84,8 +81,12 @@ describe("FORCE-2a scope", () => {
   });
 
   it("adds exactly two kinds, last in registry order, and leaves every earlier kind as it was", () => {
-    expect(ALL_FACT_KINDS.slice(-2).map((k) => k.id)).toEqual([...FORCE_2A_KIND_IDS]);
-    expect(withoutForce2aKinds(ALL_FACT_KINDS)).toHaveLength(ALL_FACT_KINDS.length - 2);
+    // frozen at this slice's own merge: its retained manifest counts the kinds registered then, and every later slice appends after them
+    const registered = manifest(FORCE_2A_CATALOGUE).kinds.map((k) => k.id);
+    const kinds = ALL_FACT_KINDS.slice(0, registered.length);
+    expect(kinds.map((k) => k.id).sort()).toEqual([...registered].sort());
+    expect(kinds.slice(-2).map((k) => k.id)).toEqual([...FORCE_2A_KIND_IDS]);
+    expect(withoutForce2aKinds(kinds)).toHaveLength(kinds.length - 2);
   });
 
   it("gives both kinds a withholding sunset row and changes no earlier row", () => {
@@ -103,19 +104,17 @@ describe("FORCE-2a scope", () => {
 
 describe("FORCE-2a catalogue", () => {
   it("retains every earlier manifest byte for byte and adds exactly one, the current one", () => {
-    const prior = git("ls-tree", "-r", "--name-only", FORCE_2A_BASE, directory);
-    expect(
-      readdirSync(directory)
-        .map((name) => `${directory}/${name}`)
-        .sort(),
-    ).toEqual([...prior, FORCE_2A_MANIFEST].sort());
-    expect(
-      git("diff", "--name-only", "--diff-filter=DMRT", FORCE_2A_BASE, "--", directory),
-    ).toEqual([]);
+    // frozen at this slice's own merge, where its manifest was the current one; the live tree still holds it, byte for byte
+    const at = (revision: string) => git("ls-tree", "-r", "--name-only", revision, directory);
+    expect(at(FORCE_2A_MERGE).sort()).toEqual([...at(FORCE_2A_BASE), FORCE_2A_MANIFEST].sort());
+    const moved = ["diff", "--name-only", "--diff-filter=DMRT", FORCE_2A_BASE, FORCE_2A_MERGE];
+    expect(git(...moved, "--", directory)).toEqual([]);
     expect(createHash("sha256").update(readFileSync(FORCE_2A_MANIFEST)).digest("hex")).toBe(
       FORCE_2A_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2A_CATALOGUE);
+    expect(
+      git("show", `${FORCE_2A_MERGE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${FORCE_2A_CATALOGUE}"`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([FORCE_2A_PREVIOUS_CATALOGUE, FORCE_2A_CATALOGUE]),
     );

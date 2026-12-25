@@ -3,7 +3,12 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { CommitGroup, OwnerFact } from "@immortalis/contracts";
+import {
+  militaryCaptureEventsKey,
+  type CaptureEventRecord,
+  type CommitGroup,
+  type OwnerFact,
+} from "@immortalis/contracts";
 import {
   PopulationAdapter,
   canonicalAdmission,
@@ -22,6 +27,13 @@ import {
   popPublication,
   unit as popUnit,
 } from "@immortalis/testkit";
+import {
+  capture as takeCaptive,
+  eventsOf,
+  free,
+  ruleCapture,
+  withFact,
+} from "../support/military-capture.ts";
 import { advance, count, lose } from "../support/military-loss.ts";
 import { seededPopulationCampaign } from "../support/population.ts";
 import { must } from "../support/temporal.ts";
@@ -34,6 +46,8 @@ import {
   owners,
   statementOf,
 } from "../support/military.ts";
+
+const CUSTODY = "world-state/person-custody/";
 
 /** Every fact read an owner's rule makes while it judges one group, by key, and any walk over the whole state. */
 function judged(state: CampaignState, group: CommitGroup) {
@@ -84,7 +98,13 @@ describe("case 9: the cost of a muster", () => {
     for (const size of [10, 1_000, 10_000]) {
       const { campaign, unitIds } = await ordinaryCampaign(tempDir(), size);
       const groups = await capture(campaign.store, (s) => must(muster(s, "company", unitIds)));
-      const [claim, formation] = groups.map((g) => judged(g.state, g.group));
+      const [claim, formation] = groups.map((g) => {
+        const { reads, ...rest } = judged(g.state, g.group);
+        const custody = reads.filter((k) => k.startsWith(CUSTODY));
+        // FORCE-2b C5: each owner asks once of each person whether they are held; every bound below is on the rest, as it was before
+        expect([custody.length, new Set(custody).size], String(size)).toEqual([size, size]);
+        return { ...rest, reads: reads.filter((k) => !k.startsWith(CUSTODY)) };
+      });
       const ofUnits = claim!.reads.filter((k) => /\bp-\d{6}\b/.test(k)).length;
       perUnit.push(ofUnits / size);
       // the rest of the claim, and the whole membership, are the same few reads whatever the size
@@ -171,8 +191,9 @@ describe("FORCE-2a, §7 case 9: the cost of a loss, of what a recorded death ref
     }
   }, 240_000);
 
-  it("D7: making a player character passes over every ledger once, two records each, whatever they hold", async () => {
+  it("D7: making a player character passes over every ledger once, two records each and, since FORCE-2b, that person's custody", async () => {
     const perLedger: number[] = [];
+    const custody: number[] = [];
     for (const ledgers of [1, 5, 25]) {
       const { campaign } = await ordinaryCampaign(tempDir(), 3);
       for (let i = 1; i < ledgers; i++)
@@ -194,12 +215,101 @@ describe("FORCE-2a, §7 case 9: the cost of a loss, of what a recorded death ref
       perLedger.push(
         j.reads.filter((k) => /commitments|military\/losses/.test(k)).length / ledgers,
       );
+      custody.push(j.reads.filter((k) => k.startsWith(CUSTODY)).length / ledgers);
       console.log(
         `FORCE-2a cost: ${ledgers} ledgers: a release ${j.reads.length} reads, ${j.walks} walks, ${j.ms.toFixed(1)} ms`,
       );
       await campaign.close();
     }
     expect(perLedger).toEqual([2, 2, 2]);
+    expect(custody).toEqual([1, 1, 1]);
+  });
+});
+
+describe("FORCE-2b, §7 case 9: the cost of a capture, its custody, a release and what being held refuses", () => {
+  it("follows the units engaged and the ledger's capture record at 10, 1,000 and 10,000 earlier events", async () => {
+    const said: string[] = [];
+    const reads: Record<string, number[]> = {};
+    for (const size of [10, 1_000, 10_000]) {
+      const { campaign, unitIds } = await ordinaryCampaign(tempDir(), 40);
+      const { store } = campaign;
+      await must(muster(store, "company", unitIds.slice(0, 30)));
+      // FIXTURE: that many earlier events, none with custody, are laid over the state each group is judged on, not recorded one by one
+      await must(ruleCapture(store, "early", "company", unitIds.slice(0, 1)));
+      const [early] = eventsOf(store);
+      const earlier = Array.from({ length: size }, (_, i) => ({ ...early!, event_id: `old-${i}` }));
+      const crowded = (state: CampaignState, group: CommitGroup) => {
+        const key = militaryCaptureEventsKey(LEDGER_MAIN);
+        const record = state.facts.get(key)!.value as CaptureEventRecord;
+        const laid = withFact(state, key, { ...record, events: [...earlier, ...record.events] });
+        const writes = group.writes.map((w) => {
+          if (w.key !== key) return w;
+          const value = w.value as unknown as CaptureEventRecord;
+          return { ...w, value: { ...value, events: [...earlier, ...value.events] } };
+        });
+        return judged(laid, { ...group, writes } as unknown as CommitGroup);
+      };
+      const measure = async (name: string, engaged: number, act: () => Promise<unknown>) => {
+        const groups = await capture(store, () => must(act() as never));
+        for (const [i, { state, group }] of groups.entries()) {
+          const j = crowded(state, group);
+          const step = groups.length > 1 ? `${name}, step ${i + 1}` : name;
+          expect(j.walks, step).toBe(0);
+          said.push(`${size} events, ${step}: ${j.reads.length} reads, ${j.ms.toFixed(1)} ms`);
+          (reads[step] ??= []).push(j.reads.length / engaged);
+        }
+      };
+      await measure("a capture of ten", 10, () =>
+        takeCaptive(store, "ten", "company", unitIds.slice(10, 20)),
+      );
+      await measure("a capture of one", 1, () =>
+        takeCaptive(store, "one", "company", unitIds.slice(20, 21)),
+      );
+      await measure("a release of ten", 10, () => free(store, "free", unitIds.slice(10, 20)));
+      await measure("a claim of two who are free", 1, () =>
+        owners(store).population.register({
+          ...forcePublication("late"),
+          claim: claimOf("late", unitIds.slice(32, 34)),
+        }),
+      );
+      await campaign.close();
+    }
+    console.log(`FORCE-2b cost:\n${said.join("\n")}`);
+    expect(Object.keys(reads)).toHaveLength(6);
+    // the same reads however many events came before: only an act's own people are read one by one
+    for (const [name, [small, middle, large]] of Object.entries(reads)) {
+      expect([middle, large], name).toEqual([small, small]);
+      expect(small, name).toBeLessThan(60);
+    }
+  }, 240_000);
+
+  it("the formation read lists every event with one read of the record and one of each person it names", async () => {
+    const { campaign, unitIds } = await ordinaryCampaign(tempDir(), 10);
+    const { store } = campaign;
+    await must(muster(store, "company", unitIds.slice(0, 5)));
+    await must(takeCaptive(store, "ford", "company", unitIds.slice(0, 1)));
+    const key = militaryCaptureEventsKey(LEDGER_MAIN);
+    const fact = store.getFact(key)!;
+    const [event] = eventsOf(store);
+    for (const size of [10, 1_000, 10_000]) {
+      const events = Array.from({ length: size }, (_, i) => ({ ...event!, event_id: `old-${i}` }));
+      const laid = { ...fact, value: { ...(fact.value as CaptureEventRecord), events } };
+      const reads: string[] = [];
+      const getFact = (k: string) => {
+        reads.push(k);
+        return k === key ? laid : store.getFact(k);
+      };
+      const started = performance.now();
+      expect(
+        readFormation({ getFact } as Pick<CampaignStore, "getFact">, "company")!.captures,
+      ).toHaveLength(size);
+      console.log(
+        `FORCE-2b cost: ${size} events listed in ${(performance.now() - started).toFixed(1)} ms`,
+      );
+      expect(reads.filter((k) => k === key)).toHaveLength(1);
+      expect(reads.length - size).toBeLessThan(20);
+    }
+    await campaign.close();
   });
 });
 

@@ -82,6 +82,16 @@ Authority: the FORCE-2a build brief, revision 5 (pin `2026-12-24T13:43:09.782Z`)
 - **How.** As the first one: an explicit advance that reaches it runs it, and the stated reason is confirmed and bound in the act's identity, not stored.
 - **Afterwards** a closed setting declared where these people live is out of date, and a gathering there needs it declared again. While a count is registered, a gathering that would finish at or after it is refused. While a count is registered, a gathering that finishes before it may still start; one advance past both is then refused and writes nothing, so advance to the finish first and then on.
 
+### Held people (FORCE-2b)
+
+Authority: the FORCE-2b build brief, revision 2 (pin `2026-12-25T05:09:06.415Z`), on base `8d9e69d934feafb634be14bc0a4a2dbd5fa1bdec`.
+
+- **Who records what.** `change-formation` with a `CAPTURE` act records two things in order: Military's event (who was taken, what happened, how they are held) and World-State's custody of exactly those people. `RELEASE` and `ESCAPE` end the custody and write nothing for Military. Population writes nothing for any of them and only reads.
+- **What Population refuses a held person.** Its claim rule reads the custody record itself, at a fixed place and whatever the claim names: a claim by anybody is refused as `UNIT_HELD`, and so are a personal occupied interval and a workshop pickup. Military refuses to muster or detach them, and no player character can be made of them. A release or an escape lifts it. A person recorded dead is refused as dead, held or not.
+- **What does not change.** A captive is still counted where they lived. Population has no word for "held elsewhere", so the ledger, the Cohorts, the count and its registration are untouched, and a captive can still be given a demand to carry. A captive whose death is recorded leaves at the next count like any dead person, also after their company stood down.
+- **Gathering.** No capture, release or escape makes a closed setting out of date, stops a gathering or holds one back.
+- **Known limit: two records, one time.** Custody begins at the capture's own canonical time or not at all. A capture cut short between its two records is finished by the same file only while the campaign's time has not moved; afterwards it stands as an event that holds nobody, and the GM rules again with a new file.
+
 ## Identity, convergence and fail-closed
 
 The service authors only the technical publication identities and derives them from the exact authored content, never from a clock or a random value: `<id>` is a hash of the campaign identity, the ledger, the Cohort and, only when stated, the first close, giving for each stage `<name>` ∈ {`ledger`, `cohort`, and `first-close` when stated} group `operator-initial-population:<id>:<name>`, intent `operator-initial-population-intent:<id>:<name>` and cause `operator-initial-population-cause:<id>`.

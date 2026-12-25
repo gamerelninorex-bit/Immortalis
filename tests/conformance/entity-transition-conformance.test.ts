@@ -118,6 +118,8 @@ describe("IA-03 owner exclusivity: World-State, and only World-State, owns the e
           f !== "epistemic_access" &&
           f !== "military_formation" &&
           f !== "military_loss" && // (FORCE-2a: the same owner's one further facet, for ruled deaths)
+          f !== "military_capture" && // (FORCE-2b: and one for ruled captures; World-State's custody of a held person is its own facet)
+          f !== "world_person_custody" &&
           f !== "kti_development" &&
           f !== "culture_social" &&
           f !== "world_initial_actor_setup" &&

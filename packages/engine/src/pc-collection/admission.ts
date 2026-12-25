@@ -666,7 +666,8 @@ export function workforceScopeGroupCheck(
 
 /**
  * FORCE-1a T3, the direction that protects a formation: a person Population's register already claims is not registered into a personal
- * occupied interval; FORCE-2a: neither is a person recorded dead. Releases are untouched. Shared by live admission and strict replay.
+ * occupied interval; neither is a person recorded dead (FORCE-2a) or held captive (FORCE-2b). Releases are untouched. Shared by live
+ * admission and strict replay.
  */
 export function occupancyOfClaimedPersonCheck(
   group: CommitGroup,

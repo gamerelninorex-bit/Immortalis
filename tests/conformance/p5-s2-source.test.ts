@@ -2,6 +2,7 @@ import { E_O1A_CATALOGUE, E_O1A_SOURCE_PATHS } from "../support/e-o1a-scoped-del
 import { S1_C_CATALOGUE, S1_C_SOURCE_PATHS } from "../support/s1-c-scoped-deltas.ts";
 import { FORCE_1A_CATALOGUE, FORCE_1A_SOURCE_PATHS } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CATALOGUE, FORCE_2A_SOURCE_PATHS } from "../support/force-2a-scoped-deltas.ts";
+import { FORCE_2B_CATALOGUE, FORCE_2B_SOURCE_PATHS } from "../support/force-2b-scoped-deltas.ts";
 import { S1_B_CATALOGUE, S1_B_SOURCE_PATHS } from "../support/s1-b-scoped-deltas.ts";
 import { S1_W_CATALOGUE, S1_W_SOURCE_PATHS } from "../support/s1-w-scoped-deltas.ts";
 import {
@@ -101,6 +102,7 @@ describe("P5 S2 scoped source custody", () => {
           ...FORCE_1A_SOURCE_PATHS,
           ...V2_LANDING_SOURCE_PATHS,
           ...FORCE_2A_SOURCE_PATHS,
+          ...FORCE_2B_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -172,11 +174,12 @@ describe("P5 S2 scoped source custody", () => {
         `${directory}/${FORCE_1A_CATALOGUE}.json`,
         `${directory}/${V2_LANDING_CATALOGUE}.json`,
         `${directory}/${FORCE_2A_CATALOGUE}.json`,
+        `${directory}/${FORCE_2B_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);
     // S2's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2B_CATALOGUE);
   });
 });
 
