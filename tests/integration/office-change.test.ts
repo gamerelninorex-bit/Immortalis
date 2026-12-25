@@ -7,8 +7,9 @@ import {
   gipScopeBindingKey,
   type OfficeHolderChange,
 } from "@immortalis/contracts";
-import { GipAdapter } from "@immortalis/engine";
+import { DiplomacyAdapter, GipAdapter, readExternalRecognition } from "@immortalis/engine";
 import { officeActId } from "@immortalis/operator";
+import { RECOGNITION_A, diplomacyPublication, externalRecognition } from "@immortalis/testkit";
 import {
   BINDING_ID,
   INSTITUTION_ID,
@@ -248,6 +249,29 @@ describe("cases 4, 11 and 13: what is refused, and what an old request meets", (
       expect(result.ok ? "OK" : result.error.code, JSON.stringify(result)).toBe("INTENT_CONFLICT");
     await d.close();
     expect(journalOf(dirs).equals(bytes)).toBe(true);
+  });
+
+  it("a Diplomacy recognition that names the office reports it as no longer current", async () => {
+    const dirs = await officeCampaign();
+    const c = await openOrdinary(dirs.campaignDir);
+    const named = await new DiplomacyAdapter(c.store).establishExternalRecognition({
+      ...diplomacyPublication(1),
+      recognition: externalRecognition(RECOGNITION_A, { dependency_refs: [OFFICE_KEY] }),
+    });
+    expect(named.ok, JSON.stringify(named)).toBe(true);
+    expect(readExternalRecognition(c.store, RECOGNITION_A)!.dependencies).toEqual({
+      current: true,
+      invalidated: [],
+    });
+    await c.close();
+    await changed(dirs, replace());
+    const d = await openOrdinary(dirs.campaignDir);
+    expect(readExternalRecognition(d.store, RECOGNITION_A)!.dependencies).toEqual({
+      current: false,
+      invalidated: [OFFICE_KEY],
+    });
+    expect(d.verify()).toEqual([]);
+    await d.close();
   });
 
   it("a new binding or rule under a vacant office is refused (D8)", async () => {
