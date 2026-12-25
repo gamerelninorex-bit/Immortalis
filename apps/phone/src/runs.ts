@@ -101,8 +101,6 @@ export interface CharacterStatusReport {
   readonly revision?: number;
   /** the presence statement the player offered and has not yet confirmed */
   readonly placement?: string;
-  /** the character has left the starting place (which stays where the story began); no destination or time is stated */
-  readonly left_starting_place?: true;
   /** the owner-verified read of the kept (and placed) character */
   readonly readback?: CharacterReadback;
   /** a neutral reason, never a path, secret or the content of a half-formed record */

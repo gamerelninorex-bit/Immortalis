@@ -35,6 +35,7 @@ import {
   type CharacterIdentity,
   type CharacterOutcome,
   type CharacterState,
+  type LeftStartingPlace,
 } from "./character-evidence.ts";
 import {
   MAX_REVISIONS,
@@ -2115,7 +2116,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
     const fromState = (
       st: CharacterState,
       base: Pick<CharacterStatusReport, "barrier"> & { detail?: string },
-    ): CharacterStatusReport => {
+    ): CharacterStatusReport & LeftStartingPlace => {
       if (st.kind === "NO_SETTING")
         return { state: "SETTING_NOT_ESTABLISHED", barrier: base.barrier, detail: st.detail };
       if (st.kind === "BLOCKED")

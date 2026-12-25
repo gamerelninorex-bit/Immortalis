@@ -57,6 +57,12 @@ export interface CharacterReadback {
   readonly presence?: string;
 }
 
+/** The bound character's "has set off" flag, which its status report carries too: the starting place stays where the story began. */
+export type LeftStartingPlace = Pick<
+  Extract<CharacterState, { kind: "BOUND" }>,
+  "left_starting_place"
+>;
+
 /** What the campaign holds of the character, independent of any run. */
 export type CharacterState =
   | { readonly kind: "NO_SETTING"; readonly detail: string }
