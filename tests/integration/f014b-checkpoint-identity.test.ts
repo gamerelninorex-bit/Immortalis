@@ -1,6 +1,7 @@
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
+import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
 // F-014B replay prerequisite (BLUE F1): the verifier that selects an original policy changed while the RECORDED history identity did not, so checkpoint
 // reuse is keyed on its own version (WriteAdmission.checkpointVerifierId). A checkpoint earned under the earlier verifier must not be trusted.
 //
@@ -26,7 +27,8 @@ const checkpointSuffix =
   FORCE_1A_CHECKPOINT_SEGMENT +
   E_OWNER_V2_CHECKPOINT_SEGMENT +
   FORCE_2A_CHECKPOINT_SEGMENT +
-  FORCE_2B_CHECKPOINT_SEGMENT;
+  FORCE_2B_CHECKPOINT_SEGMENT +
+  OFFICE_1_CHECKPOINT_SEGMENT;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

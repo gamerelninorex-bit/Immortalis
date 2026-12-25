@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests poke at arbitrary fact values */
 // GIP Office / Authority Locus Backbone Foundation — enforcement that does not depend on the adapter behaving. IM-11
 // admission holds for a raw `store.commit` and for a TAMPERED group; owner exclusivity holds for everyone, including every
-// predecessor owner; the office is created once and never moved (no transition exists); it can carry no unmodelled or
+// predecessor owner; the office is created once and, written alone, never moved; it can carry no unmodelled or
 // deferred state; it rests on exactly its one committed Institution Identity; and load-time verification fails closed on
 // drift. Register lineage: IA-02, IA-03, IA-06 (partial); RC-02, RC-07, RC-16; IM-03, IM-06, IM-11, IM-12, IM-17. Local
 // success is NOT provider/recovery acceptance (IA-07 BLOCKED).
@@ -14,6 +14,7 @@ import {
   type OwnerFact,
 } from "@immortalis/contracts";
 import {
+  GIP_OFFICE_CHANGE_RULE,
   GIP_OFFICE_RULE,
   gipGroupCheck,
   verifyGipIntegrity,
@@ -499,10 +500,19 @@ describe("load-time verification fails closed on office drift", () => {
     ).toMatch(/key derived from its exact institution_id and office_id/);
   });
 
-  it("detects an office that has moved forward: no transition is implemented, so a later version was not made by a lawful path", async () => {
+  it("detects an office that has moved forward with no holder-change record: that later version was not made by a lawful path", async () => {
     expect(await drifted(edit(magistrateKey, (fact) => (fact.version = 2)))).toMatch(
-      /no office transition is implemented/,
+      /a changed office carries the change citation/,
     );
+    // OFFICE-1: wearing the change citation it still needs its records
+    expect(
+      await drifted(
+        edit(magistrateKey, (fact) => {
+          fact.version = 2;
+          fact.provenance.rule = GIP_OFFICE_CHANGE_RULE;
+        }),
+      ),
+    ).toMatch(/an office at version n has exactly its change records 2 to n/);
   });
 
   it("detects an office whose institution has no committed Institution Identity with that exact institution_id", async () => {

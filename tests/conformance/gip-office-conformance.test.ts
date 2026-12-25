@@ -16,6 +16,11 @@ import {
   factKind,
   GipAdapter,
 } from "@immortalis/engine";
+import {
+  OFFICE_ACT_KINDS,
+  OfficeAuthorityLocusSchema,
+  StoredOfficeAuthorityLocusSchema,
+} from "@immortalis/contracts";
 import { decisionBodyOfficeAuthorityLocus, officeAuthorityLocus } from "@immortalis/testkit";
 import { code, gates, lock, register } from "../support/f027.ts";
 import { EXPECTED_LEGACY_RULE_KIND_IDS, expectedKindIds } from "../support/expected-surface.ts";
@@ -98,7 +103,11 @@ describe("IA-03 owner exclusivity and the lifecycle guard: an ADVANCING office u
     );
   });
 
-  it("no second GIP owner, ledger, sidecar or sibling office record exists: the engine's GIP modules are the four predecessor modules", () => {
+  it("no second GIP owner, ledger or sidecar exists, and the one sibling office record is OFFICE-1's holder change: the GIP modules are the earlier ones and office-change.ts", () => {
+    expect(GIP_FACT_KINDS.map((k) => k.id).filter((id) => id.includes("office"))).toEqual([
+      "gip_office_authority_locus",
+      "gip_office_holder_change",
+    ]);
     expect(readdirSync(GIP_DIR).sort()).toEqual([
       "adapter.ts",
       "admission.ts",
@@ -110,10 +119,13 @@ describe("IA-03 owner exclusivity and the lifecycle guard: an ADVANCING office u
     ]);
   });
 
-  it("admission authorizes initial establishment only: the only rejection-free write to an office is a create at expected version zero", () => {
+  it("admission takes an office written alone only as its establishment, a create at expected version zero; the one other route is OFFICE-1's two-write holder change", () => {
     const admission = code(`${GIP_DIR}/admission.ts`);
     expect(admission).toMatch(/AMENDMENT_NOT_SUPPORTED/);
     expect(admission).toMatch(/expected_version !== 0/);
+    expect(admission).toMatch(/group\.writes\.length === 2/);
+    expect(admission).toMatch(/office\.expected_version > 0 &&/);
+    expect(admission.match(/officeChangeCheck\(group, state\)/g)).toHaveLength(1);
   });
 });
 
@@ -133,7 +145,10 @@ describe("IA-03/IA-06 the office joins its institution by exact institution_id a
     expect(adapter).toMatch(/gipInstitutionIdentityKey\(value\.institution_id\)/);
   });
 
-  it("no actor, holder or authority-source resolution exists: holder_ref and authority_source_ref are never looked up", () => {
+  it("no actor, holder or authority-source resolution exists: authority_source_ref is never looked up, and only OFFICE-1's change reads holder_ref, to move it and to refuse a player character", () => {
+    expect(GIP_SOURCES.filter((f) => /\.holder_ref/.test(identifiers(f)))).toEqual([
+      `${GIP_DIR}/office-change.ts`,
+    ]);
     for (const f of GIP_SOURCES) {
       // (OFFICE-1's change module alone reads the holder, to move it: brief T4)
       const text = withoutOffice1Allowance(f, identifiers(f), "holder");
@@ -200,7 +215,8 @@ describe("IA-04 turnless: no tick, clock, RNG, cadence or global scan on the off
 });
 
 describe("scope: nothing outside the bounded slice was implemented", () => {
-  it("no transition, delegation, appointment, instrument amendment, procedure, exercise, applicability, reach or foreign-owner construct exists in the GIP modules (the fifteenth slice's Scope Binding and the sixteenth slice's Governance Instrument core establishment and keyed read are the only scope and instrument constructs)", () => {
+  it("beyond OFFICE-1's recorded holder change, whose three acts are values of its own contract, no transition, delegation, appointment, instrument amendment, procedure, exercise, applicability, reach or foreign-owner construct exists in the GIP modules (the fifteenth slice's Scope Binding and the sixteenth slice's Governance Instrument core establishment and keyed read are the only scope and instrument constructs)", () => {
+    expect(OFFICE_ACT_KINDS).toEqual(["VACATE", "APPOINT", "REPLACE"]);
     for (const f of GIP_SOURCES) {
       const text = identifiers(f)
         .replace(/\bsuccession_rule\b/g, "")
@@ -354,7 +370,11 @@ describe("fourteenth slice — the decision_body_ref branch of the same Office /
     expect(contract.match(/\bholder_ref\b/g)).toHaveLength(1);
   });
 
-  it("there is no source-invented discriminator, refinement or catch-all: the branch is the one reference field present", () => {
+  it("there is no source-invented discriminator, refinement or catch-all: an established branch is the one reference field present, and the vacant form is OFFICE-1's stored form alone", () => {
+    const vacant: Record<string, unknown> = { ...officeAuthorityLocus(), vacant: true };
+    delete vacant["holder_ref"];
+    expect(OfficeAuthorityLocusSchema.safeParse(vacant).success).toBe(false);
+    expect(StoredOfficeAuthorityLocusSchema.safeParse(vacant).success).toBe(true);
     // (the Institution Identity's twentieth-slice explicit-undefined refusal is its own, not an office branch refinement)
     expect(
       identifiers("packages/contracts/src/gip.ts").replace(
@@ -366,7 +386,10 @@ describe("fourteenth slice — the decision_body_ref branch of the same Office /
     );
   });
 
-  it("the engine office path is unchanged in shape: still one establishment method, one create-only write and one pinned prerequisite for both branches", () => {
+  it("the engine establishment path is unchanged in shape, still one method, one create-only write and one pinned prerequisite for both branches; a change of holder is its own one method", () => {
+    expect(adapterMethods(GipAdapter).filter((m) => /^changeOffice/.test(m))).toEqual([
+      "changeOfficeHolder",
+    ]);
     const admission = code(`${GIP_DIR}/admission.ts`);
     expect(admission).toMatch(/group\.reads\.length !== 1 \|\| group\.depends_on\.length !== 1/);
     expect(admission).toMatch(/w\.expected_version !== 0/);

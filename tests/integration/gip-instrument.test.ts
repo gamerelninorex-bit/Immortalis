@@ -960,7 +960,7 @@ describe("no procedure, vote, calculation, applicability, promulgation, dissemin
 });
 
 describe("post-establishment Instrument mutation is unsupported in this slice", () => {
-  it("the adapter exposes no method that moves an Instrument: the only writer is the initial establishment", () => {
+  it("the adapter exposes no method that moves an Instrument: the only writer is the initial establishment, and the one change method, OFFICE-1's, is for an office's holder", () => {
     const methods = Object.getOwnPropertyNames(GipAdapter.prototype)
       .filter((m) => m !== "constructor")
       .sort();
@@ -981,7 +981,8 @@ describe("post-establishment Instrument mutation is unsupported in this slice", 
             m,
           ),
         ),
-    ).toEqual([]);
+      // OFFICE-1: the one such method moves an office's holder, and names no Instrument or binding
+    ).toEqual(["changeOfficeHolder"]);
   });
 
   it("every raw expected-version write to an established Instrument — a new validity, lifecycle, effect, basis, authority or binding — is an unsupported amendment; an occupied create is a version conflict", async () => {

@@ -18,6 +18,7 @@ import {
   WS007_SOURCE,
   factKind,
 } from "@immortalis/engine";
+import { OfficeHolderStateSchema } from "@immortalis/contracts";
 import { code, gates, lock, register } from "../support/f027.ts";
 import {
   expectedKindIds,
@@ -150,7 +151,10 @@ describe("IA-03 owner exclusivity: the GIP owner holds the Institution Identity,
     expect(GIP_FACT_KINDS.every((k) => k.im === "IM-06")).toBe(true);
   });
 
-  it("there is no GIP writer other than the four authored establishments, and each read is by exact key", () => {
+  it("there is no GIP writer other than the four authored establishments and OFFICE-1's one holder change, and each read is by exact key", () => {
+    expect(adapterMethods(GipAdapter).filter((m) => /^change/.test(m))).toEqual([
+      "changeOfficeHolder",
+    ]);
     // (the whole adapter surface is the central oracle's: registered-surface-conformance) — every mutating verb is an
     // authored initial establishment, and no other writer-shaped method exists
     expect(adapterMethods(GipAdapter)).toEqual(expectedAdapterMethods("GipAdapter"));
@@ -344,7 +348,11 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
     }
   });
 
-  it("no lifecycle transition exists: rename, split, merge, abolition, replacement and succession (beyond the office's authored succession_rule text) have no code, status or field", () => {
+  it("no lifecycle transition of an institution exists: rename, split, merge, abolition, replacement and succession (beyond the office's authored succession_rule text) have no code, status or field; OFFICE-1 moves an office's holder and nothing else", () => {
+    expect(
+      OfficeHolderStateSchema.safeParse({ holder_ref: "somebody", continuity_status: "renamed" })
+        .success,
+    ).toBe(false);
     for (const f of GIP_SOURCES) {
       // the office's `succession_rule` text and the Institution Identity's twentieth-slice optional `constitutive_source_ref` are the
       // two permitted names
