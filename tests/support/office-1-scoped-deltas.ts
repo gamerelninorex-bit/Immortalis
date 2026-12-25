@@ -71,7 +71,6 @@ export const OFFICE_1_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/historical-pin-provenance-conformance.test.ts",
   "tests/conformance/observe-request-conformance.test.ts",
   "tests/conformance/operator-conformance.test.ts",
-  "tests/conformance/p1-scope.test.ts",
   "tests/conformance/p5-a-source.test.ts",
   "tests/conformance/p5-b1-source.test.ts",
   "tests/conformance/p5-s0-source.test.ts",

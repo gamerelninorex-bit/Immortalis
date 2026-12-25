@@ -37,7 +37,6 @@ const manifest = (digest: string) =>
     JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8")),
   );
 
-// OFFICE-1 froze this slice's path list, limits and catalogue custody at its own merge into `main`
 it("P1 owns exactly its declared paths and stays inside its limits", () => {
   const paths = git("diff", "--name-status", "--no-renames", P1_BASE, P1_MERGE);
   expect(paths.sort()).toEqual(
