@@ -6,7 +6,7 @@ import { FORCE_2B_CATALOGUE } from "./force-2b-scoped-deltas.ts";
 export const OFFICE_1_BASE = "df724627824008adb7065b17f86ceb528e5ce235";
 export const OFFICE_1_PREVIOUS_CATALOGUE = FORCE_2B_CATALOGUE;
 export const OFFICE_1_CATALOGUE =
-  "290b59656bae7516fca18bca3bb4068a0442f6b25a02e7ffa0ab3d2ae5cb0f94";
+  "9993418d535e0569c55e5aabba7fffd09a7eed5f7d11537a437e513beb1ff246";
 export const OFFICE_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${OFFICE_1_CATALOGUE}.json`;
 export const OFFICE_1_KIND_IDS = ["gip_office_holder_change"] as const;
 export const OFFICE_1_CHECKPOINT_SEGMENT = "+OFFICE-1-HOLDER-CHANGE-V1";

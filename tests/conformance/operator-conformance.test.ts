@@ -307,8 +307,6 @@ describe("the package composes only the existing gateways and canonical reads", 
         "groupRecordsAct",
         "officeStateOf",
         "planOfficeChange",
-        "readOpeningAttestation",
-        "sealIdOfBasis",
       ].sort(),
     );
     expect(

@@ -2,11 +2,8 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import { z } from "zod";
 import {
-  LegalPremiseSchema,
   OfficeActSchema,
   OfficeHolderChangeSchema,
-  PLAYER_CHARACTER_BINDING_KEY,
-  PlayerCharacterBindingSchema,
   StoredOfficeAuthorityLocusSchema,
   canonicalJson,
   fail,
@@ -26,8 +23,6 @@ import {
   groupRecordsAct,
   officeStateOf,
   planOfficeChange,
-  readOpeningAttestation,
-  sealIdOfBasis,
   type FsOps,
 } from "@immortalis/engine";
 import { OPERATOR_PUBLICATION_BASIS, OPERATOR_PUBLICATION_SECRECY } from "./commands.ts";
@@ -153,22 +148,9 @@ const holderOf = (o: object): string =>
       ? `decision body ${quoted(o.decision_body_ref as string)}`
       : "vacant: the GM has ruled that nobody holds it";
 
-/** Whether the campaign holds a sealed freight opening, by exact keys from the bound character's world. */
-function holdsSeal(store: Store): boolean {
-  const bound = PlayerCharacterBindingSchema.safeParse(
-    store.getFact(PLAYER_CHARACTER_BINDING_KEY)?.value,
-  );
-  if (!bound.success) return false;
-  const attested = readOpeningAttestation(store, bound.data.coupling.world.entity_id);
-  return (attested?.value.envelope.slices ?? []).some((slice) => {
-    const legal = LegalPremiseSchema.safeParse(slice.premise);
-    return (
-      slice.slice_kind === "legal" &&
-      legal.success &&
-      store.getFact(gipReadinessSealKey(sealIdOfBasis(legal.data.basis_id))) !== undefined
-    );
-  });
-}
+/** Whether any freight seal is committed in the campaign, whatever world it is in. For the screen's words: the act scans nothing. */
+const holdsSeal = (store: Store): boolean =>
+  store.listFacts().some((f) => f.key.startsWith(gipReadinessSealKey("")));
 
 /** The change as it would be committed: everything shown is read from the very record admission judged. */
 function described(store: Store, change: OfficeHolderChange): string[] {

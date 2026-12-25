@@ -6,8 +6,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   JournalEntrySchema,
+  gipInstitutionIdentityKey,
   gipOfficeAuthorityLocusKey,
   gipOfficeHolderChangeKey,
+  gipScopeBindingKey,
   type CommitGroup,
   type OfficeHolderChange,
   type OfficeAct,
@@ -21,7 +23,9 @@ import {
   StageProviderRegistry,
   TemporalCoordinator,
   createFileCampaign,
+  officeStateOf,
   openFileCampaign,
+  planOfficeChange,
   verifyGipIntegrity,
   type CampaignStore,
 } from "@immortalis/engine";
@@ -310,6 +314,74 @@ describe("case 6: the citation is decided by version", () => {
       2,
     );
     await again.campaign.close();
+  });
+});
+
+describe("guards that the walk of committed history holds on its own", () => {
+  const isBinding = (g: CommitGroup) => g.writes[0]!.key.includes("/scope-binding/");
+  /** The history, then a second binding under the office at `version`, pinned as written by the group `wrote` picks. */
+  async function boundLater(
+    acts: readonly OfficeAct[],
+    version: number,
+    wrote: (groups: readonly CommitGroup[]) => CommitGroup,
+  ) {
+    const groups = await lawful(acts);
+    const later = structuredClone(groups.find(isBinding)!) as CommitGroup;
+    later.group_id = "binding-later";
+    later.intent_id = "binding-later-intent";
+    const write = later.writes[0]!;
+    write.key = gipScopeBindingKey(INSTITUTION_COURT, OFFICE_MAGISTRATE, "scope-later");
+    (write.value as Record<string, unknown>)["scope_binding_id"] = "scope-later";
+    later.reads = [{ key: officeKey, version }];
+    later.depends_on = [wrote(groups).group_id];
+    return forge([...groups, later]);
+  }
+  const change = (n: number) => (groups: readonly CommitGroup[]) => groups.filter(isChange)[n]!;
+  const establishment = (groups: readonly CommitGroup[]) =>
+    groups.find((g) => g.writes[0]!.key === officeKey)!;
+
+  it("a binding under a held office verifies; under a vacant one, or pinned to a version its group did not write, it does not", async () => {
+    const held = await boundLater([THREE[0]!], 2, change(0));
+    expect([held.integrity, held.open]).toEqual(["", "OK"]);
+    for (const [name, r] of [
+      ["vacant", await boundLater([THREE[0]!, THREE[1]!], 3, change(1))],
+      [
+        "version 2 from the group that wrote version 1",
+        await boundLater([THREE[0]!], 2, establishment),
+      ],
+    ] as const) {
+      expect(r.integrity, name).toMatch(/scope-later: a scope binding was established/);
+      expect(r.open, name).toMatch(REFUSED_OPEN);
+    }
+  });
+
+  it("an office that never changed, under the change citation", async () => {
+    const groups = await lawful([]);
+    establishment(groups).rule = GIP_OFFICE_CHANGE_RULE;
+    const r = await forge(groups);
+    expect(r.integrity).toMatch(/version 1 office carries an establishment citation/);
+    expect(r.open).toMatch(REFUSED_OPEN);
+  });
+
+  it("a change offered with one pin more than it needs is refused live", async () => {
+    const s = await seeded(tempDir());
+    const planned = planOfficeChange(
+      officeStateOf(s.campaign.store),
+      gipPublication(20),
+      THREE[0]!,
+    ) as CommitGroup;
+    const identity = s.campaign.store.getFact(gipInstitutionIdentityKey(INSTITUTION_COURT))!;
+    const head = s.campaign.store.head();
+    const refused = await s.campaign.store.commit({
+      ...planned,
+      reads: [...planned.reads, { key: identity.key, version: identity.version }],
+      depends_on: [...planned.depends_on, identity.provenance.group_id],
+    });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(JSON.stringify(refused.error)).toMatch(/a change pins exactly/);
+    expect(s.campaign.store.head()).toEqual(head);
+    await must(s.campaign.store.commit(planned));
+    await s.campaign.close();
   });
 });
 

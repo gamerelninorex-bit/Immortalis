@@ -39,11 +39,16 @@ import {
   OFFICE_MAGISTRATE,
   at,
   decisionBodyOfficeAuthorityLocus,
+  fixtureContract,
   gipPublication,
   officeAuthorityLocus,
+  publication,
   temporalPublication,
 } from "@immortalis/testkit";
-import { workshopCharterKey } from "../../packages/contracts/src/workshop-opening.ts";
+import {
+  WorkshopCharterSchema,
+  workshopCharterKey,
+} from "../../packages/contracts/src/workshop-opening.ts";
 import {
   establishDecisionBodyOffice,
   establishInstitution,
@@ -69,6 +74,54 @@ import { must } from "../support/temporal.ts";
 import { tempDir } from "../support/tmp.ts";
 
 const pc = FIXTURE_PC_ID;
+const FORMER_PC = "pc-released-earlier";
+
+/** A Charter this build can read, naming these two keys as its office and its attendant post. */
+function charterNaming(officeKey: string, postKey: string) {
+  const fact = (key: string) => ({
+    owner: "gip",
+    facet: "gip_institution_identity",
+    key,
+    version: 1,
+    group_id: "charter-group",
+  });
+  const basis = { at: at(100), journal_revision: 1 };
+  const value = {
+    schema_version: 1,
+    campaign_id: FIXTURE_CAMPAIGN,
+    policy: {
+      source_rule_ref: {
+        artifact: "a",
+        native_pin: "p",
+        clause: "c",
+        authority_lineage: ["l"],
+        effective_basis: "b",
+        supersedes: null,
+      },
+      history_verification_id: "h",
+      catalogue_sha256: "0".repeat(64),
+    },
+    order: fact("order"),
+    institution: fact("institution"),
+    office: fact(officeKey),
+    scope: fact("scope"),
+    world: fact("world"),
+    locus: fact("locus"),
+    attendant_existence: fact("attendant"),
+    attendant_post: fact(postKey),
+    designated_pc_binding: fact("binding"),
+    production_operation: fact("operation"),
+    validity_by_order: [{ governing_order_ref: fact("order"), validity_status: "valid" }],
+    profile_pin_sha256: "0".repeat(64),
+    opening_basis: fact("opening"),
+    power: "ISSUE_ONE_STANDING_COMPLETION_DIRECTION",
+    operative_effect: "authority_grant",
+    lifecycle_status: "active",
+    adopted_at: basis,
+  };
+  expect(WorkshopCharterSchema.safeParse(value).error).toBeUndefined();
+  return value;
+}
 const actOn = (
   institution_id: string,
   office_id: string,
@@ -233,8 +286,17 @@ describe("case 4: each refusal live, raw and on strict replay", () => {
   it.each([
     ["the bound character incoming", HOLDER_REF_A, pc],
     ["the bound character outgoing", pc, HOLDER_REF_B],
+    ["a former player character incoming", HOLDER_REF_A, FORMER_PC],
+    ["a former player character outgoing", FORMER_PC, HOLDER_REF_B],
   ])("%s", async (_name, holder, incoming) => {
     const { s, dir } = await seeded();
+    // released, and not the bound one
+    await must(
+      s.campaign.releasePlayerCharacter({
+        ...publication(30),
+        contract: fixtureContract({ pc_id: FORMER_PC }),
+      }),
+    );
     await establishOffice(s, 11, INSTITUTION_COURT, OFFICE_MAGISTRATE, { holder_ref: holder });
     await refusedEverywhere(s, dir, court("REPLACE", incoming), "PLAYER_CHARACTER_HOLDER");
   });
@@ -263,7 +325,7 @@ describe("case 4: each refusal live, raw and on strict replay", () => {
     );
   });
 
-  it("an office or post an adopted Charter names, and one under a Charter that cannot be read", async () => {
+  it("an office an adopted Charter names as its office or its post, or under one that cannot be read; not an unnamed one", async () => {
     const { s } = await seeded();
     await establishOffice(s, 11);
     const state = officeStateOf(s.campaign.store);
@@ -284,6 +346,11 @@ describe("case 4: each refusal live, raw and on strict replay", () => {
         gipPublication(91),
         court("VACATE"),
       );
+    const unnamed = gipOfficeAuthorityLocusKey(INSTITUTION_COURT, "office-nobody-named");
+    const refused = { details: { reason: "WORKSHOP_OFFICE" } };
+    expect(under(charterNaming(key, unnamed))).toMatchObject(refused);
+    expect(under(charterNaming(unnamed, key))).toMatchObject(refused);
+    expect(under(charterNaming(unnamed, unnamed))).toMatchObject({ writes: [{ key }, {}] });
     expect(under({ not: "a charter" })).toMatchObject({ details: { reason: "WORKSHOP_OFFICE" } });
     await s.campaign.close();
   });

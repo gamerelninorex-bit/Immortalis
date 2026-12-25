@@ -48,7 +48,8 @@ describe("the NULL-PC commands cannot author a world fact, a time, or an authori
     // it verifies afterwards and, in its throwaway dry run only, a canonical time. It is bound by its own checks
     // (tests/security/initial-population-security.test.ts), which allow it that one registration and forbid it any advance.
     // `office.ts` (OFFICE-1) is the GM's one command that changes who holds an established office: it may name the GIP adapter and the
-    // three exact keys it reads by, and nothing else GIP; the one writer it calls is the holder change
+    // two exact keys it reads by and the seal key it looks for any seal under, and nothing else GIP; the one writer it calls is the holder
+    // change
     for (const f of files.filter(
       (x) => !x.endsWith("/initial-timed-governance.ts") && !x.endsWith("/initial-local-demand.ts"),
     ))
