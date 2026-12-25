@@ -68,6 +68,7 @@ import {
   E_O2_RETAINED_TEST_PATHS,
 } from "../support/e-o2-scoped-deltas.ts";
 import { V2_LANDING_NEW_TEST_PATHS } from "../support/v2-landing-scoped-deltas.ts";
+import { P1_CHANGED_SOURCE_PATHS, P1_RETAINED_TEST_PATHS } from "../support/p1-scoped-deltas.ts";
 
 /**
  * T-ACT2-R1 scope guard. The construction is bounded: one derived shared clock-version custody record, its genesis policy and journal
@@ -204,6 +205,7 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...E_O2_CHANGED_SOURCE_PATHS,
       ...FORCE_1A_CHANGED_SOURCE_PATHS,
       ...FORCE_2A_CHANGED_SOURCE_PATHS,
+      ...P1_CHANGED_SOURCE_PATHS,
       ...FORCE_2B_CHANGED_SOURCE_PATHS,
       ...T_ACT2_A3_A2_RETAINED_TEST_PATHS,
       ...S1_B_RETAINED_TEST_PATHS,
@@ -215,6 +217,7 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...FORCE_1A_RETAINED_TEST_PATHS,
       ...V2_LANDING_NEW_TEST_PATHS,
       ...FORCE_2A_RETAINED_TEST_PATHS,
+      ...P1_RETAINED_TEST_PATHS,
       ...FORCE_2B_RETAINED_TEST_PATHS,
     ]);
   const owned = (): string[] => [

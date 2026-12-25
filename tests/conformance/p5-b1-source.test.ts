@@ -114,6 +114,7 @@ import {
   V2_LANDING_SOURCE_PATHS,
   V2_LANDING_NEW_TEST_PATHS,
 } from "../support/v2-landing-scoped-deltas.ts";
+import { P1_MANIFEST, P1_SOURCE_PATHS, P1_TEST_PATHS } from "../support/p1-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -166,6 +167,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...FORCE_1A_SOURCE_PATHS,
           ...V2_LANDING_SOURCE_PATHS,
           ...FORCE_2A_SOURCE_PATHS,
+          ...P1_SOURCE_PATHS,
           ...FORCE_2B_SOURCE_PATHS,
         ]),
       ].sort(),
@@ -230,6 +232,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...FORCE_1A_TEST_PATHS,
           ...V2_LANDING_NEW_TEST_PATHS,
           ...FORCE_2A_TEST_PATHS,
+          ...P1_TEST_PATHS,
           ...FORCE_2B_TEST_PATHS,
         ]),
       ].sort(),
@@ -415,6 +418,7 @@ describe("P5 Package B1 catalogue chain", () => {
         FORCE_1A_MANIFEST,
         V2_LANDING_MANIFEST,
         FORCE_2A_MANIFEST,
+        P1_MANIFEST,
         FORCE_2B_MANIFEST,
       ].sort(),
     );

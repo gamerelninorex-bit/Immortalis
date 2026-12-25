@@ -61,6 +61,7 @@ import {
   V2_LANDING_CATALOGUE,
   V2_LANDING_SOURCE_PATHS,
 } from "../support/v2-landing-scoped-deltas.ts";
+import { P1_CATALOGUE, P1_SOURCE_PATHS } from "../support/p1-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -104,6 +105,7 @@ describe("P5 S1 scoped source custody", () => {
           ...FORCE_1A_SOURCE_PATHS,
           ...V2_LANDING_SOURCE_PATHS,
           ...FORCE_2A_SOURCE_PATHS,
+          ...P1_SOURCE_PATHS,
           ...FORCE_2B_SOURCE_PATHS,
         ]),
       ].sort(),
@@ -166,6 +168,7 @@ describe("P5 S1 scoped source custody", () => {
         `${directory}/${FORCE_1A_CATALOGUE}.json`,
         `${directory}/${V2_LANDING_CATALOGUE}.json`,
         `${directory}/${FORCE_2A_CATALOGUE}.json`,
+        `${directory}/${P1_CATALOGUE}.json`,
         `${directory}/${FORCE_2B_CATALOGUE}.json`,
       ].sort(),
     );

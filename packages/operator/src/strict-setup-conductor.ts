@@ -50,9 +50,11 @@ import { establishLocality } from "./locality.ts";
 import { verifyLocalOperator } from "./local-operator.ts";
 import type { MsActorRunner } from "./ms-actor-runner.ts";
 import { MsInitialActorService } from "./ms-initial-actor.ts";
+import { readKeep } from "./original-pc-keep.ts";
 import { establishCharacterLocus } from "./original-pc-locus.ts";
 import { authorCharacter, judgeStatement, type CharacterDraft } from "./original-pc.ts";
 import { defaultOperatorDir, LocalOperatorSession } from "./session.ts";
+import { recordSetupAcquisition } from "./setup-acquisition.ts";
 import {
   readSetupAuthorLinkPins,
   retainSetupAuthorLink,
@@ -60,6 +62,11 @@ import {
   type SetupAuthorLinkReceipt,
   type SetupAuthorLinkPins,
 } from "./setup-author-link.ts";
+import {
+  readSetupChain,
+  recordSetupRecognition,
+  type SetupRecognitionReport,
+} from "./setup-recognition.ts";
 import {
   continuityProved,
   UnavailableSetupContinuity,
@@ -135,7 +142,18 @@ export type ResolveStrictOpeningReview = (
 
 export type StrictOpeningResult =
   | { readonly status: "UNAVAILABLE" | "PARKED_UNKNOWN" | "REFUSED"; readonly message?: string }
-  | { readonly status: "REVIEW_BLOCKED" | "LOCUS_ESTABLISHED" };
+  | { readonly status: "REVIEW_BLOCKED" }
+  | {
+      readonly status: "LOCUS_ESTABLISHED";
+      /** For the trusted caller only; absent where no statement was kept. */
+      readonly recognition?: SetupRecognitionReport | { readonly chance: "LOST" };
+    }
+  /** The opening is not finished and no play may start. Running it again is the retry. */
+  | {
+      readonly status: "RECOGNITION_INCOMPLETE";
+      readonly task_id?: string;
+      readonly reasons?: readonly string[];
+    };
 
 interface StrictContext {
   readonly request: StrictSetupRequest;
@@ -158,6 +176,9 @@ const reviewTerminal = (review: TrustedReview): OperatorTerminal => ({
   ask: async () => null,
   close() {},
 });
+
+/** Once placement is committed the owner only verifies it, so no review is resolved and any request for one is declined. */
+const PLACED = { terminal: reviewTerminal(async () => null), blocked: () => false };
 
 function originalSourceMatches(req: StrictSetupRequest["original"]): boolean {
   const {
@@ -284,12 +305,12 @@ export class StrictSetupConductor {
     try {
       const ctx = this.#context(request);
       if (!ctx) return outcome("UNAVAILABLE");
-      if (!resolveReview) return { status: "REVIEW_BLOCKED" };
+      const local = verifyLocalOperator(request.campaignDir, "campaign");
       if (
         (await ctx.selections.read(ctx.record)).state !== "VALID" ||
         !originalSourceMatches(request.original) ||
         !(await this.#verifyRelay(ctx)) ||
-        !verifyLocalOperator(request.campaignDir, "campaign").ok
+        !local.ok
       )
         return outcome("REFUSED");
 
@@ -297,6 +318,7 @@ export class StrictSetupConductor {
       if (!opened.ok) return outcome("PARKED_UNKNOWN");
       const { character } = request;
       let boundPresence: string | undefined;
+      let placed = false;
       try {
         const { store } = opened.value;
         const view = inspectMsFenceView(store.canonicalState());
@@ -317,11 +339,13 @@ export class StrictSetupConductor {
           )
             return outcome("REFUSED");
           boundPresence = binding.transition.basis.statement;
+          placed = opened.value.pcPhysicalLocusCustody(character.pcId) !== undefined;
         }
       } finally {
         await opened.value.close();
       }
 
+      if (!placed && !resolveReview) return { status: "REVIEW_BLOCKED" };
       const { selectionMacKey, campaignFs, reclaimStaleLock } = this.#enrollment;
       const ownerParams = {
         campaignDir: request.campaignDir,
@@ -332,7 +356,7 @@ export class StrictSetupConductor {
         ...(reclaimStaleLock ? { reclaimStaleLock } : {}),
       };
       if (boundPresence === undefined) {
-        const entry = await this.#openingReview(request, resolveReview, "PLACE");
+        const entry = await this.#openingReview(request, resolveReview!, "PLACE");
         if (!entry) return { status: "REVIEW_BLOCKED" };
         const placed = await authorCharacter({
           ...ownerParams,
@@ -352,11 +376,14 @@ export class StrictSetupConductor {
         boundPresence = entry.presence;
       }
 
-      const entry = await this.#openingReview(request, resolveReview, "LOCUS", boundPresence);
+      const entry = placed
+        ? PLACED
+        : await this.#openingReview(request, resolveReview!, "LOCUS", boundPresence);
       if (!entry) return { status: "REVIEW_BLOCKED" };
       const locus = await establishCharacterLocus({ ...ownerParams, terminal: entry.terminal });
       if (entry.blocked()) return { status: "REVIEW_BLOCKED" };
-      if (locus.status === "LOCUS_ESTABLISHED") return { status: locus.status };
+      if (locus.status === "LOCUS_ESTABLISHED")
+        return await this.#earnedPlace(ctx, ownerParams, local.value.uid);
       return outcome(
         locus.status === "CHARACTER_OUTCOME_UNKNOWN" || locus.status === "LOCUS_VERIFICATION_FAILED"
           ? "PARKED_UNKNOWN"
@@ -365,6 +392,54 @@ export class StrictSetupConductor {
     } catch {
       return outcome("PARKED_UNKNOWN");
     }
+  }
+
+  /**
+   * P1: placement is committed, so the two built recorders run, the acquisition first and nothing between them. A committed
+   * outcome is told from the records and neither is called. The journal is the only progress record.
+   */
+  async #earnedPlace(
+    ctx: StrictContext,
+    owner: Parameters<typeof recordSetupRecognition>[0],
+    operatorUid: number,
+  ): Promise<StrictOpeningResult> {
+    const before = await this.#chain(ctx);
+    if (!before) return outcome("PARKED_UNKNOWN");
+    if (before.report) return { status: "LOCUS_ESTABLISHED", recognition: before.report };
+    const acquisition = await recordSetupAcquisition(owner);
+    const result =
+      acquisition.status === "RECORDED" ? await recordSetupRecognition(owner) : acquisition;
+    if (result.status === "NOT_APPLICABLE") return { status: "LOCUS_ESTABLISHED" };
+    if (result.status === "UNKNOWN_OUTCOME") return outcome("PARKED_UNKNOWN");
+    if (result.status === "REFEREE_PENDING")
+      return { status: "RECOGNITION_INCOMPLETE", task_id: result.task_id };
+    const after = await this.#chain(ctx);
+    if (after?.report) return { status: "LOCUS_ESTABLISHED", recognition: after.report };
+    if (result.status === "RECORDED") return outcome("PARKED_UNKNOWN");
+    // a chance is reported lost only where a kept statement is shown: by the acquisition, or before it by the keep
+    if (after?.closed && (after.acquired || (await this.#statementKept(owner, operatorUid))))
+      return { status: "LOCUS_ESTABLISHED", recognition: { chance: "LOST" } };
+    return { status: "RECOGNITION_INCOMPLETE", reasons: result.reasons };
+  }
+
+  /** One read of the committed records; undefined when the campaign cannot be opened. */
+  async #chain(ctx: StrictContext) {
+    const opened = await this.#open(ctx);
+    if (!opened.ok) return undefined;
+    try {
+      return readSetupChain(opened.value, ctx.request.character.pcId);
+    } finally {
+      await opened.value.close();
+    }
+  }
+
+  async #statementKept(
+    { campaignDir, campaignId }: { campaignDir: string; campaignId: string },
+    operatorUid: number,
+  ) {
+    const dir = defaultOperatorDir(campaignDir);
+    const keep = await readKeep({ dir, campaignId, operatorUid });
+    return keep.ok && keep.value?.endowment !== undefined;
   }
 
   async #openingReview(

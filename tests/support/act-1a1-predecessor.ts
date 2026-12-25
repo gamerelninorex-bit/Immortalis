@@ -72,6 +72,7 @@ import {
 import { E_O1B_SOURCE_PATHS, beforeEO1bOver } from "./e-o1b-scoped-deltas.ts";
 import { E_O2_SOURCE_PATHS, beforeEO2Over } from "./e-o2-scoped-deltas.ts";
 import { V2_LANDING_SOURCE_PATHS } from "./v2-landing-scoped-deltas.ts";
+import { P1_SOURCE_PATHS, beforeP1Over } from "./p1-scoped-deltas.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -190,6 +191,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...E_O2_SOURCE_PATHS,
     ...FORCE_1A_SOURCE_PATHS,
     ...FORCE_2A_SOURCE_PATHS,
+    ...P1_SOURCE_PATHS,
     ...FORCE_2B_SOURCE_PATHS,
     ...FORCE_1A_DOCUMENT_PATHS,
     ...V2_LANDING_SOURCE_PATHS,
@@ -232,11 +234,13 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
           : // P5 Package B1: a shared file it edits (and Package A did not) is read as it was before Package B1
             P5_B1_CHANGED_SOURCE_PATHS.includes(path)
             ? beforeP5B1(path)
-            : beforeForce2aOver(
-                beforeEO2Over(
-                  beforeEO1bOver(
-                    beforeEO1aOver(
-                      beforeForce1aOver(beforeS1BOver(beforeTActA3A2Over(beforeSet1Relay))),
+            : beforeP1Over(
+                beforeForce2aOver(
+                  beforeEO2Over(
+                    beforeEO1bOver(
+                      beforeEO1aOver(
+                        beforeForce1aOver(beforeS1BOver(beforeTActA3A2Over(beforeSet1Relay))),
+                      ),
                     ),
                   ),
                 ),

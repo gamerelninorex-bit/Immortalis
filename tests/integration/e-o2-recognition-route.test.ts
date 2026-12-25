@@ -742,7 +742,10 @@ describe("case 4: the shape of each new record (raw, destination)", () => {
     const facet = step === "outcome" ? "world_locus" : "epistemic_access";
     const group = { ...withWrite(built, { owner, facet }), owner, facet };
     const before = copy.journal();
-    expect(await campaign.store.commit(group)).toMatchObject({ ok: false });
+    expect(await campaign.store.commit(group)).toMatchObject({
+      ok: false,
+      error: { code: "KEY_NOT_ADMITTED", message: "key belongs to a different owner/facet" },
+    });
     expect(copy.journal()).toBe(before);
     await campaign.close();
   });
@@ -776,7 +779,10 @@ describe("case 4: the shape of each new record (raw, destination)", () => {
     await must(campaign.store.commit(group));
     const before = copy.journal();
     const again = { ...group, group_id: "e-o2-test:again", intent_id: "e-o2-test:again-intent" };
-    expect(await campaign.store.commit(again)).toMatchObject({ ok: false });
+    expect(await campaign.store.commit(again)).toMatchObject({
+      ok: false,
+      error: { code: "VERSION_CONFLICT", message: "expected_version is not current" },
+    });
     expect(copy.journal()).toBe(before);
     await campaign.close();
   });

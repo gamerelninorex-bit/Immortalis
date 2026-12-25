@@ -1,15 +1,15 @@
 /**
- * FORCE-2b (capture and release): the exact paths this slice owns, over the main it stands on. tests/conformance/force-2b-scope.test.ts
- * holds the live tree to them.
+ * FORCE-2b (capture and release): the exact paths this slice owns, over the main it stands on (P1's merge, PR #239).
+ * tests/conformance/force-2b-scope.test.ts holds the live tree to them.
  */
-export const FORCE_2B_BASE = "8d9e69d934feafb634be14bc0a4a2dbd5fa1bdec";
+export const FORCE_2B_BASE = "9444733c7aab526e65b69f5c7dad5494e030f82a";
 export const FORCE_2B_KIND_IDS = ["military_capture_events", "world_person_custody"] as const;
 /** Appended last to the checkpoint-cache identity only; written out here, never read back from production. */
 export const FORCE_2B_CHECKPOINT_SEGMENT = "+FORCE-2B-CAPTURE-CUSTODY-V1";
 export const FORCE_2B_PREVIOUS_CATALOGUE =
-  "ec572d41bb0b229ee99d45b952131d9aba437790a21eea238cbb76645da9bb85";
+  "373c7ffe62358d036056bc0271b01c862ed10407fca1ff636f7b39c63718f205";
 export const FORCE_2B_CATALOGUE =
-  "dd1f24c14d22536cd95529c879c773a6a02ed73d49809fc5b73e7472a5565169";
+  "5849eb7e3f7c88ca43e714837ea21297fff4956ca9bf87b504ed78f85957af6c";
 export const FORCE_2B_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${FORCE_2B_CATALOGUE}.json`;
 export const FORCE_2B_DOCUMENT_PATHS: readonly string[] = [
   "docs/initial-population-admission-foundation.md",
@@ -73,6 +73,7 @@ export const FORCE_2B_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/historical-pin-provenance-conformance.test.ts",
   "tests/conformance/operator-conformance.test.ts",
   "tests/conformance/original-pc-locus-conformance.test.ts",
+  "tests/conformance/p1-scope.test.ts",
   "tests/conformance/p5-a-source.test.ts",
   "tests/conformance/p5-b1-source.test.ts",
   "tests/conformance/p5-s0-source.test.ts",
@@ -111,6 +112,7 @@ export const FORCE_2B_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/security/p5-s2-static-boundary.test.ts",
   "tests/support/act-1a1-predecessor.ts",
   "tests/support/expected-surface.ts",
+  "tests/support/p1-scoped-deltas.ts",
   "tests/support/present-day-identities.ts",
   "tests/unit/owner-admission.test.ts",
 ];

@@ -103,6 +103,7 @@ import {
   V2_LANDING_SOURCE_PATHS,
   V2_LANDING_NEW_TEST_PATHS,
 } from "../support/v2-landing-scoped-deltas.ts";
+import { P1_MANIFEST, P1_SOURCE_PATHS, P1_TEST_PATHS } from "../support/p1-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args);
 const lines = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -158,6 +159,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...FORCE_1A_SOURCE_PATHS,
           ...V2_LANDING_SOURCE_PATHS,
           ...FORCE_2A_SOURCE_PATHS,
+          ...P1_SOURCE_PATHS,
           ...FORCE_2B_SOURCE_PATHS,
         ]),
       ].sort(),
@@ -186,6 +188,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...FORCE_1A_TEST_PATHS,
           ...V2_LANDING_NEW_TEST_PATHS,
           ...FORCE_2A_TEST_PATHS,
+          ...P1_TEST_PATHS,
           ...FORCE_2B_TEST_PATHS,
         ]),
       ].sort(),
@@ -230,6 +233,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         FORCE_1A_MANIFEST,
         V2_LANDING_MANIFEST,
         FORCE_2A_MANIFEST,
+        P1_MANIFEST,
         FORCE_2B_MANIFEST,
       ].sort(),
     );

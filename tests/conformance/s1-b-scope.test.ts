@@ -40,6 +40,7 @@ import {
   T_ACT2_A3_A2_MANIFEST,
 } from "../support/t-act2-a3-a2-scoped-deltas.ts";
 import { V2_LANDING_MANIFEST } from "../support/v2-landing-scoped-deltas.ts";
+import { P1_MANIFEST } from "../support/p1-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -84,6 +85,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
       FORCE_1A_MANIFEST,
       V2_LANDING_MANIFEST,
       FORCE_2A_MANIFEST,
+      P1_MANIFEST,
       FORCE_2B_MANIFEST,
     ].sort(),
   );

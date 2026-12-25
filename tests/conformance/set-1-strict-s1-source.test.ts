@@ -105,6 +105,7 @@ import {
   V2_LANDING_CATALOGUE,
   V2_LANDING_SOURCE_PATHS,
 } from "../support/v2-landing-scoped-deltas.ts";
+import { P1_CATALOGUE, P1_NEW_SOURCE_PATHS } from "../support/p1-scoped-deltas.ts";
 
 const directory = "packages/engine/gm-wait-catalogue/manifests";
 /**
@@ -243,6 +244,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...FORCE_1A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...V2_LANDING_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...FORCE_2A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...P1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...FORCE_2B_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
@@ -290,6 +292,7 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(FORCE_1A_CATALOGUE),
         manifestPath(V2_LANDING_CATALOGUE),
         manifestPath(FORCE_2A_CATALOGUE),
+        manifestPath(P1_CATALOGUE),
         manifestPath(FORCE_2B_CATALOGUE),
       ].sort(),
     );

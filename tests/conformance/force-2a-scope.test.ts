@@ -48,6 +48,7 @@ const LISTED = [
   /^packages\/protocol\/src\/pc-transfer-advance\.ts$/,
 ];
 
+// P1 froze the catalogue custody at this slice's own merge into `main`, as #237 had frozen the path list
 describe("FORCE-2a scope", () => {
   it("owns only its declared paths, all of them the brief's, within its limit of 2,000 added production lines", () => {
     // frozen at this slice's own merge, as the V2 landing froze FORCE-1a's list: any later edit would break a comparison with the live tree
@@ -104,11 +105,21 @@ describe("FORCE-2a scope", () => {
 
 describe("FORCE-2a catalogue", () => {
   it("retains every earlier manifest byte for byte and adds exactly one, the current one", () => {
-    // frozen at this slice's own merge, where its manifest was the current one; the live tree still holds it, byte for byte
-    const at = (revision: string) => git("ls-tree", "-r", "--name-only", revision, directory);
-    expect(at(FORCE_2A_MERGE).sort()).toEqual([...at(FORCE_2A_BASE), FORCE_2A_MANIFEST].sort());
-    const moved = ["diff", "--name-only", "--diff-filter=DMRT", FORCE_2A_BASE, FORCE_2A_MERGE];
-    expect(git(...moved, "--", directory)).toEqual([]);
+    const prior = git("ls-tree", "-r", "--name-only", FORCE_2A_BASE, directory);
+    expect(git("ls-tree", "-r", "--name-only", FORCE_2A_MERGE, directory).sort()).toEqual(
+      [...prior, FORCE_2A_MANIFEST].sort(),
+    );
+    expect(
+      git(
+        "diff",
+        "--name-only",
+        "--diff-filter=DMRT",
+        FORCE_2A_BASE,
+        FORCE_2A_MERGE,
+        "--",
+        directory,
+      ),
+    ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(FORCE_2A_MANIFEST)).digest("hex")).toBe(
       FORCE_2A_CATALOGUE,
     );
