@@ -1241,7 +1241,7 @@ export const EXPECTED_OWNER_FACETS: Readonly<Record<string, readonly string[]>> 
   causal_draw_kernel: ["draw_provenance"],
   culture_adjudication_kernel: ["adjudication_provenance"],
   referee_adjudication_kernel: ["referee_provenance"],
-  military: ["military_capture", "military_formation", "military_loss"],
+  military: ["military_formation", "military_loss", "military_capture"],
 };
 
 /**

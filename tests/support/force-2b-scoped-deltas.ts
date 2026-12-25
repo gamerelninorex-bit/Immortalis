@@ -96,6 +96,7 @@ export const FORCE_2B_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-a3-a2-scope.test.ts",
   "tests/conformance/t-act2-r1-scope.test.ts",
   "tests/conformance/v2-landing-scope.test.ts",
+  "tests/contract/world-corridor-schemas.test.ts",
   "tests/integration/f014b-checkpoint-identity.test.ts",
   "tests/integration/f014b-combined-history.test.ts",
   "tests/integration/formation-cost.test.ts",
