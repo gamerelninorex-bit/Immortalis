@@ -1,8 +1,5 @@
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
-import {
-  FORCE_2A_CATALOGUE,
-  FORCE_2A_CHECKPOINT_SEGMENT,
-} from "../support/force-2a-scoped-deltas.ts";
+import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 import {
   T_ACT2_A3_A2_CATALOGUE,
   T_ACT2_A3_A2_CHECKPOINT_SEGMENT,
@@ -94,6 +91,7 @@ import {
   noncanonicalRevoked,
 } from "../support/p5-s1-release-fixture.ts";
 import { E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
+import { P1_CATALOGUE } from "../support/p1-scoped-deltas.ts";
 
 const REFUSAL = "dormant workshop pickup release surface";
 const FACET = FACET_GIP_WORKSHOP_PICKUP_RELEASE;
@@ -773,7 +771,7 @@ describe("S1 catalogue rotation: histories recorded under every previous catalog
   it("rotated the current catalogue once, to the one S1 names, and keeps every retained manifest (later P5 and SET-1 rotations follow)", () => {
     expect(P5_S1_PREVIOUS_CATALOGUE).not.toBe(P5_S1_CATALOGUE);
     // S1's catalogue is retained and byte-identical; the latest rotation (SET-1 strict setup S2's) is the current one, and S2's and SET-1's are retained
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P1_CATALOGUE);
     expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
       `${T_ACT2_A1_CATALOGUE}.json`,
     );

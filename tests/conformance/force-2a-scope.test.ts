@@ -1,13 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ALL_FACT_KINDS } from "@immortalis/engine";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { sunsetPolicyOf } from "../../packages/engine/src/initial-setup/sunset-guard.ts";
 import {
   BOOTSTRAP_SUNSET_POLICY_E_OWNER_V2,
@@ -28,6 +25,7 @@ import {
   FORCE_2A_RETAINED_TEST_PATHS,
   withoutForce2aKinds,
 } from "../support/force-2a-scoped-deltas.ts";
+import { P1_BASE } from "../support/p1-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -50,12 +48,10 @@ const LISTED = [
   /^packages\/protocol\/src\/pc-transfer-advance\.ts$/,
 ];
 
+// P1 froze the path list and the catalogue custody at this slice's own merge into `main`
 describe("FORCE-2a scope", () => {
   it("owns only its declared paths, all of them the brief's, within its limit of 2,000 added production lines", () => {
-    const paths = [
-      ...git("diff", "--name-status", "--no-renames", FORCE_2A_BASE),
-      ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-    ];
+    const paths = git("diff", "--name-status", "--no-renames", FORCE_2A_BASE, P1_BASE);
     expect(paths.sort()).toEqual(
       [
         ...[
@@ -71,7 +67,14 @@ describe("FORCE-2a scope", () => {
         LISTED.some((listed) => listed.test(path)),
         path,
       ).toBe(true);
-    const added = git("diff", "--numstat", FORCE_2A_BASE, "--", ...FORCE_2A_PRODUCTION_PATHS)
+    const added = git(
+      "diff",
+      "--numstat",
+      FORCE_2A_BASE,
+      P1_BASE,
+      "--",
+      ...FORCE_2A_PRODUCTION_PATHS,
+    )
       .map((row) => Number(row.split("\t")[0]))
       .reduce((sum, n) => sum + n, 0);
     expect(added).toBeLessThan(2000);
@@ -98,18 +101,18 @@ describe("FORCE-2a scope", () => {
 describe("FORCE-2a catalogue", () => {
   it("retains every earlier manifest byte for byte and adds exactly one, the current one", () => {
     const prior = git("ls-tree", "-r", "--name-only", FORCE_2A_BASE, directory);
+    expect(git("ls-tree", "-r", "--name-only", P1_BASE, directory).sort()).toEqual(
+      [...prior, FORCE_2A_MANIFEST].sort(),
+    );
     expect(
-      readdirSync(directory)
-        .map((name) => `${directory}/${name}`)
-        .sort(),
-    ).toEqual([...prior, FORCE_2A_MANIFEST].sort());
-    expect(
-      git("diff", "--name-only", "--diff-filter=DMRT", FORCE_2A_BASE, "--", directory),
+      git("diff", "--name-only", "--diff-filter=DMRT", FORCE_2A_BASE, P1_BASE, "--", directory),
     ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(FORCE_2A_MANIFEST)).digest("hex")).toBe(
       FORCE_2A_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2A_CATALOGUE);
+    expect(
+      git("show", `${P1_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${FORCE_2A_CATALOGUE}"`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([FORCE_2A_PREVIOUS_CATALOGUE, FORCE_2A_CATALOGUE]),
     );

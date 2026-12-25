@@ -58,6 +58,7 @@ import {
   V2_LANDING_CATALOGUE,
   V2_LANDING_SOURCE_PATHS,
 } from "../support/v2-landing-scoped-deltas.ts";
+import { P1_CATALOGUE, P1_SOURCE_PATHS } from "../support/p1-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -102,6 +103,7 @@ describe("R4-G3a scoped source custody", () => {
           ...FORCE_1A_SOURCE_PATHS,
           ...V2_LANDING_SOURCE_PATHS,
           ...FORCE_2A_SOURCE_PATHS,
+          ...P1_SOURCE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),
@@ -160,10 +162,11 @@ describe("R4-G3a scoped source custody", () => {
         `${FORCE_1A_CATALOGUE}.json`,
         `${V2_LANDING_CATALOGUE}.json`,
         `${FORCE_2A_CATALOGUE}.json`,
+        `${P1_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P1_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");
