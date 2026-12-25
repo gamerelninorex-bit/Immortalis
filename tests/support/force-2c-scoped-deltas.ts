@@ -32,6 +32,9 @@ export const FORCE_2C_SOURCE_PATHS: readonly string[] = [
 ];
 
 export const FORCE_2C_RETAINED_TEST_PATHS: readonly string[] = [
+  // not FORCE-2c's work: two chance-prone tests fixed on top of its merge, listed here because this live guard compares the working tree
+  "tests/integration/civic-p0.test.ts",
+  "tests/integration/source-observation-foundation.test.ts",
   "tests/conformance/e-o1b-scope.test.ts",
   "tests/conformance/e-o2-scope.test.ts",
   "tests/conformance/force-2b-scope.test.ts",

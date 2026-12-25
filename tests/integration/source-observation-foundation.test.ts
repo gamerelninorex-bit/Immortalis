@@ -57,8 +57,11 @@ import {
   sourceScene,
 } from "../support/source-observation.ts";
 
-/** Hex identities (task, nonce, group) can contain any short digit string by chance; a withheld number is searched for outside them. */
-const bare = (text: string): string => text.replace(/[0-9a-f]{16,}/g, "");
+/**
+ * Hex identities (task, nonce, group, the console's 12-digit confirmation code) can contain any short digit string by chance; a
+ * withheld number is searched for outside them.
+ */
+const bare = (text: string): string => text.replace(/[0-9a-f]{12,}/g, "");
 
 const reading = async <T>(dirs: LocalityDirs, fn: (c: CanonicalCampaign) => Promise<T> | T) => {
   const c = await openOrdinary(dirs.campaignDir);
@@ -114,6 +117,19 @@ const received = async (
 };
 
 describe("the positive: a world-owned source at the PC's own locus is observed through the referee, the Epistemic owner, the packet and the glance", () => {
+  it("a withheld amount shown on a screen is still found, and its digits inside an identity are not taken for it", () => {
+    const amount = String(SECRET.amount);
+    const identities = `observe-surroundings c5120faaa7ba referee/953a1201ff${"0".repeat(54)}/decision`;
+    expect(identities).toContain(amount);
+    expect(bare(identities)).not.toContain(amount);
+    for (const shown of [
+      `quantity: ${amount} ${SECRET.unit}`,
+      `{"amount":${amount}}`,
+      SECRET.statement,
+    ])
+      expect(bare(shown), shown).toContain(amount);
+  });
+
   it("the Source Condition is genuinely upstream: committed by World-State before any character, at version 1, never by the observation", async () => {
     const { dirs } = await sourceCampaign();
     await reading(dirs, (c) => {
@@ -260,7 +276,7 @@ describe("the positive: a world-owned source at the PC's own locus is observed t
     const said = terminal.said.join("\n");
     expect(said).toContain(`candidate source named by you: ${SOURCE_KEY}`);
     for (const hidden of [SECRET.material, String(SECRET.amount), SECRET.statement])
-      expect(said, hidden).not.toContain(hidden);
+      expect(bare(said), hidden).not.toContain(hidden);
   });
 
   it("the guarded glance reads exactly the earned arrival, equal byte for byte to the causal delivery, and discloses neither the source nor its values", async () => {
