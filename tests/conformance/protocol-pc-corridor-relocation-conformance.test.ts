@@ -296,11 +296,14 @@ describe("the gateway advances no time, resolves nothing, plans no route, invent
       expect(existsSync(absent), absent).toBe(false);
   });
 
-  it("no host-facing MCP surface or operator command imports or names the gateway: it has no tool, phone or client entry", () => {
-    for (const f of walk("packages/operator/src"))
-      expect(code(f), f).not.toMatch(
-        /commitConfirmedPcCorridorRelocation|bindTrustedConfirmedPcCorridorRelocationContext|PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION/,
-      );
+  it("only A5-T's journey to a known place imports or names the gateway: no other command, tool or phone surface does", () => {
+    const gateway =
+      /commitConfirmedPcCorridorRelocation|bindTrustedConfirmedPcCorridorRelocationContext|PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION/;
+    // A5-T (brief revision 4, T6): the one client takes the player's words, never a place, road or time
+    const naming = [...walk("packages/operator/src"), ...walk("apps/phone/src")].filter((f) =>
+      gateway.test(code(f)),
+    );
+    expect(naming).toEqual(["packages/operator/src/known-place-travel.ts"]);
   });
 
   it("the foundation document records the authority, the trust boundary, the preflight, the one engine change, the recovery rule and what is not claimed", () => {

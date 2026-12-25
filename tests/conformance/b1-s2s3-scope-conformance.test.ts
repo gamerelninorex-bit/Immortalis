@@ -41,6 +41,7 @@ import {
 import { B1_S1_PACKAGE_PATHS } from "../support/b1-s1-scoped-deltas.ts";
 import { A1_2A_EVIDENCE_PREFIX, A1_2A_PACKAGE_PATHS } from "../support/a1-2a-scoped-deltas.ts";
 import { B2_EVIDENCE_PREFIX, B2_PACKAGE_PATHS, unionPaths } from "../support/b2-scoped-deltas.ts";
+import { A5T_DOCUMENT_PATHS } from "../support/a5t-scoped-deltas.ts";
 
 const git = (...args: string[]): Buffer | null => {
   try {
@@ -130,6 +131,7 @@ describe("[scope] [mechanism only] B1 S2/S3 declared scope", () => {
         ...FORCE_2A_DOCUMENT_PATHS,
         ...FORCE_2B_DOCUMENT_PATHS,
         ...OFFICE_1_DOCUMENT_PATHS,
+        ...A5T_DOCUMENT_PATHS,
       ]);
       const unexpected = outside.filter(
         (p) =>

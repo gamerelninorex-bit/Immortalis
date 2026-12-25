@@ -53,8 +53,8 @@ const UNCHANGED: Record<string, string> = {
     "256cc35dde918316c5bbeaf885d266148988ec79c37c57adb6e3ed737936e990",
   "packages/operator/src/local-operator.ts":
     "1bf152e2a05e64474beb661b215c33b1e4ab318ceff845856aaef916de3250a8",
-  "packages/operator/src/ledger.ts":
-    "695aed303988e1ef543809895a06ffa70896d9a77fef04d041086bfbf892e1a8",
+  // packages/operator/src/ledger.ts: A5-T added its travel intent; pinned at its exact predecessor and successor in
+  // tests/support/a5t-scoped-deltas.ts
   "packages/operator/src/commands.ts":
     "c0288a5d8f9326fa3427d0f92f07ff5e625beee7bfb5d34719d1c30806c1e9da",
   "packages/operator/src/locality.ts":

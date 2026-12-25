@@ -140,6 +140,18 @@ These are scripted transport/authority/integration witnesses. Genuine AI interpr
 
 The A2 measurements also exposed a transport completion delay: after owner readback, closing a terminal with no pending prompt did not wake waiting callers. Closure now notifies them immediately, with a focused fake-timer regression. This removes an avoidable long-poll timeout without changing consent, canonical work or the inherited H-07 persistence path. Readable exercised transcripts and counters accompany the [PR evidence](evidence/chat-collection-preparation/README.md).
 
+## Setting off to a known place (A5-T; off unless listed)
+
+`go_to_known_place { words }` is offered only when `IMMORTALIS_REFEREE_HOST_IDS` lists `gm-travel`. No deployment lists it, and none should until chat can finish a journey, the character can look at the destination and a strict setup is connected.
+
+- **One request is the choice.** The player's own words are the only argument; nothing else is asked. The Game Master judges only whether the words mean the one place the character's own statement speaks of; the engine then decides. No time passes and nothing claims an arrival.
+- **The same refusal for everything hidden.** The plain reasons are: already set off, a gathering open, an earlier action to reconcile, or an earlier passage of time to finish. Everything else reads the same to the player.
+- **A private note for the Game Master.** The latest refusal's reason is read with `referee_get_task` by a `gm-travel` host only. **Limit:** one chat holding both player and referee access can see it; the Sovereign accepted this.
+- **Kept before it is done.** The operator's intent ledger holds the words, the ruling and the choice, and the journey's commitment carries their fingerprint. Recovery finishes that same journey and decides nothing again. If the ledger is lost while a journey is half made, no command finishes it.
+- **After leaving,** character and play status say `left_starting_place`, and the briefing's out-of-character part gives the position. This applies to every deployment, as does console `relocate` refusing while the clock holds an unfinished remainder.
+
+At the console: `go-to-known-place --words "..."`, with the usual typed confirmation.
+
 ## Authentication (OAuth 2.1)
 
 ChatGPT documents OAuth 2.1 (authorization code + PKCE `S256`) as its only supported authenticated mode (no API keys, no machine-to-machine); the adapter implements exactly that and nothing wider.

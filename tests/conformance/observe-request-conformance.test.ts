@@ -160,6 +160,7 @@ describe("existing owners, the gateway, the read transport, the referee surface 
         "initial-local-demand.ts",
         "initial-population.ts",
         "initial-timed-governance.ts",
+        "known-place-travel.ts", // A5-T: one request sets the character off to a known place
         "ledger.ts",
         "local-operator.ts",
         "locality-pin.ts",
