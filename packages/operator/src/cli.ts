@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import type { StageOwnerExtension, FsOps } from "@immortalis/engine";
 import {
   advance,
+  goToKnownPlace,
   attestCycle,
   cease,
   settleCollectionLapse,
@@ -66,6 +67,7 @@ export const USAGE = `${OOC_BANNER}
 usage:
   immortalis-operator relocate  --campaign <dir> --campaign-id <id> --world <id> --locus <id> --delivery-unit <unit> --delivery-value <n>
   immortalis-operator advance   --campaign <dir> --campaign-id <id>
+  immortalis-operator go-to-known-place --campaign <dir> --campaign-id <id> --words <what the player says> [--referee-wait <seconds>]
   immortalis-operator null-advance --campaign <dir> --campaign-id <id> --target-unit <unit> --target-value <n>
   immortalis-operator null-resume  --campaign <dir> --campaign-id <id>
   immortalis-operator pc-target-advance --campaign <dir> --campaign-id <id> --target-unit <unit> --target-value <n>
@@ -467,6 +469,7 @@ const OPTIONS = {
   "referee-wait": { type: "string" },
   source: { type: "string" },
   attention: { type: "string" },
+  words: { type: "string" },
   shortest: { type: "string" },
   longest: { type: "string" },
   reserve: { type: "string" },
@@ -479,6 +482,7 @@ const OPTIONS = {
 const COMMAND_OPTIONS: Record<string, readonly string[]> = {
   relocate: ["world", "locus", "delivery-unit", "delivery-value"],
   advance: [],
+  "go-to-known-place": ["words"],
   "null-advance": ["target-unit", "target-value"],
   "null-resume": [],
   "pc-target-advance": ["target-unit", "target-value"],
@@ -527,6 +531,7 @@ const OPTIONAL_OPTIONS: Record<string, readonly string[]> = {
   "delegate-collection-cycle": ["referee-wait", "shortest", "longest"],
   "attest-cycle": ["referee-wait"],
   "collect-continue": ["referee-wait"],
+  "go-to-known-place": ["referee-wait"],
 };
 
 type Parsed =
@@ -1028,6 +1033,7 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
         const report = status(session);
         const retained =
           report.relocation !== "NONE" ||
+          report.travel !== "NONE" ||
           report.advances.length > 0 ||
           report.ooc_choices.length > 0 ||
           report.pc_target_choices.length > 0;
@@ -1035,6 +1041,7 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
         out(`campaign: ${report.campaign_id}`);
         out(`operator: ${report.operator}`);
         out(`relocation choice: ${report.relocation}`);
+        if (report.travel !== "NONE") out(`travel choice: ${report.travel}`);
         out(
           `progression choices: ${report.advances.length === 0 ? "none" : report.advances.join(", ")}`,
         );
@@ -1049,6 +1056,17 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
       const ctx = {
         session,
         terminal: terminal!,
+        travelExchange: {
+          stateDir: str("operator-dir") ?? defaultOperatorDir(str("campaign") ?? ""),
+          campaignId: session.campaignId,
+          operatorUid: session.operator.uid,
+          polls: waitPolls ?? 1200,
+          pollMs: 500,
+          ...(env.ledgerFs ? { fs: env.ledgerFs } : {}),
+        },
+        ...(command === "go-to-known-place" && env.ordinaryAction
+          ? { ordinaryAction: env.ordinaryAction }
+          : {}),
         ...collectionRefereeHosts({
           stateDir: str("operator-dir") ?? defaultOperatorDir(str("campaign") ?? ""),
           campaignId: session.campaignId,
@@ -1081,15 +1099,17 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
                             ? [await relocate(ctx, relocateInput)]
                             : command === "advance"
                               ? [await advance(ctx)]
-                              : command === "null-advance"
-                                ? [await nullAdvance(ctx, nullAdvanceInput)]
-                                : command === "null-resume"
-                                  ? [await nullResume(ctx)]
-                                  : command === "pc-target-advance"
-                                    ? [await pcTargetAdvance(ctx, nullAdvanceInput)]
-                                    : command === "pc-target-resume"
-                                      ? [await pcTargetResume(ctx)]
-                                      : await reconcile(ctx);
+                              : command === "go-to-known-place"
+                                ? [await goToKnownPlace(ctx, { words: str("words") })]
+                                : command === "null-advance"
+                                  ? [await nullAdvance(ctx, nullAdvanceInput)]
+                                  : command === "null-resume"
+                                    ? [await nullResume(ctx)]
+                                    : command === "pc-target-advance"
+                                      ? [await pcTargetAdvance(ctx, nullAdvanceInput)]
+                                      : command === "pc-target-resume"
+                                        ? [await pcTargetResume(ctx)]
+                                        : await reconcile(ctx);
       for (const r of results) {
         out(`STATUS ${r.status}`);
         out(r.message);

@@ -43,7 +43,12 @@ import {
   type RefereeTaskFile,
   type VouchedDecision,
   type ExchangeParams,
+  NO_TRAVEL_NOTE,
+  REFEREE_OP_KNOWN_PLACE,
+  isAnswered,
+  readTravelNote,
 } from "./referee-exchange.ts";
+import { KnownPlaceAnswerSchema } from "./known-place-travel.ts";
 import { validateCollectionReading } from "./collection-referee.ts";
 
 /**
@@ -173,7 +178,15 @@ export async function serveRefereeMcp(o: RefereeMcpOptions): Promise<void> {
           (!protectedOperation(t.operation) ||
             o.protectedExchange?.available(t.task_id, o.hostId) === true),
       );
-      return text({ tasks });
+      // A5-T: the latest refused travel question stays listed, marked answered, only to a host bound to it and only while noted
+      const note = host.value.operations.includes(REFEREE_OP_KNOWN_PLACE)
+        ? await readTravelNote(p)
+        : null;
+      return text({
+        tasks: note
+          ? [...tasks, { task_id: note.task_id, operation: REFEREE_OP_KNOWN_PLACE, answered: true }]
+          : tasks,
+      });
     }
     if (name === "referee_request_development") {
       const host = await authorizeHost(p, o.hostId, o.secret, REFEREE_OP_I002_DEVELOPMENT);
@@ -207,6 +220,13 @@ export async function serveRefereeMcp(o: RefereeMcpOptions): Promise<void> {
         !o.protectedExchange?.available(taskId, o.hostId)
       )
         return text("this referee question is no longer available", true);
+      if (task.value.operation === REFEREE_OP_KNOWN_PLACE && (await isAnswered(p, taskId))) {
+        const note = await readTravelNote(p);
+        return text({
+          ...task.value.document,
+          private_note: note?.task_id === taskId ? note.sentence : NO_TRAVEL_NOTE,
+        });
+      }
       return text(task.value.document);
     }
 
@@ -258,6 +278,9 @@ export async function serveRefereeMcp(o: RefereeMcpOptions): Promise<void> {
     ) {
       const invalid = validateCollectionReading(op, ctx, answer);
       if (invalid !== null) return text(invalid, true);
+    } else if (op === REFEREE_OP_KNOWN_PLACE) {
+      if (!KnownPlaceAnswerSchema.safeParse(answer).success)
+        return text("the answer does not satisfy the shape in response_shape", true);
     } else if (op === REFEREE_OP_I002) {
       const parsed = I002HostDecisionSchema.safeParse(answer);
       if (!parsed.success)

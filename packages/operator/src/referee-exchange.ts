@@ -81,6 +81,8 @@ export const COLLECTION_REFEREE_OPERATIONS = [
  * reach readings keeps loading and starting unchanged; a deployment opts in by binding a host to this operation.
  */
 export const DELEGATION_REFEREE_OPERATIONS = ["PC_COLLECTION_DELEGATE"] as const;
+/** A5-T: whether the player's words mean the place the character's own statement speaks of. An exchange name only: no engine record. */
+export const REFEREE_OP_KNOWN_PLACE = "PC_KNOWN_PLACE_MATCH";
 export type CollectionRefereeOperation =
   (typeof COLLECTION_REFEREE_OPERATIONS)[number] | (typeof DELEGATION_REFEREE_OPERATIONS)[number];
 const ExchangeOperationSchema = z.union([
@@ -91,6 +93,7 @@ const ExchangeOperationSchema = z.union([
     REFEREE_OP_PC_COLLECTION_EXECUTION,
     REFEREE_OP_I002_DEVELOPMENT,
     REFEREE_OP_SETUP_RECOGNITION,
+    REFEREE_OP_KNOWN_PLACE,
   ]),
 ]);
 export type ExchangeOperation = z.infer<typeof ExchangeOperationSchema>;
@@ -1070,5 +1073,93 @@ export async function awaitDecision(
     if (refereeWaitCancelled()) return ok(null);
     if (!got.ok || got.value !== null || i >= polls) return got;
     if (!(await pauseRefereeWait(pollMs))) return ok(null);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// A5-T: an answer withdrawn, and the game master's one private note
+// ---------------------------------------------------------------------------------------------
+
+/** A question with ONE identity has no further attempt: a refused answer is noted and withdrawn, so it can be given again. */
+export async function withdrawAnswer(
+  p: ExchangeParams,
+  taskId: string,
+  reason: string,
+): Promise<void> {
+  try {
+    await fsOf(p).writeFileDurable(
+      join(refereeDir(p), "decisions", `${taskId}.refused.json`),
+      `${JSON.stringify({ task_id: taskId, reason }, null, 2)}\n`,
+    );
+    await fsOf(p).remove(decisionPath(p, taskId));
+  } catch {
+    // the next run reads the same answer and refuses it again; nothing is lost
+  }
+}
+
+/** The closed list of hidden reasons, each one fixed sentence: no identifier, place name, travel time or engine message. */
+export const TRAVEL_NOTES = {
+  NO_SINGLE_PLACE: "The player's words fit no single place.",
+  WITHHELD: "The character's recognition of the place was withheld.",
+  LOST: "The character's recognition of the place was lost.",
+  INCOMPLETE: "The character's recognition of the place is incomplete.",
+  PLACE_GONE: "The place no longer holds.",
+  ALREADY_THERE: "The character is already there.",
+  NO_ROAD: "There is no road.",
+  NO_TRAVEL_TIME: "The road has no travel time.",
+  ENGINE_REFUSED: "The engine refused the journey for another reason.",
+} as const;
+export type TravelNoteReason = keyof typeof TRAVEL_NOTES;
+export const NO_TRAVEL_NOTE = "No reason is recorded.";
+
+const travelNotePath = (p: ExchangeParams) => join(refereeDir(p), "travel-note.json");
+
+/** Not a ruling and not a game record: nothing reads it to decide anything, and a failure to write it changes no result. */
+export async function writeTravelNote(
+  p: ExchangeParams,
+  taskId: string,
+  reason: TravelNoteReason,
+): Promise<void> {
+  try {
+    await fsOf(p).writeFileDurable(
+      travelNotePath(p),
+      `${JSON.stringify({ task_id: taskId, reason })}\n`,
+    );
+  } catch {
+    // the game master is then told that no reason is recorded
+  }
+}
+
+export async function clearTravelNote(p: ExchangeParams): Promise<void> {
+  try {
+    if ((await fsOf(p).fileSize(travelNotePath(p))) !== null)
+      await fsOf(p).remove(travelNotePath(p));
+  } catch {
+    // an unreadable exchange holds no note anyone can read
+  }
+}
+
+export async function readTravelNote(
+  p: ExchangeParams,
+): Promise<{ readonly task_id: string; readonly sentence: string } | null> {
+  try {
+    const note = z
+      .strictObject({
+        task_id: RefereeTaskIdSchema,
+        reason: z.enum(Object.keys(TRAVEL_NOTES) as [TravelNoteReason, ...TravelNoteReason[]]),
+      })
+      .parse(JSON.parse((await fsOf(p).readFile(travelNotePath(p))).toString("utf8")));
+    return { task_id: note.task_id, sentence: TRAVEL_NOTES[note.reason] };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether an answer is held for this question. */
+export async function isAnswered(p: ExchangeParams, taskId: string): Promise<boolean> {
+  try {
+    return (await fsOf(p).fileSize(decisionPath(p, taskId))) !== null;
+  } catch {
+    return false;
   }
 }

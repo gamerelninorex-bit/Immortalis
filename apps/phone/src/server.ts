@@ -82,6 +82,7 @@ import { parseEdits, parseGenerationOpening } from "./chat-tools.ts";
 import { confirmPage, consentPage, landingPage, playerPage, refereePage } from "./pages.ts";
 import {
   PENDING_FORMAT,
+  captureActiveCharacter,
   captureObservation,
   captureOriginalObservation,
   clearPending,
@@ -537,6 +538,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   /** what the ordinary-chat adapter may start: the player's choices and their follow-up, never setup, binding or authoring */
   const CHAT_COMMANDS = new Set([
     "observe-surroundings",
+    "go-to-known-place",
     "collect",
     "collect-continue",
     "collect-finish",
@@ -545,6 +547,8 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
     "reconcile",
   ]);
   const UNKNOWN_STATUS = /STATUS \S*(OUTCOME_UNKNOWN|RECONCILIATION_REQUIRED)\b/;
+  /** what reconcile may answer about a travel request that leaves nothing of it unsettled */
+  const TRAVEL_SETTLED = /STATUS TRAVEL_(REFUSED|TIME_UNFINISHED|ALREADY_SET_OFF)\b/;
 
   const refuse = (status: number, reason: string): Launch => ({ ok: false, status, reason });
   const openingUnavailable = () => refuse(409, STRICT_SETUP_BLOCKER.detail);
@@ -1127,6 +1131,27 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       );
       return { ok: true, run };
     }
+    if (cur.command === "go-to-known-place") {
+      // the travel service recovers itself: reconcile presents the retained record again, or finds that nothing was written
+      const built = buildPlayerCommand(config, { command: "reconcile" });
+      if (!built.ok) return blocked(built.reason, [], true);
+      const run = startRun(
+        newRunId(),
+        label,
+        built.value.argv,
+        built.value.cleanup,
+        { quiet: true },
+        (r, code) => {
+          const lines = r.terminal.snapshot(0).lines;
+          if (code === 0 || lines.some((l) => TRAVEL_SETTLED.test(l.text))) resolve();
+          else {
+            r.uncertain = true;
+            block("the travel request's owner records did not settle it");
+          }
+        },
+      );
+      return { ok: true, run };
+    }
     return blocked(`no supported owner readback exists for ${cur.command}`, [], true);
   }
 
@@ -1275,13 +1300,19 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       }
       let accepted: OrdinaryAction | undefined;
       if (ordinary) {
-        const actor = identity?.pc_id ?? collection?.pc_id;
+        const travelling = command === "go-to-known-place";
+        const actor =
+          identity?.pc_id ??
+          collection?.pc_id ??
+          (travelling ? await captureActiveCharacter(config) : undefined);
         // Collection still needs the operator-owned scenario after capture, before binding the capability.
-        const sc = chatObservation
-          ? null
-          : checkScenarioFile(config.scenarioFile, { strict: true });
+        const sc =
+          chatObservation || travelling
+            ? null
+            : checkScenarioFile(config.scenarioFile, { strict: true });
         const matches =
           chatObservation ||
+          travelling ||
           (sc?.ok &&
             actor === sc.scenario.player_character &&
             (command !== "collect" ||
@@ -1304,7 +1335,9 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           command === "cease" ||
           command === "observe-surroundings"
             ? (command as OrdinaryVerb)
-            : null;
+            : command === "go-to-known-place"
+              ? "travel"
+              : null;
         if (verb)
           accepted = bindOrdinaryAction({
             campaignId: config.campaignId,
@@ -1329,7 +1362,9 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
                   ? { act_id: collection?.act_id, target: collection?.target }
                   : command === "cease"
                     ? { act_id: collection?.act_id }
-                    : { task_id: identity?.task_id },
+                    : command === "go-to-known-place"
+                      ? { words: options["words"] }
+                      : { task_id: identity?.task_id },
           });
       }
       if (closing) {
@@ -2112,7 +2147,12 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           ...(statement !== undefined ? { placement: statement } : {}),
         };
       }
-      return { state: "BOUND", ...base, readback };
+      return {
+        state: "BOUND",
+        ...base,
+        readback,
+        ...(st.kind === "BOUND" && st.left_starting_place ? { left_starting_place: true } : {}),
+      };
     };
     if (mine) {
       if (!mine.character)
