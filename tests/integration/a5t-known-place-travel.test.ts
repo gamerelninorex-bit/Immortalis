@@ -15,13 +15,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   PLAYER_CHOICE_AUTHORITY,
   PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION,
+  TemporalStateSchema,
   worldCorridorIntervalKey,
   worldCorridorKey,
 } from "@immortalis/contracts";
 import {
   CanonicalCampaign,
   PcCollectionAdapter,
-  TemporalCoordinator,
   nodeFs,
   sha256Canonical,
   type FsOps,
@@ -230,6 +230,8 @@ const capability = (s: StrictSetup, words: string) =>
 interface GoOptions {
   /** what the game master answers if asked; null leaves the question waiting */
   readonly answer?: unknown;
+  /** runs once the campaign is open, before the request is made */
+  readonly opened?: () => unknown;
   /** runs once, while the question waits */
   readonly whileWaiting?: () => unknown;
   readonly session?: Partial<SessionParams>;
@@ -238,6 +240,7 @@ interface GoOptions {
 async function go(s: StrictSetup, words = WORDS, o: GoOptions = {}) {
   const session = await sessionOf(s, o.session);
   try {
+    await o.opened?.();
     let done = false;
     const running = goToKnownPlace(
       {
@@ -265,9 +268,14 @@ async function go(s: StrictSetup, words = WORDS, o: GoOptions = {}) {
     await session.close();
   }
 }
-async function reconcileNow(s: StrictSetup, over: Partial<SessionParams> = {}) {
+async function reconcileNow(
+  s: StrictSetup,
+  over: Partial<SessionParams> = {},
+  opened?: () => unknown,
+) {
   const session = await sessionOf(s, over);
   try {
+    opened?.();
     const results = await reconcile({
       session,
       terminal: silent,
@@ -301,16 +309,16 @@ async function departByGateway(s: StrictSetup) {
     await campaign.close();
   }
 }
-/** The engine's clock holding an unfinished remainder, as far as anything reading its state can tell. */
+/**
+ * The engine's clock holding an unfinished remainder, as far as anything reading its state can tell. Only for a campaign that is
+ * already open: replay would rightly refuse the made-up state.
+ */
 function stubRemainder() {
-  const real = TemporalCoordinator.prototype.state;
-  return spy(vi.spyOn(TemporalCoordinator.prototype, "state")).mockImplementation(function (
-    this: TemporalCoordinator,
-  ) {
-    const held = real.call(this);
-    const continuation = { from_transaction: "stub" } as any;
-    return held && { ...held, value: { ...held.value, continuation } };
-  });
+  const real = TemporalStateSchema.parse.bind(TemporalStateSchema);
+  return spy(vi.spyOn(TemporalStateSchema, "parse")).mockImplementation((value, params) => ({
+    ...real(value, params),
+    continuation: { from_transaction: "stub" } as any,
+  }));
 }
 /** Fails the `n`th journal append, either before it lands or after it has. */
 function failingAppend(n: number, when: "before" | "after"): FsOps {
@@ -855,9 +863,10 @@ describe("case 4: plain reasons come first and use nothing up", () => {
       } as any);
       expect(await go(s, WORDS, { answer: null })).toBe("TRAVEL_GATHERING_OPEN");
       gathering.mockRestore();
-      const clock = stubRemainder();
-      expect(await go(s, WORDS, { answer: null })).toBe("TRAVEL_TIME_UNFINISHED");
-      clock.mockRestore();
+      let held: ReturnType<typeof stubRemainder> | undefined;
+      const holding = () => void (held = stubRemainder());
+      expect(await go(s, WORDS, { answer: null, opened: holding })).toBe("TRAVEL_TIME_UNFINISHED");
+      held!.mockRestore();
       const session = await sessionOf(s);
       await must(
         session.ledger.record({
@@ -902,9 +911,9 @@ describe("case 4: plain reasons come first and use nothing up", () => {
     expect(await go(s, WORDS, { session: { ledgerFs: failingLedger("after") } })).toBe(
       "UNAVAILABLE",
     );
-    clock = stubRemainder();
-    expect(await reconcileNow(s)).toEqual(["TRAVEL_TIME_UNFINISHED"]);
-    clock.mockRestore();
+    const holding = () => void (clock = stubRemainder());
+    expect(await reconcileNow(s, {}, holding)).toEqual(["TRAVEL_TIME_UNFINISHED"]);
+    clock!.mockRestore();
     expect(journal(s)).toBe(before);
     expect(intents(s)).toEqual([]);
     expect(await go(s, WORDS, { answer: null })).toBe("RELOCATION_COMMITTED");

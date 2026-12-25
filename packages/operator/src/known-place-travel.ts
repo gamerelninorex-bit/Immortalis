@@ -16,6 +16,8 @@ import {
   RELOCATION_OUTCOME_UNKNOWN,
   RefereeDecisionRecordSchema,
   SetupEarnedPlaceSchema,
+  TEMPORAL_STATE_KEY,
+  TemporalStateSchema,
   pcExistenceContractKey,
   refereeDecisionKey,
   setupAcquisitionKey,
@@ -27,8 +29,6 @@ import {
 } from "@immortalis/contracts";
 import {
   PcCollectionAdapter,
-  StageProviderRegistry,
-  TemporalCoordinator,
   canonicalEqual,
   sha256Canonical,
   type CanonicalCampaign,
@@ -92,9 +92,10 @@ export function knownPlaceDocument(
 }
 
 /** Whether the engine's own clock still holds an unfinished remainder (never read from the ledger). Nobody sets off while it does. */
-export const clockHoldsRemainder = (campaign: CanonicalCampaign): boolean =>
-  (new TemporalCoordinator(campaign.store, new StageProviderRegistry()).state()?.value
-    .continuation ?? null) !== null;
+export function clockHoldsRemainder(campaign: CanonicalCampaign): boolean {
+  const fact = campaign.store.getFact(TEMPORAL_STATE_KEY);
+  return ((fact && TemporalStateSchema.parse(fact.value).continuation) ?? null) !== null;
+}
 
 const TRAVEL_CAUSE = "operator-travel-cause:";
 
