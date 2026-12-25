@@ -342,6 +342,28 @@ describe("case 2: what a capture, a release and an escape refuse, byte for byte"
     }
   });
 
+  it("FIXTURE: a member the ledger no longer holds, and a formation whose people another ledger holds", async () => {
+    const { store } = await company();
+    const [event] = await admittedBy(store, () =>
+      must(ruleCapture(store, "ford", "company", [A, B])),
+    );
+    const { group, state } = event!;
+    const ledger = state.facts.get(LEDGER)!.value as any;
+    const units = ledger.units.filter((u: any) => u.unit_id !== B);
+    const without = { ...ledger, units, count: { ...ledger.count, count: units.length } };
+    expect(judged(group, withFact(state, LEDGER, without))).toMatchObject(
+      both("UNIT_NOT_IN_LEDGER"),
+    );
+    const key = militaryFormationKey("company");
+    const formation = structuredClone(state.facts.get(key)!.value) as any;
+    formation.commitment.ledger_id = LEDGER_OTHER;
+    const answer = {
+      code: "REFERENCE_INVALID",
+      message: expect.stringContaining("another ledger"),
+    };
+    expect(judged(group, withFact(state, key, formation))).toMatchObject([answer, answer]);
+  });
+
   it("a missing or forged ruling, and a forged publisher", async () => {
     const { dir, store } = await company();
     await must(capture(store, "ford", "company", [B]));
