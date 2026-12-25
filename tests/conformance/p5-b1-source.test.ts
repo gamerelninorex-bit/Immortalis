@@ -108,12 +108,13 @@ import {
   V2_LANDING_SOURCE_PATHS,
   V2_LANDING_NEW_TEST_PATHS,
 } from "../support/v2-landing-scoped-deltas.ts";
+import { P1_MANIFEST, P1_SOURCE_PATHS, P1_TEST_PATHS } from "../support/p1-scoped-deltas.ts";
 import {
-  P1_CATALOGUE,
-  P1_MANIFEST,
-  P1_SOURCE_PATHS,
-  P1_TEST_PATHS,
-} from "../support/p1-scoped-deltas.ts";
+  OFFICE_1_CATALOGUE,
+  OFFICE_1_MANIFEST,
+  OFFICE_1_SOURCE_PATHS,
+  OFFICE_1_TEST_PATHS,
+} from "../support/office-1-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -167,6 +168,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...V2_LANDING_SOURCE_PATHS,
           ...FORCE_2A_SOURCE_PATHS,
           ...P1_SOURCE_PATHS,
+          ...OFFICE_1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -231,6 +233,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...V2_LANDING_NEW_TEST_PATHS,
           ...FORCE_2A_TEST_PATHS,
           ...P1_TEST_PATHS,
+          ...OFFICE_1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -311,6 +314,8 @@ describe("P5 Package B1 scoped source custody", () => {
     expect(added("packages/contracts/src/index.ts")).toEqual([
       // ACT-1B / CIVIC-1A P0: the one additive export of the civic contracts (the later slice's declared seam)
       '+export * from "./civic-p0.ts";',
+      // OFFICE-1: the one additive export of the office act and record contracts (the later slice's declared seam)
+      '+export * from "./gip-office-change.ts";',
       // FORCE-1a: the two additive exports of the commitment register and the formation (the later slice's declared seam)
       '+export * from "./population-commitment.ts";',
       '+export * from "./military.ts";',
@@ -413,10 +418,11 @@ describe("P5 Package B1 catalogue chain", () => {
         V2_LANDING_MANIFEST,
         FORCE_2A_MANIFEST,
         P1_MANIFEST,
+        OFFICE_1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_1_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

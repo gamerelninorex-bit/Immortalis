@@ -298,6 +298,12 @@ describe("the package composes only the existing gateways and canonical reads", 
         "pendingCount",
         "recordedDeaths",
         "uncountedDeaths",
+        // OFFICE-1: the holder change planned and judged for the screen, and the two seal reads behind its one freight warning
+        "groupRecordsAct",
+        "officeStateOf",
+        "planOfficeChange",
+        "readOpeningAttestation",
+        "sealIdOfBasis",
       ].sort(),
     );
     expect(
@@ -474,6 +480,11 @@ describe("the package composes only the existing gateways and canonical reads", 
         "formationActId",
         "formationStatus",
         "readFormationActFile",
+        // OFFICE-1: the GM's holder change and its read-only report
+        "changeOffice",
+        "officeActId",
+        "officeStatus",
+        "readOfficeActFile",
       ].sort(),
     );
   });

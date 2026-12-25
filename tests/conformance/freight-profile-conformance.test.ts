@@ -235,6 +235,7 @@ describe("predecessor modules: exactly the recorded scoped deltas, pinned here",
       "declaration.ts",
       "derive.ts",
       "integrity.ts",
+      "office-change.ts",
       "provider.ts",
     ]);
   });

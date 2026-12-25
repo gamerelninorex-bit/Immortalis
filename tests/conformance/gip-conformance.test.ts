@@ -9,6 +9,7 @@ import {
   ALL_FACT_KINDS,
   CANONICAL_OWNER_REGISTRY,
   GIP_FACT_KINDS,
+  GIP_OFFICE_CHANGE_RULE,
   GIP_OFFICE_RULE,
   GIP_RULE,
   GIP_INSTRUMENT_RULE,
@@ -25,6 +26,7 @@ import {
 } from "../support/expected-surface.ts";
 import { adapterMethods } from "../support/surface-checks.ts";
 import { PROTOCOL_ONLY_EVENT_SIGNAL_READ, protocolIndexExports } from "../support/protocol.ts";
+import { withoutOffice1Allowance } from "../support/office-1-scoped-deltas.ts";
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => {
@@ -54,11 +56,13 @@ describe("IA-01 source/version fidelity (GIP registration aspect)", () => {
       expect(kind.rule).toEqual(
         kind.id === "gip_office_authority_locus"
           ? GIP_OFFICE_RULE
-          : kind.id === "gip_scope_binding"
-            ? GIP_SCOPE_BINDING_RULE
-            : kind.id === "gip_governance_instrument" || kind.id === "gip_sunset_enrollment"
-              ? GIP_INSTRUMENT_RULE
-              : GIP_RULE,
+          : kind.id === "gip_office_holder_change"
+            ? GIP_OFFICE_CHANGE_RULE
+            : kind.id === "gip_scope_binding"
+              ? GIP_SCOPE_BINDING_RULE
+              : kind.id === "gip_governance_instrument" || kind.id === "gip_sunset_enrollment"
+                ? GIP_INSTRUMENT_RULE
+                : GIP_RULE,
       );
       expect(kind.rule.artifact).toBe(ws007.url);
       expect(kind.rule.native_pin).toBe(ws007.native_pin);
@@ -66,6 +70,7 @@ describe("IA-01 source/version fidelity (GIP registration aspect)", () => {
       expect(kind.rule.supersedes).toBeNull();
     }
     expect(GIP_OFFICE_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
+    expect(GIP_OFFICE_CHANGE_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
     expect(GIP_SCOPE_BINDING_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
     expect(GIP_INSTRUMENT_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
     const lineage = GIP_RULE.authority_lineage.join("\n");
@@ -131,6 +136,7 @@ describe("IA-03 owner exclusivity: the GIP owner holds the Institution Identity,
       expect(
         k.id
           .replace("gip_office_authority_locus", "")
+          .replace("gip_office_holder_change", "")
           .replace("gip_scope_binding", "")
           .replace("gip_governance_instrument", ""),
       ).not.toMatch(
@@ -161,7 +167,7 @@ describe("IA-03 owner exclusivity: the GIP owner holds the Institution Identity,
 
   it("the GIP owner never writes a foreign key space: no foreign owner or key builder appears in its modules", () => {
     for (const f of GIP_SOURCES.filter((f) => !/integrity/.test(f))) {
-      expect(code(f), f).not.toMatch(
+      expect(withoutOffice1Allowance(f, code(f), "playerCharacter"), f).not.toMatch(
         /pcExistenceContractKey|PLAYER_CHARACTER_BINDING_KEY|populationLedgerKey|worldFallbackEntityKey|actorCapability|accessEventKey|accessPacketKey|accessProvenanceKey|ktiDevelopmentObjectKey|ktiTransfer|OWNER_POPULATION|OWNER_WORLD_STATE|OWNER_NAMED_ACTOR|OWNER_ECONOMY|OWNER_LOGISTICS|OWNER_PRODUCTION|OWNER_EPISTEMIC_ACCESS|OWNER_KTI|OWNER_TEMPORAL_KERNEL/,
       );
     }
@@ -376,6 +382,7 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "declaration.ts",
       "derive.ts",
       "integrity.ts",
+      "office-change.ts",
       "provider.ts",
     ]);
     expect(

@@ -84,11 +84,12 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
     // FORCE-1a's two ADVANCING kinds, which add the one new Military owner and two facets. The landing adds no kind
     // 138 = those 136 plus FORCE-2a's two (military_force_events and military_loss_register, both ADVANCING, both under ONE new facet of the
     // existing Military owner), both UNDECLARED: it adds no owner, one facet and no SEALED kind
-    expect(manifest.kinds.length).toBe(138);
-    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(138);
+    // 139 = those 138 plus OFFICE-1's one SEALED record of a holder change, under the existing GIP facet: no owner and no facet added
+    expect(manifest.kinds.length).toBe(139);
+    expect(new Set(manifest.kinds.map((k) => k.id)).size).toBe(139);
     expect(new Set(manifest.kinds.map((k) => k.owner)).size).toBe(18);
     expect(new Set(manifest.kinds.map((k) => `${k.owner}|${k.facet}`)).size).toBe(43);
-    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(92);
+    expect(manifest.kinds.filter((k) => k.lifecycle === "SEALED").length).toBe(93);
     expect(manifest.kinds.filter((k) => k.lifecycle === "ADVANCING").length).toBe(46);
     // the owner policy is a second structure (the owner registry) and must agree with the kinds
     const pairs = manifest.policy.owner_policy.owners
@@ -139,9 +140,10 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
     // scope, already a carrier, and the PC representation, which becomes one): 24 carriers, 38 alternates, and no other count moves
     // T-ACT2 A3→A2: ONE additive alternate on each of four kinds (the Logistics commitment, already a carrier, the PC movement request and
     // commitment, and the World-State corridor): 27 carriers, 43 alternates, and no other count moves
-    expect(withAlt.length).toBe(27);
+    // OFFICE-1: ONE additive alternate, the change rule, on the GIP office, which becomes a carrier: 28 carriers, 45 alternates
+    expect(withAlt.length).toBe(28);
     // 44 = those 43 plus E-O2's setup recognition ruling on the referee record, which already carried alternates
-    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(44);
+    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(45);
     expect(manifest.kinds.find((k) => k.id === "initial_setup_input")!.alternate_refs).toHaveLength(
       4,
     );

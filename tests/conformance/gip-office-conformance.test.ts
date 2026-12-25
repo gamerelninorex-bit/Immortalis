@@ -21,6 +21,7 @@ import { code, gates, lock, register } from "../support/f027.ts";
 import { EXPECTED_LEGACY_RULE_KIND_IDS, expectedKindIds } from "../support/expected-surface.ts";
 import { adapterMethods } from "../support/surface-checks.ts";
 import { PROTOCOL_ONLY_EVENT_SIGNAL_READ, protocolIndexExports } from "../support/protocol.ts";
+import { withoutOffice1Allowance } from "../support/office-1-scoped-deltas.ts";
 
 /** Source with comments AND string literals removed: only the identifiers and operators of the code remain. */
 const identifiers = (file: string): string =>
@@ -104,6 +105,7 @@ describe("IA-03 owner exclusivity and the lifecycle guard: an ADVANCING office u
       "declaration.ts",
       "derive.ts",
       "integrity.ts",
+      "office-change.ts",
       "provider.ts",
     ]);
   });
@@ -118,7 +120,7 @@ describe("IA-03 owner exclusivity and the lifecycle guard: an ADVANCING office u
 describe("IA-03/IA-06 the office joins its institution by exact institution_id and reads no foreign state", () => {
   it("the GIP modules join by the canonical key builders alone: no label, identity_label or text matching appears in code", () => {
     for (const f of GIP_SOURCES.filter((f) => !f.endsWith("contracts/src/gip.ts"))) {
-      const text = identifiers(f);
+      const text = withoutOffice1Allowance(f, identifiers(f), "exactMembership");
       expect(text, f).not.toMatch(
         /identity_label|\.includes\(|\.startsWith\(\s*[^"')]|localeCompare|toLowerCase|toUpperCase|RegExp\(|\.match\(/,
       );
@@ -133,7 +135,8 @@ describe("IA-03/IA-06 the office joins its institution by exact institution_id a
 
   it("no actor, holder or authority-source resolution exists: holder_ref and authority_source_ref are never looked up", () => {
     for (const f of GIP_SOURCES) {
-      const text = identifiers(f);
+      // (OFFICE-1's change module alone reads the holder, to move it: brief T4)
+      const text = withoutOffice1Allowance(f, identifiers(f), "holder");
       expect(text, f).not.toMatch(/\.holder_ref|\.authority_source_ref/);
     }
     const foreign =

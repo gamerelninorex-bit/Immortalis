@@ -161,6 +161,8 @@ describe("existing owners, the gateway, the referee surface and the specificatio
         // FORCE-1a: the formation file and the operator-seeded formation change
         "military.ts",
         "observation.ts",
+        // OFFICE-1: the GM's change of who holds an established office, and the read-only report of it
+        "office.ts",
         "ooc.ts",
         "ordinary-action.ts",
         "original-pc-keep.ts",

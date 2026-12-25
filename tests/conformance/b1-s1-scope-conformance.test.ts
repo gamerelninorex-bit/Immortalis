@@ -1,5 +1,6 @@
 import { FORCE_1A_DOCUMENT_PATHS } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_DOCUMENT_PATHS } from "../support/force-2a-scoped-deltas.ts";
+import { OFFICE_1_DOCUMENT_PATHS } from "../support/office-1-scoped-deltas.ts";
 // F-014B B1 S1 (the canonical live-versus-historical origin safety guard) — CUSTODY, SCOPE and LABELLING. This file judges no behaviour; the
 // integration tests of S1 do. It checks clerical facts only:
 //
@@ -255,6 +256,7 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
         ...CI_1_NON_TEST_PATHS,
         ...FORCE_1A_DOCUMENT_PATHS,
         ...FORCE_2A_DOCUMENT_PATHS,
+        ...OFFICE_1_DOCUMENT_PATHS,
         ...s2s3,
       ]);
       expect(
