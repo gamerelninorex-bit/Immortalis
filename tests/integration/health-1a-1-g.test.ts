@@ -1,5 +1,6 @@
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
+import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
 import { r1CheckpointId } from "../support/t-act2-r1-scoped-deltas.ts";
 import { T_ACT2_A3_A2_CHECKPOINT_SEGMENT } from "../support/t-act2-a3-a2-scoped-deltas.ts";
@@ -65,6 +66,7 @@ const laterSegments =
   FORCE_1A_CHECKPOINT_SEGMENT +
   E_OWNER_V2_CHECKPOINT_SEGMENT +
   FORCE_2A_CHECKPOINT_SEGMENT +
+  FORCE_2B_CHECKPOINT_SEGMENT +
   OFFICE_1_CHECKPOINT_SEGMENT;
 const reserved = [
   ["health/actor/pc bad/hearing/condition/condition", false],

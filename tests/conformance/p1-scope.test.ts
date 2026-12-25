@@ -1,6 +1,8 @@
 /**
  * P1 scope guard (issue #214; brief v2 section 7). The exact path list and the production and test-file limits from the base P1
- * was built on, catalogue custody (case 13), and where the two recorders are reached from.
+ * was built on, catalogue custody (case 13), and where the two recorders are reached from. FORCE-2b froze the path list, the limits and
+ * the catalogue custody at P1's own merge into `main`, as #237 and P1 froze FORCE-2a's: any later slice would break a comparison with the
+ * live tree.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";

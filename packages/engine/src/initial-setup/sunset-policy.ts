@@ -1,5 +1,6 @@
 import {
   FORCE_FACT_KIND_IDS,
+  FORCE_CAPTURE_FACT_KIND_IDS,
   FORCE_LOSS_FACT_KIND_IDS,
   FREIGHT_FACT_KIND_IDS,
   PC_STANDING_LEDGER_FACT_KIND_IDS,
@@ -794,6 +795,24 @@ export const BOOTSTRAP_SUNSET_POLICY_FORCE_2A: readonly SunsetPolicyRow[] = [
 ];
 
 /**
+ * Restrictive additive delta under FORCE-2b (brief revision 2, C8). A capture or a custody record places nobody either, and no review has
+ * found it harmless to a player character's recorded solitude: both kinds take `UNREVIEWED_BLOCK`.
+ */
+export const FORCE_CAPTURE_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] =
+  FORCE_CAPTURE_FACT_KIND_IDS.map((kind) => ({
+    kind,
+    policy: "UNREVIEWED_BLOCK" as const,
+    effect:
+      "A post-Completion recorded capture or custody conservatively withholds this bounded exception until its effect has an explicitly reviewed policy. Existing canon is retained; this is not rejection of the owner's lawful write.",
+  }));
+
+/** The FORCE-2a table and the 2 FORCE-2b rows. */
+export const BOOTSTRAP_SUNSET_POLICY_FORCE_2B: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_FORCE_2A,
+  ...FORCE_CAPTURE_SUNSET_POLICY_DELTA,
+];
+
+/**
  * Restrictive additive delta under OFFICE-1: a recorded change of an office's holder has no reviewed effect on the bounded sunset
  * exception, so its kind takes `UNREVIEWED_BLOCK`, as the office's own kind already does.
  */
@@ -806,8 +825,8 @@ export const OFFICE_CHANGE_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = [
   },
 ];
 
-/** The FORCE-2a table and the 1 OFFICE-1 row. */
+/** The FORCE-2b table and the 1 OFFICE-1 row. */
 export const BOOTSTRAP_SUNSET_POLICY_OFFICE_1: readonly SunsetPolicyRow[] = [
-  ...BOOTSTRAP_SUNSET_POLICY_FORCE_2A,
+  ...BOOTSTRAP_SUNSET_POLICY_FORCE_2B,
   ...OFFICE_CHANGE_SUNSET_POLICY_DELTA,
 ];

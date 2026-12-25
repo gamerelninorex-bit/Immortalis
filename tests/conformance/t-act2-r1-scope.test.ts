@@ -16,6 +16,10 @@ import {
   FORCE_2A_RETAINED_TEST_PATHS,
 } from "../support/force-2a-scoped-deltas.ts";
 import {
+  FORCE_2B_CHANGED_SOURCE_PATHS,
+  FORCE_2B_RETAINED_TEST_PATHS,
+} from "../support/force-2b-scoped-deltas.ts";
+import {
   S1_B_CHANGED_SOURCE_PATHS,
   S1_B_RETAINED_TEST_PATHS,
 } from "../support/s1-b-scoped-deltas.ts";
@@ -206,6 +210,7 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...FORCE_1A_CHANGED_SOURCE_PATHS,
       ...FORCE_2A_CHANGED_SOURCE_PATHS,
       ...P1_CHANGED_SOURCE_PATHS,
+      ...FORCE_2B_CHANGED_SOURCE_PATHS,
       ...OFFICE_1_CHANGED_SOURCE_PATHS,
       ...T_ACT2_A3_A2_RETAINED_TEST_PATHS,
       ...S1_B_RETAINED_TEST_PATHS,
@@ -218,6 +223,7 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...V2_LANDING_NEW_TEST_PATHS,
       ...FORCE_2A_RETAINED_TEST_PATHS,
       ...P1_RETAINED_TEST_PATHS,
+      ...FORCE_2B_RETAINED_TEST_PATHS,
       ...OFFICE_1_RETAINED_TEST_PATHS,
     ]);
   const owned = (): string[] => [

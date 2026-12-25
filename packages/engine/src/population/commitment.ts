@@ -48,6 +48,7 @@ import {
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
+import { firstHeld, heldNow } from "../military/capture.ts";
 import {
   firstRecordedDead,
   personalHolds,
@@ -74,6 +75,7 @@ import { populationReconcileDeclaration, populationTemporalObject } from "./decl
  *  - each unit is in the ledger, is not a player character, and is held by no occupancy record and no other claim;
  *  - no unit is recorded dead (FORCE-2a), counted or not: Military's loss register is read here by this rule itself, whatever sources the
  *    claim names. A later producer of Population consequences is not covered by that read and must be added to it before it ships;
+ *  - no unit is held captive (FORCE-2b): World-State's custody record is read here by this rule itself, in the same way;
  *  - the GM's ruling is part of the claim (the contract refuses a claim without it).
  *
  * The second half of this module is the count a recorded death calls for. Nothing here reconciles, counts available people, reads a labour
@@ -215,6 +217,11 @@ function registrationCheck(
   const dead = firstRecordedDead(facts, ledgerId, claim.unit_ids);
   if (dead !== undefined)
     return incompatible("UNIT_DEAD", "a person recorded dead is never claimed", { unit_id: dead });
+  const captive = firstHeld(facts, ledgerId, claim.unit_ids);
+  if (captive !== undefined)
+    return incompatible("UNIT_HELD", `${captive} is held captive and is not claimed`, {
+      unit_id: captive,
+    });
   const inLedger = new Set(ledger.value.units.map((u) => u.unit_id));
   const holdOf = personalHolds(facts, heldElsewhere);
   for (const unit_id of claim.unit_ids) {
@@ -307,15 +314,18 @@ export function populationCommitmentGroupCheck(
 const REGISTER_KEY_LEDGER = /^population\/([^/]+)\/ledger$/;
 
 /**
- * T3 and T8, the other direction: a person any ledger's register claims, or any ledger's loss register records dead (FORCE-2a), is
- * neither taken into a personal occupied interval nor made a player character. Used only when one of those is written. The ledgers are
- * found the way the occupancy's own aggregate check already finds them; two registers are then read for each.
+ * T3 and T8, the other direction: a person any ledger's register claims, any ledger's loss register records dead (FORCE-2a), or
+ * World-State holds as a captive from any ledger (FORCE-2b) is neither taken into a personal occupied interval nor made a player
+ * character. Used only when one of those is written. The ledgers are found the way the occupancy's own aggregate check already finds
+ * them; two registers and this person's custody record are then read for each.
  */
 export function claimedPersonViolation(facts: Facts, unitId: string): Rejection | null {
   for (const key of facts.keys()) {
     const ledgerId = REGISTER_KEY_LEDGER.exec(key)?.[1];
     if (ledgerId && recordedDeaths(facts, ledgerId).has(unitId))
       return incompatible("UNIT_DEAD", "this person is recorded dead", { unit_id: unitId });
+    if (ledgerId && heldNow(facts, ledgerId)(unitId))
+      return incompatible("UNIT_HELD", "this person is held captive", { unit_id: unitId });
     const register =
       ledgerId &&
       latest(facts, populationCommitmentKey(ledgerId), PopulationCommitmentRegisterSchema);

@@ -205,7 +205,10 @@ import {
   CohortFactSchema,
   FACET_PLAYER_CHARACTER_BINDING,
   FACET_MILITARY_FORMATION,
+  FACET_MILITARY_CAPTURE,
   FACET_MILITARY_LOSS,
+  FACET_WORLD_PERSON_CUSTODY,
+  CaptureEventRecordSchema,
   FACET_POPULATION_COMMITMENT,
   FACET_POPULATION_STATE,
   FACET_TEMPORAL_COORDINATION,
@@ -215,6 +218,7 @@ import {
   ForceEventRecordSchema,
   MilitaryFormationSchema,
   MilitaryLossRegisterSchema,
+  PersonCustodySchema,
   OWNER_MILITARY,
   OWNER_POPULATION,
   PopulationCommitmentRegisterSchema,
@@ -476,6 +480,11 @@ export const FORCE_LOSS_FACT_KIND_IDS = [
   "military_force_events",
   "military_loss_register",
 ] as const;
+/** FORCE-2b: Military's capture-event record and World-State's custody of a person: see `FORCE_CAPTURE_FACT_KINDS`. */
+export const FORCE_CAPTURE_FACT_KIND_IDS = [
+  "military_capture_events",
+  "world_person_custody",
+] as const;
 export const WORLD_SCENE_FACT_KIND_IDS = ["world_pc_current_viewing"] as const;
 export const WORLD_ACTOR_PRESENCE_FACT_KIND_IDS = [
   "actor_setup_placement",
@@ -631,6 +640,7 @@ export type FactKindId =
   | (typeof POPULATION_WORKSHOP_PICKUP_OCCUPANCY_FACT_KIND_IDS)[number]
   | (typeof FORCE_FACT_KIND_IDS)[number]
   | (typeof FORCE_LOSS_FACT_KIND_IDS)[number]
+  | (typeof FORCE_CAPTURE_FACT_KIND_IDS)[number]
   | (typeof WORLD_SCENE_FACT_KIND_IDS)[number]
   | (typeof WORLD_ACTOR_PRESENCE_FACT_KIND_IDS)[number]
   | (typeof WORLD_AUDITORY_PREMISES_FACT_KIND_IDS)[number]
@@ -4759,6 +4769,58 @@ export const FORCE_LOSS_FACT_KINDS: readonly FactKind[] = [
   },
 ];
 
+/** Ratified and cited here by native pin; none of the four pages is in the spec-lock, which this slice does not edit. */
+const F22_MAT_1_LINEAGE =
+  "F22-MAT-1 person custody / restraint repair §§3, 4, 5, 7, 12, native pin 2026-09-26T09:18:16.280Z (https://app.notion.com/p/3e720af901e081ff9ba5d64021f56d88), Sovereign-ratified without modification, record pin 2026-09-26T11:53:04.522Z (https://app.notion.com/p/3e720af901e0810fb88ffb8de7ad7f3e)";
+const F22_MAT_1_F016_LINEAGE =
+  "F-016 overlay of F22-MAT-1 §§2, 3, native pin 2026-09-26T11:54:10.682Z (https://app.notion.com/p/3e720af901e081a5a1e2e9019838cc6b)";
+const F22_MAT_1_F017_LINEAGE =
+  "F-017 overlay of F22-MAT-1 §§2, 3, native pin 2026-09-26T11:54:10.682Z (https://app.notion.com/p/3e720af901e0818dbccddcc4e6c91de0)";
+
+/**
+ * FORCE-2b (brief revision 2, C2): the event that takes people, and the custody that holds them. Two owners, two facets and two groups, the
+ * cause always first (`military/capture.ts`, `world/person-custody.ts`).
+ */
+export const FORCE_CAPTURE_FACT_KINDS: readonly FactKind[] = [
+  {
+    id: "military_capture_events",
+    owner: OWNER_MILITARY,
+    facet: FACET_MILITARY_CAPTURE,
+    im: "IM-08",
+    rc: ["RC-02"],
+    lifecycle: "ADVANCING",
+    keyPattern: new RegExp(`^military/capture-events/${ID}$`),
+    valueSchema: CaptureEventRecordSchema,
+    rule: rule(
+      WS009_SOURCE,
+      "§2 and §4 as conformed by the F-018 MA-1 overlay (Military is the causal owner of its own force event and writes no other owner's fact); §15 (the force event); with F22-MAT-1 §3.3 and §4.2 (the capturing event commits first and its owner never becomes a writer of custody)",
+      [F22_MAT_1_LINEAGE, F017_LINEAGE, F22_MAT_1_F017_LINEAGE, RUNTIME_TRANSLATION_LINEAGE],
+    ),
+  },
+  {
+    id: "world_person_custody",
+    owner: OWNER_WORLD_STATE,
+    facet: FACET_WORLD_PERSON_CUSTODY,
+    im: "IM-03",
+    rc: ["RC-02"],
+    lifecycle: "ADVANCING",
+    keyPattern: new RegExp(`^world-state/person-custody/${ID}/${ID}$`),
+    valueSchema: PersonCustodySchema,
+    rule: rule(
+      WG_SOURCE,
+      "Ownership Guards — World Generation May Own: F-016 Ratified Fallback Objective Physical-Entity Custody, as extended to persons by F22-MAT-1 §3.1 (the locked clause alone is about a loose durable; the extension is ratified and stands in this rule's lineage, not in the spec-lock); F22-MAT-1 §3.2 minimum record, §3.3 cause before custody, §3.4 lifecycle and Person Custody Close",
+      [
+        F22_MAT_1_LINEAGE,
+        F016_LINEAGE,
+        F22_MAT_1_F016_LINEAGE,
+        F017_LINEAGE,
+        F22_MAT_1_F017_LINEAGE,
+        RUNTIME_TRANSLATION_LINEAGE,
+      ],
+    ),
+  },
+];
+
 export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...withLedgerBindingRule(FACT_KINDS),
   ...TEMPORAL_FACT_KINDS_WITH_GM_WAIT_OPENING,
@@ -4808,6 +4870,8 @@ export const ALL_FACT_KINDS: readonly FactKind[] = [
   ...FORCE_FACT_KINDS,
   // FORCE-2a: the force-event record and the loss register, appended after every earlier registry order.
   ...FORCE_LOSS_FACT_KINDS,
+  // FORCE-2b: the capture-event record and the custody of a person, appended after every earlier registry order.
+  ...FORCE_CAPTURE_FACT_KINDS,
 ];
 
 export const factKind = (id: FactKindId): FactKind => {

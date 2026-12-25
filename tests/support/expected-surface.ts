@@ -1180,6 +1180,23 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     group: "FORCE_LOSS_FACT_KINDS",
     exampleKey: "military/losses/l1",
   },
+  // FORCE-2b: the GM's rulings that members were taken (a new facet of the Military owner), and World-State's physical custody of each person
+  {
+    id: "military_capture_events",
+    owner: "military",
+    facet: "military_capture",
+    lifecycle: "ADVANCING",
+    group: "FORCE_CAPTURE_FACT_KINDS",
+    exampleKey: "military/capture-events/l1",
+  },
+  {
+    id: "world_person_custody",
+    owner: "world_state",
+    facet: "world_person_custody",
+    lifecycle: "ADVANCING",
+    group: "FORCE_CAPTURE_FACT_KINDS",
+    exampleKey: "world-state/person-custody/l1/u1",
+  },
 ];
 
 /** The owner → facet registration, written out independently of the kind table above. */
@@ -1196,6 +1213,7 @@ export const EXPECTED_OWNER_FACETS: Readonly<Record<string, readonly string[]>> 
     "world_site_condition",
     "world_governing_premise",
     "world_workshop_pickup_possession",
+    "world_person_custody",
   ],
   pc_existence: [
     "existence_contract",
@@ -1231,7 +1249,7 @@ export const EXPECTED_OWNER_FACETS: Readonly<Record<string, readonly string[]>> 
   causal_draw_kernel: ["draw_provenance"],
   culture_adjudication_kernel: ["adjudication_provenance"],
   referee_adjudication_kernel: ["referee_provenance"],
-  military: ["military_formation", "military_loss"],
+  military: ["military_formation", "military_loss", "military_capture"],
 };
 
 /**
@@ -1635,7 +1653,10 @@ export const EXPECTED_ADAPTER_SURFACES: Readonly<Record<string, ExpectedAdapterS
     },
   },
   MilitaryFormationAdapter: {
-    methods: ["detach", "disband", "muster", "recombine", "recordLosses"],
+    methods: ["detach", "disband", "muster", "recombine", "recordCapture", "recordLosses"],
+  },
+  PersonCustodyAdapter: {
+    methods: ["end", "hold"],
   },
   PopulationCommitmentAdapter: {
     methods: ["register", "release"],

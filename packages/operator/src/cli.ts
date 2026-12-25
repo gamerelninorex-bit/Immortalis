@@ -223,8 +223,13 @@ change-formation: YOU, as GM, muster, detach, recombine or disband ONE formation
   again, possible only while a recorded death is uncounted and no count is pending, and never while any gathering is in progress: wait until
   it has ended or, if its start was cut short, present the confirmed start again (collect-continue), which completes it. A count is run by
   whichever advance first reaches it. From the ruling on, counted or not, a dead person joins nothing new.
-formation-status: reads one formation: who is recorded, who is still in the ledger and where, who died in it, and what is not modelled. It
-  changes nothing.
+  And three for captives. "CAPTURE" with "formation_id", "unit_ids", "statement", "restraint" (how they are held) and "ruling": members of
+  that formation were taken against their will, now, by somebody this campaign does not record. They stay on its roll, but until they are
+  free nobody can claim, regroup, play or occupy them. "RELEASE" or "ESCAPE" with "ledger_id", "unit_ids", "statement" and "ruling" ends
+  it. "LOSSES" still records a captive's death, also after their formation stood down. A capture cut short can be finished with the same
+  file only while the campaign's time has not moved. All three can happen to one person again: each new ruling needs different words.
+formation-status: reads one formation: who is recorded, who is still in the ledger and where, who died in it, who was taken from it and what
+  became of them, and what is not modelled. It changes nothing.
 change-office: YOU, as GM, vacate an established office, appoint to a vacant one or replace its holder, from a local file you author (a regular
   file you own that nobody else can write): { "format": "immortalis-office-act", "format_version": 1, "act": { "kind": "VACATE",
   "institution_id", "office_id", "statement" (what happened), "relies_on": [one or more of "selection_rule", "succession_rule",
@@ -381,6 +386,8 @@ const exitOf = (
     case "FORMATION_CHANGED":
     case "FORMATION_LOSSES_RECORDED":
     case "FORMATION_COUNT_REGISTERED":
+    case "FORMATION_CAPTIVES_TAKEN":
+    case "FORMATION_CAPTIVES_FREED":
     case "FORMATION_REPORT":
     case "POPULATION_READY":
     case "OFFICE_CHANGED":

@@ -2,6 +2,7 @@ import { E_O1A_CATALOGUE, E_O1A_SOURCE_PATHS } from "../support/e-o1a-scoped-del
 import { S1_C_CATALOGUE, S1_C_SOURCE_PATHS } from "../support/s1-c-scoped-deltas.ts";
 import { FORCE_1A_CATALOGUE, FORCE_1A_SOURCE_PATHS } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CATALOGUE, FORCE_2A_SOURCE_PATHS } from "../support/force-2a-scoped-deltas.ts";
+import { FORCE_2B_CATALOGUE, FORCE_2B_SOURCE_PATHS } from "../support/force-2b-scoped-deltas.ts";
 import { S1_B_CATALOGUE, S1_B_SOURCE_PATHS } from "../support/s1-b-scoped-deltas.ts";
 import { S1_W_CATALOGUE, S1_W_SOURCE_PATHS } from "../support/s1-w-scoped-deltas.ts";
 import {
@@ -106,6 +107,7 @@ describe("P5 S1 scoped source custody", () => {
           ...V2_LANDING_SOURCE_PATHS,
           ...FORCE_2A_SOURCE_PATHS,
           ...P1_SOURCE_PATHS,
+          ...FORCE_2B_SOURCE_PATHS,
           ...OFFICE_1_SOURCE_PATHS,
         ]),
       ].sort(),
@@ -169,6 +171,7 @@ describe("P5 S1 scoped source custody", () => {
         `${directory}/${V2_LANDING_CATALOGUE}.json`,
         `${directory}/${FORCE_2A_CATALOGUE}.json`,
         `${directory}/${P1_CATALOGUE}.json`,
+        `${directory}/${FORCE_2B_CATALOGUE}.json`,
         `${directory}/${OFFICE_1_CATALOGUE}.json`,
       ].sort(),
     );

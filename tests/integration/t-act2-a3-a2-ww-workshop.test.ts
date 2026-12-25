@@ -32,6 +32,7 @@ import {
 import { E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
+import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
 
 const W = FIXTURE_WORLD_ID;
@@ -126,6 +127,7 @@ describe("WW2: a Workshop-parameterized composition refuses the V1 citations liv
           FORCE_1A_CHECKPOINT_SEGMENT +
           E_OWNER_V2_CHECKPOINT_SEGMENT +
           FORCE_2A_CHECKPOINT_SEGMENT +
+          FORCE_2B_CHECKPOINT_SEGMENT +
           OFFICE_1_CHECKPOINT_SEGMENT,
       ),
     ).toBe(true);

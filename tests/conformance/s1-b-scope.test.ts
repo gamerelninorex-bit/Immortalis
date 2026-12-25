@@ -9,6 +9,7 @@ import {
 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { FORCE_1A_MANIFEST } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_MANIFEST } from "../support/force-2a-scoped-deltas.ts";
+import { FORCE_2B_MANIFEST } from "../support/force-2b-scoped-deltas.ts";
 import {
   atS1BBase,
   S1_B_BASE,
@@ -86,6 +87,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
       V2_LANDING_MANIFEST,
       FORCE_2A_MANIFEST,
       P1_MANIFEST,
+      FORCE_2B_MANIFEST,
       OFFICE_1_MANIFEST,
     ].sort(),
   );

@@ -127,6 +127,6 @@ it("the new kind withholds under a sunset, and its historical verification is na
   for (const kind of OFFICE_1_KIND_IDS)
     expect(sunsetPolicyOf(kind)?.policy, kind).toBe("UNREVIEWED_BLOCK");
   expect(canonicalAdmission.checkpointVerifierId).toContain(
-    `+FORCE-2A-LOSS-COUNT-V1${OFFICE_1_CHECKPOINT_SEGMENT}`,
+    `+FORCE-2B-CAPTURE-CUSTODY-V1${OFFICE_1_CHECKPOINT_SEGMENT}`,
   );
 });

@@ -20,6 +20,11 @@ import {
   FORCE_2A_TEST_PATHS,
 } from "../support/force-2a-scoped-deltas.ts";
 import {
+  FORCE_2B_MANIFEST,
+  FORCE_2B_SOURCE_PATHS,
+  FORCE_2B_TEST_PATHS,
+} from "../support/force-2b-scoped-deltas.ts";
+import {
   S1_B_MANIFEST,
   S1_B_SOURCE_PATHS,
   S1_B_TEST_PATHS,
@@ -160,6 +165,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...V2_LANDING_SOURCE_PATHS,
           ...FORCE_2A_SOURCE_PATHS,
           ...P1_SOURCE_PATHS,
+          ...FORCE_2B_SOURCE_PATHS,
           ...OFFICE_1_SOURCE_PATHS,
         ]),
       ].sort(),
@@ -189,6 +195,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...V2_LANDING_NEW_TEST_PATHS,
           ...FORCE_2A_TEST_PATHS,
           ...P1_TEST_PATHS,
+          ...FORCE_2B_TEST_PATHS,
           ...OFFICE_1_TEST_PATHS,
         ]),
       ].sort(),
@@ -234,6 +241,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         V2_LANDING_MANIFEST,
         FORCE_2A_MANIFEST,
         P1_MANIFEST,
+        FORCE_2B_MANIFEST,
         OFFICE_1_MANIFEST,
       ].sort(),
     );

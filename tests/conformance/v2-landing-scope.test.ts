@@ -29,6 +29,10 @@ import {
   withoutForce2aKinds,
 } from "../support/force-2a-scoped-deltas.ts";
 import {
+  FORCE_2B_CHECKPOINT_SEGMENT,
+  withoutForce2bKinds,
+} from "../support/force-2b-scoped-deltas.ts";
+import {
   OFFICE_1_CHECKPOINT_SEGMENT,
   withoutOffice1Kinds,
 } from "../support/office-1-scoped-deltas.ts";
@@ -110,9 +114,9 @@ it("retains every manifest of both pins byte for byte and adds exactly one, the 
 });
 
 it("case 2: FORCE-1a's segment comes first, then the owner history's final label; the history identity is both sides'", () => {
-  // FORCE-2a appended its own segment after the landing's
+  // FORCE-2a and FORCE-2b appended their own segments after the landing's, in that order
   const [identity, rest] = canonicalAdmission.checkpointVerifierId!.split(
-    FORCE_2A_CHECKPOINT_SEGMENT,
+    FORCE_2A_CHECKPOINT_SEGMENT + FORCE_2B_CHECKPOINT_SEGMENT,
   ) as [string, string];
   // and OFFICE-1 its own after FORCE-2a's, last
   expect(rest).toBe(OFFICE_1_CHECKPOINT_SEGMENT);
@@ -155,7 +159,9 @@ it("case 6: the one table answers for every registered kind (a row, or withheld 
     ...SETUP_ACQUISITION_SUNSET_POLICY_DELTA,
     ...SETUP_CORRESPONDENCE_SUNSET_POLICY_DELTA,
   ]);
-  const registered = withoutOffice1Kinds(withoutForce2aKinds(ALL_FACT_KINDS)).map((k) => k.id);
+  const registered = withoutOffice1Kinds(
+    withoutForce2aKinds(withoutForce2bKinds(ALL_FACT_KINDS)),
+  ).map((k) => k.id);
   expect(registered.filter((id) => sunsetPolicyOf(id) === undefined).sort()).toEqual(ROWLESS);
   expect(
     policyCoverageViolations(

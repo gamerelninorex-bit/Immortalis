@@ -124,6 +124,7 @@ describe("one fact kind, no new owner, no new facet: the second basis is an excl
     expect(custody.rule).toEqual(WORLD_PC_LOCUS_CUSTODY_RULE);
     expect(ALL_FACT_KINDS.filter((k) => k.id.includes("custody")).map((k) => k.id)).toEqual([
       "world_pc_locus_custody",
+      "world_person_custody", // FORCE-2b: World-State's custody of a held person
     ]);
     const referee = factKind("referee_decision");
     expect(referee.owner).toBe("referee_adjudication_kernel");

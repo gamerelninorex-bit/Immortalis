@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { P1_CATALOGUE } from "./p1-scoped-deltas.ts";
+import { FORCE_2B_CATALOGUE } from "./force-2b-scoped-deltas.ts";
 
-/** OFFICE-1 (issue #238): the exact paths this package owns, over the main it was built on (P1's merge). */
-export const OFFICE_1_BASE = "9444733c7aab526e65b69f5c7dad5494e030f82a";
-export const OFFICE_1_PREVIOUS_CATALOGUE = P1_CATALOGUE;
+/** OFFICE-1 (issue #238): the exact paths this package owns, over the main it stands on (FORCE-2b's merge, PR #240). */
+export const OFFICE_1_BASE = "df724627824008adb7065b17f86ceb528e5ce235";
+export const OFFICE_1_PREVIOUS_CATALOGUE = FORCE_2B_CATALOGUE;
 export const OFFICE_1_CATALOGUE =
-  "ca9372740aa83a5629a69221cca4c72c8fb2cd95146791ece0319725492c23e4";
+  "290b59656bae7516fca18bca3bb4068a0442f6b25a02e7ffa0ab3d2ae5cb0f94";
 export const OFFICE_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${OFFICE_1_CATALOGUE}.json`;
 export const OFFICE_1_KIND_IDS = ["gip_office_holder_change"] as const;
 export const OFFICE_1_CHECKPOINT_SEGMENT = "+OFFICE-1-HOLDER-CHANGE-V1";
@@ -56,6 +56,7 @@ export const OFFICE_1_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/b1-s2s3-scope-conformance.test.ts",
   "tests/conformance/e-o1b-scope.test.ts",
   "tests/conformance/e-o2-scope.test.ts",
+  "tests/conformance/force-2b-scope.test.ts",
   "tests/conformance/freight-profile-conformance.test.ts",
   "tests/conformance/gip-conformance.test.ts",
   "tests/conformance/gip-constitutive-source-conformance.test.ts",
@@ -98,7 +99,7 @@ export const OFFICE_1_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/security/operator-null-pc-security.test.ts",
   "tests/support/act-1a1-predecessor.ts",
   "tests/support/expected-surface.ts",
-  "tests/support/p1-scoped-deltas.ts",
+  "tests/support/force-2b-scoped-deltas.ts",
   "tests/support/present-day-identities.ts",
 ];
 export const OFFICE_1_NEW_TEST_PATHS: readonly string[] = [

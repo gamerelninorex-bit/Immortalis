@@ -20,6 +20,11 @@ import {
   FORCE_2A_TEST_PATHS,
 } from "../support/force-2a-scoped-deltas.ts";
 import {
+  FORCE_2B_MANIFEST,
+  FORCE_2B_SOURCE_PATHS,
+  FORCE_2B_TEST_PATHS,
+} from "../support/force-2b-scoped-deltas.ts";
+import {
   S1_B_MANIFEST,
   S1_B_SOURCE_PATHS,
   S1_B_TEST_PATHS,
@@ -168,6 +173,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...V2_LANDING_SOURCE_PATHS,
           ...FORCE_2A_SOURCE_PATHS,
           ...P1_SOURCE_PATHS,
+          ...FORCE_2B_SOURCE_PATHS,
           ...OFFICE_1_SOURCE_PATHS,
         ]),
       ].sort(),
@@ -233,6 +239,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...V2_LANDING_NEW_TEST_PATHS,
           ...FORCE_2A_TEST_PATHS,
           ...P1_TEST_PATHS,
+          ...FORCE_2B_TEST_PATHS,
           ...OFFICE_1_TEST_PATHS,
         ]),
       ].sort(),
@@ -321,6 +328,9 @@ describe("P5 Package B1 scoped source custody", () => {
       '+export * from "./military.ts";',
       // FORCE-2a: the one additive export of the loss records (the later slice's declared seam)
       '+export * from "./military-loss.ts";',
+      // FORCE-2b: the two additive exports of the capture and custody records (the later slice's declared seam)
+      '+export * from "./military-capture.ts";',
+      '+export * from "./person-custody.ts";',
       // E-O1b: the one additive export of the setup acquisition contract (the later slice's declared seam)
       '+export * from "./setup-acquisition.ts";',
       // E-O2: the one additive export of the setup recognition contract (the later slice's declared seam)
@@ -418,6 +428,7 @@ describe("P5 Package B1 catalogue chain", () => {
         V2_LANDING_MANIFEST,
         FORCE_2A_MANIFEST,
         P1_MANIFEST,
+        FORCE_2B_MANIFEST,
         OFFICE_1_MANIFEST,
       ].sort(),
     );

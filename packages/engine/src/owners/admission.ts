@@ -13,7 +13,9 @@ import { HEALTH_GUARD_CHECKPOINT_SEGMENT } from "../temporal/health-guard.ts";
 import { PICKUP_POSSESSION_CHECKPOINT_SEGMENT } from "./pickup-possession.ts";
 import { PICKUP_OCCUPANCY_CHECKPOINT_SEGMENT } from "./pickup-occupancy.ts";
 import { militaryGroupCheck } from "../military/admission.ts";
+import { militaryCaptureCheck } from "../military/capture.ts";
 import { militaryLossCheck } from "../military/loss.ts";
+import { personCustodyGroupCheck } from "../world/person-custody.ts";
 import {
   claimedPersonViolation,
   populationCommitmentGroupCheck,
@@ -64,7 +66,9 @@ import {
   FACET_PC_INTRINSIC_CLARIFICATION,
   FACET_PC_VOLUNTARY_COMMITMENT,
   FACET_PC_STANDING_INSTRUCTION_LEDGER,
+  FACET_MILITARY_CAPTURE,
   FACET_MILITARY_LOSS,
+  FACET_WORLD_PERSON_CUSTODY,
   FACET_POPULATION_COMMITMENT,
   FACET_POPULATION_PC_OCCUPANCY,
   FACET_POPULATION_WORKFORCE_SCOPE,
@@ -841,6 +845,8 @@ function currentObservationHistoricalCheck(
 const FORCE_1A_CHECKPOINT_SEGMENT = "+FORCE-1A-COMMITMENT-FORMATION-V2";
 /** FORCE-2a: the same, for the historical verification of losses, of the counts they call for, and of every refusal a recorded death makes. */
 const FORCE_2A_CHECKPOINT_SEGMENT = "+FORCE-2A-LOSS-COUNT-V1";
+/** FORCE-2b: the same, for the historical verification of captures and custody, and of every refusal and added loss case that custody makes. */
+const FORCE_2B_CHECKPOINT_SEGMENT = "+FORCE-2B-CAPTURE-CUSTODY-V1";
 /** OFFICE-1: the same, for the historical verification of holder changes and of everything that rests on a vacancy. */
 const OFFICE_1_CHECKPOINT_SEGMENT = "+OFFICE-1-HOLDER-CHANGE-V1";
 
@@ -1069,6 +1075,7 @@ function buildCanonicalAdmission(
         corridorIntervalGroupCheck(group, state) ?? worldAcousticEmissionGroupCheck(group, state)
       );
     // FORCE-1a (T8): the release of a player character's contract and the binding: nobody a formation's commitment claims becomes one.
+    // IM-03 (FORCE-2b): World-State's custody of a person takes the same route.
     return forceGroupCheck(group, state);
   };
   const admission: WriteAdmission = {
@@ -1115,6 +1122,7 @@ function buildCanonicalAdmission(
       FORCE_1A_CHECKPOINT_SEGMENT +
       E_OWNER_V2_CHECKPOINT_SEGMENT +
       FORCE_2A_CHECKPOINT_SEGMENT +
+      FORCE_2B_CHECKPOINT_SEGMENT +
       OFFICE_1_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
@@ -1547,9 +1555,10 @@ function legacyContractSurface(group: CommitGroup): Rejection | null {
     );
   if (group.owner === OWNER_WORLD_STATE && group.facet === FACET_WORLD_INITIAL_SETUP)
     return refuse("the world_initial_setup facet");
-  // FORCE-1a: commitments and formations postdate it as well
+  // FORCE-1a: commitments and formations postdate it as well, and FORCE-2b's custody of a person rests on them
   if (group.owner === OWNER_MILITARY || group.facet === FACET_POPULATION_COMMITMENT)
     return refuse("a commitment or formation fact");
+  if (group.facet === FACET_WORLD_PERSON_CUSTODY) return refuse("the custody of a person");
   // F-014B B2: GM-wait custody postdates every pre-v0.9 Runtime Contract: a package created under one does not accept it either
   if (gmWaitIsCustodyGroup(group)) return refuse("a GM-wait custody fact");
   for (const w of group.writes) {
@@ -1584,12 +1593,16 @@ export function pickupOfClaimedPersonCheck(
 /**
  * FORCE-1a: the one route of both owners' rules, and of T8's (a claimed person is never made a player character), for a live group and a
  * replayed one; any other group is untouched. FORCE-2a adds to the same route a loss, the count it calls for, and what a recorded death
- * refuses, so that none of them can be judged live and forgotten on replay.
+ * refuses, so that none of them can be judged live and forgotten on replay. FORCE-2b adds a capture and the custody that rests on it.
  */
 function forceGroupCheck(group: CommitGroup, state: CampaignState): Rejection | null {
   // the dormant pickup occupancy has no writer; were one ever recorded, it holds its person like any other
   const heldForPickup = (unitId: string) =>
     state.facts.has(populationWorkshopPickupOccupancyKey(unitId));
+  if (group.facet === FACET_MILITARY_CAPTURE)
+    return militaryCaptureCheck(group, state, heldForPickup);
+  if (group.facet === FACET_WORLD_PERSON_CUSTODY)
+    return personCustodyGroupCheck(group, state, heldForPickup);
   if (group.owner === OWNER_MILITARY)
     return group.facet === FACET_MILITARY_LOSS
       ? militaryLossCheck(group, state, heldForPickup)
@@ -1725,10 +1738,15 @@ export function identityMismatch(
       return v["formation_id"] === ids[0] ? null : "formation_id does not match the key";
     case "military_force_events":
     case "military_loss_register":
+    case "military_capture_events":
     case "population_commitment":
     case "population_ledger":
     case "population_close":
       return v["ledger_id"] === ids[0] ? null : "ledger_id does not match the key";
+    case "world_person_custody":
+      return v["ledger_id"] === ids[0] && v["unit_id"] === ids[1]
+        ? null
+        : "ledger_id and unit_id do not match the key";
     case "production_reserve":
       return v["reserve_id"] === ids[0] ? null : "reserve_id does not match the key";
     case "production_claim":

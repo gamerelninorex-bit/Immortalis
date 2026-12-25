@@ -9,6 +9,11 @@ import {
   FORCE_2A_NEW_SOURCE_PATHS,
 } from "../support/force-2a-scoped-deltas.ts";
 import {
+  FORCE_2B_CATALOGUE,
+  FORCE_2B_CHANGED_SOURCE_PATHS,
+  FORCE_2B_NEW_SOURCE_PATHS,
+} from "../support/force-2b-scoped-deltas.ts";
+import {
   E_O1A_CATALOGUE,
   E_O1A_CHANGED_SOURCE_PATHS,
   E_O1A_NEW_SOURCE_PATHS,
@@ -191,6 +196,13 @@ describe("SET-1 strict setup S1 source custody", () => {
             (path) =>
               !P5_S3_NEW_SOURCE_PATHS.includes(path) && !FORCE_1A_NEW_SOURCE_PATHS.includes(path),
           ),
+          // and FORCE-2b's, on the same terms (force-2b-scope.test.ts); a path either earlier FORCE slice added is likewise an addition there
+          ...FORCE_2B_CHANGED_SOURCE_PATHS.filter(
+            (path) =>
+              !P5_S3_NEW_SOURCE_PATHS.includes(path) &&
+              !FORCE_1A_NEW_SOURCE_PATHS.includes(path) &&
+              !FORCE_2A_NEW_SOURCE_PATHS.includes(path),
+          ),
           ...S1_B_CHANGED_SOURCE_PATHS.filter(
             (path) => !SET_1_STRICT_S2_NEW_SOURCE_PATHS.includes(path),
           ),
@@ -240,6 +252,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...V2_LANDING_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...FORCE_2A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...P1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...FORCE_2B_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...OFFICE_1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
@@ -288,6 +301,7 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(V2_LANDING_CATALOGUE),
         manifestPath(FORCE_2A_CATALOGUE),
         manifestPath(P1_CATALOGUE),
+        manifestPath(FORCE_2B_CATALOGUE),
         manifestPath(OFFICE_1_CATALOGUE),
       ].sort(),
     );

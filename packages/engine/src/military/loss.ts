@@ -9,18 +9,23 @@ import {
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
   lossEnvelopeId,
+  militaryCaptureEventsKey,
   militaryForceEventsKey,
   militaryFormationKey,
   militaryLossRegisterKey,
   namedActorExistenceBasisKey,
+  openEpisode,
   pcExistenceContractKey,
+  personCustodyKey,
   populationLedgerKey,
   registerAfterLoss,
+  type CaptureEventRecord,
   type CommitGroup,
   type ConsequenceEnvelope,
   type ConsequenceRegister,
   type ForceEvent,
   type ForceEventRecord,
+  type PersonCustody,
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
@@ -38,6 +43,8 @@ import { pcOccupancyState } from "../pc-collection/state.ts";
  *
  * Nothing here removes anybody. Population's own later count does, and until then the dead are still in its ledger; that is why the
  * other owners ask the register itself (`recordedDeaths`) and not the ledger, and need no caller to name it.
+ *
+ * FORCE-2b adds one case and changes no other: people taken from a formation that has since stood down are on no roll, and can still die.
  */
 type Facts = Pick<CampaignState["facts"], "get">;
 
@@ -94,6 +101,39 @@ export function personalHolds(facts: CampaignState["facts"], heldElsewhere: Unit
 const incompatible = (reason: string, message: string, more: Record<string, unknown> = {}) =>
   reject("CLAIM_INCOMPATIBLE", message, { reason, ...more });
 
+/** What a captive's death rests on once their formation has stood down: Military's record of captures and each person's custody. */
+export const captivityKeys = (ledgerId: string, unitIds: readonly string[]): string[] => [
+  militaryCaptureEventsKey(ledgerId),
+  ...unitIds.map((u) => personCustodyKey(ledgerId, u)),
+];
+
+/**
+ * FORCE-2b D9: a formation that has stood down can still lose people it no longer lists, when every one of them is held now and was last
+ * taken from this very formation. Anything else is refused as it always was. The dead are not held, but nothing here has to say so: the
+ * force-event record's own contract already refuses a second death.
+ */
+function captivesOnly(
+  group: CommitGroup,
+  state: CampaignState,
+  ledgerId: string,
+  { formation_id, unit_ids }: ForceEvent,
+): Rejection | null {
+  const [eventsKey, ...custody] = captivityKeys(ledgerId, unit_ids);
+  const takenHere = new Set(
+    (valueAt<CaptureEventRecord>(state.facts, eventsKey!)?.events ?? [])
+      .filter((e) => e.formation_id === formation_id)
+      .map((e) => e.event_id),
+  );
+  const held = custody.map((key) => openEpisode(valueAt<PersonCustody>(state.facts, key)));
+  if (!held.every((e) => e && takenHere.has(e.cause.event_id)))
+    return incompatible("FORMATION_RETIRED", "a formation that was stood down has nobody to lose");
+  for (const key of [eventsKey!, ...custody]) {
+    const read = requirePrerequisite(group, state, key, "the captivity these people died in");
+    if (isRejection(read)) return read;
+  }
+  return null;
+}
+
 /** T1: the whole act, on the state it is judged against. One unlawful name refuses every one: an event is one allocation, never split. */
 function eventCheck(
   group: CommitGroup,
@@ -125,9 +165,10 @@ function eventCheck(
     );
   if (formation.commitment.ledger_id !== ledgerId)
     return reject("REFERENCE_INVALID", "the formation's people are held by another ledger");
-  if (formation.status !== "ACTIVE")
-    return incompatible("FORMATION_RETIRED", "a formation that was stood down has nobody to lose");
-  const members = new Set(formation.members);
+  const stoodDown = formation.status !== "ACTIVE";
+  const refused = stoodDown ? captivesOnly(group, state, ledgerId, event) : null;
+  if (refused) return refused;
+  const members = new Set(stoodDown ? event.unit_ids : formation.members);
   const present = new Set(ledger.units.map((u) => u.unit_id));
   const consumed = new Set(ledger.consumed_envelopes);
   const holdOf = personalHolds(facts, heldElsewhere);

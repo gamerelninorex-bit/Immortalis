@@ -40,6 +40,7 @@ import {
 } from "../support/e-o2-scoped-deltas.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
+import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
 import { V2_LANDING_E_O2_HEAD } from "../support/v2-landing-scoped-deltas.ts";
 
@@ -91,10 +92,12 @@ it("case 13: the setup segment follows FORCE-1a's; the V1 segment and the record
   expect(LIVE_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2");
   expect(E_OWNER_V2_CHECKPOINT_SEGMENT).toBe(LIVE_SEGMENT);
   expect(T_ACT2_V1_CHECKPOINT_SEGMENT).toBe("+T-ACT2-A3-D1-A2-B1-HISTORY-V1");
-  // FORCE-2a, then OFFICE-1, the later slices, appended their own segments last
+  // FORCE-2a, FORCE-2b and then OFFICE-1, the later slices, each appended their own segment, in that order
   const parts = canonicalAdmission
-    .checkpointVerifierId!.replace(FORCE_2A_CHECKPOINT_SEGMENT, "")
-    .replace(OFFICE_1_CHECKPOINT_SEGMENT, "")
+    .checkpointVerifierId!.replace(
+      FORCE_2A_CHECKPOINT_SEGMENT + FORCE_2B_CHECKPOINT_SEGMENT + OFFICE_1_CHECKPOINT_SEGMENT,
+      "",
+    )
     .split(LIVE_SEGMENT);
   expect(parts).toHaveLength(2);
   expect(parts[0]!.endsWith(T_ACT2_V1_CHECKPOINT_SEGMENT + FORCE_1A_CHECKPOINT_SEGMENT)).toBe(true);

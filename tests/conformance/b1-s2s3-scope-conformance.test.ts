@@ -1,5 +1,6 @@
 import { FORCE_1A_DOCUMENT_PATHS } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_DOCUMENT_PATHS } from "../support/force-2a-scoped-deltas.ts";
+import { FORCE_2B_DOCUMENT_PATHS } from "../support/force-2b-scoped-deltas.ts";
 import { OFFICE_1_DOCUMENT_PATHS } from "../support/office-1-scoped-deltas.ts";
 // B1 S2/S3 scope, import and labelling conformance (F-014B: the GM-wait source catalogue S2 and the present-only read oracle S3).
 // MECHANISM ONLY: this file judges no behaviour (the S2 and S3 suites do); it checks that the slice added exactly the paths its table
@@ -127,6 +128,7 @@ describe("[scope] [mechanism only] B1 S2/S3 declared scope", () => {
         ...CI_1_NON_TEST_PATHS,
         ...FORCE_1A_DOCUMENT_PATHS,
         ...FORCE_2A_DOCUMENT_PATHS,
+        ...FORCE_2B_DOCUMENT_PATHS,
         ...OFFICE_1_DOCUMENT_PATHS,
       ]);
       const unexpected = outside.filter(

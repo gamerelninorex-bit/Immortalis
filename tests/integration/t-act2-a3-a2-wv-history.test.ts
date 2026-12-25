@@ -49,18 +49,20 @@ import {
 import { E_OWNER_V2_CHECKPOINT_SEGMENT } from "../support/e-o2-scoped-deltas.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
+import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
 
 const W = FIXTURE_WORLD_ID;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const V1 = "+T-ACT2-A3-D1-A2-B1-HISTORY-V1";
 const OCCUPANCY = "+P5-S2-INERT-OCCUPANCY-V1";
-/** The checkpoint identity as this slice left it: FORCE-1a, the V2 landing and FORCE-2a each append exactly one segment of their own, in that order, and change nothing else in it. */
+/** The checkpoint identity as this slice left it: FORCE-1a, the V2 landing, FORCE-2a and FORCE-2b each append exactly one segment of their own, in that order, and change nothing else in it. */
 const beforeForce = (a: { readonly checkpointVerifierId?: string }): string => {
   const parts = a.checkpointVerifierId!.split(
     FORCE_1A_CHECKPOINT_SEGMENT +
       E_OWNER_V2_CHECKPOINT_SEGMENT +
       FORCE_2A_CHECKPOINT_SEGMENT +
+      FORCE_2B_CHECKPOINT_SEGMENT +
       OFFICE_1_CHECKPOINT_SEGMENT,
   );
   expect(parts).toHaveLength(2);
@@ -102,6 +104,7 @@ describe("WV1: the identities — recorded history byte-identical, the V1 segmen
           FORCE_1A_CHECKPOINT_SEGMENT +
           E_OWNER_V2_CHECKPOINT_SEGMENT +
           FORCE_2A_CHECKPOINT_SEGMENT +
+          FORCE_2B_CHECKPOINT_SEGMENT +
           OFFICE_1_CHECKPOINT_SEGMENT,
       ),
     ).toBe(true);
