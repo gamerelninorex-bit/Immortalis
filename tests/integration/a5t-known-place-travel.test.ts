@@ -60,6 +60,8 @@ import {
   knownPlaceDocument,
   travelCause,
 } from "../../packages/operator/src/known-place-travel.ts";
+import type { PhoneConfig } from "../../apps/phone/src/config.ts";
+import { writePending } from "../../apps/phone/src/recovery.ts";
 import { bindOrdinaryAction } from "../../packages/operator/src/ordinary-action.ts";
 import { Chat as ChatClient, chatConfig, REFEREE } from "../support/chat-client.ts";
 import { follow, run, type Slot } from "../support/chat-setting.ts";
@@ -89,10 +91,12 @@ import { SUNSET_LATER } from "../support/gip-sunset.ts";
 import { gipSunsetPcTemplate, stateHash } from "../support/operator-pc-target.ts";
 import {
   copyCampaign,
+  RELOCATE_INPUT,
   ctxOf,
   fixedIds,
   openSession,
   scriptedTerminal,
+  seedTemplate,
 } from "../support/operator.ts";
 import { refuseGipStageOf } from "../support/pc-target-advance.ts";
 import { PC, W } from "../support/pc-movement.ts";
@@ -351,7 +355,11 @@ function failingLedger(when: "before" | "after"): FsOps {
 // -- the phone service --------------------------------------------------------------------------------------------------------
 
 /** The real phone service over a copy of a strict setup. */
-async function service(s: StrictSetup, refereeHostIds: readonly string[] = [HOST_ID]) {
+async function service(
+  s: StrictSetup,
+  refereeHostIds: readonly string[] = [HOST_ID],
+  left?: (config: PhoneConfig) => void,
+) {
   const config = await chatConfig({
     campaignDir: s.dirs.campaignDir,
     campaignId: s.campaignId,
@@ -361,6 +369,7 @@ async function service(s: StrictSetup, refereeHostIds: readonly string[] = [HOST
     refereeHostIds,
     playerViewHostId: null,
   });
+  left?.(config);
   const slot: Slot = {
     config,
     root: dirname(s.dirs.campaignDir),
@@ -387,6 +396,31 @@ async function askByChat(s: StrictSetup, chat: Chat, words: string, answer: unkn
   expect(run_id).toBeTruthy();
   return rest as { state: string; exit_code: number; engine_report: string[] };
 }
+
+/** One `reconcile_last_action`, followed to its end. */
+async function settle(chat: Chat) {
+  const started = await chat.call("reconcile_last_action");
+  expect(started.isError, started.text).toBe(false);
+  return (await follow(chat, null)).data as { exit_code: number; engine_report: string[] };
+}
+/** The record the phone service writes before it starts a journey: what a killed process leaves behind. */
+const leftByAKilledPhone = (config: PhoneConfig) =>
+  expect(
+    writePending(config, {
+      format: "immortalis-chat-pending-operation",
+      format_version: 1,
+      campaign_id: config.campaignId,
+      run_id: "0123456789abcdef",
+      command: "go-to-known-place",
+      options: { words: WORDS },
+      dispatched_at: 1,
+      state: "DISPATCHED",
+      blocker: null,
+      identity: null,
+      collection: null,
+      setup: null,
+    }),
+  ).toBe(true);
 
 // -- the game master's tool server ---------------------------------------------------------------------------------------------
 
@@ -603,6 +637,31 @@ describe("cases 2, 3 and 7: every hidden reason is one refusal, noted only for t
       MATCH,
       "LOST",
     ],
+    [
+      "an incomplete recognition, the acquisition written last",
+      async () => {
+        const s = cloneSetup(base);
+        await s.enrol().completeOpening(s.request, s.resolveReview);
+        return s;
+      },
+      MATCH,
+      "INCOMPLETE",
+    ],
+    ...(["recognition", "outcome"] as const).map(
+      (step) =>
+        [
+          `an incomplete recognition, stopped before the ${step}`,
+          async () => {
+            const acquired = cloneSetup(base);
+            await acquired.enrol().completeOpening(acquired.request, acquired.resolveReview);
+            const { copy, campaign } = await at(acquired, step);
+            await campaign.close();
+            return copy;
+          },
+          MATCH,
+          "INCOMPLETE",
+        ] as const,
+    ),
     ["no road", async () => cloneSetup(roadless), MATCH, "NO_ROAD"],
     [
       "a place no longer established",
@@ -762,6 +821,57 @@ describe("cases 2, 3 and 7: every hidden reason is one refusal, noted only for t
     expect(refused).toBe(true);
   });
 
+  /** one request that waits only briefly and answers nothing */
+  const ask = (s: StrictSetup) => go(s, WORDS, { answer: null, polls: 3 });
+
+  it("a passing read fault leaves the ruling as it is, and the same words get that ruling again", async () => {
+    const s = cloneSetup(earned);
+    const before = journal(s);
+    expect(await go(s, WORDS, { answer: NO_SINGLE })).toBe(REFUSED);
+    // the binding cannot be read once, just as the retained answer is being vouched for
+    const real = nodeFs.readFile;
+    let vouching = false;
+    let failed = 0;
+    const fault = spy(vi.spyOn(nodeFs, "readFile")).mockImplementation(async (path, ...rest) => {
+      const read = String(path);
+      if (vouching && !failed && read.endsWith("config.json") && ++failed) throw new Error("EIO");
+      if (read.includes(join("decisions", ""))) vouching = true;
+      return real(path, ...rest);
+    });
+    expect(await ask(s)).toBe("REFEREE_UNAVAILABLE");
+    expect(failed).toBe(1);
+    fault.mockRestore();
+    expect(await travelTasks(s)).toEqual([]);
+    expect(await go(s)).toBe(REFUSED);
+    expect(await noteOf(s)).toBe(TRAVEL_NOTES.NO_SINGLE_PLACE);
+    expect(questionsAsked(s)).toHaveLength(1);
+    expect(journal(s)).toBe(before);
+    expect(intents(s)).toEqual([]);
+  });
+
+  it.each(["of the wrong shape", "whose proof no longer matches"])(
+    "a stored answer %s is withdrawn, and the same question takes a new one",
+    async (which) => {
+      const s = cloneSetup(earned);
+      const before = journal(s);
+      expect(await ask(s)).toBe("REFEREE_PENDING");
+      const [task] = questionsAsked(s);
+      const wrong = which === "of the wrong shape";
+      await must(answerWith(s, task!, wrong ? { verdict: "YES" } : MATCH));
+      if (!wrong) {
+        const file = join(refereeDir(exchangeOf(s)), "decisions", `${task}.json`);
+        writeFileSync(file, readFileSync(file, "utf8").replace("that place", "this place"));
+      }
+      expect(await travelTasks(s)).toEqual([]);
+      expect(await ask(s)).toBe("REFEREE_UNAVAILABLE");
+      expect((await travelTasks(s)).map((t) => t.task_id)).toEqual([task]);
+      expect(journal(s)).toBe(before);
+      expect(intents(s)).toEqual([]);
+      expect(await go(s)).toBe("RELOCATION_COMMITTED");
+      expect(questionsAsked(s)).toHaveLength(1);
+    },
+  );
+
   it("a question nobody answers, or whose host is unbound while it waits, writes nothing", async () => {
     const s = cloneSetup(earned);
     const before = journal(s);
@@ -899,6 +1009,71 @@ describe("case 4: plain reasons come first and use nothing up", () => {
     );
     expect(await go(s, "anywhere at all", { answer: null })).toBe("RECONCILIATION_REQUIRED");
   });
+
+  it.each(["words that fit no single place", "a withheld recognition"])(
+    "a remainder that appears while the question waits is said before the record is read (%s)",
+    async (which) => {
+      const hidden = which === "a withheld recognition";
+      const s = hidden
+        ? await recognise(cloneSetup(base), (ref: any) => withheld("REFERENT_AMBIGUOUS", [ref]))
+        : cloneSetup(earned);
+      const before = journal(s);
+      let clock: ReturnType<typeof stubRemainder> | undefined;
+      const whileWaiting = () => void (clock = stubRemainder());
+      const answer = hidden ? MATCH : NO_SINGLE;
+      expect(await go(s, WORDS, { answer, whileWaiting })).toBe("TRAVEL_TIME_UNFINISHED");
+      clock!.mockRestore();
+      expect(await noteOf(s)).toBeNull();
+      expect(journal(s)).toBe(before);
+      expect(intents(s)).toEqual([]);
+    },
+  );
+
+  it.each(["a fresh choice", "a retained choice", "a retained choice, by reconcile"])(
+    "console relocate over a remainder commits nothing to a place it otherwise accepts: %s",
+    async (which) => {
+      const session = await openSession(copyCampaign(await seedTemplate()));
+      try {
+        const asked = scriptedTerminal();
+        if (which !== "a fresh choice")
+          await must(
+            session.ledger.record({
+              kind: "RELOCATION",
+              intent_id: "operator-intent:retained",
+              pc_id: PC,
+              choice: {
+                pc_id: PC,
+                destination: RELOCATE_INPUT.destination,
+                authored_under: { ...PLAYER_CHOICE_AUTHORITY },
+              },
+              delivery_at: RELOCATE_INPUT.delivery_at,
+              publication: {
+                cause: "operator-relocation-cause:retained",
+                basis: RELOCATION_MATERIAL.basis,
+                secrecy: RELOCATION_MATERIAL.secrecy,
+              },
+            }),
+          );
+        const before = stateHash(session);
+        const clock = stubRemainder();
+        if (which.endsWith("by reconcile"))
+          expect(await reconcile(ctxOf(session, asked))).toMatchObject([{ status: "UNAVAILABLE" }]);
+        else
+          expect((await relocate(ctxOf(session, asked), RELOCATE_INPUT)).status).toBe(
+            "UNAVAILABLE",
+          );
+        clock.mockRestore();
+        expect(asked.asked()).toBe(0);
+        expect(session.ledger.relocation()).toBeUndefined();
+        expect(stateHash(session)).toBe(before);
+        // the control: with no remainder the very same choice commits
+        const free = ctxOf(session, scriptedTerminal("confirm"));
+        expect((await relocate(free, RELOCATE_INPUT)).status).toBe("RELOCATION_COMMITTED");
+      } finally {
+        await session.close();
+      }
+    },
+  );
 
   it("a remainder held after the answer or before the first commit sets nothing off; later the same words do", async () => {
     const s = cloneSetup(earned);
@@ -1063,6 +1238,92 @@ describe("case 6: interruption and recovery keep the same journey and ask nothin
     expect(intents(s).map((i) => i.status)).toEqual(["CONFIRMED"]);
     return s;
   };
+
+  it.each(["the same service", "the service after a restart"])(
+    "a journey cut off inside the phone service blocks until reconcile finishes it, in %s",
+    async (which) => {
+      const s = cloneSetup(earned);
+      let r = await service(s);
+      try {
+        const real = nodeFs.appendDurable;
+        let seen = 0;
+        const cut = spy(vi.spyOn(nodeFs, "appendDurable")).mockImplementation(
+          async (path, data) => {
+            await real(path, data);
+            if (path.endsWith("journal.jsonl") && ++seen === 2) throw new Error("EIO");
+          },
+        );
+        const ended = await askByChat(s, r.chat, WORDS);
+        expect(ended.engine_report.join("\n")).toContain("STATUS RELOCATION_OUTCOME_UNKNOWN");
+        cut.mockRestore();
+        if (which !== "the same service") {
+          await r.app.close();
+          r = await service(s);
+        }
+        expect((await r.chat.call("go_to_known_place", { words: WORDS })).isError).toBe(true);
+        const done = await settle(r.chat);
+        expect(done.exit_code).toBe(0);
+        expect(done.engine_report.join("\n")).toContain("STATUS RELOCATION_COMMITTED");
+        const next = await askByChat(s, r.chat, WORDS);
+        expect(next.engine_report.join("\n")).toContain("STATUS TRAVEL_ALREADY_SET_OFF");
+      } finally {
+        await r.app.close();
+      }
+      expect(intents(s).map((i) => i.status)).toEqual(["COMMITTED"]);
+      expect(questionsAsked(s)).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["nothing had been written", "NOTHING_TO_RECONCILE", true],
+    ["the place no longer holds", "TRAVEL_REFUSED", true],
+    ["another journey was made meanwhile", "TRAVEL_ALREADY_SET_OFF", true],
+    ["time is left unfinished", "TRAVEL_TIME_UNFINISHED", true],
+    ["the record needs the operator", "STALE_INTENT", false],
+  ] as const)(
+    "a record left by a killed phone process, when %s: reconcile says %s",
+    async (which, said, settled) => {
+      const s = which === "nothing had been written" ? cloneSetup(earned) : await retained();
+      if (which === "another journey was made meanwhile") await departByGateway(s);
+      if (which === "the record needs the operator") {
+        const file = JSON.parse(readFileSync(ledgerFile(s), "utf8"));
+        file.intents[0].words = "other words";
+        writeFileSync(ledgerFile(s), JSON.stringify(file));
+      }
+      const before = journal(s);
+      if (which === "the place no longer holds") {
+        const real = CanonicalCampaign.prototype.locus;
+        spy(vi.spyOn(CanonicalCampaign.prototype, "locus")).mockImplementation(function (
+          this: CanonicalCampaign,
+          world,
+          locus,
+        ) {
+          return locus === NEW_LOCUS_ID ? undefined : real.call(this, world, locus);
+        });
+      }
+      // a remainder only the travel check sees: replay, which reads the same state, is left alone
+      if (which === "time is left unfinished") {
+        const real = TemporalStateSchema.parse.bind(TemporalStateSchema);
+        spy(vi.spyOn(TemporalStateSchema, "parse")).mockImplementation((value, params) =>
+          new Error().stack!.includes("clockHoldsRemainder")
+            ? { ...real(value, params), continuation: { from_transaction: "stub" } as any }
+            : real(value, params),
+        );
+      }
+      const r = await service(s, [HOST_ID], leftByAKilledPhone);
+      try {
+        expect((await r.chat.call("go_to_known_place", { words: WORDS })).isError).toBe(true);
+        const done = await settle(r.chat);
+        expect(done.engine_report.join("\n")).toContain(`STATUS ${said}`);
+        expect(journal(s)).toBe(before);
+        // settled: the next request is taken and runs to its end; unsettled: it stays refused
+        if (settled) await askByChat(s, r.chat, WORDS);
+        else expect((await r.chat.call("go_to_known_place", { words: WORDS })).isError).toBe(true);
+      } finally {
+        await r.app.close();
+      }
+    },
+  );
 
   it("a candidate that no longer holds before the first commit is dropped with the hidden refusal", async () => {
     const s = await retained();

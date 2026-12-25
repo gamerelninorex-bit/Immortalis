@@ -59,6 +59,14 @@ export type TravelExchange = ExchangeParams & {
   readonly pollMs: number;
 };
 
+/** Why a stored answer itself is refused; any other failure says nothing about the answer. */
+const REFUSED_ANSWER: readonly string[] = [
+  "PROOF_INVALID",
+  "DECISION_MALFORMED",
+  "HOST_UNKNOWN",
+  "OPERATION_NOT_ALLOWED",
+];
+
 /** The player's own words, bounded like the look's attention text. */
 export const TRAVEL_WORDS = /^[^\p{Cc}]{1,240}$/u;
 const InputSchema = z.strictObject({ words: z.string().regex(TRAVEL_WORDS) });
@@ -300,8 +308,10 @@ export async function travel(
   if (got.ok && got.value === null) return "REFEREE_PENDING";
   const answer = got.ok ? KnownPlaceAnswerSchema.safeParse(got.value!.answer).data : undefined;
   if (!got.ok || !answer) {
-    // an answer this service cannot accept is withdrawn, so that the bound host can give one again
-    await withdrawAnswer(exchange, taskId, got.ok ? "not of the shape asked" : got.error.message);
+    // a refused answer is withdrawn so it can be given again; an unreadable exchange is left as it is, or one passing fault would
+    // have the same words judged a second time
+    if (got.ok || REFUSED_ANSWER.includes(got.error.code))
+      await withdrawAnswer(exchange, taskId, got.ok ? "not of the shape asked" : got.error.message);
     return "REFEREE_UNAVAILABLE";
   }
 

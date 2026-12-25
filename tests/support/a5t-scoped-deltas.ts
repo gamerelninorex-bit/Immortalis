@@ -6,7 +6,7 @@ import { FORCE_2C_CATALOGUE } from "./force-2c-scoped-deltas.ts";
  */
 export const A5T_BASE = "dac0606055652bd5352224f5225fccac8719bf7e";
 export const A5T_PREVIOUS_CATALOGUE = FORCE_2C_CATALOGUE;
-export const A5T_CATALOGUE = "d8fb946f30c3f3dff5babdeaa2001dc44409bfce52f4b148447dd2930a5f793b";
+export const A5T_CATALOGUE = "6c0620e31c2b1cfbcc343e3299546df20f1932768bae84610c0aaaa1fd033cbb";
 export const A5T_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${A5T_CATALOGUE}.json`;
 export const A5T_DOCUMENT_PATHS: readonly string[] = ["docs/chat-adapter.md"];
 export const A5T_CHANGED_PRODUCTION_PATHS: readonly string[] = [
