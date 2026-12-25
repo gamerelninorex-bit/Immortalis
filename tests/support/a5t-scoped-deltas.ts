@@ -87,11 +87,13 @@ export const A5T_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-a1-scope.test.ts",
   "tests/conformance/t-act2-a3-a2-scope.test.ts",
   "tests/conformance/t-act2-r1-scope.test.ts",
+  "tests/integration/p1-setup-chain.test.ts",
   "tests/integration/p5-s0-inert-possession.test.ts",
   "tests/integration/p5-s1-inert-release.test.ts",
   "tests/integration/p5-s2-inert-occupancy.test.ts",
   "tests/support/act-1a1-predecessor.ts",
   "tests/support/force-2c-scoped-deltas.ts",
+  "tests/support/p1-scoped-deltas.ts",
   "tests/support/present-day-identities.ts",
 ];
 export const A5T_NEW_TEST_PATHS: readonly string[] = [
