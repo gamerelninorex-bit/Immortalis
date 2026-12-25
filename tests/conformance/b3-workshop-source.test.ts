@@ -36,6 +36,7 @@ import {
   B3_E_HEAD_COMMIT,
 } from "../support/if6b-scoped-delta.ts";
 import { tempDir } from "../support/tmp.ts";
+import { A5T_DOCUMENT_PATHS } from "../support/a5t-scoped-deltas.ts";
 
 const baseCatalogue = "7707ff8ec86a9564dae2b026e730386f26fadfd4011c2934d0cc19dd5a6f09ed";
 type KindEntry = { readonly id: string; readonly value_schema_fp: string };
@@ -180,6 +181,8 @@ describe("B3 catalogue and historical source custody", () => {
           ...ACT_1A1_SOURCE_PATHS,
           // T-ACT2-A1-R's exact paths (tests/support/t-act2-a1-scoped-deltas.ts), policed live against its base by t-act2-a1-scope.test.ts
           ...T_ACT2_A1_SOURCE_PATHS,
+          // A5-T's one document (tests/support/a5t-scoped-deltas.ts); its source paths arrive through ACT_1A1_SOURCE_PATHS
+          ...A5T_DOCUMENT_PATHS,
         ]),
       ].sort(),
     );

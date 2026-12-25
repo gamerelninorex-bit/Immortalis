@@ -5,6 +5,8 @@ import { OFFICE_1_CATALOGUE } from "./office-1-scoped-deltas.ts";
  * on (OFFICE-1's merge, PR #244). tests/conformance/force-2c-scope.test.ts holds the live tree to them. It adds no kind and no source file.
  */
 export const FORCE_2C_BASE = "53871a0cda2bcf0ac6c134f49a9fb842b40d45ad";
+/** FORCE-2c's merge into `main` (PR #246). Its guard compares these two commits: a later slice edits the live tree. */
+export const FORCE_2C_MERGE = "dac0606055652bd5352224f5225fccac8719bf7e";
 /** Appended last to the checkpoint-cache identity only; written out here, never read back from production. */
 export const FORCE_2C_CHECKPOINT_SEGMENT = "+FORCE-2C-DETACHMENT-CAPTIVES-V1";
 export const FORCE_2C_PREVIOUS_CATALOGUE = OFFICE_1_CATALOGUE;

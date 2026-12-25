@@ -131,6 +131,12 @@ export type CommandStatus =
   | typeof COLLECTION_OUTCOME_UNKNOWN
   | "TIME_ESTABLISHED"
   | "SETTING_DECLARED"
+  | "TRAVEL_REFUSED"
+  | "TRAVEL_ALREADY_SET_OFF"
+  | "TRAVEL_GATHERING_OPEN"
+  | "TRAVEL_TIME_UNFINISHED"
+  | "REFEREE_PENDING"
+  | "REFEREE_UNAVAILABLE"
   | "DECLINED"
   | "UNAVAILABLE"
   | "INVALID_INPUT"
@@ -174,6 +180,13 @@ const MESSAGES: Record<CommandStatus, string> = {
     "the campaign's starting chronology is established once; this is its origin only, not the passing of any time, an arrival or anything perceived",
   SETTING_DECLARED:
     "the closed setting is declared by its author; the owners derived its coverage. It is not a player choice, a grant of any right beyond its stated grounds, or the passing of any time",
+  TRAVEL_REFUSED: "the character does not set off",
+  TRAVEL_ALREADY_SET_OFF: "the character has already set off",
+  TRAVEL_GATHERING_OPEN: "a gathering is open; it must be finished or ceased first",
+  TRAVEL_TIME_UNFINISHED: "an earlier passage of time must be finished first",
+  REFEREE_PENDING:
+    "the Game Master has not answered yet; nothing was changed, and the same words find the same question",
+  REFEREE_UNAVAILABLE: "the Game Master question is unavailable; nothing was changed",
   DECLINED: "not confirmed; nothing was changed",
   UNAVAILABLE: "no such action is available",
   INVALID_INPUT: "the input is not a valid choice",
@@ -195,6 +208,13 @@ export const OPERATOR_PUBLICATION_BASIS = "local-operator-confirmed-choice";
 export const OPERATOR_PUBLICATION_SECRECY = "local-operator-session";
 
 import type { OrdinaryAction } from "./ordinary-action.ts";
+import {
+  clockHoldsRemainder,
+  journeyStands,
+  presentTravel,
+  travel,
+  type TravelExchange,
+} from "./known-place-travel.ts";
 
 export interface CommandContext {
   /** Trusted adapter capability for this one ordinary request; never CLI/model input. */
@@ -208,6 +228,8 @@ export interface CommandContext {
   /** Trusted live finish hook. Reconciliation never calls it. */
   readonly nativeCollectionFinished?: (finish: NativeCollectionFinish) => void;
   readonly development?: AdjudicatedDevelopment;
+  /** A5-T: where the travel question is asked and its private note kept. Absent: no travel request can be made. */
+  readonly travelExchange?: TravelExchange;
   readonly session: LocalOperatorSession;
   readonly terminal: OperatorTerminal;
   /** the source of newly minted, immutable intent identities (default: random UUIDs) */
@@ -258,7 +280,27 @@ function guard(ctx: CommandContext): CommandResult | undefined {
 function unreconciledPcTarget(ctx: CommandContext): CommandResult | undefined {
   return ctx.session.ledger.pcTargetChoices().some((c) => c.status === "CONFIRMED")
     ? result("RECONCILIATION_REQUIRED")
+    : unreconciledTravel(ctx);
+}
+
+/** A travel request that is retained but not yet settled holds the PC too. */
+function unreconciledTravel(ctx: CommandContext): CommandResult | undefined {
+  return ctx.session.ledger.travel()?.status === "CONFIRMED"
+    ? result("RECONCILIATION_REQUIRED")
     : undefined;
+}
+
+/** One request to set off to the character's known place (A5-T). The words are intent only. */
+export async function goToKnownPlace(ctx: CommandContext, input: unknown): Promise<CommandResult> {
+  return (
+    guard(ctx) ??
+    result(
+      await travel(ctx, input, {
+        basis: OPERATOR_PUBLICATION_BASIS,
+        secrecy: OPERATOR_PUBLICATION_SECRECY,
+      }),
+    )
+  );
 }
 
 // -- relocation ----------------------------------------------------------------------------------------------------------------
@@ -355,6 +397,14 @@ export async function relocate(ctx: CommandContext, input: unknown): Promise<Com
   const campaign = session.campaign;
   const pcId = activePc(campaign);
   if (!pcId) return result("UNAVAILABLE");
+  if (session.ledger.travel()) return result("UNAVAILABLE");
+  // A5-T: nobody sets off while the engine's clock holds a remainder; a retained choice with no commit is dropped, or it would hold
+  // the clock stuck. A journey already committed can still be finished.
+  if (clockHoldsRemainder(campaign)) {
+    const held = session.ledger.relocation();
+    if (!held) return result("UNAVAILABLE");
+    if (relocationFootprint(campaign, held) === "NONE") return abandonRelocation(ctx, held);
+  }
   const { destination, delivery_at } = parsed.data;
   const choice: PcMovementCommitInput = {
     pc_id: pcId,
@@ -442,6 +492,16 @@ export async function relocate(ctx: CommandContext, input: unknown): Promise<Com
   return presentRelocation(ctx, kept.value as RelocationIntent);
 }
 
+/** A retained relocation that committed nothing is forgotten; nothing is written to the journal. */
+async function abandonRelocation(
+  ctx: CommandContext,
+  intent: RelocationIntent,
+): Promise<CommandResult> {
+  const forgotten = await ctx.session.ledger.discard(intent.intent_id);
+  if (!forgotten.ok) ctx.session.markAmbiguous();
+  return result("UNAVAILABLE");
+}
+
 async function reconcileRelocation(
   ctx: CommandContext,
   intent: RelocationIntent,
@@ -450,6 +510,8 @@ async function reconcileRelocation(
   if (footprint === "DIFFERS") return result("CHANGED_CHOICE");
   // a retained status of COMMITTED is believed only while canon holds the journey
   if (intent.status === "COMMITTED" && footprint === "NONE") return result("STALE_INTENT");
+  if (footprint === "NONE" && clockHoldsRemainder(ctx.session.campaign))
+    return abandonRelocation(ctx, intent);
   return presentRelocation(ctx, intent);
 }
 
@@ -533,6 +595,11 @@ export async function advance(ctx: CommandContext): Promise<CommandResult> {
     if (relocation.pc_id !== pcId) return result("STALE_INTENT");
     if (relocation.status === "CONFIRMED") return result("RECONCILIATION_REQUIRED");
     if (relocationFootprint(campaign, relocation) === "NONE") return result("STALE_INTENT");
+  }
+  const travelled = session.ledger.travel();
+  if (travelled) {
+    if (travelled.pc_id !== pcId) return result("STALE_INTENT");
+    if (!journeyStands(campaign, travelled)) return result("STALE_INTENT");
   }
   if (session.ledger.advances().some((a) => a.status === "CONFIRMED"))
     return result("RECONCILIATION_REQUIRED");
@@ -1815,9 +1882,11 @@ export async function reconcile(ctx: CommandContext): Promise<readonly CommandRe
         break;
       }
       outcome =
-        intent.kind === "RELOCATION"
-          ? await reconcileRelocation(ctx, intent)
-          : await presentAdvance(ctx, intent);
+        intent.kind === "TRAVEL"
+          ? result(await presentTravel(ctx, intent))
+          : intent.kind === "RELOCATION"
+            ? await reconcileRelocation(ctx, intent)
+            : await presentAdvance(ctx, intent);
     }
     results.push(outcome);
     // T-ACT2-R1: a choice proven closed locally (its bare opening committed no effect and can never be finished, and the retained choice
@@ -1849,6 +1918,8 @@ export interface StatusReport {
   readonly campaign_id: string;
   readonly operator: string;
   readonly relocation: "NONE" | "CONFIRMED" | "COMMITTED";
+  /** the retained travel request (A5-T): status only, never its place */
+  readonly travel: "NONE" | "CONFIRMED" | "COMMITTED";
   readonly advances: readonly ("CONFIRMED" | "COMMITTED")[];
   /** the NULL-PC OOC choices, in the order confirmed (retained status only; never a world report) */
   readonly ooc_choices: readonly {
@@ -1867,6 +1938,7 @@ export function status(session: LocalOperatorSession): StatusReport {
     campaign_id: session.campaignId,
     operator: `${session.operator.username} (uid ${session.operator.uid})`,
     relocation: session.ledger.relocation()?.status ?? "NONE",
+    travel: session.ledger.travel()?.status ?? "NONE",
     advances: session.ledger.advances().map((a) => a.status),
     ooc_choices: session.ledger.nullPcChoices().map((c) => ({
       kind: c.kind === "NULL_ADVANCE" ? "ADVANCE" : "RESUME",

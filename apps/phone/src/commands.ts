@@ -9,7 +9,7 @@ import type { PhoneConfig } from "./config.ts";
  * permission, an identity of another lane, an "already confirmed" flag or any option that is not listed. There is no shell, no
  * free-text command and no file path from the phone: a pasted setting is written to a fresh owner-only file the server names.
  */
-type Kind = "id" | "int" | "unit" | "attention";
+type Kind = "id" | "int" | "unit" | "attention" | "words";
 interface Spec {
   /** option → kind of value */
   readonly options: Readonly<Record<string, Kind>>;
@@ -26,7 +26,14 @@ const UNIT = /^[A-Za-z0-9._ :-]{1,64}$/;
  * hyphen (it travels as one argv element and must never read as an option), no surrounding whitespace (the context builder requires it).
  */
 const ATTENTION = /^[^\p{Cc}\s-](?:[^\p{Cc}]{0,238}[^\p{Cc}\s])?$/u;
-const VALUE: Record<Kind, RegExp> = { id: ID, int: INT, unit: UNIT, attention: ATTENTION };
+const VALUE: Record<Kind, RegExp> = {
+  id: ID,
+  int: INT,
+  unit: UNIT,
+  attention: ATTENTION,
+  // the player's words for where to go: the same bounded plain text as attention
+  words: ATTENTION,
+};
 
 export const PLAYER_COMMANDS: Readonly<Record<string, Spec>> = {
   status: { options: {} },
@@ -76,6 +83,10 @@ export const PLAYER_COMMANDS: Readonly<Record<string, Spec>> = {
   "observe-surroundings": {
     options: { "player-character": "id", "referee-wait": "int", attention: "attention" },
     optional: ["referee-wait", "attention"],
+  },
+  "go-to-known-place": {
+    options: { words: "words", "referee-wait": "int" },
+    optional: ["referee-wait"],
   },
   reconcile: { options: {} },
 };

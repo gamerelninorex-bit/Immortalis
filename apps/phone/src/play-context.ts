@@ -11,6 +11,7 @@ import {
 } from "../../../packages/operator/src/player-view-exchange.ts";
 import { playerViewRequestOf } from "../../../packages/operator/src/player-view-mcp.ts";
 import { readPlayerViewGlanceOnOpen } from "../../../packages/operator/src/player-view.ts";
+import { journeyPosition } from "../../../packages/operator/src/known-place-travel.ts";
 import { characterStateOf, openCharacterCampaign, readbackOf } from "./character-evidence.ts";
 import type { CharacterReadback } from "./character-evidence.ts";
 import type { PhoneConfig } from "./config.ts";
@@ -74,6 +75,8 @@ export interface PlayContextRead {
   readonly status: ContextStatus;
   readonly setting: SettingPart;
   readonly character: CharacterPart;
+  /** where the placed character is, out of character; absent when no character is placed */
+  readonly position?: string;
   readonly play: PlayRead;
   /** the unchanged Glance gateway result, or its unchanged refusal */
   readonly observation: ReadCurrentObservationGlanceResult;
@@ -213,7 +216,9 @@ export async function readPlayContext(
         status === "QUALIFIED"
           ? await observationOf(config, { campaign, keep, verify }, stateDir, o.note)
           : refusal();
-      return { status, setting, character, play, observation };
+      const position =
+        state.kind === "BOUND" ? { position: journeyPosition(campaign, state.pc_id).line } : {};
+      return { status, setting, character, play, observation, ...position };
     });
   } catch {
     return unavailableContext();
@@ -239,7 +244,11 @@ export function assembleBriefing(read: PlayContextRead, account: PlayAccount) {
       setting: read.setting,
       character: read.character,
     },
-    out_of_character: { play: account.play, next: account.next },
+    out_of_character: {
+      play: account.play,
+      next: account.next,
+      ...(read.position === undefined ? {} : { position: read.position }),
+    },
     character_awareness: { current_observation: read.observation },
     scope_notice: SCOPE_NOTICE,
   };

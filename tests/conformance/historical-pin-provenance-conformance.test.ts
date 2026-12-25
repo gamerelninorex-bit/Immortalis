@@ -213,6 +213,11 @@ import {
   OFFICE_1_DOCUMENT_PATHS,
   OFFICE_1_SOURCE_PATHS,
 } from "../support/office-1-scoped-deltas.ts";
+import {
+  A5T_CATALOGUE,
+  A5T_DOCUMENT_PATHS,
+  A5T_SOURCE_PATHS,
+} from "../support/a5t-scoped-deltas.ts";
 
 /** A path-to-hash pin, in either shape the older suites use: `"path": "hash"` or `"path": { base: "hash", head: "hash" }`. */
 const PIN =
@@ -311,7 +316,7 @@ describe("census of the examined suites as they stand: changed paths hold only h
     pinsIn(readFileSync(suite, "utf8")).map((pin) => ({ suite, ...pin })),
   );
 
-  it("scans every pin of every examined suite: 503 pins, 40 on changed paths (history kept), 463 on unchanged paths (exempted, still true)", () => {
+  it("scans every pin of every examined suite: 495 pins, 40 on changed paths (history kept), 455 on unchanged paths (exempted, still true)", () => {
     const onChanged = rows.filter((r) => isChanged(r.path));
     const exempt = rows.filter((r) => !isChanged(r.path));
     // 578 = 581 less the three byte-identity pins of packages/operator/src/player-view.ts that the observe-request, advance-request and
@@ -350,9 +355,12 @@ describe("census of the examined suites as they stand: changed paths hold only h
       ).toHaveLength(count);
     // RP-1 Stage 2 retains the two former live Observe Exchange pins in the Stage 2 baseline.
     // RP-2 retains the former live Population derivation pin at the initial Population suite's base below.
-    expect(rows).toHaveLength(503);
+    // 495 = 503 less the eight suites' one pin of packages/operator/src/ledger.ts, which A5-T changed (the travel intent): each replaced that
+    // pin with a comment, and the file is pinned at its exact predecessor and successor in tests/support/a5t-scoped-deltas.ts, checked by
+    // tests/conformance/a5t-scope.test.ts. All eight were on unchanged-since-main paths, so the 40 history pins are untouched.
+    expect(rows).toHaveLength(495);
     expect(onChanged).toHaveLength(40);
-    expect(exempt).toHaveLength(463);
+    expect(exempt).toHaveLength(455);
     // the exempted unchanged paths are exactly that: not touched by PR #94, and the pin is still what the working tree holds
     for (const r of exempt) {
       expect(existsSync(r.path), `${r.suite} ${r.path}`).toBe(true);
@@ -743,6 +751,7 @@ describe("ACT-1A.1 source custody", () => {
           ...WAIT_4B2A_PACKAGE_PATHS,
           ...WAIT_4B2B_PACKAGE_PATHS,
           ...WAIT_4B2D_PACKAGE_PATHS,
+          ...A5T_DOCUMENT_PATHS,
         ]),
       ].sort(),
     );
@@ -793,10 +802,12 @@ describe("ACT-1A.1 source custody", () => {
         FORCE_2B_SOURCE_PATHS,
         OFFICE_1_SOURCE_PATHS,
         FORCE_2C_SOURCE_PATHS,
+        A5T_SOURCE_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
         FORCE_2A_DOCUMENT_PATHS,
         FORCE_2B_DOCUMENT_PATHS,
         OFFICE_1_DOCUMENT_PATHS,
+        A5T_DOCUMENT_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -842,10 +853,12 @@ describe("ACT-1A.1 source custody", () => {
         FORCE_2B_SOURCE_PATHS,
         OFFICE_1_SOURCE_PATHS,
         FORCE_2C_SOURCE_PATHS,
+        A5T_SOURCE_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
         FORCE_2A_DOCUMENT_PATHS,
         FORCE_2B_DOCUMENT_PATHS,
         OFFICE_1_DOCUMENT_PATHS,
+        A5T_DOCUMENT_PATHS,
       ),
     );
   });
@@ -1008,6 +1021,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       FORCE_2B_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       OFFICE_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_2C_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      A5T_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1091,6 +1105,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       FORCE_2B_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       OFFICE_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_2C_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      A5T_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1169,6 +1184,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       FORCE_2B_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       OFFICE_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       FORCE_2C_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      A5T_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1217,6 +1233,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       FORCE_2B_CATALOGUE,
       OFFICE_1_CATALOGUE,
       FORCE_2C_CATALOGUE,
+      A5T_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

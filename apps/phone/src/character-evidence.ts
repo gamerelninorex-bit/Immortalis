@@ -22,6 +22,7 @@ import { bindingProblems } from "../../../packages/operator/src/original-pc.ts";
 import { readKeep, type KeepRecord } from "../../../packages/operator/src/original-pc-keep.ts";
 import { readPin } from "../../../packages/operator/src/locality-pin.ts";
 import { readLocality, type LocalityCampaignRead, type SharedRead } from "./locality-evidence.ts";
+import { journeyPosition } from "../../../packages/operator/src/known-place-travel.ts";
 import type { PhoneConfig } from "./config.ts";
 
 /**
@@ -56,6 +57,12 @@ export interface CharacterReadback {
   readonly presence?: string;
 }
 
+/** The bound character's "has set off" flag, which its status report carries too: the starting place stays where the story began. */
+export type LeftStartingPlace = Pick<
+  Extract<CharacterState, { kind: "BOUND" }>,
+  "left_starting_place"
+>;
+
 /** What the campaign holds of the character, independent of any run. */
 export type CharacterState =
   | { readonly kind: "NO_SETTING"; readonly detail: string }
@@ -86,6 +93,8 @@ export type CharacterState =
       readonly locus_id: string;
       readonly contract: ExistenceContract;
       readonly statement: string;
+      /** set once the engine has the character away from the starting place; that place stays where the story began */
+      readonly left_starting_place?: true;
     }
   | { readonly kind: "BLOCKED"; readonly code: string; readonly detail: string }
   | { readonly kind: "UNAVAILABLE"; readonly code: string; readonly detail: string };
@@ -199,6 +208,7 @@ export function characterStateOf(
     locus_id: locusId,
     contract: pc.value,
     statement: t.basis.statement,
+    ...(journeyPosition(campaign, pcId).left ? { left_starting_place: true as const } : {}),
   };
 }
 

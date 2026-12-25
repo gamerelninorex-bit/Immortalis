@@ -55,6 +55,8 @@ export type PlayRead =
       readonly time: CanonicalTime | null;
       readonly attempts: number;
       readonly latest: PlayPhase;
+      /** set once the character has left the starting place; no destination, travel time or arrival is ever stated here */
+      readonly left_starting_place?: true;
     }
   | { readonly kind: "UNAVAILABLE"; readonly detail: string };
 
@@ -79,6 +81,10 @@ export function playOf(
   const state = clock ? TemporalStateSchema.safeParse(clock.value) : undefined;
   const time = state?.success ? state.data.canonical_time : null;
   if (pc === null) return { kind: "OPEN", time, attempts: 0, latest: { phase: "NO_ATTEMPT" } };
+  const left =
+    character.kind === "BOUND" && character.left_starting_place
+      ? { left_starting_place: true as const }
+      : {};
   const adapter = new PcCollectionAdapter(campaign.store);
   const commitments = facts
     .filter((f) => {
@@ -88,7 +94,7 @@ export function playOf(
     .map((f) => ({ fact: f, parsed: PcCollectionCommitmentSchema.safeParse(f.value) }))
     .filter((c) => c.parsed.success);
   if (commitments.length === 0)
-    return { kind: "OPEN", time, attempts: 0, latest: { phase: "NO_ATTEMPT" } };
+    return { kind: "OPEN", time, attempts: 0, latest: { phase: "NO_ATTEMPT" }, ...left };
   // the latest attempt is the one with the highest commit revision (a real order); never an identifier's spelling
   const byRevision = commitments
     .map((c) => ({
@@ -123,7 +129,7 @@ export function playOf(
   else if (reach !== undefined && reach.value.verdict === "NOT_REACHABLE" && !extraction)
     latest = { phase: "NOT_ADMITTED", act_id: act, quantity };
   else latest = { phase: "COMMITTED", act_id: act, quantity };
-  return { kind: "OPEN", time, attempts, latest };
+  return { kind: "OPEN", time, attempts, latest, ...left };
 }
 
 /** What a play read says when the campaign could not be opened: the same two accounts whoever asked (a setting is absent, or the package is not readable now). */

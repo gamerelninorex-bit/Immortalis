@@ -57,7 +57,8 @@ import { TERMINAL_MAX_LINE, TERMINAL_MAX_LINES } from "./web-terminal.ts";
  *
  *   player scope   read_current_observation_glance   the engine's earned, current awareness read (the player-view transport, unchanged)
  *                  observe_surroundings, collect, continue_collection, finish_collection, cease_collection, settle_collection_lapse,
- *                  reconcile_last_action              the SHIPPED operator commands, run exactly as the phone page runs them
+ *                  go_to_known_place (only with the gm-travel host), reconcile_last_action
+ *                                                     the SHIPPED operator commands, run exactly as the phone page runs them
  *                  propose_original_setting, original_setting_status, resume_original_setting
  *                                                     the player's OWN authored ORIGINAL setting (one world, one locality, one finite source),
  *                                                     offered to the shipped `establish-locality`; status and same-setup resumption
@@ -1638,6 +1639,43 @@ export function buildChatTools(d: ChatToolDeps): McpTool[] {
         return start("observe-surroundings", attention === undefined ? {} : { attention }, ctx);
       },
     },
+    // A5-T: offered only when the deployment lists the separate travel host; without it the tool does not exist
+    ...(config.refereeHostIds.includes("gm-travel")
+      ? [
+          {
+            name: "go_to_known_place",
+            title: "Set off to a known place",
+            description: `Propose that the character sets off to a place they know, as ONE request. Pass the player's own words for where they want to go as \`words\`, exactly as said and at most 240 characters; add no place name, route or time of your own. The request itself is the player's choice to go; nothing further is asked. The Game Master judges only whether those words mean the one place the character's own memory speaks of, and the engine decides whether the character can set off. Setting off advances no time and is not an arrival. If the journey is refused, say plainly that the character does not set off and narrate it naturally. Do not give away a hidden reason you know, and do not state an invented one as fact. An immediate refusal without a plain reason means either that the character gave no such memory, or that these words were already judged. In the second case, read that question again for the reason. ${PLAYER_RULES}`,
+            inputSchema: {
+              type: "object" as const,
+              properties: {
+                words: {
+                  type: "string",
+                  minLength: 1,
+                  maxLength: 240,
+                  description: "where the player says they want to go, in their own words",
+                },
+              },
+              required: ["words"],
+              additionalProperties: false,
+            },
+            annotations: {
+              readOnlyHint: false,
+              destructiveHint: false,
+              idempotentHint: false,
+              openWorldHint: false,
+            },
+            scope: "player" as const,
+            ordinaryAction: true,
+            handler: async (args: Record<string, unknown>, ctx: ToolContext) => {
+              const words = args["words"];
+              if (!onlyKeys(args, ["words"]) || typeof words !== "string")
+                return text("only the player's own words are accepted", true);
+              return start("go-to-known-place", { words }, ctx);
+            },
+          },
+        ]
+      : []),
     {
       name: "collect",
       title: "Collect material",

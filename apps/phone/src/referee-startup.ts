@@ -24,6 +24,7 @@ import {
   COLLECTION_REFEREE_OPERATIONS,
   DELEGATION_REFEREE_OPERATIONS,
   readConfig,
+  REFEREE_OP_KNOWN_PLACE,
   refereeDir,
   secretPath,
   type ExchangeOperation,
@@ -46,6 +47,9 @@ const DEFAULT_BINDINGS: Readonly<Record<string, readonly ExchangeOperation[]>> =
   "gm-delegate": DELEGATION_REFEREE_OPERATIONS,
   // E-O2: the game master's one setup place recognition. SEPARATE and opt-in: a deployment that does not list it starts unchanged.
   "gm-setup-place": [REFEREE_OP_SETUP_RECOGNITION],
+  // A5-T: whether the player's words mean the character's known place. Listing it opts a deployment in to travel; without it the tool
+  // does not exist.
+  "gm-travel": [REFEREE_OP_KNOWN_PLACE],
 };
 const OPERATIONS = [
   ...Object.values(DEFAULT_BINDINGS).flat(),

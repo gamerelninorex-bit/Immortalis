@@ -240,9 +240,12 @@ describe("the mechanism cannot reach authority it was not given", () => {
       );
   });
 
-  it("uses exactly the five existing host operations (two stop-at-delivery, two NULL-PC, one active-PC target) and the five PROVISIONAL CPAA-C1 collection operations (commit, reach task, reach reading, start, and the unadopted D-1 cessation), each once, and no other protocol entry", () => {
+  it("uses exactly the five existing host operations (two stop-at-delivery, two NULL-PC, one active-PC target) and the five PROVISIONAL CPAA-C1 collection operations (commit, reach task, reach reading, start, and the unadopted D-1 cessation), and A5-T's one corridor journey, each once, and no other protocol entry", () => {
     const all = files.map((f) => identifiers(f)).join("\n");
     expect(all.match(/commitConfirmedPcRelocation\(/g)).toHaveLength(1);
+    // A5-T: the shipped corridor gateway, presented from one place, for the one journey to a known place
+    expect(all.match(/commitConfirmedPcCorridorRelocation\(/g)).toHaveLength(1);
+    expect(all.match(/bindTrustedConfirmedPcCorridorRelocationContext\(/g)).toHaveLength(1);
     expect(all.match(/advanceConfirmedPcTransferToDelivery\(/g)).toHaveLength(1);
     expect(all.match(/advanceNullPcOocToTarget\(/g)).toHaveLength(1);
     expect(all.match(/resumeNullPcOocHeldAdvance\(/g)).toHaveLength(1);
@@ -291,6 +294,8 @@ describe("the mechanism cannot reach authority it was not given", () => {
       "PROTOCOL_OP_CEASE_CONFIRMED_PC_COLLECTION",
       "PROTOCOL_OP_COMMIT_CONFIRMED_PC_COLLECTION",
       "PROTOCOL_OP_COMMIT_CONFIRMED_PC_COLLECTION",
+      "PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION",
+      "PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION",
       "PROTOCOL_OP_COMMIT_CONFIRMED_PC_RELOCATION",
       "PROTOCOL_OP_COMMIT_CONFIRMED_PC_RELOCATION",
       "PROTOCOL_OP_GET_PC_COLLECTION_REACH_TASK",
