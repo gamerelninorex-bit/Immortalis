@@ -73,6 +73,7 @@ import { E_O1B_SOURCE_PATHS, beforeEO1bOver } from "./e-o1b-scoped-deltas.ts";
 import { E_O2_SOURCE_PATHS, beforeEO2Over } from "./e-o2-scoped-deltas.ts";
 import { V2_LANDING_SOURCE_PATHS } from "./v2-landing-scoped-deltas.ts";
 import { P1_SOURCE_PATHS, beforeP1Over } from "./p1-scoped-deltas.ts";
+import { FORCE_2C_SOURCE_PATHS } from "./force-2c-scoped-deltas.ts";
 import {
   OFFICE_1_DOCUMENT_PATHS,
   OFFICE_1_SOURCE_PATHS,
@@ -200,6 +201,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...P1_SOURCE_PATHS,
     ...FORCE_2B_SOURCE_PATHS,
     ...OFFICE_1_SOURCE_PATHS,
+    ...FORCE_2C_SOURCE_PATHS,
     ...FORCE_1A_DOCUMENT_PATHS,
     ...V2_LANDING_SOURCE_PATHS,
     ...FORCE_2A_DOCUMENT_PATHS,

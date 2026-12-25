@@ -945,8 +945,8 @@ describe("case 4, C6 and D9: death while held", () => {
       true,
       false,
     ]);
-    // the capture is listed under the detachment it was ruled in
-    expect(captivesOf(store)).toEqual([]);
+    // the capture is listed under the detachment it was ruled in and, since FORCE-2c, under the parent it returned to
+    expect(captivesOf(store)).toEqual([[[C, "HELD"]]]);
     expect(captivesOf(store, "picket")).toEqual([[[C, "HELD"]]]);
     // the parent stands, holds them on its roll, and loses them like any member
     await must(lose(store, "fever", "company", [C]));

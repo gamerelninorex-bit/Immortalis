@@ -533,6 +533,9 @@ function report(store: Store, formationId: string): string[] {
   const r = readFormation(store, formationId);
   if (!r) return [`formation ${quoted(formationId)}: none recorded`];
   const f = r.formation;
+  const orRejoined = r.captures.some((c) => c.detachment !== undefined)
+    ? " or in a detachment that has rejoined it"
+    : "";
   return [
     `formation ${quoted(f.formation_id)}: ${f.status}, record version ${r.version}`,
     `command mechanism: ${quoted(f.command_mechanism)}`,
@@ -549,9 +552,11 @@ function report(store: Store, formationId: string): string[] {
       (d) =>
         `  - ${quoted(d.unit_id)}: at canonical time ${timeOf(d.at)}, ${d.counted ? "counted" : "not yet counted"}: ${quoted(d.statement)}`,
     ),
-    ...(r.captures.length > 0 ? [`captures ruled in this formation: ${r.captures.length}`] : []),
+    ...(r.captures.length > 0
+      ? [`captures ruled in this formation${orRejoined}: ${r.captures.length}`]
+      : []),
     ...r.captures.flatMap((c) => [
-      `  - at canonical time ${timeOf(c.at)}: ${quoted(c.statement)}; how they were held: ${quoted(c.restraint)}`,
+      `  - ${c.detachment === undefined ? "" : `in the detachment ${quoted(c.detachment)}, `}at canonical time ${timeOf(c.at)}: ${quoted(c.statement)}; how they were held: ${quoted(c.restraint)}`,
       ...c.people.map((p) => `      ${quoted(p.unit_id)}: ${captiveIn(p)}`),
     ]),
     `not modelled, so not reported: ${r.not_modelled.join(", ")}`,
@@ -568,10 +573,14 @@ function limitsOf(store: Store, act: FormationAct): readonly string[] {
     case "LOSSES": {
       const dead = `This records that these people are dead. From now on nobody can claim them, take them into a new unit, play them, occupy them or give`;
       const still = `It moves no time, counts nobody, and says nothing about anyone else.`;
-      return readFormation(store, act.formation_id)?.formation.status === "RETIRED"
+      const r = readFormation(store, act.formation_id);
+      const whom = r?.captures.some((c) => c.detachment !== undefined)
+        ? `people taken from it, or from a detachment that has rejoined it,`
+        : `people taken from it`;
+      return r?.formation.status === "RETIRED"
         ? [
             dead,
-            `them a new demand to carry. This formation has stood down and has no roll: only people taken from it who are still held can be named, and`,
+            `them a new demand to carry. This formation has stood down and has no roll: only ${whom} who are still held can be named, and`,
             `their captivity ends with their death. ${still}`,
           ]
         : [dead, `them a new demand to carry; they stay on this formation's roll. ${still}`];

@@ -32,6 +32,7 @@ import {
   FORCE_2B_CHECKPOINT_SEGMENT,
   withoutForce2bKinds,
 } from "../support/force-2b-scoped-deltas.ts";
+import { FORCE_2C_CHECKPOINT_SEGMENT } from "../support/force-2c-scoped-deltas.ts";
 import {
   OFFICE_1_CHECKPOINT_SEGMENT,
   withoutOffice1Kinds,
@@ -118,8 +119,8 @@ it("case 2: FORCE-1a's segment comes first, then the owner history's final label
   const [identity, rest] = canonicalAdmission.checkpointVerifierId!.split(
     FORCE_2A_CHECKPOINT_SEGMENT + FORCE_2B_CHECKPOINT_SEGMENT,
   ) as [string, string];
-  // and OFFICE-1 its own after FORCE-2a's, last
-  expect(rest).toBe(OFFICE_1_CHECKPOINT_SEGMENT);
+  // and OFFICE-1 its own after FORCE-2a's, and then FORCE-2c its own, last
+  expect(rest).toBe(OFFICE_1_CHECKPOINT_SEGMENT + FORCE_2C_CHECKPOINT_SEGMENT);
   expect(
     identity.endsWith(
       "+ACT-1A.1-V1@2026-11-29T09:21:47.349Z+TIMBER-QUALIFICATION-V1+ACT-1A.1-CLOSED-LOCK-PAIR-V1" +

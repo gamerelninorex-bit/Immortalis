@@ -21,7 +21,7 @@ import {
   T_ACT2_A1_RETAINED_TEST_PATHS,
   T_ACT2_A1_TEST_PATHS,
 } from "../support/t-act2-a1-scoped-deltas.ts";
-import { OFFICE_1_CATALOGUE } from "../support/office-1-scoped-deltas.ts";
+import { FORCE_2C_CATALOGUE } from "../support/force-2c-scoped-deltas.ts";
 
 /**
  * T-ACT2-A1-R scope guard. The construction is bounded: one predicate in `liveSceneCoverage` (operative handover authority), the one
@@ -226,7 +226,7 @@ describe("T-ACT2-A1-R scope: the generated catalogue", () => {
   });
 
   it("points the current catalogue at the generated digest and retains the predecessor among the archived manifests", () => {
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2C_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_CATALOGUE);
   });

@@ -13,7 +13,7 @@ import {
 import type { CampaignStore } from "../persistence/store.ts";
 import { readPopulationCommitments } from "../population/commitment.ts";
 import { captureEvents, heldNow } from "./capture.ts";
-import { forceEvents } from "./loss.ts";
+import { forceEvents, rejoinedThrough } from "./loss.ts";
 
 /**
  * One recorded member as Population holds it now; `presence` is null when the ledger no longer holds the unit. `death` says whether the
@@ -40,9 +40,13 @@ export interface FormationDeath {
 export type CaptiveState =
   "HELD" | "RELEASED" | "ESCAPED" | "DIED_WHILE_HELD" | "CUSTODY_NOT_RECORDED";
 
-/** FORCE-2b: one capture ruled against this formation's own identifier, whatever has become of the formation or its people since. */
+/**
+ * FORCE-2b: one capture ruled against this formation's own identifier, whatever has become of the formation or its people since. FORCE-2c:
+ * or against a detachment that has since rejoined it, and then, and only then, `detachment` names the one it was ruled in.
+ */
 export interface FormationCapture {
   readonly event_id: string;
+  readonly detachment?: string;
   readonly statement: string;
   readonly restraint: string;
   readonly at: CanonicalTime;
@@ -66,7 +70,7 @@ export interface FormationReport {
   readonly members: readonly FormationMemberNow[];
   /** FORCE-2a: a death ruled in a detachment is listed under the detachment */
   readonly deaths: readonly FormationDeath[];
-  /** FORCE-2b: a capture ruled in a detachment is listed under the detachment */
+  /** FORCE-2b: a capture ruled in a detachment is listed under the detachment; FORCE-2c: and here too once that detachment has rejoined */
   readonly captures: readonly FormationCapture[];
   /** T7: what this report does not know. Nothing above is an estimate of any of it. */
   readonly not_modelled: readonly string[];
@@ -75,7 +79,8 @@ export interface FormationReport {
 /**
  * T7 — a GM-side read of one formation: what is recorded, and what Population's ledger says about those same people now. It writes
  * nothing, corrects nothing and scores nothing: a unit that has left the ledger is shown as missing, or as dead when the GM ruled it so,
- * and stays on the record. Point reads only, whatever else the campaign holds: five records, and the custody of each person it names.
+ * and stays on the record. Point reads only, whatever else the campaign holds: five records, the custody of each person it names and, since
+ * FORCE-2c, each other formation of this ledger that a capture was ruled in, with those it rejoined on the way here.
  */
 export function readFormation(
   store: Pick<CampaignStore, "getFact">,
@@ -135,6 +140,7 @@ export function readFormation(
       ending: ending ? { at: ending.at, statement: ending.statement } : null,
     };
   };
+  const through = rejoinedThrough(facts, formation.formation_id);
   const absent = members.filter((m) => m.presence === null);
   return {
     formation,
@@ -148,9 +154,10 @@ export function readFormation(
     members,
     deaths: ruled.filter((r) => r.formation_id === formation.formation_id).map((r) => r.death),
     captures: captureEvents(facts, ledger_id)
-      .filter((e) => e.formation_id === formation.formation_id)
-      .map(({ event_id, statement, restraint, at, unit_ids }) => ({
+      .filter((e) => through(e.formation_id) !== undefined)
+      .map(({ event_id, formation_id, statement, restraint, at, unit_ids }) => ({
         event_id,
+        ...(formation_id === formation.formation_id ? {} : { detachment: formation_id }),
         statement,
         restraint,
         at,

@@ -33,6 +33,7 @@ import {
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
+import { FORCE_2C_CHECKPOINT_SEGMENT } from "../support/force-2c-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
 import { LEDGER_ID, populationDoc, writePopulation } from "../support/initial-population.ts";
 import { scriptedTerminal } from "../support/operator.ts";
@@ -209,10 +210,13 @@ describe("case 3: a checkpoint earned before the switch", () => {
   it.each(earlier)("under %s: replays strictly once, then only the tail", async (_, identity) => {
     const twin = cloneSetup(setup);
     const current = twin.admission().checkpointVerifierId!;
-    // each earlier identity as it was: none of them carried FORCE-2a's, FORCE-2b's or OFFICE-1's segment, which this build appends
-    // after the landing's
+    // each earlier identity as it was: none of them carried FORCE-2a's, FORCE-2b's, OFFICE-1's or FORCE-2c's segment, which this build
+    // appends after the landing's
     const landing = current.replace(
-      FORCE_2A_CHECKPOINT_SEGMENT + FORCE_2B_CHECKPOINT_SEGMENT + OFFICE_1_CHECKPOINT_SEGMENT,
+      FORCE_2A_CHECKPOINT_SEGMENT +
+        FORCE_2B_CHECKPOINT_SEGMENT +
+        OFFICE_1_CHECKPOINT_SEGMENT +
+        FORCE_2C_CHECKPOINT_SEGMENT,
       "",
     );
     expect(landing).not.toBe(current);

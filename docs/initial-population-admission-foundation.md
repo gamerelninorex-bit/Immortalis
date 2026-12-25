@@ -92,6 +92,15 @@ Authority: the FORCE-2b build brief, revision 2 (pin `2026-12-25T05:09:06.415Z`)
 - **Gathering.** No capture, release or escape makes a closed setting out of date, stops a gathering or holds one back.
 - **Known limit: two records, one time.** Custody begins at the capture's own canonical time or not at all. A capture cut short between its two records is finished by the same file only while the campaign's time has not moved; afterwards it stands as an event that holds nobody, and the GM rules again with a new file.
 
+### Captives and detachments (FORCE-2c)
+
+Authority: the FORCE-2c build brief (pin `2026-12-25T09:06:58.358Z`), on base `53871a0cda2bcf0ac6c134f49a9fb842b40d45ad`.
+
+- **One rule.** A capture ruled in a detachment that has since rejoined also counts for the formation it returned to, and so on upward while each formation on the way has rejoined its parent. A detachment still out, a sibling and an unrelated formation do not count, and nothing counts downward.
+- **The report.** `formation-status` lists such a capture under the formation it returned to and says which detachment it was ruled in. The detachment keeps its own listing. A formation with no such capture reads as it did.
+- **The death.** After the formation has stood down, `LOSSES` under its name is accepted for a person held now by a capture it lists, and also reads each detachment that person came back through. `RELEASE` and `ESCAPE` name the person and not the formation, so they are as they were.
+- **Known limit.** A death stays listed under the formation it was recorded against. Recorded under the detachment's name, it shows in the company's report as "died while held" and not in its list of deaths.
+
 ## Identity, convergence and fail-closed
 
 The service authors only the technical publication identities and derives them from the exact authored content, never from a clock or a random value: `<id>` is a hash of the campaign identity, the ledger, the Cohort and, only when stated, the first close, giving for each stage `<name>` ∈ {`ledger`, `cohort`, and `first-close` when stated} group `operator-initial-population:<id>:<name>`, intent `operator-initial-population-intent:<id>:<name>` and cause `operator-initial-population-cause:<id>`.

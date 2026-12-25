@@ -4,6 +4,8 @@ import { FORCE_2B_CATALOGUE } from "./force-2b-scoped-deltas.ts";
 
 /** OFFICE-1 (issue #238): the exact paths this package owns, over the main it stands on (FORCE-2b's merge, PR #240). */
 export const OFFICE_1_BASE = "df724627824008adb7065b17f86ceb528e5ce235";
+/** OFFICE-1's merge into `main` (PR #244). Its guard compares these two commits: a later slice edits the live tree. */
+export const OFFICE_1_MERGE = "53871a0cda2bcf0ac6c134f49a9fb842b40d45ad";
 export const OFFICE_1_PREVIOUS_CATALOGUE = FORCE_2B_CATALOGUE;
 export const OFFICE_1_CATALOGUE =
   "9993418d535e0569c55e5aabba7fffd09a7eed5f7d11537a437e513beb1ff246";

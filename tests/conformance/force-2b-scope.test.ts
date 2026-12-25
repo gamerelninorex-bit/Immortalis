@@ -28,6 +28,7 @@ import {
   FORCE_2B_RETAINED_TEST_PATHS,
   withoutForce2bKinds,
 } from "../support/force-2b-scoped-deltas.ts";
+import { FORCE_2C_CHECKPOINT_SEGMENT } from "../support/force-2c-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
@@ -101,10 +102,13 @@ describe("FORCE-2b scope", () => {
 
   it("appends exactly one segment to the checkpoint identity, last, and moves no other part of it", () => {
     const id = canonicalAdmission.checkpointVerifierId!;
-    // only OFFICE-1, the later slice, appended a segment after this one
+    // only OFFICE-1 and then FORCE-2c, the later slices, appended a segment after this one
     expect(
       id.endsWith(
-        FORCE_2A_CHECKPOINT_SEGMENT + FORCE_2B_CHECKPOINT_SEGMENT + OFFICE_1_CHECKPOINT_SEGMENT,
+        FORCE_2A_CHECKPOINT_SEGMENT +
+          FORCE_2B_CHECKPOINT_SEGMENT +
+          OFFICE_1_CHECKPOINT_SEGMENT +
+          FORCE_2C_CHECKPOINT_SEGMENT,
       ),
     ).toBe(true);
     expect(id.split(FORCE_2B_CHECKPOINT_SEGMENT)).toHaveLength(2);
