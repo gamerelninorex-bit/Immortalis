@@ -234,6 +234,7 @@ describe("registry: every key space has exactly one owner/facet and there is no 
           "world_initial_setup",
           "world_locus",
           "world_opening_provenance",
+          "world_person_custody", // FORCE-2b: World-State's custody of a held person
           "world_profile",
           "world_scene_closure",
           "world_site_condition",
@@ -305,8 +306,8 @@ describe("registry: every key space has exactly one owner/facet and there is no 
       ["culture_adjudication_kernel", ["adjudication_provenance"]],
       // IM-12 (PR #61, B61-A3): the infrastructure-only host-driven AI referee provenance owner, one facet; it owns no world, PC or binding fact
       ["referee_adjudication_kernel", ["referee_provenance"]],
-      // IM-08 (FORCE-1a): the Military owner, one formation facet; it holds no person, count, strength or score. FORCE-2a: one more facet, for ruled deaths
-      ["military", ["military_formation", "military_loss"]],
+      // IM-08 (FORCE-1a): the Military owner, one formation facet; it holds no person, count, strength or score. FORCE-2a: one more facet, for ruled deaths. FORCE-2b: one more, for ruled captures
+      ["military", ["military_capture", "military_formation", "military_loss"]],
     ]);
   });
 });

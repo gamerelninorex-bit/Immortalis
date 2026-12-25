@@ -23,6 +23,7 @@ import {
 //   B0-72  every B0 test file labels every test title with one of the three permitted prefixes, carries its header comment, and uses none of the
 //          forbidden words in a title or in code.
 // Each scanner is first run on a specimen that it must flag and a specimen that it must not, so a scanner that matched nothing could not pass.
+import { FORCE_2B_NEW_SOURCE_PATHS } from "../support/force-2b-scoped-deltas.ts";
 import { P5_B1_NEW_SOURCE_PATHS } from "../support/p5-b1-scoped-deltas.ts";
 import { SET_1_STRICT_S1_NEW_SOURCE_PATHS } from "../support/set-1-strict-s1-scoped-deltas.ts";
 import {
@@ -331,6 +332,7 @@ describe("B0 refusal-only: the files that B0 must not change", () => {
           ...E_O2_NEW_SOURCE_PATHS,
           ...FORCE_1A_NEW_SOURCE_PATHS,
           ...FORCE_2A_NEW_SOURCE_PATHS,
+          ...FORCE_2B_NEW_SOURCE_PATHS,
         ].filter((p) => p.startsWith(`${tree}/`));
         expect(tracked, `${tree} file list`).toEqual([...atBase, ...added].sort());
       }

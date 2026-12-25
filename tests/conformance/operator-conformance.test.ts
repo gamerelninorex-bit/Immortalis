@@ -298,6 +298,11 @@ describe("the package composes only the existing gateways and canonical reads", 
         "pendingCount",
         "recordedDeaths",
         "uncountedDeaths",
+        // FORCE-2b: World-State's custody adapter, who it holds now, and what the console says of a formation's captures
+        "PersonCustodyAdapter",
+        "heldNow",
+        "CaptiveState",
+        "FormationCapture",
       ].sort(),
     );
     expect(

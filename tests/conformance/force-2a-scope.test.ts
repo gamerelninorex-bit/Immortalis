@@ -82,8 +82,12 @@ describe("FORCE-2a scope", () => {
   });
 
   it("adds exactly two kinds, last in registry order, and leaves every earlier kind as it was", () => {
-    expect(ALL_FACT_KINDS.slice(-2).map((k) => k.id)).toEqual([...FORCE_2A_KIND_IDS]);
-    expect(withoutForce2aKinds(ALL_FACT_KINDS)).toHaveLength(ALL_FACT_KINDS.length - 2);
+    // frozen at this slice's own merge: its retained manifest counts the kinds registered then, and every later slice appends after them
+    const registered = manifest(FORCE_2A_CATALOGUE).kinds.map((k) => k.id);
+    const kinds = ALL_FACT_KINDS.slice(0, registered.length);
+    expect(kinds.map((k) => k.id).sort()).toEqual([...registered].sort());
+    expect(kinds.slice(-2).map((k) => k.id)).toEqual([...FORCE_2A_KIND_IDS]);
+    expect(withoutForce2aKinds(kinds)).toHaveLength(kinds.length - 2);
   });
 
   it("gives both kinds a withholding sunset row and changes no earlier row", () => {

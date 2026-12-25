@@ -157,6 +157,7 @@ describe("IA-03 owner exclusivity: World-State owns Source Condition truth; Prod
         "world_initial_setup",
         "world_locus",
         "world_opening_provenance",
+        "world_person_custody", // FORCE-2b: World-State's custody of a held person
         "world_profile",
         "world_scene_closure",
         "world_site_condition",

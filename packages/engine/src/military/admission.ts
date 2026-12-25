@@ -11,6 +11,7 @@ import {
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
+import { firstHeld } from "./capture.ts";
 import { firstRecordedDead } from "./loss.ts";
 
 /**
@@ -26,7 +27,8 @@ import { firstRecordedDead } from "./loss.ts";
  * but these changes is representable. Detaching and recombining touch no Population fact.
  *
  * FORCE-2a: a person recorded dead joins no new formation, whether or not Population has counted the death. They stay on the roster they
- * died on, so recombining and disbanding, which only return or end what already stands, are never refused for them.
+ * died on, so recombining and disbanding, which only return or end what already stands, are never refused for them. FORCE-2b: the same
+ * holds, in both halves, for a person who is held captive.
  */
 export const COMMITTER = { owner: OWNER_MILITARY, facet: FACET_MILITARY_FORMATION } as const;
 
@@ -66,14 +68,21 @@ export const retired = (f: MilitaryFormation): MilitaryFormation => ({
 const topology = (reason: string, message: string) =>
   reject("CLAIM_INCOMPATIBLE", message, { reason });
 
-/** FORCE-2a T4: nobody recorded dead is taken into a formation that did not already hold them. */
-function deadMember(state: CampaignState, f: MilitaryFormation): Rejection | null {
-  const unit_id = firstRecordedDead(state.facts, f.commitment.ledger_id, f.members);
-  return unit_id === undefined
+/** FORCE-2a T4, FORCE-2b C5: nobody recorded dead, and nobody held, is taken into a formation that did not already hold them. */
+function unableToJoin(state: CampaignState, f: MilitaryFormation): Rejection | null {
+  const people = [state.facts, f.commitment.ledger_id, f.members] as const;
+  const dead = firstRecordedDead(...people);
+  if (dead !== undefined)
+    return reject("CLAIM_INCOMPATIBLE", "a person recorded dead joins no new formation", {
+      reason: "UNIT_DEAD",
+      unit_id: dead,
+    });
+  const held = firstHeld(...people);
+  return held === undefined
     ? null
-    : reject("CLAIM_INCOMPATIBLE", "a person recorded dead joins no new formation", {
-        reason: "UNIT_DEAD",
-        unit_id,
+    : reject("CLAIM_INCOMPATIBLE", `${held} is held captive and joins no new formation`, {
+        reason: "UNIT_HELD",
+        unit_id: held,
       });
 }
 
@@ -100,7 +109,7 @@ function musterCheck(
       { reason: "NO_COMMITMENT" },
     );
   return register_version === held.fact.version && canonicalEqual(f.members, claim.unit_ids)
-    ? deadMember(state, f)
+    ? unableToJoin(state, f)
     : reject(
         "REFERENCE_INVALID",
         "a mustered formation holds exactly the units its commitment claims, at the register version it read",
@@ -160,7 +169,7 @@ export function militaryGroupCheck(group: CommitGroup, state: CampaignState): Re
       canonicalEqual(child.commitment, parentWas.commitment) &&
       canonicalEqual(parent, afterDetach(parentWas, child));
     return lawful
-      ? deadMember(state, child)
+      ? unableToJoin(state, child)
       : topology(
           "UNITS_NOT_CONSERVED",
           "a detachment takes units its parent itself holds, and the parent keeps exactly the rest",

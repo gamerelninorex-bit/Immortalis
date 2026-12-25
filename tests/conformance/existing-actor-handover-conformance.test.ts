@@ -129,6 +129,7 @@ describe("IA-03 owner exclusivity: no new owner, facet, fact kind, key space, ad
       "integrity.ts",
       "pc-locus-custody-integrity.ts",
       "pc-locus-custody.ts",
+      "person-custody.ts", // FORCE-2b: World-State's custody of a held person
       "physical-subject.ts",
       "read-verification.ts",
       "scene-custody.ts",

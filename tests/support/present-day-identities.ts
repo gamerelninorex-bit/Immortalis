@@ -8,15 +8,15 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 
 export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
-    "5287231ab2b3d6c16727553d0328b660ef8f604aae66c2be3357a7d4d27f7a29",
+    "5b1658a8e904df4cd05007320ea3fe2918d755868649b9e3494fa9c81c9e701d",
   "packages/contracts/src/referee.ts":
     "5b441d651fae83f0c19a4d1092ff7a04ee39863ae4ff5ccb3a1550dbc7641de3",
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
-    "ed5179d7b5cb64a5603a2360ec6117e7ad45cb713a82c1f643bb6ab68ceb4f8c",
+    "01e5e4c6304e48a6c6e98acddf1922b50a3e5cadb1409b5d18b2a9c28091470d",
   "packages/engine/src/owners/admission.ts":
-    "bb163e15119a2de2e8b6534b74a6437c17f7f14e9e3ef8c9dc45a96436999ed1",
+    "9193f1834e5a709a1919be1fa405f4c85261cb2f9e6151e2c0dcd4072a672b0d",
   "packages/engine/src/referee/adapter.ts":
     "3ebc0640f6cad202b506ecdc52382dc3c210dcb559ffa97f369ef71c6419b6a0",
   "packages/engine/src/referee/admission.ts":
@@ -32,7 +32,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/world/integrity.ts":
     "cc11fb78fefbcbfd520ee43a7e39aa6a9cb47b1d5600c3771d3a20d43cbe788d",
   "packages/operator/src/cli.ts":
-    "e6ef89da9cd2c611aa4dd848e2d46beab2f18366fca5eb4c5fa508e7a6df88ae",
+    "86e9891cb2cba491749227bf43313fd0b4132b17b4c3cdaf5222bb3039de9a02",
   "packages/operator/src/confirmation.ts":
     "f72fe095cc892116c2cbac727193047b435e3778573860a868288bb364fb29de",
   "packages/operator/src/index.ts":
@@ -53,7 +53,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "cc307551593a63952c4d4304d4cd460efe131bb10f3631da9ad250be1ebdfbd7",
   "packages/engine/src/referee": "f3437f65448d5841a60b1e64c54870c13f6be07c72fe097e80de0317c798ed16",
-  "packages/operator/src": "adae9dbde85a435e1208b82c9e93a8a39cfdec157bcd84f432a767ffe0d8b1e1",
+  "packages/operator/src": "20cfb1f58361f3a49f831b1da6df4b772c4ce0dcbcabe290eed76a5578cd5aa7",
   "packages/protocol/src": "4d3a712e1b8eeaabb562353af8b7deb4fca7abb7c7784ef15c83ab71fbb2cdad",
 };
 

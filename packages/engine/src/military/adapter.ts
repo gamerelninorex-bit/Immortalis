@@ -1,4 +1,5 @@
 import {
+  CaptureEventRecordSchema,
   ForceEventRecordSchema,
   MilitaryFormationSchema,
   PublicationSchema,
@@ -25,7 +26,8 @@ import {
   type CommitmentErrorCode,
 } from "../population/commitment.ts";
 import { COMMITTER, afterDetach, afterRecombine, retired } from "./admission.ts";
-import { firstRecordedDead, lossWrites } from "./loss.ts";
+import { afterCapture } from "./capture.ts";
+import { captivityKeys, firstRecordedDead, lossWrites } from "./loss.ts";
 
 type Outcome = Promise<Result<CommitOutcome, CommitmentErrorCode>>;
 
@@ -168,6 +170,7 @@ export class MilitaryFormationAdapter {
   /**
    * FORCE-2a: the GM's ruling that these members of one formation died, now. The caller names people and says what happened; the time is the
    * campaign's own and is never stated. The formation record, the ledger and every other owner's facts are left exactly as they are.
+   * FORCE-2b D9: once the formation has stood down, it can only be of people taken from it who are held now, and the group reads that too.
    */
   recordLosses(
     input: Publication & {
@@ -208,7 +211,11 @@ export class MilitaryFormationAdapter {
         }),
       );
     const event = { ...authored, event_id: p.data.group_id, at: clock.canonical_time };
-    const records = [militaryForceEventsKey(ledgerId), militaryLossRegisterKey(ledgerId)];
+    const records = [
+      militaryForceEventsKey(ledgerId),
+      militaryLossRegisterKey(ledgerId),
+      ...(formation.status === "ACTIVE" ? [] : captivityKeys(ledgerId, authored.unit_ids)),
+    ];
     return store.commit(
       ownerGroup(
         store,
@@ -221,6 +228,53 @@ export class MilitaryFormationAdapter {
           ...records.filter((key) => store.getFact(key)),
         ],
         lossWrites(facts, ledgerId, event),
+      ),
+    );
+  }
+
+  /**
+   * FORCE-2b: the GM's ruling that these members of one formation were taken, now. It records the event alone. Nobody is held until
+   * World-State's own group, resting on this one, says so (`PersonCustodyAdapter.hold`), and the formation keeps them on its roll.
+   */
+  recordCapture(
+    input: Publication & {
+      readonly formation_id: string;
+      readonly unit_ids: readonly string[];
+      readonly statement: string;
+      readonly restraint: string;
+      readonly ruling: AssemblyRuling;
+    },
+  ): Outcome {
+    const { formation_id, unit_ids, statement, restraint, ruling, ...rest } = input;
+    const p = PublicationSchema.safeParse(rest);
+    if (!p.success) return Promise.resolve(fail("INPUT_INVALID", "publication failed validation"));
+    const store = this.#store;
+    const authored = { formation_id, unit_ids: [...unit_ids].sort(), statement, restraint, ruling };
+    const replayed = replayOriginal(store, p.data, (g) => {
+      const last = CaptureEventRecordSchema.safeParse(g.writes[0]?.value).data?.events.at(-1);
+      return !!last && canonicalEqual(last, { ...authored, event_id: g.group_id, at: last.at });
+    });
+    if (replayed) return replayed;
+    const formation = this.#formation(formation_id);
+    if (!formation) return refuse("NO_FORMATION", "the formation is not committed");
+    const ledgerId = formation.commitment.ledger_id;
+    const clock = store.getFact(TEMPORAL_STATE_KEY)?.value as
+      { canonical_time: CanonicalTime } | undefined;
+    if (!clock) return refuse("NO_CANONICAL_TIME", "no canonical time is committed");
+    const event = { ...authored, event_id: p.data.group_id, at: clock.canonical_time };
+    const write = afterCapture({ get: (key) => store.getFact(key) }, ledgerId, event);
+    return store.commit(
+      ownerGroup(
+        store,
+        "military_capture_events",
+        p.data,
+        [
+          militaryFormationKey(formation_id),
+          populationLedgerKey(ledgerId),
+          TEMPORAL_STATE_KEY,
+          ...(store.getFact(write.key) ? [write.key] : []),
+        ],
+        [write],
       ),
     );
   }

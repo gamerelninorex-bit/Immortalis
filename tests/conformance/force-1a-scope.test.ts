@@ -26,6 +26,7 @@ import {
   withoutForce1aKinds,
 } from "../support/force-1a-scoped-deltas.ts";
 import { withoutForce2aKinds } from "../support/force-2a-scoped-deltas.ts";
+import { withoutForce2bKinds } from "../support/force-2b-scoped-deltas.ts";
 import { V2_LANDING_MAIN } from "../support/v2-landing-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
@@ -96,7 +97,7 @@ describe("FORCE-1a scope", () => {
   });
 
   it("adds exactly two kinds, last in registry order, and leaves every earlier kind as it was", () => {
-    const kinds = withoutForce2aKinds(ALL_FACT_KINDS);
+    const kinds = withoutForce2aKinds(withoutForce2bKinds(ALL_FACT_KINDS));
     expect(kinds.slice(-2).map((k) => k.id)).toEqual([...FORCE_1A_KIND_IDS]);
     expect(withoutForce1aKinds(kinds)).toHaveLength(kinds.length - 2);
   });

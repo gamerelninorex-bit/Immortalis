@@ -32,6 +32,7 @@ import {
 } from "../support/e-o2-contexts.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
+import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
 import { LEDGER_ID, populationDoc, writePopulation } from "../support/initial-population.ts";
 import { scriptedTerminal } from "../support/operator.ts";
 import { must } from "../support/temporal.ts";
@@ -207,8 +208,8 @@ describe("case 3: a checkpoint earned before the switch", () => {
   it.each(earlier)("under %s: replays strictly once, then only the tail", async (_, identity) => {
     const twin = cloneSetup(setup);
     const current = twin.admission().checkpointVerifierId!;
-    // each earlier identity as it was: none of them carried FORCE-2a's segment, which this build appends after the landing's
-    const landing = current.replace(FORCE_2A_CHECKPOINT_SEGMENT, "");
+    // each earlier identity as it was: none of them carried FORCE-2a's or FORCE-2b's segment, which this build appends after the landing's
+    const landing = current.replace(FORCE_2A_CHECKPOINT_SEGMENT + FORCE_2B_CHECKPOINT_SEGMENT, "");
     expect(landing).not.toBe(current);
     const stamped = (id: string) => `${id}${T_ACT2_R1_CUSTODY_CHECKPOINT_SEGMENT}`;
     expect(identity(landing)).not.toBe(landing);

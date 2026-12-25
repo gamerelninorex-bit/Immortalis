@@ -12,26 +12,32 @@ import {
   canonicalJson,
   fail,
   ok,
+  personCustodyKey,
   populationCommitmentKey,
   populationLedgerKey,
   temporalObjectKey,
   type CanonicalTime,
+  type PersonCustody,
   type Publication,
   type Result,
 } from "@immortalis/contracts";
 import {
   CanonicalCampaign,
   MilitaryFormationAdapter,
+  PersonCustodyAdapter,
   PopulationCommitmentAdapter,
   PopulationCountAdapter,
   StageProviderRegistry,
   TemporalCoordinator,
+  heldNow,
   pendingCount,
   readFormation,
   readPopulationCommitments,
   recordedDeaths,
   uncountedDeaths,
+  type CaptiveState,
   type CommitOutcome,
+  type FormationCapture,
   type FsOps,
 } from "@immortalis/engine";
 import { OPERATOR_PUBLICATION_BASIS, OPERATOR_PUBLICATION_SECRECY } from "./commands.ts";
@@ -53,6 +59,10 @@ import type { OperatorTerminal } from "./terminal.ts";
  *
  * FORCE-2a adds two acts under the same rules. LOSSES is the GM's ruling that named members of one formation died, now; Military records
  * it. COUNT is the later time the GM states for Population to count again, once a death calls for it; an explicit advance runs it.
+ *
+ * FORCE-2b adds three. CAPTURE is the GM's ruling that named members were taken, now: Military records the event and then World-State holds
+ * them, at that same time or never. RELEASE and ESCAPE end it. Unlike a death these can happen again to the same person, so a file used
+ * again is read back as done only while what it did still stands.
  */
 export const FORMATION_ACT_FORMAT = "immortalis-formation-act";
 const FORMATION_ACT_FORMAT_VERSION = 1;
@@ -68,6 +78,9 @@ const Units = z
   .array(EntityId)
   .min(1)
   .refine((u) => new Set(u).size === u.length, "a unit is named once");
+
+/** What ends custody: who, what happened, and the GM's ruling that they are free, in the GM's own words. */
+const Freeing = { ledger_id: EntityId, unit_ids: Units, statement: Text, ruling: Text };
 
 const FormationActSchema = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -103,6 +116,19 @@ const FormationActSchema = z.discriminatedUnion("kind", [
     /** why then: confirmed and part of the act's identity; canon does not keep its words */
     reason: Text,
   }),
+  z.strictObject({
+    kind: z.literal("CAPTURE"),
+    formation_id: EntityId,
+    unit_ids: Units,
+    /** what happened */
+    statement: Text,
+    /** how they are held: words only, never a captor, a place or a legal status */
+    restraint: Text,
+    /** the GM's ruling that these people were taken, in the GM's own words */
+    ruling: Text,
+  }),
+  z.strictObject({ kind: z.literal("RELEASE"), ...Freeing }),
+  z.strictObject({ kind: z.literal("ESCAPE"), ...Freeing }),
 ]);
 export type FormationAct = z.infer<typeof FormationActSchema>;
 
@@ -116,6 +142,10 @@ export type FormationStatus =
   | "FORMATION_CHANGED"
   | "FORMATION_LOSSES_RECORDED"
   | "FORMATION_COUNT_REGISTERED"
+  | "FORMATION_CAPTIVES_TAKEN"
+  | "FORMATION_CAPTIVES_FREED"
+  | "FORMATION_CAPTURE_WITHOUT_CUSTODY"
+  | "FORMATION_ACT_IS_HISTORY"
   | "FORMATION_INCOMPLETE"
   | "FORMATION_REFUSED"
   | "FORMATION_OUTCOME_UNKNOWN"
@@ -140,6 +170,14 @@ const MESSAGES: Record<FormationStatus, string> = {
     "the deaths are committed and an owner-verified reopen of the package reads them back; Population still counts these people until its next count runs",
   FORMATION_COUNT_REGISTERED:
     "the count is registered and an owner-verified reopen of the package reads it back; registering it moved no time and counted nobody",
+  FORMATION_CAPTIVES_TAKEN:
+    "the capture and the custody are committed and an owner-verified reopen of the package reads them back; these people stay on the formation's roll, and Population still counts them where they lived",
+  FORMATION_CAPTIVES_FREED:
+    "the end of the custody is committed and an owner-verified reopen of the package reads it back; nobody's formation, home or claim was changed by it",
+  FORMATION_CAPTURE_WITHOUT_CUSTODY:
+    "the capture is on record as an event alone: its custody was refused, so nobody is held by it and this file will not make it so. To rule again, use a file with different words",
+  FORMATION_ACT_IS_HISTORY:
+    "NOT done now: this file's act was committed earlier and something has happened to these people since; this run recorded nothing. To rule again, use a file with different words",
   FORMATION_INCOMPLETE:
     "the first owner's part is committed and the second's is NOT; the people named stay claimed; rerun the same command with the same file to finish it (a muster that is refused again is let go with a DISBAND of the same identifier)",
   FORMATION_REFUSED: "an owner refused the act; this run changed nothing",
@@ -222,10 +260,35 @@ const gmRuling = (statement: string) => ({
   authority: { role: "role.gm" as const, permission: "permission.rule.adjudicate" as const },
 });
 
+type CaptiveAct = Extract<FormationAct, { kind: "CAPTURE" | "RELEASE" | "ESCAPE" }>;
+/** The ledger whose people a capture, release or escape names. A formation keeps its own for good, stood down or not. */
+const ledgerOf = (store: Store, act: CaptiveAct): string | undefined =>
+  act.kind === "CAPTURE"
+    ? readFormation(store, act.formation_id)?.formation.commitment.ledger_id
+    : act.ledger_id;
+const custodyOf = (store: Store, ledgerId: string, unitId: string) =>
+  store.getFact(personCustodyKey(ledgerId, unitId))?.value as PersonCustody | undefined;
+
+/**
+ * Whether what the act left is what stands now: the custody a capture opened is still that person's, or the custody a release or escape
+ * ended is still their last. The first group of each act is the event, or the group that ended the custody.
+ */
+function stillStands(store: Store, id: string, act: CaptiveAct): boolean {
+  const ledgerId = ledgerOf(store, act)!;
+  const did = stepsOf(store, id, act)[0]!.publication.group_id;
+  const held = heldNow(factsOf(store), ledgerId);
+  return act.unit_ids.every((u) =>
+    act.kind === "CAPTURE"
+      ? held(u)?.cause.event_id === did
+      : custodyOf(store, ledgerId, u)?.episodes.at(-1)?.ending?.recorded_by === did,
+  );
+}
+
 /** Each owner's part of the act, in the order it must commit. */
 function stepsOf(store: Store, id: string, act: FormationAct): readonly Step[] {
   const population = new PopulationCommitmentAdapter(store);
   const military = new MilitaryFormationAdapter(store);
+  const custody = new PersonCustodyAdapter(store);
   const step = (name: string, run: (p: Publication) => Step["run"], use = 1): Step => {
     const part = use === 1 ? name : `${name}:${use}`;
     const publication = {
@@ -292,6 +355,26 @@ function stepsOf(store: Store, id: string, act: FormationAct): readonly Step[] {
       const counts = new PopulationCountAdapter(store, time);
       return [step("count", (p) => () => counts.register({ ...p, ledger_id, at }))];
     }
+    case "CAPTURE": {
+      const { formation_id, unit_ids, statement, restraint } = act;
+      const taken = { formation_id, unit_ids, statement, restraint, ruling: gmRuling(act.ruling) };
+      const capture = step("capture", (p) => () => military.recordCapture({ ...p, ...taken }));
+      const event_id = capture.publication.group_id;
+      // the ledger is the formation's own, read when the capture that names the formation has been committed
+      const hold = (p: Publication) => () =>
+        custody.hold({ ...p, ledger_id: ledgerOf(store, act)!, event_id });
+      return [capture, step("custody", hold)];
+    }
+    case "RELEASE":
+    case "ESCAPE": {
+      const { ledger_id, unit_ids, statement } = act;
+      const freed = { ledger_id, unit_ids, statement, ruling: gmRuling(act.ruling) };
+      const [name, state] =
+        act.kind === "RELEASE"
+          ? (["set-free", "RELEASED"] as const)
+          : (["escape", "ESCAPED"] as const);
+      return [step(name, (p) => () => custody.end({ ...p, ...freed, state }))];
+    }
   }
 }
 
@@ -329,13 +412,19 @@ function described(store: Store, act: FormationAct): string[] {
     const presence = new Map(
       (ledger.success ? ledger.data.units : []).map((u) => [u.unit_id, u.presence]),
     );
+    const held = heldNow(factsOf(store), ledgerId ?? "");
     return [
       `  ${ids.length} named unit(s):`,
       ...ids.map((u) => {
         const place = presence.get(u);
-        return `    - ${quoted(u)}: ${place === undefined ? "NOT in the ledger" : `present at ${quoted(place)}`}`;
+        const since = held(u)?.held_since;
+        return `    - ${quoted(u)}: ${place === undefined ? "NOT in the ledger" : `present at ${quoted(place)}`}${since ? `, but HELD CAPTIVE since canonical time ${timeOf(since)}` : ""}`;
       }),
     ];
+  };
+  const atOwnTime = () => {
+    const now = TemporalStateSchema.safeParse(store.getFact(TEMPORAL_STATE_KEY)?.value).data;
+    return `  at the campaign's own canonical time${now ? `, ${timeOf(now.canonical_time)}` : ""}: no other time can be stated`;
   };
   switch (act.kind) {
     case "MUSTER":
@@ -374,12 +463,11 @@ function described(store: Store, act: FormationAct): string[] {
     }
     case "LOSSES": {
       const ledger = readFormation(store, act.formation_id)?.formation.commitment.ledger_id;
-      const now = TemporalStateSchema.safeParse(store.getFact(TEMPORAL_STATE_KEY)?.value).data;
       return [
         `LOSSES in formation ${quoted(act.formation_id)}`,
         `  what happened: ${quoted(act.statement)}`,
         `  your ruling as GM that these people died of it: ${quoted(act.ruling)}`,
-        `  at the campaign's own canonical time${now ? `, ${timeOf(now.canonical_time)}` : ""}: no other time can be stated`,
+        atOwnTime(),
         ...people(ledger, act.unit_ids),
         `  A recorded death cannot be taken back.`,
       ];
@@ -392,7 +480,53 @@ function described(store: Store, act: FormationAct): string[] {
         `  A registered count cannot be withdrawn. The first explicit advance that reaches it runs it, with whatever else is due by then.`,
         `  Afterwards a closed setting declared where these people live is out of date: declare it again before the next gathering there.`,
       ];
+    case "CAPTURE":
+      return [
+        `CAPTURE of members of formation ${quoted(act.formation_id)}`,
+        `  what happened: ${quoted(act.statement)}`,
+        `  how they are held: ${quoted(act.restraint)}`,
+        `  your ruling as GM that these people were taken: ${quoted(act.ruling)}`,
+        atOwnTime(),
+        ...people(ledgerOf(store, act), act.unit_ids),
+        `  You attest two things the engine cannot tell from your words. If either is untrue, do not confirm:`,
+        `    - whoever holds them is nobody this campaign records: not a player character, a named actor, a formation, an autonomous collective or an institution;`,
+        `    - they were taken against their will. Surrender is a choice, and is not ruled here.`,
+      ];
+    case "RELEASE":
+    case "ESCAPE":
+      return [
+        `${act.kind} of captives from ledger ${quoted(act.ledger_id)}`,
+        `  what happened: ${quoted(act.statement)}`,
+        `  your ruling as GM that these people ${act.kind === "RELEASE" ? "were released" : "escaped"}: ${quoted(act.ruling)}`,
+        atOwnTime(),
+        ...people(act.ledger_id, act.unit_ids),
+      ];
   }
+}
+
+const CAPTIVE: Record<CaptiveState, string> = {
+  HELD: "held now",
+  RELEASED: "released",
+  ESCAPED: "escaped",
+  DIED_WHILE_HELD: "died while held",
+  CUSTODY_NOT_RECORDED: "custody not recorded, so never held by this capture",
+};
+const captiveIn = ({ state, ending }: FormationCapture["people"][number]): string =>
+  `${CAPTIVE[state]}${ending ? ` at canonical time ${timeOf(ending.at)}: ${quoted(ending.statement)}` : ""}`;
+
+/** Each person's custody as it stands now, whoever took them and whatever has become of their formation. */
+function captivityOf(store: Store, ledgerId: string, unitIds: readonly string[]): string[] {
+  const facts = factsOf(store);
+  const dead = recordedDeaths(facts, ledgerId);
+  return unitIds.map((unit_id) => {
+    const last = custodyOf(store, ledgerId, unit_id)?.episodes.at(-1);
+    const now = !last
+      ? "never held"
+      : last.state === "HELD" && dead.has(unit_id)
+        ? CAPTIVE.DIED_WHILE_HELD
+        : captiveIn({ unit_id, ...last });
+    return `  - ${quoted(unit_id)}: ${now}`;
+  });
 }
 
 function report(store: Store, formationId: string): string[] {
@@ -408,30 +542,63 @@ function report(store: Store, formationId: string): string[] {
     `members recorded: ${r.members_recorded}; still in the ledger: ${r.members_in_ledger}; missing: ${r.missing.length}`,
     ...r.members.map(
       (m) =>
-        `  - ${quoted(m.unit_id)}: ${m.death === "COUNTED" ? "DEAD, and counted: no longer in the ledger" : m.death === "UNCOUNTED" ? "DEAD, not yet counted: still in the ledger until its next count" : m.presence === null ? "MISSING from the ledger" : `present at ${quoted(m.presence)}`}`,
+        `  - ${quoted(m.unit_id)}: ${m.held ? "HELD CAPTIVE; Population still has them " : ""}${m.death === "COUNTED" ? "DEAD, and counted: no longer in the ledger" : m.death === "UNCOUNTED" ? "DEAD, not yet counted: still in the ledger until its next count" : m.presence === null ? "MISSING from the ledger" : `present at ${quoted(m.presence)}`}`,
     ),
     ...(r.deaths.length > 0 ? [`deaths ruled in this formation: ${r.deaths.length}`] : []),
     ...r.deaths.map(
       (d) =>
         `  - ${quoted(d.unit_id)}: at canonical time ${timeOf(d.at)}, ${d.counted ? "counted" : "not yet counted"}: ${quoted(d.statement)}`,
     ),
+    ...(r.captures.length > 0 ? [`captures ruled in this formation: ${r.captures.length}`] : []),
+    ...r.captures.flatMap((c) => [
+      `  - at canonical time ${timeOf(c.at)}: ${quoted(c.statement)}; how they were held: ${quoted(c.restraint)}`,
+      ...c.people.map((p) => `      ${quoted(p.unit_id)}: ${captiveIn(p)}`),
+    ]),
     `not modelled, so not reported: ${r.not_modelled.join(", ")}`,
   ];
 }
 
-const subjectFormation = (act: Exclude<FormationAct, { kind: "COUNT" }>): string =>
-  "formation" in act ? act.formation.formation_id : act.formation_id;
+const subjectFormation = (
+  act: Exclude<FormationAct, { kind: "COUNT" | "RELEASE" | "ESCAPE" }>,
+): string => ("formation" in act ? act.formation.formation_id : act.formation_id);
 
-/** What the last screen says the act does not do. */
-const LIMITS: Record<"LOSSES" | "COUNT", readonly string[]> = {
-  LOSSES: [
-    `This records that these people are dead. From now on nobody can claim them, take them into a new unit, play them, occupy them or give`,
-    `them a new demand to carry; they stay on this formation's roll. It moves no time, counts nobody, and says nothing about anyone else.`,
-  ],
-  COUNT: [
-    `This states when Population next counts this ledger. It moves no time and counts nobody now. Nothing computed or suggested the time.`,
-  ],
-};
+/** What the last screen says the act does, and does not do. */
+function limitsOf(store: Store, act: FormationAct): readonly string[] {
+  switch (act.kind) {
+    case "LOSSES": {
+      const dead = `This records that these people are dead. From now on nobody can claim them, take them into a new unit, play them, occupy them or give`;
+      const still = `It moves no time, counts nobody, and says nothing about anyone else.`;
+      return readFormation(store, act.formation_id)?.formation.status === "RETIRED"
+        ? [
+            dead,
+            `them a new demand to carry. This formation has stood down and has no roll: only people taken from it who are still held can be named, and`,
+            `their captivity ends with their death. ${still}`,
+          ]
+        : [dead, `them a new demand to carry; they stay on this formation's roll. ${still}`];
+    }
+    case "COUNT":
+      return [
+        `This states when Population next counts this ledger. It moves no time and counts nobody now. Nothing computed or suggested the time.`,
+      ];
+    case "CAPTURE":
+      return [
+        `This records that these people are held. Until they are released or escape, nobody can claim them, take them into a new unit, play them`,
+        `or occupy them. They stay on this formation's roll, still count as living at home, and can still be given a demand to carry. It moves no`,
+        `time, and says nothing about anyone else.`,
+      ];
+    case "RELEASE":
+    case "ESCAPE":
+      return [
+        `This records that these people are no longer held. They are free like anyone else, and still with their formation if it stands. It moves`,
+        `nobody, takes no time, and says nothing about anyone else.`,
+      ];
+    default:
+      return [
+        `This records who acts together, under what command and for what. It moves nobody, takes no time, and says nothing about`,
+        `strength, morale, readiness, equipment, supply or lawful authority. No player character can be named in it.`,
+      ];
+  }
+}
 
 interface FormationParams {
   readonly campaignDir: string;
@@ -518,12 +685,7 @@ export async function changeFormation(params: ChangeFormationParams): Promise<Fo
           ``,
           ...described(store, act),
           ``,
-          ...(act.kind === "LOSSES" || act.kind === "COUNT"
-            ? LIMITS[act.kind]
-            : [
-                `This records who acts together, under what command and for what. It moves nobody, takes no time, and says nothing about`,
-                `strength, morale, readiness, equipment, supply or lawful authority. No player character can be named in it.`,
-              ]),
+          ...limitsOf(store, act),
         ],
       );
       if (!confirmation || !consumeConfirmation(confirmation, "change-formation", subject))
@@ -541,9 +703,11 @@ export async function changeFormation(params: ChangeFormationParams): Promise<Fo
         const over = earlier.length === 0 || (ranNow === 0 && gone);
         const status = UNKNOWN_OUTCOME.has(code)
           ? "FORMATION_OUTCOME_UNKNOWN"
-          : over
-            ? "FORMATION_REFUSED"
-            : "FORMATION_INCOMPLETE";
+          : step.name === "custody"
+            ? "FORMATION_CAPTURE_WITHOUT_CUSTODY" // custody begins at its capture's own time or not at all
+            : over
+              ? "FORMATION_REFUSED"
+              : "FORMATION_INCOMPLETE";
         return result(
           status,
           [
@@ -600,6 +764,17 @@ async function verified(
         `this file's count, for canonical time ${timeOf(act.at)}: ${object.next_boundary ? "not yet run" : "has run"}`,
         ...deathsOf(store, act.ledger_id),
       ]);
+    }
+    if (act.kind === "CAPTURE" || act.kind === "RELEASE" || act.kind === "ESCAPE") {
+      const now = [
+        ...again,
+        `these people now:`,
+        ...captivityOf(store, ledgerOf(store, act)!, act.unit_ids),
+      ];
+      if (!stillStands(store, id, act)) return result("FORMATION_ACT_IS_HISTORY", now);
+      return act.kind === "CAPTURE"
+        ? result("FORMATION_CAPTIVES_TAKEN", [...now, ...report(store, act.formation_id)])
+        : result("FORMATION_CAPTIVES_FREED", now);
     }
     const claims =
       "ledger_id" in act

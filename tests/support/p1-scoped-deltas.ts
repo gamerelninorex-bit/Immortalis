@@ -4,6 +4,8 @@ import { FORCE_2A_CATALOGUE } from "./force-2a-scoped-deltas.ts";
 
 /** P1 (issue #214): the exact paths this package owns, over the main it was built on (FORCE-2a's merge, PR #231). */
 export const P1_BASE = "8d9e69d934feafb634be14bc0a4a2dbd5fa1bdec";
+/** P1's merge into `main` (PR #239). Its guard compares these two commits: a later slice edits the live tree. */
+export const P1_MERGE = "9444733c7aab526e65b69f5c7dad5494e030f82a";
 export const P1_PREVIOUS_CATALOGUE = FORCE_2A_CATALOGUE;
 export const P1_CATALOGUE = "373c7ffe62358d036056bc0271b01c862ed10407fca1ff636f7b39c63718f205";
 export const P1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${P1_CATALOGUE}.json`;
