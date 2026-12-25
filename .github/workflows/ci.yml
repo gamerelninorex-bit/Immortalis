@@ -56,7 +56,7 @@ jobs:
         run: pnpm run test:contract
       - name: Conformance (register integrity; no engine conformance tests exist yet)
         if: ${{ !cancelled() }}
-        run: pnpm run test:conformance
+        run: pnpm run test:conformance --testTimeout=30000
       - name: Security static/config checks
         if: ${{ !cancelled() }}
         run: pnpm run test:security --testTimeout=30000
