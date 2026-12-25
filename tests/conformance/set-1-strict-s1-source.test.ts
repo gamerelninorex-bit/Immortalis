@@ -210,7 +210,10 @@ describe("SET-1 strict setup S1 source custody", () => {
           ...E_O1B_CHANGED_SOURCE_PATHS,
           ...E_O2_CHANGED_SOURCE_PATHS,
           // and OFFICE-1's (tests/support/office-1-scoped-deltas.ts), policed live against its exact base by office-1-scope.test.ts
-          ...OFFICE_1_CHANGED_SOURCE_PATHS,
+          // a path CIVIC-1A P0 added after S1's base is an addition there, listed below
+          ...OFFICE_1_CHANGED_SOURCE_PATHS.filter(
+            (path) => !CIVIC_P0_NEW_SOURCE_PATHS.includes(path),
+          ),
         ]
           .filter((path) => !alreadyAdded.has(path))
           .map((path) => `M\t${path}`),

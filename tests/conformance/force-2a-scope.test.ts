@@ -26,6 +26,7 @@ import {
   FORCE_2A_RETAINED_TEST_PATHS,
   withoutForce2aKinds,
 } from "../support/force-2a-scoped-deltas.ts";
+import { withoutOffice1Kinds } from "../support/office-1-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -82,9 +83,10 @@ describe("FORCE-2a scope", () => {
   });
 
   it("adds exactly two kinds, last in registry order, and leaves every earlier kind as it was", () => {
-    // frozen at this slice's own merge: its retained manifest counts the kinds registered then, and every later slice appends after them
+    // frozen at this slice's own merge: its retained manifest counts the kinds registered then, and every later slice appends after them,
+    // except OFFICE-1, whose one kind stands with GIP's own and is set aside first
     const registered = manifest(FORCE_2A_CATALOGUE).kinds.map((k) => k.id);
-    const kinds = ALL_FACT_KINDS.slice(0, registered.length);
+    const kinds = withoutOffice1Kinds(ALL_FACT_KINDS).slice(0, registered.length);
     expect(kinds.map((k) => k.id).sort()).toEqual([...registered].sort());
     expect(kinds.slice(-2).map((k) => k.id)).toEqual([...FORCE_2A_KIND_IDS]);
     expect(withoutForce2aKinds(kinds)).toHaveLength(kinds.length - 2);

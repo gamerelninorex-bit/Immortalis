@@ -56,6 +56,7 @@ export const OFFICE_1_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/b1-s2s3-scope-conformance.test.ts",
   "tests/conformance/e-o1b-scope.test.ts",
   "tests/conformance/e-o2-scope.test.ts",
+  "tests/conformance/force-2a-scope.test.ts",
   "tests/conformance/force-2b-scope.test.ts",
   "tests/conformance/freight-profile-conformance.test.ts",
   "tests/conformance/gip-conformance.test.ts",
