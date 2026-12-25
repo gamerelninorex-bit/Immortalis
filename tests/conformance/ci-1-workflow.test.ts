@@ -157,9 +157,15 @@ it("CI-1 runs every integration file once and requires all test jobs to succeed"
       );
     }
   }
-  for (const suite of ["unit", "contract", "conformance", "security"]) {
+  // Unit and security tests write durable stores, and a stalled CI disk took two of them past the 5 s default (run 51643170301)
+  for (const [suite, limit] of [
+    ["unit", " --testTimeout=30000"],
+    ["contract", ""],
+    ["conformance", ""],
+    ["security", " --testTimeout=30000"],
+  ]) {
     expect(
-      namedSteps.filter((step) => step.run?.trim() === `pnpm run test:${suite}`),
+      namedSteps.filter((step) => step.run?.trim() === `pnpm run test:${suite}${limit}`),
       `The ${suite} tests must run once, by their exact command`,
     ).toHaveLength(1);
   }
