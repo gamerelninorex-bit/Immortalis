@@ -18,6 +18,7 @@ import {
   FORCE_2A_DOCUMENT_PATHS,
   FORCE_2A_KIND_IDS,
   FORCE_2A_MANIFEST,
+  FORCE_2A_MERGE,
   FORCE_2A_NEW_SOURCE_PATHS,
   FORCE_2A_NEW_TEST_PATHS,
   FORCE_2A_PREVIOUS_CATALOGUE,
@@ -25,7 +26,6 @@ import {
   FORCE_2A_RETAINED_TEST_PATHS,
   withoutForce2aKinds,
 } from "../support/force-2a-scoped-deltas.ts";
-import { P1_BASE } from "../support/p1-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -48,10 +48,11 @@ const LISTED = [
   /^packages\/protocol\/src\/pc-transfer-advance\.ts$/,
 ];
 
-// P1 froze the path list and the catalogue custody at this slice's own merge into `main`
+// P1 froze the catalogue custody at this slice's own merge into `main`, as #237 had frozen the path list
 describe("FORCE-2a scope", () => {
   it("owns only its declared paths, all of them the brief's, within its limit of 2,000 added production lines", () => {
-    const paths = git("diff", "--name-status", "--no-renames", FORCE_2A_BASE, P1_BASE);
+    // frozen at this slice's own merge, as the V2 landing froze FORCE-1a's list: any later edit would break a comparison with the live tree
+    const paths = git("diff", "--name-status", "--no-renames", FORCE_2A_BASE, FORCE_2A_MERGE);
     expect(paths.sort()).toEqual(
       [
         ...[
@@ -71,7 +72,7 @@ describe("FORCE-2a scope", () => {
       "diff",
       "--numstat",
       FORCE_2A_BASE,
-      P1_BASE,
+      FORCE_2A_MERGE,
       "--",
       ...FORCE_2A_PRODUCTION_PATHS,
     )
@@ -101,17 +102,25 @@ describe("FORCE-2a scope", () => {
 describe("FORCE-2a catalogue", () => {
   it("retains every earlier manifest byte for byte and adds exactly one, the current one", () => {
     const prior = git("ls-tree", "-r", "--name-only", FORCE_2A_BASE, directory);
-    expect(git("ls-tree", "-r", "--name-only", P1_BASE, directory).sort()).toEqual(
+    expect(git("ls-tree", "-r", "--name-only", FORCE_2A_MERGE, directory).sort()).toEqual(
       [...prior, FORCE_2A_MANIFEST].sort(),
     );
     expect(
-      git("diff", "--name-only", "--diff-filter=DMRT", FORCE_2A_BASE, P1_BASE, "--", directory),
+      git(
+        "diff",
+        "--name-only",
+        "--diff-filter=DMRT",
+        FORCE_2A_BASE,
+        FORCE_2A_MERGE,
+        "--",
+        directory,
+      ),
     ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(FORCE_2A_MANIFEST)).digest("hex")).toBe(
       FORCE_2A_CATALOGUE,
     );
     expect(
-      git("show", `${P1_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+      git("show", `${FORCE_2A_MERGE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
     ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${FORCE_2A_CATALOGUE}"`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([FORCE_2A_PREVIOUS_CATALOGUE, FORCE_2A_CATALOGUE]),
