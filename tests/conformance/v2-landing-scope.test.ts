@@ -110,7 +110,7 @@ it("retains every manifest of both pins byte for byte and adds exactly one, the 
 });
 
 it("case 2: FORCE-1a's segment comes first, then the owner history's final label; the history identity is both sides'", () => {
-  // FORCE-2a appended its own segment after the landing's
+  // FORCE-2a and FORCE-2b appended their own segments after the landing's, in that order
   const [identity, rest] = canonicalAdmission.checkpointVerifierId!.split(
     FORCE_2A_CHECKPOINT_SEGMENT + FORCE_2B_CHECKPOINT_SEGMENT,
   ) as [string, string];

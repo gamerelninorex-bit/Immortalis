@@ -91,7 +91,7 @@ it("case 13: the setup segment follows FORCE-1a's; the V1 segment and the record
   expect(LIVE_SEGMENT).toBe("+T-ACT2-E-OWNER-HISTORY-V2");
   expect(E_OWNER_V2_CHECKPOINT_SEGMENT).toBe(LIVE_SEGMENT);
   expect(T_ACT2_V1_CHECKPOINT_SEGMENT).toBe("+T-ACT2-A3-D1-A2-B1-HISTORY-V1");
-  // FORCE-2a, the later slice, appended its own segment last
+  // FORCE-2a and FORCE-2b, the later slices, each appended their own segment, in that order
   const parts = canonicalAdmission
     .checkpointVerifierId!.replace(FORCE_2A_CHECKPOINT_SEGMENT + FORCE_2B_CHECKPOINT_SEGMENT, "")
     .split(LIVE_SEGMENT);
