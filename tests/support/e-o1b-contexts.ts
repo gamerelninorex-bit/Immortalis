@@ -52,11 +52,14 @@ import {
   ScriptedIsolatedDriver,
 } from "@immortalis/testkit";
 import { additionalLocalityId } from "../../packages/operator/src/additional-locality.ts";
+import { establishCharacterLocus } from "../../packages/operator/src/original-pc-locus.ts";
+import { authorCharacter } from "../../packages/operator/src/original-pc.ts";
 import { issueReviewEvidence } from "../../packages/operator/src/review-evidence.ts";
 import { defaultOperatorDir } from "../../packages/operator/src/session.ts";
 import {
   StrictSetupConductor,
   type StrictOpeningReview,
+  type StrictSetupEnrollment,
   type StrictSetupRequest,
 } from "../../packages/operator/src/strict-setup-conductor.ts";
 import {
@@ -106,7 +109,15 @@ export interface SetupOptions {
   /** `null` keeps no optional statement */
   readonly statement?: string | null;
   /** V2 landing, case 5: run once between strict B2 and PLACE, after any destination and corridor */
-  readonly beforePlace?: (dirs: { campaignDir: string; operatorDir: string }) => Promise<void>;
+  readonly beforePlace?: (
+    dirs: { campaignDir: string; operatorDir: string },
+    opening: {
+      request: StrictSetupRequest;
+      enrol: (over?: Partial<StrictSetupEnrollment>) => StrictSetupConductor;
+      resolveReview: () => Promise<StrictOpeningReview>;
+      journal: () => string;
+    },
+  ) => Promise<void>;
   /** E-O2: the authored additional locality the link names (and, with `destination`, the one established) */
   readonly locality?: ReturnType<typeof localityDoc>;
   /** E-O2: with `destination`, also the authored corridor and interval from the current locus to it, before PLACE */
@@ -147,7 +158,8 @@ function enrolFixtureAdmission(campaignDir: string) {
 export type StrictSetup = Awaited<ReturnType<typeof strictSetupAtCustody>>;
 
 /**
- * Runs one real strict setup up to `LOCUS_ESTABLISHED`. The `CanonicalCampaign` spies that enrol the testkit admission stay
+ * Runs one real strict setup up to `LOCUS_ESTABLISHED`, through the two owner steps the conductor itself takes, and no further:
+ * the conductor's opening goes on to the earned-place chain. The `CanonicalCampaign` spies that enrol the testkit admission stay
  * installed (nothing here restores them), so later ordinary opens of this campaign use the same admission.
  */
 export async function strictSetupAtCustody(options: SetupOptions = {}) {
@@ -181,7 +193,7 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
     };
   };
   const verifier = new FixtureEvidenceVerifier();
-  const enrol = () =>
+  const enrol = (over: Partial<StrictSetupEnrollment> = {}) =>
     new StrictSetupConductor({
       verifier,
       continuity: { prove: async () => "proved" },
@@ -196,6 +208,7 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
           driver: { driver_id: driver.driver_id, config_hash: driver.config_hash, run },
         }),
       },
+      ...over,
     });
 
   const message = `${FIXTURE_SETUP_MESSAGE} ${PC_WORDS.presence}`;
@@ -289,6 +302,21 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
   );
 
   const journal = () => readFileSync(join(campaignDir, "journal.jsonl"), "utf8");
+  const review: StrictOpeningReview["review"] = async (received) =>
+    issueReviewEvidence(received.verb, received.subject);
+  const accepted: StrictOpeningReview = {
+    client: author.client,
+    oauthGrant: author.oauth_grant,
+    source: {
+      author,
+      campaignId: LOCALITY_CAMPAIGN,
+      pcId: PC_ID,
+      worldId: WORLD_ID,
+      locusId: LOCUS_ID,
+      presence: PC_WORDS.presence,
+    },
+    review,
+  };
   try {
     const started = await enrol().start(request, {
       file: linkFile,
@@ -323,23 +351,28 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
       if (authored.status !== "CORRIDOR_INTERVAL_READY")
         throw new Error(`no corridor: ${authored.status}`);
     }
-    await options.beforePlace?.(dirs);
-    const review: StrictOpeningReview["review"] = async (received) =>
-      issueReviewEvidence(received.verb, received.subject);
-    const accepted = {
-      client: author.client,
-      oauthGrant: author.oauth_grant,
-      source: {
-        author,
-        campaignId: LOCALITY_CAMPAIGN,
-        pcId: PC_ID,
-        worldId: WORLD_ID,
-        locusId: LOCUS_ID,
-        presence: PC_WORDS.presence,
-      },
-      review,
+    await options.beforePlace?.(dirs, {
+      request,
+      enrol,
+      resolveReview: async () => accepted,
+      journal,
+    });
+    const owner = {
+      campaignDir,
+      campaignId: LOCALITY_CAMPAIGN,
+      pcId: PC_ID,
+      strictSetupMacKey: selectionMacKey,
     };
-    const completed = await enrol().completeOpening(request, async () => accepted);
+    const terminal = { review, say() {}, ask: async () => null, close() {} };
+    const placed = await authorCharacter({
+      ...owner,
+      worldId: WORLD_ID,
+      locusId: LOCUS_ID,
+      terminal,
+      chat: { stage: "PLACE", presence: PC_WORDS.presence },
+    });
+    if (placed.status !== "CHARACTER_BOUND") throw new Error(`no binding: ${placed.status}`);
+    const completed = await establishCharacterLocus({ ...owner, terminal });
     if (completed.status !== "LOCUS_ESTABLISHED")
       throw new Error(`setup did not reach custody: ${completed.status}`);
   } finally {
@@ -359,6 +392,8 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
     /** the same testkit-enrolled canonical admission the campaign was created with */
     admission,
     enrol,
+    /** the conductor's review resolver, accepting */
+    resolveReview: async () => accepted,
   };
 }
 

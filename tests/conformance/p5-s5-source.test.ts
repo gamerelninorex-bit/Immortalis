@@ -15,7 +15,6 @@ import {
   FORCE_1A_TEST_PATHS,
 } from "../support/force-1a-scoped-deltas.ts";
 import {
-  FORCE_2A_CATALOGUE,
   FORCE_2A_MANIFEST,
   FORCE_2A_SOURCE_PATHS,
   FORCE_2A_TEST_PATHS,
@@ -136,6 +135,12 @@ import {
   V2_LANDING_SOURCE_PATHS,
   V2_LANDING_NEW_TEST_PATHS,
 } from "../support/v2-landing-scoped-deltas.ts";
+import {
+  P1_CATALOGUE,
+  P1_MANIFEST,
+  P1_SOURCE_PATHS,
+  P1_TEST_PATHS,
+} from "../support/p1-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const source = () => readFileSync(join(ROOT, P5_S5_MODULE_PATH), "utf8");
@@ -301,6 +306,7 @@ describe("P5 S5 scoped source custody", () => {
           ...FORCE_1A_SOURCE_PATHS,
           ...V2_LANDING_SOURCE_PATHS,
           ...FORCE_2A_SOURCE_PATHS,
+          ...P1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -341,6 +347,7 @@ describe("P5 S5 scoped source custody", () => {
           ...FORCE_1A_TEST_PATHS,
           ...V2_LANDING_NEW_TEST_PATHS,
           ...FORCE_2A_TEST_PATHS,
+          ...P1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -435,11 +442,12 @@ describe("P5 S5 scoped source custody", () => {
         FORCE_1A_MANIFEST,
         V2_LANDING_MANIFEST,
         FORCE_2A_MANIFEST,
+        P1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S5_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S5_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(FORCE_2A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(P1_CATALOGUE);
   });
 });
 

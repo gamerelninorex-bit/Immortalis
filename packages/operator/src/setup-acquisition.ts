@@ -23,7 +23,7 @@ import { strictSetupRefuses } from "./strict-setup-selection.ts";
 /**
  * E-O1b: the trusted producer of the one setup acquisition. It reads the retained evidence, reconciles it with what is committed
  * and publishes the engine-sealed record at the setup cut; anything missing, changed or ambiguous stops it before it writes.
- * It is deliberately wired to no command, route or conductor, and the operator index does not export it.
+ * The strict setup conductor calls it after placement (P1); no command or route does, and the operator index does not export it.
  */
 
 export interface RecordSetupAcquisitionParams {
