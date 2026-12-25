@@ -230,6 +230,7 @@ describe("IA-03 owner exclusivity: the World-State custodian gained one fact kin
       "world_governing_premise_head",
       // P5 S0 (dormant, inert): the one sealed possession kind, under its own new facet of the same owner
       "world_workshop_pickup_possession",
+      "world_person_custody", // FORCE-2b: World-State's custody of a held person
     ]);
     expect([...expectedKindIds({ owner: "world_state" })].sort()).toEqual(
       ALL_FACT_KINDS.filter((k) => k.owner === "world_state")
@@ -293,6 +294,7 @@ describe("IA-03 owner exclusivity: the World-State custodian gained one fact kin
       "integrity.ts",
       "pc-locus-custody-integrity.ts",
       "pc-locus-custody.ts",
+      "person-custody.ts", // FORCE-2b: World-State's custody of a held person
       "physical-subject.ts",
       "read-verification.ts",
       "scene-custody.ts",

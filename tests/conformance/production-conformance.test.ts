@@ -337,6 +337,7 @@ describe("scope: nothing outside the bounded slice was implemented", () => {
       "integrity.ts",
       "pc-locus-custody-integrity.ts",
       "pc-locus-custody.ts",
+      "person-custody.ts", // FORCE-2b: World-State's custody of a held person
       "physical-subject.ts",
       "read-verification.ts",
       "scene-custody.ts",

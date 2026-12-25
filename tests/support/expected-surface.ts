@@ -1205,6 +1205,7 @@ export const EXPECTED_OWNER_FACETS: Readonly<Record<string, readonly string[]>> 
     "world_site_condition",
     "world_governing_premise",
     "world_workshop_pickup_possession",
+    "world_person_custody",
   ],
   pc_existence: [
     "existence_contract",
