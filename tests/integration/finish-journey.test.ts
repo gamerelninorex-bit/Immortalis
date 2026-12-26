@@ -944,6 +944,10 @@ describe("case 8: interrupted anywhere, one arrival and never two", () => {
       const settled = await byChat(r.chat, "reconcile_last_action");
       expect(report(settled), label).toContain(`STATUS ${status}`);
       expect(settled.outcome).not.toBe("UNCERTAIN");
+      for (const id of [PC_ID, NEW_LOCUS_ID, JOURNEY]) expect(report(settled)).not.toContain(id);
+      // on this route, the finish's own interrupted run, the next write is accepted (issue #255 is about another route)
+      expect((await r.chat.call("finish_journey", {})).isError).toBe(false);
+      await follow(r.chat, null);
     } finally {
       await r.app.close();
     }
