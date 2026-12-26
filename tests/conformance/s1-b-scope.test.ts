@@ -44,10 +44,11 @@ import { P1_MANIFEST } from "../support/p1-scoped-deltas.ts";
 import { FORCE_2C_MANIFEST } from "../support/force-2c-scoped-deltas.ts";
 import { OFFICE_1_MANIFEST } from "../support/office-1-scoped-deltas.ts";
 import { A5T_MANIFEST } from "../support/a5t-scoped-deltas.ts";
+import { WAIT_CHAT_1_MANIFEST } from "../support/wait-chat-1-scoped-deltas.ts";
 import {
-  WAIT_CHAT_1_CATALOGUE,
-  WAIT_CHAT_1_MANIFEST,
-} from "../support/wait-chat-1-scoped-deltas.ts";
+  COLLECTION_ONE_CATALOGUE,
+  COLLECTION_ONE_MANIFEST,
+} from "../support/collection-one-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -98,6 +99,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
       FORCE_2C_MANIFEST,
       A5T_MANIFEST,
       WAIT_CHAT_1_MANIFEST,
+      COLLECTION_ONE_MANIFEST,
     ].sort(),
   );
   for (const path of beforePaths)
@@ -107,7 +109,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
   expect(
     git("show", `${S1_C_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
   ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${S1_B_CATALOGUE}"`);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(WAIT_CHAT_1_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(COLLECTION_ONE_CATALOGUE);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
     expect.arrayContaining([S1_W_CATALOGUE, T_ACT2_A3_A2_CATALOGUE, S1_B_CATALOGUE]),
   );

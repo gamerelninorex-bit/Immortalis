@@ -129,6 +129,7 @@ export type CommandStatus =
   | typeof PC_TARGET_ADVANCE_OUTCOME_UNKNOWN
   | typeof PC_COLLECTION_COMMITTED
   | typeof COLLECTION_OUTCOME_UNKNOWN
+  | "COLLECTION_UNDER_WAY"
   | "TIME_ESTABLISHED"
   | "SETTING_DECLARED"
   | "TRAVEL_REFUSED"
@@ -180,6 +181,7 @@ const MESSAGES: Record<CommandStatus, string> = {
     "the collection step is committed; this is a transaction status only, not a report that anything was collected, that time passed, or what the character or anyone perceives or knows",
   COLLECTION_OUTCOME_UNKNOWN:
     "the outcome is not known; close, reopen and reconcile it by its original identity",
+  COLLECTION_UNDER_WAY: "a gathering is already under way; continue it, then finish or stop it",
   TIME_ESTABLISHED:
     "the campaign's starting chronology is established once; this is its origin only, not the passing of any time, an arrival or anything perceived",
   SETTING_DECLARED:
@@ -1423,6 +1425,9 @@ export async function collect(ctx: CommandContext, input: unknown): Promise<Comm
       return presentCollection(ctx, open);
     return result("CHANGED_CHOICE");
   }
+  // #234: while a gathering holds the PC, a second one could never start, and would leave the first unable to be stopped
+  if (new PcCollectionAdapter(campaign.store).hold(pcId).state !== "NONE")
+    return result("COLLECTION_UNDER_WAY");
 
   // current canonical antecedents; none is ever created here. An action naming a source, Reserve or mechanism that canon does not
   // hold is not offered to the player at all.
