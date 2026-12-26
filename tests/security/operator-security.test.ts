@@ -239,10 +239,14 @@ describe("the mechanism cannot reach authority it was not given", () => {
     ))
       // WAIT-CHAT-1: `chat-wait.ts` only reads; it names Population's owner to know the one scheduled step that may be waiting
       // (tests/conformance/wait-chat-1-scope.test.ts forbids it every write)
+      // ARRIVE-CHAT-1: `finish-journey.ts` likewise only reads; it names the logistics owner to know the character's own journey
+      // (tests/conformance/arrive-chat-1-scope.test.ts forbids it every write)
       expect(
         f.endsWith("/chat-wait.ts")
           ? identifiers(f).replace(/\bOWNER_POPULATION\b/g, "")
-          : identifiers(f),
+          : f.endsWith("/finish-journey.ts")
+            ? identifiers(f).replace(/\bOWNER_LOGISTICS\b/g, "")
+            : identifiers(f),
         f,
       ).not.toMatch(
         /\.commit\(|\.registerObject\(|\.advance\(|establishCanonicalTime|continueRemainder|commitPcVoluntaryMovement|establishPcMovementRequest|commitMovement|\.dispatch\(|establishWorld|establishLocus|releasePlayerCharacter|bindPlayerCharacter|handoverExistingActor|coupleExistingActor|establishPcPhysicalLocusCustody|CanonicalCampaign\.create|createFileCampaign|CANON_WRITE_AUTHORITY|OWNER_|FACET_|\bfactKind\b/,
@@ -323,7 +327,8 @@ describe("the mechanism cannot reach authority it was not given", () => {
       expect(code(f), f).not.toMatch(/role\.player|permission\.player_choice|role\.archivist/);
     }
     const commands = code(`${SRC}/commands.ts`);
-    expect(commands.match(/PLAYER_CHOICE_AUTHORITY/g)?.length).toBe(7);
+    // ARRIVE-CHAT-1 adds one: the record of the player's choice to finish the journey
+    expect(commands.match(/PLAYER_CHOICE_AUTHORITY/g)?.length).toBe(8);
     const cli = identifiers(`${SRC}/cli.ts`);
     expect(cli).not.toMatch(
       /\brole\b|\bpermission\b|PLAYER_CHOICE_AUTHORITY|authored_under|transaction_id|\bpc_id\b/,

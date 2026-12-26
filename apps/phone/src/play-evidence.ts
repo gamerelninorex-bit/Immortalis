@@ -6,6 +6,7 @@ import {
   type OwnerFact,
 } from "@immortalis/contracts";
 import { PcCollectionAdapter, type CanonicalCampaign } from "@immortalis/engine";
+import { journeyStage } from "../../../packages/operator/src/finish-journey.ts";
 import {
   characterStateOf,
   openCharacterCampaign,
@@ -57,8 +58,10 @@ export type PlayRead =
       readonly latest: PlayPhase;
       /** set once the character has left the starting place; no destination, travel time or arrival is ever stated here */
       readonly left_starting_place?: true;
-      /** WAIT-CHAT-1: an unfinished remainder is held, so the clock is not told; the operator finishes it */
+      /** WAIT-CHAT-1: an unfinished remainder is held, so the clock is not told */
       readonly time_unfinished?: true;
+      /** ARRIVE-CHAT-1: the character's own journey may be carried on, by the player's choice */
+      readonly journey?: ReturnType<typeof journeyStage>;
     }
   | { readonly kind: "UNAVAILABLE"; readonly detail: string };
 
@@ -73,7 +76,7 @@ export function playOf(
   campaign: CanonicalCampaign,
   character: CharacterState,
   facts: readonly OwnerFact[],
-  withholdHeld = false,
+  config?: Pick<PhoneConfig, "chatWait" | "refereeHostIds">,
 ): PlayRead {
   if (character.kind === "BLOCKED") return playIdentityUnavailable();
   if (character.kind === "UNAVAILABLE") return playUnavailable(false);
@@ -82,9 +85,16 @@ export function playOf(
 
   const clock = campaign.store.getFact(TEMPORAL_STATE_KEY);
   const state = clock ? TemporalStateSchema.safeParse(clock.value) : undefined;
-  const held = withholdHeld && !!state?.success && state.data.continuation !== null;
+  // where setting off is offered, so is finishing: the readout says when, and a held remainder is not told
+  const travels = !!config?.refereeHostIds.includes("gm-travel");
+  const held =
+    (travels || !!config?.chatWait) && !!state?.success && state.data.continuation !== null;
   const time = state?.success && !held ? state.data.canonical_time : null;
-  const unfinished = held ? { time_unfinished: true as const } : {};
+  const stage = travels && pc !== null ? journeyStage(campaign, pc) : undefined;
+  const unfinished = {
+    ...(held ? { time_unfinished: true as const } : {}),
+    ...(stage ? { journey: stage } : {}),
+  };
   if (pc === null)
     return { kind: "OPEN", time, attempts: 0, latest: { phase: "NO_ATTEMPT" }, ...unfinished };
   const left =
@@ -173,7 +183,7 @@ export async function readPlay(config: PhoneConfig): Promise<PlayRead> {
           facts,
           verify: () => violations,
         });
-        return playOf(campaign, character, facts, config.chatWait);
+        return playOf(campaign, character, facts, config);
       });
     } finally {
       await campaign.close().catch(() => undefined);

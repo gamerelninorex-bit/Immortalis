@@ -38,6 +38,7 @@ import {
   commitConfirmedPcCorridorRelocation,
 } from "@immortalis/protocol";
 import type { CommandContext, CommandStatus } from "./commands.ts";
+import { clearToLeave } from "./finish-journey.ts";
 import { consumeConfirmation, requestOrdinaryConfirmation, subjectOf } from "./confirmation.ts";
 import type { TravelIntent } from "./ledger.ts";
 import {
@@ -184,8 +185,10 @@ function judge(campaign: CanonicalCampaign, pcId: string): Judged {
   if (here === locus_id) return no("ALREADY_THERE");
   const corridorKey = worldCorridorKey(world_id, here, locus_id);
   if (!store.getFact(corridorKey)) return no("NO_ROAD");
-  if (!store.getFact(worldCorridorIntervalKey(world_id, here, locus_id)))
-    return no("NO_TRAVEL_TIME");
+  const intervalKey = worldCorridorIntervalKey(world_id, here, locus_id);
+  if (!store.getFact(intervalKey)) return no("NO_TRAVEL_TIME");
+  // after every reason of the place's own: nobody sets off on a journey that chat could not finish
+  if (!clearToLeave(campaign, intervalKey)) return no("NOT_FINISHABLE");
   const { group_id, revision, group_sha256 } = store.lookupReceipt(fact.provenance.intent_id)!;
   return {
     ok: true,

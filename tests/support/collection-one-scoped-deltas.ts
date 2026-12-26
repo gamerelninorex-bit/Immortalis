@@ -5,6 +5,8 @@ import { WAIT_CHAT_1_CATALOGUE } from "./wait-chat-1-scoped-deltas.ts";
  * tests/conformance/collection-one-scope.test.ts holds the live tree to them.
  */
 export const COLLECTION_ONE_BASE = "f6c66651ac0751f168aa232c2368bb054aed5432";
+/** The fix's merge into `main` (PR #253). Its guard compares these two commits: a later slice edits the live tree. */
+export const COLLECTION_ONE_MERGE = "c6deaaf2b36cb6bc964843cb4cc40728f5b29991";
 export const COLLECTION_ONE_PREVIOUS_CATALOGUE = WAIT_CHAT_1_CATALOGUE;
 export const COLLECTION_ONE_CATALOGUE =
   "4205c2bea3e13252d6d2236de4f6f4cad7ed050ac9dcb3b0e17f54f73a02c374";

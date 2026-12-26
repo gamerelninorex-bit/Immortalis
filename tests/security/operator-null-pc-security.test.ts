@@ -65,12 +65,15 @@ describe("the NULL-PC commands cannot author a world fact, a time, or an authori
                 /\b(gipEnrollmentPendingViolation|TEMPORAL_BOUNDARY_INDEX_KEY)\b/g,
                 "",
               )
-            : f.endsWith("/office.ts")
-              ? identifiers(f).replace(
-                  /\b(GipAdapter|gipOfficeAuthorityLocusKey|gipOfficeHolderChangeKey|gipReadinessSealKey)\b/g,
-                  "",
-                )
-              : identifiers(f),
+            : // ARRIVE-CHAT-1: it reads the schedule to recognise the character's own journey among what is waiting
+              f.endsWith("/finish-journey.ts")
+              ? identifiers(f).replace(/\bTEMPORAL_BOUNDARY_INDEX_KEY\b/g, "")
+              : f.endsWith("/office.ts")
+                ? identifiers(f).replace(
+                    /\b(GipAdapter|gipOfficeAuthorityLocusKey|gipOfficeHolderChangeKey|gipReadinessSealKey)\b/g,
+                    "",
+                  )
+                : identifiers(f),
         f,
       ).not.toMatch(
         f.endsWith("/time-initialization.ts")

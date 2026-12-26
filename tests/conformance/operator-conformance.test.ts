@@ -234,6 +234,9 @@ describe("the package composes only the existing gateways and canonical reads", 
         "bindTrustedGmFreightSession",
         "buildProducerInput",
         "canonicalEqual",
+        // ARRIVE-CHAT-1: the engine's own reading of one journey and its arrival instant, read only (finish-journey.ts alone)
+        "intervalDeliveryAt",
+        "logisticsTemporalObject",
         "chronologyCaptureHash",
         "chronologyDocumentHash",
         "chronologyEvidenceViolation",
@@ -335,6 +338,8 @@ describe("the package composes only the existing gateways and canonical reads", 
         "goToKnownPlace",
         // WAIT-CHAT-1: the one stated wait from chat
         "chatWait",
+        // ARRIVE-CHAT-1: the player carries on to the end of the journey
+        "finishJourney",
         "isAnswered",
         "readTravelNote",
         "withdrawAnswer",

@@ -992,11 +992,16 @@ export async function vouchedDecision(
   } catch {
     return fail("IO_FAILED", "the answer cannot be read");
   }
+  // a read that fails says nothing about the answer, so it is never called malformed (which would withdraw it)
+  let bytes: Buffer;
+  try {
+    bytes = await fs.readFile(decisionPath(p, task.task_id));
+  } catch {
+    return fail("IO_FAILED", "the answer cannot be read");
+  }
   let parsed;
   try {
-    parsed = DecisionFileSchema.safeParse(
-      JSON.parse((await fs.readFile(decisionPath(p, task.task_id))).toString("utf8")),
-    );
+    parsed = DecisionFileSchema.safeParse(JSON.parse(bytes.toString("utf8")));
   } catch {
     return fail("DECISION_MALFORMED", "the answer file is not valid");
   }
@@ -1108,6 +1113,8 @@ export const TRAVEL_NOTES = {
   NO_ROAD: "There is no road.",
   NO_TRAVEL_TIME: "The road has no travel time.",
   ENGINE_REFUSED: "The engine refused the journey for another reason.",
+  NOT_FINISHABLE:
+    "Something else falls due before the character could arrive, so the journey could not be finished from chat.",
 } as const;
 export type TravelNoteReason = keyof typeof TRAVEL_NOTES;
 export const NO_TRAVEL_NOTE = "No reason is recorded.";

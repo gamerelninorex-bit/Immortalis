@@ -158,11 +158,16 @@ import {
   WAIT_CHAT_1_TEST_PATHS,
 } from "../support/wait-chat-1-scoped-deltas.ts";
 import {
-  COLLECTION_ONE_CATALOGUE,
   COLLECTION_ONE_MANIFEST,
   COLLECTION_ONE_SOURCE_PATHS,
   COLLECTION_ONE_TEST_PATHS,
 } from "../support/collection-one-scoped-deltas.ts";
+import {
+  ARRIVE_CHAT_1_CATALOGUE,
+  ARRIVE_CHAT_1_MANIFEST,
+  ARRIVE_CHAT_1_SOURCE_PATHS,
+  ARRIVE_CHAT_1_TEST_PATHS,
+} from "../support/arrive-chat-1-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const source = () => readFileSync(join(ROOT, P5_S5_MODULE_PATH), "utf8");
@@ -335,6 +340,7 @@ describe("P5 S5 scoped source custody", () => {
           ...A5T_SOURCE_PATHS,
           ...WAIT_CHAT_1_SOURCE_PATHS,
           ...COLLECTION_ONE_SOURCE_PATHS,
+          ...ARRIVE_CHAT_1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -382,6 +388,7 @@ describe("P5 S5 scoped source custody", () => {
           ...A5T_TEST_PATHS,
           ...WAIT_CHAT_1_TEST_PATHS,
           ...COLLECTION_ONE_TEST_PATHS,
+          ...ARRIVE_CHAT_1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -483,11 +490,12 @@ describe("P5 S5 scoped source custody", () => {
         A5T_MANIFEST,
         WAIT_CHAT_1_MANIFEST,
         COLLECTION_ONE_MANIFEST,
+        ARRIVE_CHAT_1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S5_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S5_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(COLLECTION_ONE_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_CHAT_1_CATALOGUE);
   });
 });
 

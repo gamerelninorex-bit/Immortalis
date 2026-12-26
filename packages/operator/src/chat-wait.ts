@@ -14,6 +14,7 @@ import {
   TEMPORAL_STATE_KEY,
   TemporalObjectSchema,
   TemporalStateSchema,
+  compareTime,
   temporalObjectKey,
   temporalTransactionKey,
   type CanonicalTime,
@@ -59,11 +60,26 @@ export function waitClock(
   return state && { now: state.canonical_time, held: state.continuation !== null };
 }
 
+/**
+ * How far an arrival looks (ARRIVE-CHAT-1): nothing due after `until` matters, and `journey`, the character's own recognised one, is
+ * accepted. A wait gives neither and looks however far off: there the player picks the length, so a date could be searched for.
+ */
+export interface Arrival {
+  readonly until: CanonicalTime;
+  readonly journey?: string;
+}
+
 /** Everything scheduled, however far off: each step of each item must be one that cannot reach the character. */
-function onlyHarmlessScheduled(campaign: CanonicalCampaign): boolean {
+function onlyHarmlessScheduled(campaign: CanonicalCampaign, arrival?: Arrival): boolean {
   const index = campaign.store.getFact(TEMPORAL_BOUNDARY_INDEX_KEY);
   if (!index) return true;
   return BoundaryIndexSchema.parse(index.value).entries.every((entry) => {
+    if (arrival) {
+      // the arrival's own instant counts; a time that cannot be compared is refused
+      const order = compareTime(entry.at, arrival.until);
+      if (order === null || order === 1) return order === 1;
+      if (entry.object_id === arrival.journey) return true;
+    }
     const object = campaign.store.getFact(temporalObjectKey(entry.object_id));
     const stages = TemporalObjectSchema.parse(object?.value).dependencies;
     return (
@@ -73,6 +89,21 @@ function onlyHarmlessScheduled(campaign: CanonicalCampaign): boolean {
       )
     );
   });
+}
+
+/** Nothing that could reach the character is waiting: scheduled, or committed and not yet scheduled, which counts at any distance. */
+export function nothingHidden(campaign: CanonicalCampaign, arrival?: Arrival): boolean {
+  const facts = {
+    get: (key: string) => campaign.store.getFact(key),
+    has: (key: string) => campaign.store.getFact(key) !== undefined,
+  };
+  // committed but not yet scheduled, judged with no stop time so that any pending one refuses whatever the length
+  return (
+    onlyHarmlessScheduled(campaign, arrival) &&
+    !gipEnrollmentPendingViolation(facts, null) &&
+    !freightDispatchPendingViolation(facts, null) &&
+    !healthAdvanceHeldAtStore(campaign.store, null)
+  );
 }
 
 /** What bars a wait: the character's own plain reasons first, then the one refusal for anything hidden or unreadable. */
@@ -88,18 +119,7 @@ export function waitBar(campaign: CanonicalCampaign, pcId: string): WaitBar | un
     if (setOff) return "WAIT_ON_THE_ROAD";
     if (new PcCollectionAdapter(campaign.store).hold(pcId).state !== "NONE")
       return "WAIT_GATHERING_OPEN";
-    const facts = {
-      get: (key: string) => campaign.store.getFact(key),
-      has: (key: string) => campaign.store.getFact(key) !== undefined,
-    };
-    // committed but not yet scheduled, judged with no stop time so that any pending one refuses whatever the length
-    const clear =
-      !!at?.stationary &&
-      onlyHarmlessScheduled(campaign) &&
-      !gipEnrollmentPendingViolation(facts, null) &&
-      !freightDispatchPendingViolation(facts, null) &&
-      !healthAdvanceHeldAtStore(campaign.store, null);
-    return clear ? undefined : "WAIT_NOT_POSSIBLE";
+    return at?.stationary && nothingHidden(campaign) ? undefined : "WAIT_NOT_POSSIBLE";
   } catch {
     return "WAIT_NOT_POSSIBLE";
   }
