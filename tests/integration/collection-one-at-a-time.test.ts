@@ -373,6 +373,40 @@ describe("cases 3 and 4: a start interrupted at the console", () => {
   );
 });
 
+describe("what the brief leaves unchanged: replaying an interrupted confirmation", () => {
+  /** The request confirmed and retained, its first write to the campaign lost. */
+  const interrupted = (dirs: Dirs, amount: number, id: string) =>
+    at(
+      dirs,
+      (s) =>
+        collect(
+          ctxOf(s, scriptedTerminal("confirm"), () => id),
+          wanted(amount),
+        ),
+      {
+        campaignFs: cutAfter(0).fs,
+      },
+    );
+  /** The same words again: no answer is scripted, so a second question would fail the test. */
+  const again = (dirs: Dirs, amount: number) =>
+    at(dirs, (s) => collect(ctxOf(s, scriptedTerminal()), wanted(amount)));
+
+  it("the retained attempt is completed by the same words, unasked, and another choice is still named as changed", async () => {
+    const dirs = copyCampaign(seeded);
+    expect((await interrupted(dirs, 3, "one")).status).toBe("COLLECTION_OUTCOME_UNKNOWN");
+    expect((await again(dirs, 2)).status).toBe("CHANGED_CHOICE");
+    expect((await again(dirs, 3)).status).toBe("COLLECTION_COMMITTED");
+    expect((await look(dirs)).attempts).toBe(1);
+  }, 240_000);
+
+  it("that comes first even while another gathering holds the character, as a campaign from before the check can have it", async () => {
+    const dirs = await underWay();
+    await withoutTheCheck(() => interrupted(dirs, 2, "two"));
+    expect((await again(dirs, 1)).status).toBe("CHANGED_CHOICE");
+    expect((await again(dirs, 2)).status).toBe("COLLECTION_COMMITTED");
+  }, 240_000);
+});
+
 describe("case 5: a new gathering is accepted again once nothing is under way", () => {
   it(
     "in chat, a refused second request leaves the first stoppable, and after the stop a new one works",
