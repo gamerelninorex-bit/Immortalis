@@ -96,6 +96,7 @@ import type {
   PcTargetIntent,
   PcTargetResumeIntent,
   RelocationIntent,
+  TravelIntent,
 } from "./ledger.ts";
 import {
   FINISH_JOURNEY_TRIGGER,
@@ -158,6 +159,8 @@ export type CommandStatus =
   | "INVALID_INPUT"
   | "SESSION_CLOSED"
   | "RECONCILIATION_REQUIRED"
+  | "OUTCOME_UNKNOWN"
+  | "REQUEST_NOT_RECORDED"
   | "CHANGED_CHOICE"
   | "STALE_INTENT"
   | "NOTHING_TO_RECONCILE";
@@ -165,6 +168,8 @@ export type CommandStatus =
 export interface CommandResult {
   readonly status: CommandStatus;
   readonly message: string;
+  /** another choice, settled on the way to answering for a request; it has no part in that request's exit code */
+  readonly earlier?: true;
 }
 
 const MESSAGES: Record<CommandStatus, string> = {
@@ -231,12 +236,18 @@ const MESSAGES: Record<CommandStatus, string> = {
   SESSION_CLOSED: "the session is closed",
   RECONCILIATION_REQUIRED:
     "an earlier confirmed choice is not yet reconciled; reopen the campaign and reconcile it first",
+  OUTCOME_UNKNOWN:
+    "whether this request took hold is not known; reconcile it before anything else is asked",
+  REQUEST_NOT_RECORDED:
+    "this request recorded nothing: no time passed and nobody moved because of it",
   CHANGED_CHOICE: "a different choice was already confirmed and cannot be replaced",
   STALE_INTENT: "the retained intent does not match the campaign",
   NOTHING_TO_RECONCILE: "there is nothing to reconcile",
 };
 
 const result = (status: CommandStatus): CommandResult => ({ status, message: MESSAGES[status] });
+/** The answer to a request whose record, or whose record's removal, may or may not have reached the disk. */
+export const OUTCOME_UNKNOWN: CommandResult = result("OUTCOME_UNKNOWN");
 
 /**
  * Labels the gateways require and F-027 gives no vocabulary for (RC-02 basis / secrecy). They are technical encodings authored
@@ -281,6 +292,8 @@ export interface CommandContext {
   readonly travelExchange?: TravelExchange;
   readonly session: LocalOperatorSession;
   readonly terminal: OperatorTerminal;
+  /** the phone's own identity of the request: kept with a wait, a journey or a finish, so that a recovery can answer for it */
+  readonly requestId?: string;
   /** the source of newly minted, immutable intent identities (default: random UUIDs) */
   readonly newId?: () => string;
   /**
@@ -302,6 +315,11 @@ const RelocateInputSchema = z.strictObject({
   delivery_at: CanonicalTimeSchema,
 });
 export type RelocateInput = z.infer<typeof RelocateInputSchema>;
+
+const keptFor = (ctx: CommandContext): { readonly request_id?: string } => {
+  const request_id = ctx.requestId ?? ctx.ordinaryAction?.operationId;
+  return request_id === undefined ? {} : { request_id };
+};
 
 const activePc = (campaign: CanonicalCampaign): string | undefined =>
   campaign.binding()?.value.active_pc.entity_id;
@@ -379,7 +397,7 @@ const sameDestination = (
 ): boolean => a.world_id === b.world_id && a.locus_id === b.locus_id;
 
 /** What canon holds of the journey, compared with the choice a retained intent confirmed. */
-function relocationFootprint(
+export function relocationFootprint(
   campaign: CanonicalCampaign,
   intent: RelocationIntent,
 ): CanonFootprint {
@@ -709,6 +727,16 @@ export async function advance(ctx: CommandContext): Promise<CommandResult> {
 const arrivalRefusal = (ctx: CommandContext, pcId: string, bar: ArrivalBar): CommandResult =>
   bar === "ARRIVE_ALREADY" ? alreadyThere(ctx.session.campaign, pcId) : result(bar);
 
+/** Removes a choice that no longer passes. If the removal fails, the record may still stand, so no refusal may be told. */
+async function dropped(
+  session: LocalOperatorSession,
+  intent: { readonly intent_id: string },
+): Promise<boolean> {
+  const gone = await session.ledger.discard(intent.intent_id);
+  if (!gone.ok) session.markAmbiguous();
+  return gone.ok;
+}
+
 /**
  * Presents a retained choice to finish, the first time and on recovery, through `advance`'s own route. While the journal holds
  * nothing of it, it is judged again and dropped if it no longer passes; once any of it is written, it is only finished.
@@ -719,8 +747,7 @@ async function presentFinish(ctx: CommandContext, intent: AdvanceIntent): Promis
   if (!hasFootprint(campaign, intent.transaction.transaction_id)) {
     const judged = judgeArrival(campaign, intent.pc_id);
     if ("bar" in judged) {
-      const dropped = await session.ledger.discard(intent.intent_id);
-      if (!dropped.ok) session.markAmbiguous();
+      if (!(await dropped(session, intent))) return OUTCOME_UNKNOWN;
       return arrivalRefusal(ctx, intent.pc_id, judged.bar);
     }
   }
@@ -782,6 +809,7 @@ export async function finishJourney(ctx: CommandContext): Promise<CommandResult>
     kind: "ADVANCE",
     intent_id: `operator-intent:${uid}`,
     pc_id: pcId,
+    ...keptFor(ctx),
     transaction: {
       transaction_id: `operator-advance:${uid}`,
       cause: `operator-advance-cause:${uid}`,
@@ -1242,9 +1270,7 @@ async function presentPcTargetChoice(
   if (waiting && !hasFootprint(campaign, waiting.transaction.transaction_id)) {
     const barred = waitBar(campaign, waiting.pc_id);
     if (barred) {
-      const dropped = await session.ledger.discard(waiting.intent_id);
-      if (!dropped.ok) session.markAmbiguous();
-      return result(barred);
+      return (await dropped(session, waiting)) ? result(barred) : OUTCOME_UNKNOWN;
     }
   }
   const before = campaign.store.head().revision;
@@ -1928,6 +1954,7 @@ export async function chatWait(ctx: CommandContext, input: unknown): Promise<Com
     intent_id: `operator-intent:${uid}`,
     pc_id: pcId,
     target,
+    ...keptFor(ctx),
     transaction: {
       ...pcTargetTransaction("advance", uid),
       trigger: { kind: CHAT_WAIT_TRIGGER, ref: `operator-confirmation:${uid}` },
@@ -2165,6 +2192,62 @@ export async function reconcile(ctx: CommandContext): Promise<readonly CommandRe
       break;
   }
   return results;
+}
+
+/** What a committed wait, journey or finish answers when its own reply was lost: that reply, once the journal is seen to hold it. */
+function recorded(
+  campaign: CanonicalCampaign,
+  own: TravelIntent | AdvanceIntent | PcTargetAdvanceIntent,
+): CommandResult {
+  const stands =
+    own.kind === "TRAVEL"
+      ? journeyStands(campaign, own)
+      : canonStanding(campaign, own) === "SEALED";
+  if (!stands) return result("STALE_INTENT");
+  const reply =
+    own.kind === "TRAVEL"
+      ? result(PC_RELOCATION_COMMITTED)
+      : own.kind === "ADVANCE"
+        ? arrivalReply(campaign, own.pc_id)
+        : waitPassed(campaign, own);
+  return { ...reply, message: `this request had been recorded: ${reply.message}` };
+}
+
+/**
+ * The phone's recovery of one wait, journey or finish. Everything kept is reconciled as always, and the answer is then given for that
+ * request alone: recorded before, settled now, or nothing recorded. Any other choice settled on the way is named as an earlier one.
+ */
+export async function reconcileRequest(
+  ctx: CommandContext,
+  requestId: string,
+): Promise<readonly CommandResult[]> {
+  const refused = guard(ctx);
+  if (refused) return [refused];
+  const { ledger, campaign } = ctx.session;
+  const open = () =>
+    ledger
+      .intents()
+      .filter((i) => i.status === "CONFIRMED")
+      .sort((a, b) => a.seq - b.seq);
+  const own = ledger
+    .intents()
+    .find(
+      (i): i is TravelIntent | AdvanceIntent | PcTargetAdvanceIntent =>
+        "request_id" in i && i.request_id === requestId,
+    );
+  const kept = open();
+  // one answer for each kept choice, in their order
+  const answers = kept.length > 0 ? await reconcile(ctx) : [];
+  const told = answers.map((r, n) =>
+    kept[n]!.intent_id === own?.intent_id ? r : { ...r, earlier: true as const },
+  );
+  if (!own) told.push(result("REQUEST_NOT_RECORDED"));
+  else if (own.status === "COMMITTED") told.push(recorded(campaign, own));
+  // a choice that is still kept, and was not answered for above, leaves the request pending
+  const answered = told.some((r) => !("earlier" in r));
+  if (open().some((i) => i.intent_id !== own?.intent_id || !answered))
+    told.push(result("RECONCILIATION_REQUIRED"));
+  return told;
 }
 
 /** The operator's retained choices, as the trusted side remembers them. No canonical world state is read or reported. */

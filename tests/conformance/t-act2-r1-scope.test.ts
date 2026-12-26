@@ -86,10 +86,14 @@ import {
   COLLECTION_ONE_RETAINED_TEST_PATHS,
 } from "../support/collection-one-scoped-deltas.ts";
 import {
-  ARRIVE_CHAT_1_CATALOGUE,
   ARRIVE_CHAT_1_CHANGED_SOURCE_PATHS,
   ARRIVE_CHAT_1_RETAINED_TEST_PATHS,
 } from "../support/arrive-chat-1-scoped-deltas.ts";
+import {
+  AUDIT_FIX_1_CATALOGUE,
+  AUDIT_FIX_1_CHANGED_SOURCE_PATHS,
+  AUDIT_FIX_1_RETAINED_TEST_PATHS,
+} from "../support/audit-fix-1-scoped-deltas.ts";
 
 /**
  * T-ACT2-R1 scope guard. The construction is bounded: one derived shared clock-version custody record, its genesis policy and journal
@@ -234,6 +238,7 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...WAIT_CHAT_1_CHANGED_SOURCE_PATHS,
       ...COLLECTION_ONE_CHANGED_SOURCE_PATHS,
       ...ARRIVE_CHAT_1_CHANGED_SOURCE_PATHS,
+      ...AUDIT_FIX_1_CHANGED_SOURCE_PATHS,
       ...T_ACT2_A3_A2_RETAINED_TEST_PATHS,
       ...S1_B_RETAINED_TEST_PATHS,
       ...S1_C_RETAINED_TEST_PATHS,
@@ -252,6 +257,7 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...WAIT_CHAT_1_RETAINED_TEST_PATHS,
       ...COLLECTION_ONE_RETAINED_TEST_PATHS,
       ...ARRIVE_CHAT_1_RETAINED_TEST_PATHS,
+      ...AUDIT_FIX_1_RETAINED_TEST_PATHS,
     ]);
   const owned = (): string[] => [
     ...T_ACT2_R1_CHANGED_SOURCE_PATHS,
@@ -304,7 +310,7 @@ describe("T-ACT2-R1 scope: the generated catalogue", () => {
   });
 
   it("points the current catalogue at the generated digest and retains the predecessor among the archived manifests", () => {
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_CHAT_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_CATALOGUE);

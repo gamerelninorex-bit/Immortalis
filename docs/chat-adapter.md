@@ -142,7 +142,7 @@ The A2 measurements also exposed a transport completion delay: after owner readb
 
 ## Setting off to a known place (A5-T; off unless listed)
 
-`go_to_known_place { words }` is offered only when `IMMORTALIS_REFEREE_HOST_IDS` lists `gm-travel`. No deployment lists it, and none should until the character can look at the destination and a strict setup is connected. Until then, listing it is for disposable test campaigns only.
+`go_to_known_place { words }` is offered only when `IMMORTALIS_REFEREE_HOST_IDS` lists `gm-travel`. No deployment lists it, and none should until the character can look at the destination and a strict setup is connected. Nobody lists it, a test campaign included, until the recovery repair (issue #255) is on `main`.
 
 - **One request is the choice.** The player's own words are the only argument; nothing else is asked. The Game Master judges only whether the words mean the one place the character's own statement speaks of; the engine then decides. No time passes and nothing claims an arrival.
 - **The same refusal for everything hidden.** The plain reasons are: already set off, a gathering open, an earlier action to reconcile, or an earlier passage of time to finish. Everything else reads the same to the player.
@@ -162,6 +162,12 @@ At the console: `go-to-known-place --words "..."`, with the usual typed confirma
 - **While a remainder is held,** play status tells no clock reading where the travel host is listed.
 
 At the console: `finish-journey`, with the usual typed confirmation. `advance` is unchanged.
+
+## Recovering a wait, a journey or a finish (issue #255)
+
+- **Unknown is said as unknown.** A request whose record may or may not have reached the disk is `OUTCOME_UNKNOWN`, never a refusal, and the phone keeps it pending. A refusal is told only when the record was really removed.
+- **`reconcile_last_action` answers for the pending request,** by the id its record carries: it had been recorded, it is settled now, or `REQUEST_NOT_RECORDED`. It tells no more than the request's own answer would have.
+- **Any other choice settled on the way** is printed as `EARLIER CHOICE`, "not this request".
 
 ## Authentication (OAuth 2.1)
 

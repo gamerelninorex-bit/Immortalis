@@ -44,10 +44,12 @@ import {
   reconcile,
   refereeDir,
   relocate,
+  runCli,
   secretPath,
   serveRefereeMcp,
   status,
   submitDecision,
+  type CliEnvironment,
   type OperatorTerminal,
   type SessionParams,
 } from "@immortalis/operator";
@@ -220,11 +222,13 @@ async function sessionOf(s: StrictSetup, over: Partial<SessionParams> = {}) {
 }
 const travelExchange = (s: StrictSetup, polls = 4000) => ({ ...exchangeOf(s), polls, pollMs: 5 });
 let minted = 0;
+/** The last request made here, by the identity the phone service would have given it. */
+const lastRequest = () => String(minted).padStart(16, "0");
 const capability = (s: StrictSetup, words: string) =>
   bindOrdinaryAction({
     campaignId: s.campaignId,
     pcId: PC_ID,
-    operationId: `a5t-${++minted}`,
+    operationId: (++minted, lastRequest()),
     client: "client",
     grant: "grant",
     verb: "travel",
@@ -359,6 +363,7 @@ async function service(
   s: StrictSetup,
   refereeHostIds: readonly string[] = [HOST_ID],
   left?: (config: PhoneConfig) => void,
+  ledgerFs?: FsOps,
 ) {
   const config = await chatConfig({
     campaignDir: s.dirs.campaignDir,
@@ -377,7 +382,13 @@ async function service(
     operatorDir: s.dirs.operatorDir,
     base: `http://127.0.0.1:${config.port}`,
   };
-  return { ...(await run(slot)), base: slot.base };
+  const deps = ledgerFs
+    ? {
+        runCli: (argv: readonly string[], env: CliEnvironment) =>
+          runCli(argv, { ...env, ledgerFs }),
+      }
+    : {};
+  return { ...(await run(slot, deps)), base: slot.base };
 }
 type Chat = Awaited<ReturnType<typeof service>>["chat"];
 const toolNames = async (chat: Chat) =>
@@ -410,7 +421,7 @@ const leftByAKilledPhone = (config: PhoneConfig) =>
       format: "immortalis-chat-pending-operation",
       format_version: 1,
       campaign_id: config.campaignId,
-      run_id: "0123456789abcdef",
+      run_id: lastRequest(),
       command: "go-to-known-place",
       options: { words: WORDS },
       dispatched_at: 1,
@@ -1221,13 +1232,24 @@ describe("case 6: interruption and recovery keep the same journey and ask nothin
   it("an interruption before the ledger write leaves nothing; after it, reconcile presents the same record", async () => {
     const s = cloneSetup(earned);
     const before = journal(s);
-    const through = (when: "before" | "after") =>
-      go(s, WORDS, { session: { ledgerFs: failingLedger(when) } });
-    expect(await through("before")).toBe("UNAVAILABLE");
-    expect(await reconcileNow(s)).toEqual(["NOTHING_TO_RECONCILE"]);
-    expect(await through("after")).toBe("UNAVAILABLE");
-    expect(journal(s)).toBe(before);
-    expect(await reconcileNow(s)).toEqual(["RELOCATION_COMMITTED"]);
+    // whether the record was kept is not known, so the phone is told exactly that and holds the request as pending
+    const through = async (when: "before" | "after") => {
+      const r = await service(s, [HOST_ID], undefined, failingLedger(when));
+      try {
+        const ended = await askByChat(s, r.chat, WORDS);
+        expect(ended).toMatchObject({ exit_code: 4, outcome: "UNCERTAIN" });
+        expect(ended.engine_report.join("\n")).toContain("STATUS OUTCOME_UNKNOWN");
+        expect((await r.chat.call("go_to_known_place", { words: WORDS })).isError).toBe(true);
+        expect(journal(s)).toBe(before);
+        return (await settle(r.chat)).exit_code;
+      } finally {
+        await r.app.close();
+      }
+    };
+    expect(await through("before")).toBe(0);
+    expect(intents(s)).toEqual([]);
+    expect(await through("after")).toBe(0);
+    expect(intents(s).map((i) => i.status)).toEqual(["COMMITTED"]);
     expect(questionsAsked(s)).toHaveLength(1);
   });
 
@@ -1275,7 +1297,7 @@ describe("case 6: interruption and recovery keep the same journey and ask nothin
   );
 
   it.each([
-    ["nothing had been written", "NOTHING_TO_RECONCILE", true],
+    ["nothing had been written", "REQUEST_NOT_RECORDED", true],
     ["the place no longer holds", "TRAVEL_REFUSED", true],
     ["another journey was made meanwhile", "TRAVEL_ALREADY_SET_OFF", true],
     ["time is left unfinished", "TRAVEL_TIME_UNFINISHED", true],
@@ -1331,6 +1353,10 @@ describe("case 6: interruption and recovery keep the same journey and ask nothin
     spy(vi.spyOn(CanonicalCampaign.prototype, "verify")).mockReturnValue([
       "a stubbed violation" as any,
     ]);
+    // while its removal fails nothing is told as refused, to the player or in the game master's note
+    const failed = await reconcileNow(s, { ledgerFs: failingLedger("before") });
+    expect(failed).toEqual(["OUTCOME_UNKNOWN"]);
+    expect([await noteOf(s), intents(s).length]).toEqual([null, 1]);
     expect(await reconcileNow(s)).toEqual([REFUSED]);
     expect(await noteOf(s)).toBe(TRAVEL_NOTES.ENGINE_REFUSED);
     expect(intents(s)).toEqual([]);
@@ -1400,13 +1426,18 @@ describe("case 6: interruption and recovery keep the same journey and ask nothin
     const s = cloneSetup(earned);
     await go(s, WORDS, { session: { campaignFs: failingAppend(2, "after") } });
     const name = await designation(s);
-    const r = await service(s);
+    let r = await service(s);
     try {
-      const fixed = await r.chat.call("reconcile_last_action");
-      expect(fixed.isError, fixed.text).toBe(false);
-      const ended = await follow(r.chat, null);
-      for (const hidden of [name, NEW_LOCUS_ID])
-        expect(`${fixed.text}${ended.text}`).not.toContain(hidden);
+      const ended = await settle(r.chat);
+      const told = ended.engine_report.join("\n");
+      for (const hidden of [name, NEW_LOCUS_ID]) expect(told).not.toContain(hidden);
+      expect(told).toContain("STATUS RELOCATION_COMMITTED");
+      expect(ended.exit_code, told).toBe(0);
+      // the phone is open again, also after a restart: the next request reaches its ordinary answer
+      await r.app.close();
+      r = await service(s);
+      const next = await askByChat(s, r.chat, WORDS);
+      expect(next.engine_report.join("\n")).toContain("STATUS TRAVEL_ALREADY_SET_OFF");
     } finally {
       await r.app.close();
     }

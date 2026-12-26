@@ -125,11 +125,16 @@ import {
   COLLECTION_ONE_TEST_PATHS,
 } from "../support/collection-one-scoped-deltas.ts";
 import {
-  ARRIVE_CHAT_1_CATALOGUE,
   ARRIVE_CHAT_1_MANIFEST,
   ARRIVE_CHAT_1_SOURCE_PATHS,
   ARRIVE_CHAT_1_TEST_PATHS,
 } from "../support/arrive-chat-1-scoped-deltas.ts";
+import {
+  AUDIT_FIX_1_CATALOGUE,
+  AUDIT_FIX_1_MANIFEST,
+  AUDIT_FIX_1_SOURCE_PATHS,
+  AUDIT_FIX_1_TEST_PATHS,
+} from "../support/audit-fix-1-scoped-deltas.ts";
 import { HOST_1A_SOURCE_PATHS, HOST_1A_TEST_PATHS } from "../support/host-1a-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args);
@@ -194,6 +199,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...WAIT_CHAT_1_SOURCE_PATHS,
           ...COLLECTION_ONE_SOURCE_PATHS,
           ...ARRIVE_CHAT_1_SOURCE_PATHS,
+          ...AUDIT_FIX_1_SOURCE_PATHS,
           ...HOST_1A_SOURCE_PATHS,
         ]),
       ].sort(),
@@ -230,6 +236,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...WAIT_CHAT_1_TEST_PATHS,
           ...COLLECTION_ONE_TEST_PATHS,
           ...ARRIVE_CHAT_1_TEST_PATHS,
+          ...AUDIT_FIX_1_TEST_PATHS,
           ...HOST_1A_TEST_PATHS,
         ]),
       ].sort(),
@@ -282,6 +289,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         WAIT_CHAT_1_MANIFEST,
         COLLECTION_ONE_MANIFEST,
         ARRIVE_CHAT_1_MANIFEST,
+        AUDIT_FIX_1_MANIFEST,
       ].sort(),
     );
     for (const path of prior)
@@ -289,7 +297,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         true,
       );
     // SET-1 strict setup S3's catalogue stays retained and byte-exact below; the current pointer is P5 Package A's, the later slice
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_CHAT_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_1_CATALOGUE);
     expect(createHash("sha256").update(readFileSync(SET_1_STRICT_S3_MANIFEST)).digest("hex")).toBe(
       SET_1_STRICT_S3_CATALOGUE,
     );

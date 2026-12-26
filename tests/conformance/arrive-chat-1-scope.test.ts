@@ -37,13 +37,10 @@ const manifest = (digest: string) =>
   GmWaitCatalogueManifestV2Schema.parse(
     JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8")),
   );
-const lines = (path: string) =>
-  execFileSync("git", ["show", `${ARRIVE_CHAT_1_MERGE}:${path}`], { encoding: "utf8" }).split("\n")
-    .length - 1;
 
 describe("ARRIVE-CHAT-1 scope", () => {
   it("owns exactly its declared paths and stays inside its stops", () => {
-    // HOST-1a (#254) froze this package's path list, limits and catalogue custody at its own merge into `main`
+    // AUDIT-FIX-1 (#255) froze this package's path list, limits and catalogue custody at its own merge into `main`
     const paths = git(
       "diff",
       "--name-status",
@@ -74,7 +71,16 @@ describe("ARRIVE-CHAT-1 scope", () => {
     )
       .flatMap((row) => row.split("\t").slice(0, 2).map(Number))
       .reduce((sum, n) => sum + n, 0);
-    const created = ARRIVE_CHAT_1_NEW_PRODUCTION_PATHS.map(lines).reduce((sum, n) => sum + n, 0);
+    const created = git(
+      "diff",
+      "--numstat",
+      ARRIVE_CHAT_1_BASE,
+      ARRIVE_CHAT_1_MERGE,
+      "--",
+      ...ARRIVE_CHAT_1_NEW_PRODUCTION_PATHS,
+    )
+      .map((row) => Number(row.split("\t")[0]))
+      .reduce((sum, n) => sum + n, 0);
     expect(edited + created).toBeLessThan(550);
     expect(ARRIVE_CHAT_1_TEST_PATHS.length).toBeLessThanOrEqual(80);
     for (const path of ARRIVE_CHAT_1_PRODUCTION_PATHS)
