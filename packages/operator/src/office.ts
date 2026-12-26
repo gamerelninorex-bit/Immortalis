@@ -3,14 +3,12 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs
 import { z } from "zod";
 import {
   OfficeActSchema,
-  OfficeFoundingSchema,
   OfficeHolderChangeSchema,
   PLAYER_CHARACTER_BINDING_KEY,
   StoredOfficeAuthorityLocusSchema,
   canonicalJson,
   fail,
   gipOfficeAuthorityLocusKey,
-  gipOfficeFoundingKey,
   gipOfficeHolderChangeKey,
   gipReadinessSealKey,
   namedActorExistenceBasisKey,
@@ -29,6 +27,7 @@ import {
   activePcOf,
   groupRecordsAct,
   judgeOfficeFounding,
+  officeFoundingOf,
   officeStateOf,
   planOfficeChange,
   type FsOps,
@@ -252,9 +251,7 @@ function report(store: Store, institutionId: string, officeId: string): string[]
     const key = gipOfficeHolderChangeKey(institutionId, officeId, version);
     changes.unshift(OfficeHolderChangeSchema.parse(store.getFact(key)?.value));
   }
-  const founding = OfficeFoundingSchema.safeParse(
-    store.getFact(gipOfficeFoundingKey(institutionId, officeId))?.value,
-  ).data;
+  const founding = officeFoundingOf(store, institutionId, officeId);
   const o = office.data;
   const began = founding ? "founded" : "established";
   const accepted = (words: string | undefined) =>
@@ -284,18 +281,19 @@ function report(store: Store, institutionId: string, officeId: string): string[]
 
 /** OFFICE-2a T11: every office the campaign holds, with its institution's label and who holds it. The one listing here. */
 function listed(store: Store): string[] {
-  const gip = new GipAdapter(store);
   const activePc = activePcIn(store);
-  const offices = store
-    .listFacts()
-    .filter((f) => /^gip\/institution\/[^/]+\/office\/[^/]+$/.test(f.key))
+  // an office is a fact that stands at the key its own two ids make
+  const offices = [...store.listFacts()]
     .sort((a, b) => (a.key < b.key ? -1 : 1))
-    .map((f) => StoredOfficeAuthorityLocusSchema.parse(f.value));
+    .flatMap((f) => {
+      const o = StoredOfficeAuthorityLocusSchema.safeParse(f.value).data;
+      return o && f.key === gipOfficeAuthorityLocusKey(o.institution_id, o.office_id) ? [o] : [];
+    });
   return offices.length === 0
     ? ["this campaign holds no office"]
     : offices.map(
         (o) =>
-          `institution ${quoted(o.institution_id)} (${quoted(gip.institutionIdentity(o.institution_id)?.value.identity_label ?? "")}), office ${quoted(o.office_id)}: ${holderOf(o, activePc)}`,
+          `institution ${quoted(o.institution_id)} (${quoted(labelOf(store, o.institution_id) ?? "")}), office ${quoted(o.office_id)}: ${holderOf(o, activePc)}`,
       );
 }
 
@@ -361,6 +359,12 @@ const institutionOf = (act: OfficeFoundingAct) => ({
   continuity_status: "continuing",
 });
 
+/** An established institution's label, read through its owner; undefined when there is no such institution. */
+function labelOf(store: Store, institutionId: string): string | undefined {
+  const institutions = new GipAdapter(store);
+  return institutions.institutionIdentity(institutionId)?.value.identity_label;
+}
+
 /**
  * The whole act judged before its first write, as the lines to show and the record to confirm. The institution's label is
  * compared here: the engine's office files never read one.
@@ -369,16 +373,16 @@ function planned(
   store: Store,
   publication: ReturnType<typeof publicationOf>,
   act: OfficeAct,
-): OfficeResult | { readonly lines: string[]; readonly confirmed: object } {
+): OfficeResult | { readonly lines: string[]; readonly shown: object } {
   if (act.kind !== "FOUND") {
     const group = planOfficeChange(officeStateOf(store), publication, act);
     if ("code" in group) return refusedAct(group);
     const change = OfficeHolderChangeSchema.parse(group.writes[1]!.value);
-    return { lines: described(store, change), confirmed: { change } };
+    return { lines: described(store, change), shown: { change } };
   }
   const judged = judgeOfficeFounding(officeStateOf(store), act);
   if ("code" in judged) return refusedAct(judged);
-  const held = new GipAdapter(store).institutionIdentity(act.institution_id)?.value.identity_label;
+  const held = labelOf(store, act.institution_id);
   if (held === undefined && act.identity_label === undefined)
     return result(
       "OFFICE_REFUSED",
@@ -395,7 +399,7 @@ function planned(
   const label = held ?? act.identity_label!;
   return {
     lines: describedFounding(store, office, record, label, held === undefined),
-    confirmed: { office, record, label },
+    shown: { office, record, label },
   };
 }
 
@@ -421,7 +425,7 @@ export async function changeOffice(params: ChangeOfficeParams): Promise<OfficeRe
         verb: "change-office",
         campaign_id: params.campaignId,
         act_id: id,
-        ...plan.confirmed,
+        ...plan.shown,
       });
       const confirmation = await requestOperatorConfirmation(terminal, "change-office", subject, [
         `CONFIRMATION — OFFICE`,
@@ -434,7 +438,6 @@ export async function changeOffice(params: ChangeOfficeParams): Promise<OfficeRe
       if (!confirmation || !consumeConfirmation(confirmation, "change-office", subject))
         return result("DECLINED");
     }
-    const gip = new GipAdapter(store);
     const failed = (error: { code: string; message: string; details?: unknown }) => {
       const unknown = UNKNOWN_OUTCOME.has(error.code);
       if (unknown) session.markAmbiguous();
@@ -445,14 +448,18 @@ export async function changeOffice(params: ChangeOfficeParams): Promise<OfficeRe
       );
     };
     // T2: a new institution goes first, in its own commit; presenting the same file again finishes what is left
-    if (act.kind === "FOUND" && !gip.institutionIdentity(act.institution_id)) {
-      const made = await gip.establishInstitution({
-        ...publicationOf(`${id}-institution`),
-        institution: institutionOf(act),
-      });
-      if (!made.ok) return failed(made.error);
-    }
-    const done = await gip.changeOfficeHolder({ ...publication, act });
+    const done = await new GipAdapter(store).changeOfficeHolder({
+      ...publication,
+      act,
+      ...(act.kind === "FOUND"
+        ? {
+            newInstitution: {
+              ...publicationOf(`${id}-institution`),
+              institution: institutionOf(act),
+            },
+          }
+        : {}),
+    });
     if (!done.ok) return failed(done.error);
     await session.close();
     return verified(params, act, publication.intent_id, usedBefore);

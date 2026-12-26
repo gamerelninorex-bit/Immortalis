@@ -252,6 +252,16 @@ const REFUSALS: Record<OfficeChangeRefusalReason, string> = {
   NO_CANONICAL_TIME: "no canonical temporal basis is established: establish canonical time first",
 };
 
+/** The founding record of one office, by its exact key; undefined for an office established before play. */
+export const officeFoundingOf = (
+  store: Pick<CampaignStore, "getFact">,
+  institutionId: string,
+  officeId: string,
+): OfficeFounding | undefined =>
+  OfficeFoundingSchema.safeParse(
+    store.getFact(gipOfficeFoundingKey(institutionId, officeId))?.value,
+  ).data;
+
 /** The active player character the binding names, or undefined before play. */
 export const activePcOf = (binding: unknown): string | undefined => {
   const bound = PlayerCharacterBindingSchema.safeParse(binding);

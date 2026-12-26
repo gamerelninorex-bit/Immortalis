@@ -41,7 +41,13 @@ import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../pers
 import { StageProviderRegistry } from "../temporal/providers.ts";
 import { TemporalCoordinator, type TemporalErrorCode } from "../temporal/coordinator.ts";
 import { gipSunsetTemporalObject } from "./declaration.ts";
-import { groupRecordsAct, officeStateOf, planOfficeChange, publishedAs } from "./office-change.ts";
+import {
+  groupRecordsAct,
+  judgeOfficeFounding,
+  officeStateOf,
+  planOfficeChange,
+  publishedAs,
+} from "./office-change.ts";
 
 export type GipErrorCode = StoreCommitErrorCode | TemporalErrorCode | "INPUT_INVALID";
 
@@ -279,12 +285,16 @@ export class GipAdapter {
   /**
    * OFFICE-1: commits one holder change of an established office under the GM's ruling: the office at its next version and the
    * record of the change, in one group. OFFICE-2a: a FOUND act commits the founding of one office the same way, the office at
-   * version 1 and its founding record, under an institution already committed. The act states no time and no rule text; both
-   * come from committed state. Presenting the same publication and act again reaches the original receipt, however far the office
+   * version 1 and its founding record. A founding's new institution is written first, in its own commit, once the whole act is
+   * judged. The act states no time and no rule text; both come from committed state. Presenting the same publication and act again reaches the original receipt, however far the office
    * has moved since; the same intent published differently is a conflict.
    */
   async changeOfficeHolder(
-    input: Publication & { readonly act: unknown },
+    input: Publication & {
+      readonly act: unknown;
+      /** used by a founding alone, and only while its institution is not yet established */
+      readonly newInstitution?: Publication & { readonly institution: unknown };
+    },
   ): Promise<Result<CommitOutcome, GipErrorCode>> {
     const p = PublicationSchema.safeParse({
       group_id: input.group_id,
@@ -303,6 +313,21 @@ export class GipAdapter {
       return groupRecordsAct(earlier, act.data) && publishedAs(earlier, p.data, act.data)
         ? this.#commit(earlier)
         : fail("INTENT_CONFLICT", "this intent already committed something else");
+    }
+    const first = input.newInstitution;
+    if (
+      act.data.kind === "FOUND" &&
+      first &&
+      !this.#store.getFact(gipInstitutionIdentityKey(act.data.institution_id))
+    ) {
+      const judged = judgeOfficeFounding(officeStateOf(this.#store), act.data);
+      if ("code" in judged) return fail(judged.code, judged.message, judged.details);
+      const named = InstitutionIdentitySchema.safeParse(first.institution).data?.institution_id;
+      if (named !== act.data.institution_id)
+        return fail("INPUT_INVALID", "the new institution is not the one the founding names");
+      // a run cut short after this is finished by presenting the same act again
+      const made = await this.establishInstitution(first);
+      if (!made.ok) return made;
     }
     const planned = planOfficeChange(officeStateOf(this.#store), p.data, act.data);
     if ("code" in planned) return fail(planned.code, planned.message, planned.details);

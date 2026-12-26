@@ -516,3 +516,40 @@ describe("the citations are three, and each is its own", () => {
     expect(gipOfficeHolderChangeKey("i", "o", 2)).not.toEqual(gipOfficeFoundingKey("i", "o"));
   });
 });
+
+describe("case 4: a founding that writes its institution first", () => {
+  const MOOT = "institution-moot";
+  const newInstitution = (institution_id: string) => ({
+    ...gipPublication(95),
+    institution: { institution_id, identity_label: "The Moot", continuity_status: "continuing" },
+  });
+
+  it("writes nothing when the founding is refused or the institution is another one", async () => {
+    const { s, dir } = await seeded();
+    const before = journal(dir);
+    const unaccepted = await s.gip.changeOfficeHolder({
+      ...gipPublication(90),
+      act: found({ institution_id: MOOT, holder_ref: undefined, player_character: true }),
+      newInstitution: newInstitution(MOOT),
+    });
+    expect(reasonOfLive(unaccepted)).toBe("PLAYER_ACCEPTANCE_REQUIRED");
+    const mismatched = await s.gip.changeOfficeHolder({
+      ...gipPublication(91),
+      act: found({ institution_id: MOOT }),
+      newInstitution: newInstitution("institution-elsewhere"),
+    });
+    expect(mismatched.ok ? "committed" : mismatched.error.code).toBe("INPUT_INVALID");
+    expect(journal(dir)).toEqual(before);
+
+    await must(
+      s.gip.changeOfficeHolder({
+        ...gipPublication(92),
+        act: found({ institution_id: MOOT }),
+        newInstitution: newInstitution(MOOT),
+      }),
+    );
+    expect(s.campaign.store.getFact(gipInstitutionIdentityKey(MOOT))).toBeDefined();
+    await s.campaign.close();
+    await (await must(CanonicalCampaign.open(dir))).close();
+  });
+});
