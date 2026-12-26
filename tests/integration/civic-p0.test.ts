@@ -55,6 +55,23 @@ const CIVIC_OWNER_FACT = /^(?:actor\/[^/]+\/civic-initial-profile\/v1|gip\/.*)$/
 
 afterEach(() => vi.restoreAllMocks());
 
+/** Words of the other fixtures' world: the salt marsh, its tides and pans, the stone alcove, the salt-raker. */
+const STRAY = /salt|marsh|tide|ashfall|alcove|raker|\bpans?\b|maren|voss/i;
+
+/** An Ed25519 signature or public key in base64: fresh random letters on every run, which can spell a stray word by chance. */
+const KEY_MATERIAL = /^(?:[A-Za-z0-9+/]{86}==|MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=)$/;
+
+/**
+ * What a stored record actually says, for the stray-word search. Signatures and public keys are left out; a base64 payload is read
+ * decoded, so the words inside it are searched too. Hex hashes and ids stay: every stray word has a letter that is not a hex digit.
+ */
+const recordText = (value: unknown): string =>
+  JSON.stringify(value, (name, v: unknown) => {
+    if (typeof v !== "string") return v;
+    if (KEY_MATERIAL.test(v)) return undefined;
+    return name.endsWith("_base64") ? Buffer.from(v, "base64").toString("utf8") : v;
+  });
+
 type Campaign = Awaited<ReturnType<CivicOpening["openCampaign"]>>;
 type Authored = ReturnType<typeof authorCivicSources>;
 
@@ -91,6 +108,16 @@ const steps = (result: {
 }) => (result.value === undefined ? [] : [result.value].flat());
 
 describe("ACT-1B / CIVIC-1A P0: strict setup with the authored seed", () => {
+  it("the stray-word search catches a word in what a record says, and not the same letters in a signature or key", () => {
+    const signature = `${"A".repeat(40)}Ti4KosaltXD9S${"A".repeat(33)}==`;
+    const publicKey = `MCowBQYDK2VwAyEAsalt${"A".repeat(39)}=`;
+    expect(recordText({ envelope: { signature }, public_key: publicKey })).not.toMatch(STRAY);
+    expect(recordText({ premise: "A clearing beside a salt marsh." })).toMatch(STRAY);
+    expect(recordText({ signature: "the salt-raker's mark" })).toMatch(STRAY);
+    const payload = Buffer.from('{"note":"the salt pans"}').toString("base64");
+    expect(recordText({ raw_response_base64: payload })).toMatch(STRAY);
+  });
+
   it("opens through the actual strict chain with the exact authored seed, one steward leaf, and A distinct from the PC", async () => {
     const f = await civicOpening();
     try {
@@ -198,9 +225,9 @@ describe("ACT-1B / CIVIC-1A P0: strict setup with the authored seed", () => {
         selection: { actors: { constraints: [CIVIC_SEED_LEAF] } },
       });
       // nothing of the other fixtures' world (the salt marsh, its tides and pans, the stone alcove, the salt-raker) survives anywhere
-      const stray = /salt|marsh|tide|ashfall|alcove|raker|\bpans?\b|maren|voss/i;
-      for (const fact of store.listFacts()) expect(text(fact.value), fact.key).not.toMatch(stray);
-      for (const key of store.listFacts().map((fact) => fact.key)) expect(key).not.toMatch(stray);
+      for (const fact of store.listFacts())
+        expect(recordText(fact.value), fact.key).not.toMatch(STRAY);
+      for (const key of store.listFacts().map((fact) => fact.key)) expect(key).not.toMatch(STRAY);
       await campaign.close();
     } finally {
       await f.host.stop();

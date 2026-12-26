@@ -52,6 +52,9 @@ export const A5T_SHARED_DELTAS: Readonly<Record<string, { base: string; head: st
 };
 
 export const A5T_RETAINED_TEST_PATHS: readonly string[] = [
+  // not A5-T's work: two chance-prone tests fixed on top of its merge, listed here because this live guard compares the working tree
+  "tests/integration/civic-p0.test.ts",
+  "tests/integration/source-observation-foundation.test.ts",
   "tests/conformance/advance-request-conformance.test.ts",
   "tests/conformance/b1-s1-scope-conformance.test.ts",
   "tests/conformance/b1-s2s3-scope-conformance.test.ts",
