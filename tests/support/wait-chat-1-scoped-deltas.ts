@@ -5,6 +5,8 @@ import { A5T_CATALOGUE } from "./a5t-scoped-deltas.ts";
  * PR #249). tests/conformance/wait-chat-1-scope.test.ts holds the live tree to them.
  */
 export const WAIT_CHAT_1_BASE = "6a03e94162c09dfe94006cea597ffe3a154e2f76";
+/** WAIT-CHAT-1's merge into `main` (PR #252). Its guard compares these two commits: a later slice edits the live tree. */
+export const WAIT_CHAT_1_MERGE = "f6c66651ac0751f168aa232c2368bb054aed5432";
 export const WAIT_CHAT_1_PREVIOUS_CATALOGUE = A5T_CATALOGUE;
 export const WAIT_CHAT_1_CATALOGUE =
   "9bf0073415ec6566b06518cb4dd38db79659ece811b0a88c817935a72975e0dd";
@@ -43,7 +45,7 @@ export const WAIT_CHAT_1_SOURCE_PATHS: readonly string[] = [
 ];
 
 export const WAIT_CHAT_1_RETAINED_TEST_PATHS: readonly string[] = [
-  // not this package's work: two chance-prone tests fixed on main (PR #248), listed with the live guard, which compares the working tree
+  // not this package's work: two chance-prone tests fixed on main (PR #248), merged between this package's base and its own merge
   "tests/integration/civic-p0.test.ts",
   "tests/integration/source-observation-foundation.test.ts",
   "tests/conformance/a5t-scope.test.ts",

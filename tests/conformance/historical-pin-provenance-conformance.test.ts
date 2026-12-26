@@ -223,6 +223,10 @@ import {
   WAIT_CHAT_1_DOCUMENT_PATHS,
   WAIT_CHAT_1_SOURCE_PATHS,
 } from "../support/wait-chat-1-scoped-deltas.ts";
+import {
+  COLLECTION_ONE_CATALOGUE,
+  COLLECTION_ONE_SOURCE_PATHS,
+} from "../support/collection-one-scoped-deltas.ts";
 
 /** A path-to-hash pin, in either shape the older suites use: `"path": "hash"` or `"path": { base: "hash", head: "hash" }`. */
 const PIN =
@@ -810,6 +814,7 @@ describe("ACT-1A.1 source custody", () => {
         FORCE_2C_SOURCE_PATHS,
         A5T_SOURCE_PATHS,
         WAIT_CHAT_1_SOURCE_PATHS,
+        COLLECTION_ONE_SOURCE_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
         FORCE_2A_DOCUMENT_PATHS,
         FORCE_2B_DOCUMENT_PATHS,
@@ -863,6 +868,7 @@ describe("ACT-1A.1 source custody", () => {
         FORCE_2C_SOURCE_PATHS,
         A5T_SOURCE_PATHS,
         WAIT_CHAT_1_SOURCE_PATHS,
+        COLLECTION_ONE_SOURCE_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
         FORCE_2A_DOCUMENT_PATHS,
         FORCE_2B_DOCUMENT_PATHS,
@@ -1033,6 +1039,9 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       FORCE_2C_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       A5T_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       WAIT_CHAT_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      COLLECTION_ONE_SOURCE_PATHS.filter((path) =>
+        roots.some((root) => path.startsWith(`${root}/`)),
+      ),
     ),
   );
 
@@ -1118,6 +1127,9 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       FORCE_2C_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       A5T_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       WAIT_CHAT_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      COLLECTION_ONE_SOURCE_PATHS.filter((path) =>
+        roots.some((root) => path.startsWith(`${root}/`)),
+      ),
     ),
   );
 
@@ -1198,6 +1210,9 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       FORCE_2C_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       A5T_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
       WAIT_CHAT_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      COLLECTION_ONE_SOURCE_PATHS.filter((path) =>
+        roots.some((root) => path.startsWith(`${root}/`)),
+      ),
     ),
   );
 
@@ -1248,6 +1263,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       FORCE_2C_CATALOGUE,
       A5T_CATALOGUE,
       WAIT_CHAT_1_CATALOGUE,
+      COLLECTION_ONE_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),
