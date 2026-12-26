@@ -2,9 +2,11 @@ import { WAIT_CHAT_1_CATALOGUE } from "./wait-chat-1-scoped-deltas.ts";
 
 /**
  * One gathering at a time (issue #234): the exact paths this fix owns, over the main it stands on (WAIT-CHAT-1's merge, PR #252).
- * tests/conformance/collection-one-scope.test.ts holds the live tree to them.
+ * tests/conformance/collection-one-scope.test.ts holds them, as frozen at its merge.
  */
 export const COLLECTION_ONE_BASE = "f6c66651ac0751f168aa232c2368bb054aed5432";
+/** its own merge into `main` (PR #253): HOST-1a froze the path list and line count there */
+export const COLLECTION_ONE_MERGE = "c6deaaf2b36cb6bc964843cb4cc40728f5b29991";
 export const COLLECTION_ONE_PREVIOUS_CATALOGUE = WAIT_CHAT_1_CATALOGUE;
 export const COLLECTION_ONE_CATALOGUE =
   "4205c2bea3e13252d6d2236de4f6f4cad7ed050ac9dcb3b0e17f54f73a02c374";

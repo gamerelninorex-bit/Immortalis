@@ -16,6 +16,7 @@ import {
   COLLECTION_ONE_CATALOGUE,
   COLLECTION_ONE_CHANGED_SOURCE_PATHS,
   COLLECTION_ONE_MANIFEST,
+  COLLECTION_ONE_MERGE,
   COLLECTION_ONE_NEW_SOURCE_PATHS,
   COLLECTION_ONE_NEW_TEST_PATHS,
   COLLECTION_ONE_PREVIOUS_CATALOGUE,
@@ -39,10 +40,14 @@ const manifest = (digest: string) =>
 
 describe("one gathering at a time: scope", () => {
   it("owns exactly its declared paths and stays inside its stops", () => {
-    const paths = [
-      ...git("diff", "--name-status", "--no-renames", COLLECTION_ONE_BASE),
-      ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-    ];
+    // HOST-1a froze this fix's path list and line count at its own merge into `main`
+    const paths = git(
+      "diff",
+      "--name-status",
+      "--no-renames",
+      COLLECTION_ONE_BASE,
+      COLLECTION_ONE_MERGE,
+    );
     expect(paths.sort()).toEqual(
       [
         ...[...COLLECTION_ONE_CHANGED_SOURCE_PATHS, ...COLLECTION_ONE_RETAINED_TEST_PATHS].map(
@@ -59,6 +64,7 @@ describe("one gathering at a time: scope", () => {
       "diff",
       "--numstat",
       COLLECTION_ONE_BASE,
+      COLLECTION_ONE_MERGE,
       "--",
       ...COLLECTION_ONE_PRODUCTION_PATHS,
     )
