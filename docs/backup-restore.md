@@ -38,9 +38,7 @@ Changing the secrets revokes every token, and every connected client signs in ag
 in the operator folder: a restore brings them back as they were, so anyone who has had the backup has them.
 
 If a restore is interrupted, run exactly the same command again, without starting the service in between. Until it finishes there
-is no campaign at the destination; a folder named `<campaign-dir>.restoring-…` holds the work in progress. If the second run still
-refuses, delete that folder and both destinations, then restore again. If anything has been played on either destination
-since, move it aside instead of deleting it.
+is no campaign at the destination; a folder named `<campaign-dir>.restoring-…` holds the work in progress. If the rerun also fails, delete the staging folder for that restore. Delete the destination folders only if you are sure both were empty or absent before the first attempt and no game has been played there since. Otherwise, preserve both destinations and retry with two new empty folders.
 
 ## If backup refuses
 
