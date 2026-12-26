@@ -120,6 +120,11 @@ import {
   A5T_CHANGED_SOURCE_PATHS,
   A5T_NEW_SOURCE_PATHS,
 } from "../support/a5t-scoped-deltas.ts";
+import {
+  WAIT_CHAT_1_CATALOGUE,
+  WAIT_CHAT_1_CHANGED_SOURCE_PATHS,
+  WAIT_CHAT_1_NEW_SOURCE_PATHS,
+} from "../support/wait-chat-1-scoped-deltas.ts";
 
 const directory = "packages/engine/gm-wait-catalogue/manifests";
 /**
@@ -225,6 +230,7 @@ describe("SET-1 strict setup S1 source custody", () => {
           ),
           // and A5-T's (tests/support/a5t-scoped-deltas.ts), policed live against its exact base by a5t-scope.test.ts
           ...A5T_CHANGED_SOURCE_PATHS,
+          ...WAIT_CHAT_1_CHANGED_SOURCE_PATHS,
         ]
           .filter((path) => !alreadyAdded.has(path))
           .map((path) => `M\t${path}`),
@@ -270,6 +276,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...OFFICE_1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...FORCE_2C_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...A5T_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...WAIT_CHAT_1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
       [...new Set(expected)].sort(),
@@ -321,6 +328,7 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(OFFICE_1_CATALOGUE),
         manifestPath(FORCE_2C_CATALOGUE),
         manifestPath(A5T_CATALOGUE),
+        manifestPath(WAIT_CHAT_1_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -331,7 +339,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
     // P5 Package B1 carries the current pointer, after P5 Package A, SET-1 strict setup S3 and P5 S6.
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(A5T_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(WAIT_CHAT_1_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });

@@ -135,6 +135,10 @@ export type CommandStatus =
   | "TRAVEL_ALREADY_SET_OFF"
   | "TRAVEL_GATHERING_OPEN"
   | "TRAVEL_TIME_UNFINISHED"
+  | "WAIT_COMPLETED"
+  | "WAIT_CLOCK_MOVED"
+  | "WAIT_WRONG_UNIT"
+  | WaitBar
   | "REFEREE_PENDING"
   | "REFEREE_UNAVAILABLE"
   | "DECLINED"
@@ -184,6 +188,15 @@ const MESSAGES: Record<CommandStatus, string> = {
   TRAVEL_ALREADY_SET_OFF: "the character has already set off",
   TRAVEL_GATHERING_OPEN: "a gathering is open; it must be finished or ceased first",
   TRAVEL_TIME_UNFINISHED: "an earlier passage of time must be finished first",
+  WAIT_COMPLETED: "the wait is committed",
+  WAIT_CLOCK_MOVED: "the clock does not read what this request says",
+  WAIT_WRONG_UNIT: "this campaign counts time in another unit",
+  WAIT_TIME_UNFINISHED:
+    "an earlier passage of time is unfinished, and the operator must finish it before any new wait",
+  WAIT_ON_THE_ROAD:
+    "the character has set off on a journey; it must be finished before any waiting",
+  WAIT_GATHERING_OPEN: "a gathering is open; it must be finished or ceased before any waiting",
+  WAIT_NOT_POSSIBLE: "the character cannot wait now",
   REFEREE_PENDING:
     "the Game Master has not answered yet; nothing was changed, and the same words find the same question",
   REFEREE_UNAVAILABLE: "the Game Master question is unavailable; nothing was changed",
@@ -215,6 +228,17 @@ import {
   travel,
   type TravelExchange,
 } from "./known-place-travel.ts";
+import {
+  CHAT_WAIT_TRIGGER,
+  WaitInputSchema,
+  clockReadsOtherwise,
+  waitBar,
+  waitClock,
+  waitPassed,
+  waitTarget,
+  wrongUnit,
+  type WaitBar,
+} from "./chat-wait.ts";
 
 export interface CommandContext {
   /** Trusted adapter capability for this one ordinary request; never CLI/model input. */
@@ -1088,6 +1112,19 @@ async function presentPcTargetChoice(
   const campaign = session.campaign;
   // a record already under this identity that is not the confirmed choice is never replayed, repaired or adopted
   if (canonStanding(campaign, intent) === "DIFFERS") return result("STALE_INTENT");
+  const waiting =
+    intent.kind === "PC_TARGET_ADVANCE" && intent.transaction.trigger.kind === CHAT_WAIT_TRIGGER
+      ? intent
+      : undefined;
+  // WAIT-CHAT-1: judged again before the first write of a wait; one that no longer passes is dropped
+  if (waiting && !hasFootprint(campaign, waiting.transaction.transaction_id)) {
+    const barred = waitBar(campaign, waiting.pc_id);
+    if (barred) {
+      const dropped = await session.ledger.discard(waiting.intent_id);
+      if (!dropped.ok) session.markAmbiguous();
+      return result(barred);
+    }
+  }
   const before = campaign.store.head().revision;
   const completion: { finish?: NativeCollectionFinish } = {};
   const advanceContext =
@@ -1123,6 +1160,7 @@ async function presentPcTargetChoice(
     }
     const { finish } = completion;
     if (onLiveFinish && finish?.fresh) onLiveFinish(finish);
+    if (waiting) return waitPassed(campaign, waiting);
     return result(PC_TARGET_ADVANCE_COMMITTED);
   }
   // a failure after anything may have committed is never "safely no advancement"; a refusal that left no footprint had no effect, and so
@@ -1707,6 +1745,79 @@ export async function collectFinish(ctx: CommandContext): Promise<CommandResult>
 }
 
 /**
+ * One stated wait from chat (WAIT-CHAT-1): the console's own target advance, by the stated number, on the player's request alone. The
+ * clock reading given is only a check. An unfinished remainder is looked for first, so that no reading is told while one is held.
+ */
+export async function chatWait(ctx: CommandContext, input: unknown): Promise<CommandResult> {
+  const guarded = pcTargetGuard(ctx);
+  if (typeof guarded !== "string") return guarded;
+  const pcId = guarded;
+  const parsed = WaitInputSchema.safeParse(input);
+  if (!parsed.success) return result("INVALID_INPUT");
+  const { amount, unit, clock } = parsed.data;
+  const { session, terminal } = ctx;
+  const campaign = session.campaign;
+  const read = waitClock(campaign);
+  if (read?.held) return result("WAIT_TIME_UNFINISHED");
+  if (!read) return result("WAIT_NOT_POSSIBLE");
+  if (read.now.unit !== unit) return wrongUnit(read.now);
+  if (read.now.value !== clock) return clockReadsOtherwise(read.now);
+  const target = waitTarget(read.now, amount);
+  if (!Number.isSafeInteger(target.value)) return result("INVALID_INPUT");
+  const barred = waitBar(campaign, pcId);
+  if (barred) return result(barred);
+
+  const ordinal = session.ledger.pcTargetChoices().length + 1;
+  const subject = subjectOf({
+    verb: "wait",
+    campaign_id: session.campaignId,
+    pc_id: pcId,
+    target,
+    ordinal,
+  });
+  const confirmation = await requestOrdinaryConfirmation(
+    terminal,
+    "wait",
+    subject,
+    [
+      `CONFIRMATION — LET TIME PASS, ACTIVE CHARACTER (choice #${ordinal})`,
+      OOC_BANNER,
+      `  campaign:  ${session.campaignId}`,
+      `  operator:  ${session.operator.username} (uid ${session.operator.uid})`,
+      `  character: ${pcId}`,
+      ``,
+      `YOUR CHOICE (the one thing you are confirming):`,
+      `  wait ${amount} ${unit}: canonical time to exactly ${target.value} ${unit}, and no further. Time cannot be taken back.`,
+      OOC_DEBUG_NOTE,
+    ],
+    ctx.ordinaryAction
+      ? { token: ctx.ordinaryAction, session, action: { amount, unit, clock } }
+      : undefined,
+  );
+  if (!confirmation) return result("DECLINED");
+  if (!consumeConfirmation(confirmation, "wait", subject)) return result("UNAVAILABLE");
+
+  const uid = (ctx.newId ?? randomUUID)();
+  const retained = await session.ledger.record({
+    kind: "PC_TARGET_ADVANCE",
+    intent_id: `operator-intent:${uid}`,
+    pc_id: pcId,
+    target,
+    transaction: {
+      ...pcTargetTransaction("advance", uid),
+      trigger: { kind: CHAT_WAIT_TRIGGER, ref: `operator-confirmation:${uid}` },
+    },
+  });
+  if (!retained.ok) {
+    session.markAmbiguous();
+    return result("UNAVAILABLE");
+  }
+  const presented = await presentPcTargetChoice(ctx, retained.value as PcTargetAdvanceIntent);
+  // the gateway's own refusal says nothing either
+  return presented.status === "UNAVAILABLE" ? result("WAIT_NOT_POSSIBLE") : presented;
+}
+
+/**
  * The player's choice to CEASE the in-flight collection of the active PC (BLUE clause D-1, PROVISIONAL and NOT adopted): the
  * trusted-side bridge from the operator's own, SEPARATE console confirmation to `bindTrustedConfirmedPcCessationContext`. It accepts no
  * operator input at all, because the one thing it can mean is "stop the collection the player already started": the PC and the act come
@@ -1906,6 +2017,7 @@ export async function reconcile(ctx: CommandContext): Promise<readonly CommandRe
       outcome.status !== NULL_PC_OOC_ADVANCE_COMMITTED &&
       outcome.status !== NULL_PC_OOC_HELD_ADVANCE_COMMITTED &&
       outcome.status !== PC_TARGET_ADVANCE_COMMITTED &&
+      outcome.status !== "WAIT_COMPLETED" &&
       outcome.status !== PC_COLLECTION_COMMITTED
     )
       break;

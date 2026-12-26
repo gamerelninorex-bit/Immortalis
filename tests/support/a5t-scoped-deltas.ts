@@ -5,6 +5,8 @@ import { FORCE_2C_CATALOGUE } from "./force-2c-scoped-deltas.ts";
  * owns, over the main it stands on (FORCE-2c's merge, PR #246). tests/conformance/a5t-scope.test.ts holds the live tree to them.
  */
 export const A5T_BASE = "dac0606055652bd5352224f5225fccac8719bf7e";
+/** A5-T's merge into `main` (PR #249). Its guard compares these two commits: a later slice edits the live tree. */
+export const A5T_MERGE = "6a03e94162c09dfe94006cea597ffe3a154e2f76";
 export const A5T_PREVIOUS_CATALOGUE = FORCE_2C_CATALOGUE;
 export const A5T_CATALOGUE = "6c0620e31c2b1cfbcc343e3299546df20f1932768bae84610c0aaaa1fd033cbb";
 export const A5T_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${A5T_CATALOGUE}.json`;

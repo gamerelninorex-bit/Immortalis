@@ -4,13 +4,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
   A5T_BASE,
   A5T_CATALOGUE,
@@ -18,6 +15,7 @@ import {
   A5T_CHANGED_SOURCE_PATHS,
   A5T_DOCUMENT_PATHS,
   A5T_MANIFEST,
+  A5T_MERGE,
   A5T_NEW_PRODUCTION_PATHS,
   A5T_NEW_SOURCE_PATHS,
   A5T_NEW_TEST_PATHS,
@@ -43,10 +41,8 @@ const manifest = (digest: string) =>
 
 describe("A5-T scope", () => {
   it("owns exactly its declared paths and stays inside its stops", () => {
-    const paths = [
-      ...git("diff", "--name-status", "--no-renames", A5T_BASE),
-      ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-    ];
+    // WAIT-CHAT-1 froze this package's path list, limit and catalogue custody at its own merge into `main`
+    const paths = git("diff", "--name-status", "--no-renames", A5T_BASE, A5T_MERGE);
     expect(paths.sort()).toEqual(
       [
         ...[...A5T_CHANGED_SOURCE_PATHS, ...A5T_DOCUMENT_PATHS, ...A5T_RETAINED_TEST_PATHS].map(
@@ -56,12 +52,19 @@ describe("A5-T scope", () => {
       ].sort(),
     );
     // insertions plus deletions of the edited files, and every line of the new one; generated files are not counted
-    const edited = git("diff", "--numstat", A5T_BASE, "--", ...A5T_CHANGED_PRODUCTION_PATHS)
+    const edited = git(
+      "diff",
+      "--numstat",
+      A5T_BASE,
+      A5T_MERGE,
+      "--",
+      ...A5T_CHANGED_PRODUCTION_PATHS,
+    )
       .flatMap((row) => row.split("\t").slice(0, 2).map(Number))
       .reduce((sum, n) => sum + n, 0);
-    const created = A5T_NEW_PRODUCTION_PATHS.map(
-      (path) => readFileSync(path, "utf8").split("\n").length - 1,
-    ).reduce((sum, n) => sum + n, 0);
+    const created = git("diff", "--numstat", A5T_BASE, A5T_MERGE, "--", ...A5T_NEW_PRODUCTION_PATHS)
+      .map((row) => Number(row.split("\t")[0]))
+      .reduce((sum, n) => sum + n, 0);
     expect(edited + created).toBeLessThan(1000);
     expect(A5T_TEST_PATHS.length).toBeLessThanOrEqual(80);
     for (const path of A5T_PRODUCTION_PATHS)
@@ -82,16 +85,18 @@ describe("A5-T shared pins", () => {
 describe("A5-T catalogue", () => {
   it("keeps every earlier manifest byte for byte and adds exactly one, the current one", () => {
     const prior = git("ls-tree", "-r", "--name-only", A5T_BASE, directory);
+    expect(git("ls-tree", "-r", "--name-only", A5T_MERGE, directory).sort()).toEqual(
+      [...prior, A5T_MANIFEST].sort(),
+    );
     expect(
-      readdirSync(directory)
-        .map((name) => `${directory}/${name}`)
-        .sort(),
-    ).toEqual([...prior, A5T_MANIFEST].sort());
-    expect(git("diff", "--name-only", "--diff-filter=DMRT", A5T_BASE, "--", directory)).toEqual([]);
+      git("diff", "--name-only", "--diff-filter=DMRT", A5T_BASE, A5T_MERGE, "--", directory),
+    ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(A5T_MANIFEST)).digest("hex")).toBe(
       A5T_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(A5T_CATALOGUE);
+    expect(
+      git("show", `${A5T_MERGE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${A5T_CATALOGUE}"`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([A5T_PREVIOUS_CATALOGUE, A5T_CATALOGUE]),
     );

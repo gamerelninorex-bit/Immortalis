@@ -1,0 +1,149 @@
+/**
+ * WAIT-CHAT-1: a stated wait from chat moves the clock by the console's own target advance, while nothing that could reach the
+ * character is waiting (stage A). Nothing here writes: it reads the clock, the schedule and what is still pending, and words the
+ * replies. The refusal for anything hidden is one sentence and never depends on the length asked.
+ */
+import { z } from "zod";
+import {
+  BoundaryIndexSchema,
+  CanonicalTimeSchema,
+  OWNER_POPULATION,
+  POPULATION_OPERATION_RECONCILE,
+  ResolutionTransactionSchema,
+  TEMPORAL_BOUNDARY_INDEX_KEY,
+  TEMPORAL_STATE_KEY,
+  TemporalObjectSchema,
+  TemporalStateSchema,
+  temporalObjectKey,
+  temporalTransactionKey,
+  type CanonicalTime,
+  type TemporalState,
+} from "@immortalis/contracts";
+import {
+  PcCollectionAdapter,
+  freightDispatchPendingViolation,
+  gipEnrollmentPendingViolation,
+  type CanonicalCampaign,
+} from "@immortalis/engine";
+// the engine does not publish the health hold; reading it directly was ruled allowed (#243, comment 8081754782)
+import { healthAdvanceHeldAtStore } from "../../engine/src/temporal/health-guard.ts";
+import type { CommandResult } from "./commands.ts";
+import type { PcTargetAdvanceIntent } from "./ledger.ts";
+
+/** The trigger kind of a wait asked for in chat, so that recovery can tell it from a console advance. */
+export const CHAT_WAIT_TRIGGER = "player-chat-wait-choice";
+
+export const WaitInputSchema = z.strictObject({
+  amount: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  unit: CanonicalTimeSchema.shape.unit,
+  /** the clock reading the chat was last given: only a check, never a target */
+  clock: CanonicalTimeSchema.shape.value,
+});
+
+export type WaitBar =
+  "WAIT_TIME_UNFINISHED" | "WAIT_ON_THE_ROAD" | "WAIT_GATHERING_OPEN" | "WAIT_NOT_POSSIBLE";
+
+/** Every step a scheduled item declares must be listed here; the list starts with Population's own reconciliation (the count). */
+const HARMLESS_STEPS: readonly string[] = [`${OWNER_POPULATION}/${POPULATION_OPERATION_RECONCILE}`];
+
+const temporalState = (campaign: CanonicalCampaign): TemporalState | undefined => {
+  const fact = campaign.store.getFact(TEMPORAL_STATE_KEY);
+  return fact && TemporalStateSchema.parse(fact.value);
+};
+
+/** What the clock reads, and whether an unfinished remainder is held (then the reading is never told). */
+export function waitClock(
+  campaign: CanonicalCampaign,
+): { readonly now: CanonicalTime; readonly held: boolean } | undefined {
+  const state = temporalState(campaign);
+  return state && { now: state.canonical_time, held: state.continuation !== null };
+}
+
+/** Everything scheduled, however far off: each step of each item must be one that cannot reach the character. */
+function onlyHarmlessScheduled(campaign: CanonicalCampaign): boolean {
+  const index = campaign.store.getFact(TEMPORAL_BOUNDARY_INDEX_KEY);
+  if (!index) return true;
+  return BoundaryIndexSchema.parse(index.value).entries.every((entry) => {
+    const object = campaign.store.getFact(temporalObjectKey(entry.object_id));
+    const stages = TemporalObjectSchema.parse(object?.value).dependencies;
+    return (
+      stages.length > 0 &&
+      stages.every(({ stage: { owner_operation: step } }) =>
+        HARMLESS_STEPS.includes(`${step.owner}/${step.operation}`),
+      )
+    );
+  });
+}
+
+/** What bars a wait: the character's own plain reasons first, then the one refusal for anything hidden or unreadable. */
+export function waitBar(campaign: CanonicalCampaign, pcId: string): WaitBar | undefined {
+  try {
+    const clock = waitClock(campaign);
+    if (!clock) return "WAIT_NOT_POSSIBLE";
+    if (clock.held) return "WAIT_TIME_UNFINISHED";
+    const at = campaign.pcCurrentLocus(pcId);
+    const setOff =
+      campaign.pcMovementCommitment(pcId) !== undefined &&
+      (!at?.stationary || at.phase === "STATIONARY_AT_ORIGIN");
+    if (setOff) return "WAIT_ON_THE_ROAD";
+    if (new PcCollectionAdapter(campaign.store).hold(pcId).state !== "NONE")
+      return "WAIT_GATHERING_OPEN";
+    const facts = {
+      get: (key: string) => campaign.store.getFact(key),
+      has: (key: string) => campaign.store.getFact(key) !== undefined,
+    };
+    // committed but not yet scheduled, judged with no stop time so that any pending one refuses whatever the length
+    const clear =
+      !!at?.stationary &&
+      onlyHarmlessScheduled(campaign) &&
+      !gipEnrollmentPendingViolation(facts, null) &&
+      !freightDispatchPendingViolation(facts, null) &&
+      !healthAdvanceHeldAtStore(campaign.store, null);
+    return clear ? undefined : "WAIT_NOT_POSSIBLE";
+  } catch {
+    return "WAIT_NOT_POSSIBLE";
+  }
+}
+
+/** The exact target of a wait: the clock as it reads, plus the stated number. */
+export function waitTarget(clock: CanonicalTime, amount: number): CanonicalTime {
+  const target = { unit: clock.unit, value: clock.value + amount };
+  return target;
+}
+
+const reading = (time: CanonicalTime): string => `${time.value} ${time.unit}`;
+
+export const wrongUnit = (now: CanonicalTime): CommandResult => ({
+  status: "WAIT_WRONG_UNIT",
+  message: `this campaign counts time in ${now.unit}, and in no other unit; nothing was changed`,
+});
+
+/** Never invites the request again: the time may already have passed by an earlier one whose reply was lost. */
+export const clockReadsOtherwise = (now: CanonicalTime): CommandResult => ({
+  status: "WAIT_CLOCK_MOVED",
+  message: `the clock does not read what this request says: it reads ${reading(now)}. If it has moved, that time has already passed, perhaps through an earlier request: wait again only if the player wants more`,
+});
+
+/**
+ * The reply of a committed wait, the first time or by reconciliation: the number, the unit and the new clock, the number read from
+ * the basis the kernel opened the transaction on. Where the kernel kept a remainder, no reading is told.
+ */
+export function waitPassed(
+  campaign: CanonicalCampaign,
+  intent: PcTargetAdvanceIntent,
+): CommandResult {
+  const clock = waitClock(campaign);
+  const sealed = campaign.store.getFact(temporalTransactionKey(intent.transaction.transaction_id));
+  if (!clock || clock.held || !sealed)
+    return {
+      status: "WAIT_TIME_UNFINISHED",
+      message:
+        "the wait did not run to its end; the operator must finish it before any new wait, and no clock reading is given until then",
+    };
+  const passed =
+    intent.target.value - ResolutionTransactionSchema.parse(sealed.value).opening.basis_time.value;
+  return {
+    status: "WAIT_COMPLETED",
+    message: `${passed} ${intent.target.unit} passed while the character waited. The clock now reads ${reading(clock.now)}. This does not say that anything happened or what anyone perceived`,
+  };
+}

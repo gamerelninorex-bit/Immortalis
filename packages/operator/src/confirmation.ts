@@ -57,6 +57,7 @@ export type ConfirmationVerb =
   | "establish-character-locus"
   | "observe-surroundings"
   | "travel"
+  | "wait"
   | "accept-clarification"
   | "accept-delegation";
 

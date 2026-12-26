@@ -540,6 +540,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   const CHAT_COMMANDS = new Set([
     "observe-surroundings",
     "go-to-known-place",
+    "wait",
     "collect",
     "collect-continue",
     "collect-finish",
@@ -550,6 +551,8 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   const UNKNOWN_STATUS = /STATUS \S*(OUTCOME_UNKNOWN|RECONCILIATION_REQUIRED)\b/;
   /** what reconcile may answer about a travel request that leaves nothing of it unsettled */
   const TRAVEL_SETTLED = /STATUS TRAVEL_(REFUSED|TIME_UNFINISHED|ALREADY_SET_OFF)\b/;
+  /** likewise for a wait: each of these leaves nothing of it retained */
+  const WAIT_SETTLED = /STATUS WAIT_(NOT_POSSIBLE|TIME_UNFINISHED|ON_THE_ROAD|GATHERING_OPEN)\b/;
 
   const refuse = (status: number, reason: string): Launch => ({ ok: false, status, reason });
   const openingUnavailable = () => refuse(409, STRICT_SETUP_BLOCKER.detail);
@@ -1132,8 +1135,9 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       );
       return { ok: true, run };
     }
-    if (cur.command === "go-to-known-place") {
-      // the travel service recovers itself: reconcile presents the retained record again, or finds that nothing was written
+    if (cur.command === "go-to-known-place" || cur.command === "wait") {
+      const settled = cur.command === "wait" ? WAIT_SETTLED : TRAVEL_SETTLED;
+      // each recovers itself: reconcile presents the retained record again, or finds that nothing was written
       const built = buildPlayerCommand(config, { command: "reconcile" });
       if (!built.ok) return blocked(built.reason, [], true);
       const run = startRun(
@@ -1144,10 +1148,10 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         { quiet: true },
         (r, code) => {
           const lines = r.terminal.snapshot(0).lines;
-          if (code === 0 || lines.some((l) => TRAVEL_SETTLED.test(l.text))) resolve();
+          if (code === 0 || lines.some((l) => settled.test(l.text))) resolve();
           else {
             r.uncertain = true;
-            block("the travel request's owner records did not settle it");
+            block(`the ${cur.command} request's owner records did not settle it`);
           }
         },
       );
@@ -1301,7 +1305,8 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       }
       let accepted: OrdinaryAction | undefined;
       if (ordinary) {
-        const travelling = command === "go-to-known-place";
+        // travel and waiting name no character and read no scenario
+        const travelling = command === "go-to-known-place" || command === "wait";
         const actor =
           identity?.pc_id ??
           collection?.pc_id ??
@@ -1338,7 +1343,9 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             ? (command as OrdinaryVerb)
             : command === "go-to-known-place"
               ? "travel"
-              : null;
+              : command === "wait"
+                ? "wait"
+                : null;
         if (verb)
           accepted = bindOrdinaryAction({
             campaignId: config.campaignId,
@@ -1365,7 +1372,13 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
                     ? { act_id: collection?.act_id }
                     : command === "go-to-known-place"
                       ? { words: options["words"] }
-                      : { task_id: identity?.task_id },
+                      : command === "wait"
+                        ? {
+                            amount: Number(options["amount"]),
+                            unit: options["unit"],
+                            clock: Number(options["clock"]),
+                          }
+                        : { task_id: identity?.task_id },
           });
       }
       if (closing) {

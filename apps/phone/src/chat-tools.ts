@@ -57,7 +57,7 @@ import { TERMINAL_MAX_LINE, TERMINAL_MAX_LINES } from "./web-terminal.ts";
  *
  *   player scope   read_current_observation_glance   the engine's earned, current awareness read (the player-view transport, unchanged)
  *                  observe_surroundings, collect, continue_collection, finish_collection, cease_collection, settle_collection_lapse,
- *                  go_to_known_place (only with the gm-travel host), reconcile_last_action
+ *                  go_to_known_place (only with the gm-travel host), wait (only when switched on), reconcile_last_action
  *                                                     the SHIPPED operator commands, run exactly as the phone page runs them
  *                  propose_original_setting, original_setting_status, resume_original_setting
  *                                                     the player's OWN authored ORIGINAL setting (one world, one locality, one finite source),
@@ -783,7 +783,10 @@ async function accountOf(
   const interrupted = goal !== null && goal.outcome === "IN_PROGRESS" && view?.live !== true;
   const phase = play?.kind === "OPEN" ? play.latest.phase : null;
   let next: string;
-  if (interrupted)
+  if (play?.kind === "OPEN" && play.time_unfinished)
+    next =
+      "An earlier passage of time is unfinished. The operator must finish it: do not wait again, and state no clock reading until then.";
+  else if (interrupted)
     next =
       "This goal was interrupted before it finished. The owners hold exactly what it did. Read play_status's phase, call reconcile_last_action if the last step's outcome is unsettled, and if the player still wants the same thing repeat the SAME gather request: that resumes this goal's own attempt and never starts another or repeats a step that already happened.";
   else if (goal?.outcome === "IN_PROGRESS")
@@ -1672,6 +1675,52 @@ export function buildChatTools(d: ChatToolDeps): McpTool[] {
               if (!onlyKeys(args, ["words"]) || typeof words !== "string")
                 return text("only the player's own words are accepted", true);
               return start("go-to-known-place", { words }, ctx);
+            },
+          },
+        ]
+      : []),
+    // WAIT-CHAT-1: offered only when the operator switched it on; otherwise the tool does not exist
+    ...(config.chatWait
+      ? [
+          {
+            name: "wait",
+            title: "Wait",
+            description: `Let time pass because the player chose to wait. Never call this on your own: only when the player has chosen it. If the player states a length, pass exactly that number. If they are vague, judge a sensible length yourself and tell them what you chose. \`unit\` is exactly the campaign's own unit, and \`clock\` is the clock reading you were last given (play_status or get_play_context); it is only a check. After every successful wait, tell the player the number, the unit and the new clock reading. If the reply says the clock reads otherwise, do not call this again unless the player wants to wait more. Time cannot be taken back, and nothing arrives or happens by itself. ${PLAYER_RULES}`,
+            inputSchema: {
+              type: "object" as const,
+              properties: {
+                amount: { type: "integer", minimum: 1, description: "how much time to let pass" },
+                unit: { type: "string", description: "the campaign's own unit of time" },
+                clock: {
+                  type: "integer",
+                  minimum: 0,
+                  description: "what the clock read when you were last told",
+                },
+              },
+              required: ["amount", "unit", "clock"],
+              additionalProperties: false,
+            },
+            annotations: {
+              readOnlyHint: false,
+              destructiveHint: false,
+              idempotentHint: false,
+              openWorldHint: false,
+            },
+            scope: "player" as const,
+            ordinaryAction: true,
+            handler: async (args: Record<string, unknown>, ctx: ToolContext) => {
+              const { amount, unit, clock } = args;
+              if (
+                !onlyKeys(args, ["amount", "unit", "clock"]) ||
+                !Number.isSafeInteger(amount) ||
+                !Number.isSafeInteger(clock) ||
+                typeof unit !== "string"
+              )
+                return text(
+                  "only a whole number, the unit and the clock reading are accepted",
+                  true,
+                );
+              return start("wait", { amount: String(amount), unit, clock: String(clock) }, ctx);
             },
           },
         ]

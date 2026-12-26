@@ -6,6 +6,7 @@ import {
   goToKnownPlace,
   attestCycle,
   cease,
+  chatWait,
   settleCollectionLapse,
   collectFinish,
   collect,
@@ -72,6 +73,7 @@ usage:
   immortalis-operator null-resume  --campaign <dir> --campaign-id <id>
   immortalis-operator pc-target-advance --campaign <dir> --campaign-id <id> --target-unit <unit> --target-value <n>
   immortalis-operator pc-target-resume  --campaign <dir> --campaign-id <id>
+  immortalis-operator wait --campaign <dir> --campaign-id <id> --amount <n> --unit <unit> --clock <what the clock reads now>
   immortalis-operator reconcile --campaign <dir> --campaign-id <id>
   immortalis-operator establish-locality --campaign <dir> --campaign-id <id> --setup <file>
   immortalis-operator locality-status    --campaign <dir> [--campaign-id <id>]
@@ -420,6 +422,7 @@ const exitOf = (
     case "NULL_PC_ADVANCE_COMMITTED":
     case "NULL_PC_HELD_ADVANCE_COMMITTED":
     case "PC_TARGET_ADVANCE_COMMITTED":
+    case "WAIT_COMPLETED":
     case "COLLECTION_COMMITTED":
     case "TIME_ESTABLISHED":
     case "SETTING_DECLARED":
@@ -477,6 +480,8 @@ const OPTIONS = {
   "quantity-unit": { type: "string" },
   mechanism: { type: "string" },
   basis: { type: "string" },
+  unit: { type: "string" },
+  clock: { type: "string" },
 } as const;
 
 const COMMAND_OPTIONS: Record<string, readonly string[]> = {
@@ -487,6 +492,7 @@ const COMMAND_OPTIONS: Record<string, readonly string[]> = {
   "null-resume": [],
   "pc-target-advance": ["target-unit", "target-value"],
   "pc-target-resume": [],
+  wait: ["amount", "unit", "clock"],
   reconcile: [],
   status: [],
   "establish-locality": ["setup"],
@@ -618,6 +624,14 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
       return EXIT.USAGE;
     }
     nullAdvanceInput = { target: { unit: str("target-unit"), value: Number(value) } };
+  }
+
+  let waitInput: unknown;
+  if (command === "wait") {
+    // digits only; anything else is refused by the command itself as not a valid choice
+    const whole = (name: "amount" | "clock") =>
+      NON_NEGATIVE_INTEGER.test(str(name) ?? "") ? Number(str(name)) : str(name);
+    waitInput = { amount: whole("amount"), unit: str("unit"), clock: whole("clock") };
   }
 
   let waitPolls: number | undefined;
@@ -1064,7 +1078,7 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
           pollMs: 500,
           ...(env.ledgerFs ? { fs: env.ledgerFs } : {}),
         },
-        ...(command === "go-to-known-place" && env.ordinaryAction
+        ...((command === "go-to-known-place" || command === "wait") && env.ordinaryAction
           ? { ordinaryAction: env.ordinaryAction }
           : {}),
         ...collectionRefereeHosts({
@@ -1109,7 +1123,9 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
                                       ? [await pcTargetAdvance(ctx, nullAdvanceInput)]
                                       : command === "pc-target-resume"
                                         ? [await pcTargetResume(ctx)]
-                                        : await reconcile(ctx);
+                                        : command === "wait"
+                                          ? [await chatWait(ctx, waitInput)]
+                                          : await reconcile(ctx);
       for (const r of results) {
         out(`STATUS ${r.status}`);
         out(r.message);

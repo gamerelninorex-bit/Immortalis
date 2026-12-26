@@ -9,7 +9,7 @@ import type { PhoneConfig } from "./config.ts";
  * permission, an identity of another lane, an "already confirmed" flag or any option that is not listed. There is no shell, no
  * free-text command and no file path from the phone: a pasted setting is written to a fresh owner-only file the server names.
  */
-type Kind = "id" | "int" | "unit" | "attention" | "words";
+type Kind = "id" | "int" | "unit" | "attention" | "words" | "whole";
 interface Spec {
   /** option → kind of value */
   readonly options: Readonly<Record<string, Kind>>;
@@ -33,6 +33,8 @@ const VALUE: Record<Kind, RegExp> = {
   attention: ATTENTION,
   // the player's words for where to go: the same bounded plain text as attention
   words: ATTENTION,
+  // a campaign's clock is not bounded by the nine digits of a quantity
+  whole: /^(0|[1-9][0-9]{0,15})$/,
 };
 
 export const PLAYER_COMMANDS: Readonly<Record<string, Spec>> = {
@@ -88,6 +90,8 @@ export const PLAYER_COMMANDS: Readonly<Record<string, Spec>> = {
     options: { words: "words", "referee-wait": "int" },
     optional: ["referee-wait"],
   },
+  // offered only by a deployment that switched chat waiting on
+  wait: { options: { amount: "whole", unit: "unit", clock: "whole" } },
   reconcile: { options: {} },
 };
 
@@ -113,7 +117,8 @@ export interface CommandRequest {
 /** Validates a phone request against the closed set and builds the argument vector the shipped CLI parses (it re-validates strictly). */
 export function buildPlayerCommand(config: PhoneConfig, request: CommandRequest): BuildResult {
   const name = typeof request.command === "string" ? request.command : "";
-  const spec = Object.hasOwn(PLAYER_COMMANDS, name) ? PLAYER_COMMANDS[name] : undefined;
+  const offered = Object.hasOwn(PLAYER_COMMANDS, name) && (name !== "wait" || !!config.chatWait);
+  const spec = offered ? PLAYER_COMMANDS[name] : undefined;
   if (!spec) return { ok: false, reason: "that is not a command this front end offers" };
   const given =
     request.options && typeof request.options === "object" && !Array.isArray(request.options)
