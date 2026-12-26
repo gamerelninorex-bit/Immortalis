@@ -186,13 +186,14 @@ describe("cases 7 and 8: one file is one act for good", () => {
       writeAct(replace(), 0o620),
       writeAct(replace(THIRD_HOLDER, { at: { unit: "tick", value: 1 } })),
       writeAct(vacate({ holder_ref: THIRD_HOLDER })),
-      writeAct(replace(THIRD_HOLDER, { relies_on: [] })),
       writeAct(replace(THIRD_HOLDER, { relies_on: ["removal_rule", "removal_rule"] })),
     ]) {
       const run = await runChange(dirs, file, []);
       expect(run.result.status).toBe("OFFICE_FILE_REFUSED");
     }
     expect(journalOf(dirs).equals(bytes)).toBe(true);
+    // no rule cited is lawful since OFFICE-2a: the change stands on the GM's ruling
+    await changed(dirs, replace(THIRD_HOLDER, { relies_on: [] }));
   });
 });
 
