@@ -1400,13 +1400,18 @@ describe("case 6: interruption and recovery keep the same journey and ask nothin
     const s = cloneSetup(earned);
     await go(s, WORDS, { session: { campaignFs: failingAppend(2, "after") } });
     const name = await designation(s);
-    const r = await service(s);
+    let r = await service(s);
     try {
-      const fixed = await r.chat.call("reconcile_last_action");
-      expect(fixed.isError, fixed.text).toBe(false);
-      const ended = await follow(r.chat, null);
-      for (const hidden of [name, NEW_LOCUS_ID])
-        expect(`${fixed.text}${ended.text}`).not.toContain(hidden);
+      const ended = await settle(r.chat);
+      const told = ended.engine_report.join("\n");
+      for (const hidden of [name, NEW_LOCUS_ID]) expect(told).not.toContain(hidden);
+      expect(told).toContain("STATUS RELOCATION_COMMITTED");
+      expect(ended.exit_code, told).toBe(0);
+      // the phone is open again, also after a restart: the next request reaches its ordinary answer
+      await r.app.close();
+      r = await service(s);
+      const next = await askByChat(s, r.chat, WORDS);
+      expect(next.engine_report.join("\n")).toContain("STATUS TRAVEL_ALREADY_SET_OFF");
     } finally {
       await r.app.close();
     }

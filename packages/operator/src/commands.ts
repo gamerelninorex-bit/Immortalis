@@ -379,7 +379,7 @@ const sameDestination = (
 ): boolean => a.world_id === b.world_id && a.locus_id === b.locus_id;
 
 /** What canon holds of the journey, compared with the choice a retained intent confirmed. */
-function relocationFootprint(
+export function relocationFootprint(
   campaign: CanonicalCampaign,
   intent: RelocationIntent,
 ): CanonFootprint {

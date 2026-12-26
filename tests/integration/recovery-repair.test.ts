@@ -1,0 +1,376 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- tests read raw records and scripted tool answers */
+// AUDIT-FIX-1 (issue #255): waiting, setting off and finishing a journey, recovered from chat. The parts are numbered as the order's
+// six commits. Every case goes through the real phone service to its end, and is read again by a service started afresh.
+// MECHANISM ONLY: the game master and the chat host are scripts, and the disk faults and lost replies are injected.
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  PLAYER_CHOICE_AUTHORITY,
+  PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION,
+  TEMPORAL_STATE_KEY,
+  logisticsDeliveryKey,
+  worldCorridorKey,
+} from "@immortalis/contracts";
+import { nodeFs, type CanonicalCampaign, type FsOps } from "@immortalis/engine";
+import {
+  LocalOperatorSession,
+  REFEREE_OP_KNOWN_PLACE,
+  bindHost,
+  ledgerFileName,
+  pendingTasks,
+  relocate,
+  runCli,
+  secretPath,
+  submitDecision,
+  type CliEnvironment,
+} from "@immortalis/operator";
+import {
+  bindTrustedConfirmedPcCorridorRelocationContext,
+  commitConfirmedPcCorridorRelocation,
+} from "@immortalis/protocol";
+import {
+  captureCollection,
+  runCollectionOperation,
+} from "../../apps/phone/src/collection-recovery.ts";
+import type { PendingOperation } from "../../apps/phone/src/recovery.ts";
+import type { PhoneDeps } from "../../apps/phone/src/server.ts";
+import { chatConfig } from "../support/chat-client.ts";
+import { follow, run } from "../support/chat-setting.ts";
+import {
+  cloneSetup,
+  openSetup,
+  strictSetupAtCustody,
+  type StrictSetup,
+} from "../support/e-o1b-contexts.ts";
+import {
+  LOCUS_ID,
+  NEW_LOCUS_ID,
+  PC_ID,
+  WORLD_ID,
+  bindPlaceHost,
+  exchangeOf,
+  hostAnswers,
+  pendingQuestions,
+  recognized,
+  twoFactLocality,
+} from "../support/e-o2-contexts.ts";
+import {
+  FIXTURE_CAMPAIGN,
+  RELOCATE_INPUT,
+  copyCampaign,
+  ctxOf,
+  openSession,
+  scriptedTerminal,
+  seedTemplate,
+} from "../support/operator.ts";
+import { RELOCATION_MATERIAL } from "../support/protocol-relocation.ts";
+import { ACTOR_FIXTURE_EXTENSION } from "@immortalis/testkit";
+import { must } from "../support/temporal.ts";
+
+vi.setConfig({ testTimeout: 180_000 });
+
+const HOST_ID = "gm-travel";
+const WORDS = "the flats at the end of the plank walk";
+const MATCH = { verdict: "MATCH", reason: "SYNTHETIC FIXTURE: the words mean that place." };
+
+/** Recognised and still at home, with a road of seven seconds to one place; and the same, set off. */
+let home: StrictSetup;
+let away: StrictSetup;
+beforeAll(async () => {
+  home = await strictSetupAtCustody({
+    destination: true,
+    corridor: true,
+    locality: twoFactLocality(),
+  });
+  await must(
+    bindHost({ ...exchangeOf(home), hostId: HOST_ID, operations: [REFEREE_OP_KNOWN_PLACE] }),
+  );
+  await bindPlaceHost(home);
+  const open = () => home.enrol().completeOpening(home.request, home.resolveReview);
+  await open();
+  await must(hostAnswers(home, (await pendingQuestions(home))[0]!.task_id, recognized()));
+  await open();
+  away = cloneSetup(home);
+  expect(await phone(away, setOff)).toMatchObject({ exit_code: 0 });
+}, 900_000);
+
+// -- reading a campaign and its retained choices --------------------------------------------------------------------------------
+
+async function read<T>(s: StrictSetup, look: (c: CanonicalCampaign) => T): Promise<T> {
+  const campaign = await openSetup(s);
+  try {
+    return look(campaign);
+  } finally {
+    await campaign.close();
+  }
+}
+const clock = (s: StrictSetup) =>
+  read(
+    s,
+    (c) => (c.store.getFact(TEMPORAL_STATE_KEY)!.value as any).canonical_time.value as number,
+  );
+const phase = (s: StrictSetup) => read(s, (c) => c.pcCurrentLocus(PC_ID)!.phase);
+const ledgerPath = (s: StrictSetup) => join(s.dirs.operatorDir, ledgerFileName(s.campaignId));
+const kept = (s: StrictSetup): string[] =>
+  JSON.parse(readFileSync(ledgerPath(s), "utf8")).intents.map((i: any) => `${i.kind} ${i.status}`);
+
+// -- faults ---------------------------------------------------------------------------------------------------------------------
+
+/** Fails the `n`th journal append, or the `n`th write of the retained choices, before it lands or after it. */
+function failing(what: "journal" | "ledger", n: number, when: "before" | "after"): FsOps {
+  let seen = 0;
+  const fault =
+    <A extends unknown[]>(real: (path: string, ...rest: A) => Promise<void>, file: string) =>
+    async (path: string, ...rest: A) => {
+      const now = String(path).includes(file) && ++seen === n;
+      if (now && when === "before") throw new Error("EIO");
+      await real(path, ...rest);
+      if (now) throw new Error("EIO");
+    };
+  return what === "journal"
+    ? { ...nodeFs, appendDurable: fault(nodeFs.appendDurable, "journal.jsonl") }
+    : { ...nodeFs, writeFileDurable: fault(nodeFs.writeFileDurable, "intents-") };
+}
+interface Fault {
+  readonly campaignFs?: FsOps;
+  readonly ledgerFs?: FsOps;
+  /** the command runs to its end, and nothing it says reaches the phone */
+  readonly lost?: boolean;
+}
+const depsOf = ({ lost, ...fs }: Fault): PhoneDeps => {
+  const losing = async (env: CliEnvironment, go: (env: CliEnvironment) => Promise<number>) => {
+    if (!lost) return go(env);
+    await go({ ...env, out: () => undefined });
+    throw new Error("the reply is lost");
+  };
+  return {
+    runCli: (argv, env) => losing(env, (e) => runCli(argv, { ...e, ...fs })),
+    recovery: {
+      runCollection: (config, p, env, recovering, options) =>
+        losing(env, (e) => runCollectionOperation(config, p, e, recovering, { ...options, ...fs })),
+    },
+  };
+};
+
+// -- the phone service ----------------------------------------------------------------------------------------------------------
+
+type Chat = Awaited<ReturnType<typeof run>>["chat"];
+type Ended = { exit_code: number | null; outcome?: string; engine_report: string[] };
+
+/** One life of the phone service over the campaign: started, used and closed. The next one is a restart. */
+async function phone<T>(
+  s: StrictSetup,
+  use: (chat: Chat, s: StrictSetup) => Promise<T>,
+  fault: Fault = {},
+) {
+  const config = await chatConfig({
+    campaignDir: s.dirs.campaignDir,
+    campaignId: s.campaignId,
+    operatorDir: s.dirs.operatorDir,
+    setupDir: join(s.dirs.operatorDir, "phone-setup"),
+    scenarioFile: join(s.dirs.operatorDir, "no-scenario.json"),
+    refereeHostIds: [HOST_ID],
+    chatWait: true,
+    playerViewHostId: null,
+  });
+  const { app, chat } = await run(
+    {
+      config,
+      root: dirname(s.dirs.campaignDir),
+      campaignDir: s.dirs.campaignDir,
+      operatorDir: s.dirs.operatorDir,
+      base: `http://127.0.0.1:${config.port}`,
+    },
+    depsOf(fault),
+  );
+  try {
+    return await use(chat, s);
+  } finally {
+    await app.close();
+  }
+}
+const tool =
+  (name: string, args: Record<string, unknown> = {}) =>
+  async (chat: Chat): Promise<Ended> => {
+    const started = await chat.call(name, args);
+    expect(started.isError, started.text).toBe(false);
+    return (await follow(chat, null)).data as Ended;
+  };
+const recover = tool("reconcile_last_action");
+const carryOn = tool("finish_journey");
+const wait = (amount: number) => async (chat: Chat, s: StrictSetup) =>
+  tool("wait", { amount, unit: "seconds", clock: await clock(s) })(chat);
+/** One request to set off, with the scripted game master answering if it is asked. */
+async function setOff(chat: Chat, s: StrictSetup): Promise<Ended> {
+  const started = await chat.call("go_to_known_place", { words: WORDS });
+  expect(started.isError, started.text).toBe(false);
+  for (;;) {
+    const seen = (await chat.call("await_action", { after: 0, wait_seconds: 1 })).data as any;
+    if (seen.state === "FINISHED") return seen as Ended;
+    const waiting = await pendingTasks(exchangeOf(s));
+    const task = waiting.find((t) => t.operation === REFEREE_OP_KNOWN_PLACE);
+    if (task)
+      await submitDecision(exchangeOf(s), {
+        host_id: HOST_ID,
+        secret: readFileSync(secretPath(exchangeOf(s), HOST_ID), "utf8").trim(),
+        task_id: task.task_id,
+        claimed_model: null,
+        answer: MATCH,
+      });
+  }
+}
+const said = (ended: Ended) => ended.engine_report.join("\n");
+const settled = (ended: Ended) => {
+  expect(said(ended)).not.toContain("RECOVERY BLOCKED");
+  expect(ended.outcome, said(ended)).toBeUndefined();
+  return ended;
+};
+const unsettled = (ended: Ended) => {
+  expect(ended.outcome, said(ended)).toBe("UNCERTAIN");
+  return ended;
+};
+
+// -- the console ----------------------------------------------------------------------------------------------------------------
+
+/** One console command, typed confirmation and all. Another operator directory holds none of this one's retained choices. */
+async function atConsole(
+  s: StrictSetup,
+  command: string,
+  o: { extra?: readonly string[]; elsewhere?: boolean; fault?: Fault } = {},
+) {
+  const elsewhere = join(s.dirs.operatorDir, "..", "another-operator");
+  if (o.elsewhere) mkdirSync(elsewhere, { recursive: true, mode: 0o700 });
+  const lines: string[] = [];
+  await runCli(
+    [
+      command,
+      ...["--campaign", s.dirs.campaignDir, "--campaign-id", s.campaignId],
+      ...["--operator-dir", o.elsewhere ? elsewhere : s.dirs.operatorDir],
+      ...(o.extra ?? []),
+    ],
+    { terminal: scriptedTerminal("confirm"), out: (line) => lines.push(line), ...o.fault },
+  );
+  return lines.join("\n");
+}
+/** A journey that no retained choice asked for, made by the shipped gateway alone. */
+async function departByGateway(s: StrictSetup) {
+  const campaign = await openSetup(s);
+  try {
+    await must(
+      commitConfirmedPcCorridorRelocation(
+        bindTrustedConfirmedPcCorridorRelocationContext({
+          campaign,
+          choice: {
+            pc_id: PC_ID,
+            destination: { world_id: WORLD_ID, locus_id: NEW_LOCUS_ID },
+            authored_under: { ...PLAYER_CHOICE_AUTHORITY },
+          },
+          corridor_key: worldCorridorKey(WORLD_ID, LOCUS_ID, NEW_LOCUS_ID),
+          publication: RELOCATION_MATERIAL,
+        }),
+        { operation: PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION },
+      ),
+    );
+  } finally {
+    await campaign.close();
+  }
+}
+/** A choice cut off by a journal fault, which the phone holds no request for: its own record of the request is gone. */
+async function interrupted(
+  s: StrictSetup,
+  ask: (chat: Chat, s: StrictSetup) => Promise<Ended>,
+  n = 1,
+) {
+  unsettled(
+    await phone(s, ask, { campaignFs: failing("journal", n, n === 1 ? "before" : "after") }),
+  );
+  forgetRequest(s);
+}
+const forgetRequest = (s: StrictSetup) => {
+  const path = join(s.dirs.operatorDir, `chat-pending-operation.${s.campaignId}.json`);
+  expect(JSON.parse(readFileSync(path, "utf8")).state).toBe("UNCERTAIN");
+  rmSync(path);
+};
+/** One owner write of `key` is made inadmissible, so that the kernel commits what it can and keeps a remainder. */
+function refuseWriteOf(key: string) {
+  const open = LocalOperatorSession.open.bind(LocalOperatorSession);
+  return vi.spyOn(LocalOperatorSession, "open").mockImplementation(async (params) => {
+    const opened = await open(params);
+    if (!opened.ok) return opened;
+    const campaign = opened.value.campaign as any;
+    const { store } = campaign;
+    const commit = (group: any) =>
+      store.commit({
+        ...group,
+        writes: group.writes.map((w: any) =>
+          w.key === key ? { ...w, value: { ...w.value, spoiled: true } } : w,
+        ),
+      });
+    campaign.store = new Proxy(store, {
+      get(target, prop) {
+        if (prop === "commit") return commit;
+        const member = Reflect.get(target, prop) as unknown;
+        return typeof member === "function" ? member.bind(target) : member;
+      },
+    });
+    return opened;
+  });
+}
+afterEach(() => {
+  vi.mocked(LocalOperatorSession.open).mockRestore?.();
+});
+
+/** the tables below are built before the setups are */
+const home_ = () => home;
+const away_ = () => away;
+const finishElsewhere = async (s: StrictSetup) =>
+  expect(await atConsole(s, "advance", { elsewhere: true })).toContain("ADVANCE_COMMITTED");
+
+// -- 1 --------------------------------------------------------------------------------------------------------------------------
+
+describe("1: a recovered journey is proven, and the phone stays open", () => {
+  it("by the journey's own commit, also after the character has arrived", async () => {
+    const s = cloneSetup(home);
+    await interrupted(s, setOff, 2);
+    // the reply of the recovery itself is lost, and the console finishes the journey before the phone looks again
+    unsettled(await phone(s, recover, { lost: true }));
+    expect(kept(s)).toEqual(["TRAVEL COMMITTED"]);
+    await finishElsewhere(s);
+    expect(await phase(s)).toBe("DESTINATION_COMMITTED");
+    const done = settled(await phone(s, recover));
+    expect(done.exit_code).toBe(0);
+    expect(said(done)).toContain("settled and verified");
+    expect(said(await phone(s, setOff))).toContain("STATUS TRAVEL_ALREADY_SET_OFF");
+  });
+
+  // a strict setup refuses the console's `relocate`, so this one runs over the console's own fixture, whose owners the phone cannot name
+  it("and the console's older kind of journey likewise", async () => {
+    const dirs = copyCampaign(await seedTemplate());
+    const campaignFs = failing("journal", 2, "after");
+    const session = await openSession(dirs, { campaignFs });
+    const cut = await relocate(ctxOf(session, scriptedTerminal("confirm")), RELOCATE_INPUT);
+    await session.close();
+    expect(cut.status).toBe("RELOCATION_OUTCOME_UNKNOWN");
+    const config = await chatConfig({
+      ...dirs,
+      campaignId: FIXTURE_CAMPAIGN,
+      setupDir: join(dirs.operatorDir, "phone-setup"),
+      scenarioFile: join(dirs.operatorDir, "no-scenario.json"),
+    });
+    const extension = ACTOR_FIXTURE_EXTENSION;
+    const pending = {
+      run_id: "relocation",
+      command: "reconcile",
+      options: {},
+      collection: await captureCollection(config, "relocation", { extension }),
+    } as unknown as PendingOperation;
+    for (const again of [false, true]) {
+      const lines: string[] = [];
+      const env = { terminal: scriptedTerminal(), out: (line: string) => lines.push(line) };
+      const code = await runCollectionOperation(config, pending, env, again, { extension });
+      expect(lines.join("\n")).toContain(again ? "settled and verified" : "RELOCATION_COMMITTED");
+      expect(code, lines.join("\n")).toBe(0);
+    }
+  });
+});

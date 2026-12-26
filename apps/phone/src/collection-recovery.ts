@@ -26,12 +26,14 @@ import {
   collectionRefereeHosts,
   collectionTaskId,
   reconcile,
+  relocationFootprint,
   settleCollectionLapse,
   type CliEnvironment,
   type CommandResult,
   type Intent,
   type SessionParams,
 } from "@immortalis/operator";
+import { journeyStands } from "../../../packages/operator/src/known-place-travel.ts";
 import type { PhoneConfig } from "./config.ts";
 import type { PendingOperation } from "./recovery.ts";
 import { bindingHashOf, type ActionBinding } from "./pending-action.ts";
@@ -336,7 +338,15 @@ function evidence(session: Session, p: PendingOperation, intents: readonly Inten
         temporalTransactionKey(i.transaction.transaction_id),
       );
       if (!transaction || i.status !== "COMMITTED") partial = true;
-    } else return "UNAVAILABLE";
+    } else {
+      // a journey, proven by the commitment it made, which stays when the character has arrived
+      const { campaign } = session;
+      const stands =
+        i.kind === "TRAVEL"
+          ? journeyStands(campaign, i)
+          : relocationFootprint(campaign, i) === "MATCHES";
+      if (!stands || i.status !== "COMMITTED") partial = true;
+    }
   }
   return partial ? "PARTIAL" : "COMPLETE";
 }
