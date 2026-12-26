@@ -16,6 +16,7 @@ import { nodeFs, type CanonicalCampaign, type FsOps } from "@immortalis/engine";
 import {
   LocalOperatorSession,
   REFEREE_OP_KNOWN_PLACE,
+  advance,
   bindHost,
   ledgerFileName,
   pendingTasks,
@@ -35,7 +36,7 @@ import {
 } from "../../apps/phone/src/collection-recovery.ts";
 import type { PendingOperation } from "../../apps/phone/src/recovery.ts";
 import type { PhoneDeps } from "../../apps/phone/src/server.ts";
-import { chatConfig } from "../support/chat-client.ts";
+import { PLAYER, chatConfig, phraseOf } from "../support/chat-client.ts";
 import { follow, run } from "../support/chat-setting.ts";
 import {
   cloneSetup,
@@ -112,6 +113,11 @@ const clock = (s: StrictSetup) =>
   );
 const phase = (s: StrictSetup) => read(s, (c) => c.pcCurrentLocus(PC_ID)!.phase);
 const ledgerPath = (s: StrictSetup) => join(s.dirs.operatorDir, ledgerFileName(s.campaignId));
+const editLedger = (s: StrictSetup, edit: (intents: any[]) => unknown) => {
+  const file = JSON.parse(readFileSync(ledgerPath(s), "utf8"));
+  edit(file.intents);
+  writeFileSync(ledgerPath(s), JSON.stringify(file));
+};
 const kept = (s: StrictSetup): string[] =>
   existsSync(ledgerPath(s))
     ? JSON.parse(readFileSync(ledgerPath(s), "utf8")).intents.map(
@@ -224,6 +230,23 @@ async function setOff(chat: Chat, s: StrictSetup): Promise<Ended> {
       });
   }
 }
+/** One finish asked for on the phone's page, where the engine's own phrase is typed back. */
+async function finishOnThePage({ base }: Chat) {
+  let headers: Record<string, string> = { "content-type": "application/json" };
+  const post = (path: string, body: object) =>
+    fetch(`${base}/api/${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+  const login = await post("login", { role: "player", token: PLAYER });
+  const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  headers = { ...headers, cookie, "x-immortalis-csrf": ((await login.json()) as any).csrf };
+  expect((await post("play/command", { command: "finish-journey" })).status).toBe(200);
+  for (;;) {
+    const seen = (await (await fetch(`${base}/api/play/poll?after=0`, { headers })).json()) as any;
+    if (seen.pending) {
+      const shown = seen.lines.map((l: any) => l.text).join("\n");
+      await post("play/reply", { prompt_id: seen.pending.id, text: phraseOf(shown) });
+    } else if (!seen.running) return;
+  }
+}
 const said = (ended: Ended) => ended.engine_report.join("\n");
 const settled = (ended: Ended) => {
   expect(said(ended)).not.toContain("RECOVERY BLOCKED");
@@ -238,11 +261,7 @@ const unsettled = (ended: Ended) => {
 // -- the console ----------------------------------------------------------------------------------------------------------------
 
 /** One console command, typed confirmation and all. Another operator directory holds none of this one's retained choices. */
-async function atConsole(
-  s: StrictSetup,
-  command: string,
-  o: { extra?: readonly string[]; elsewhere?: boolean; requestId?: string } = {},
-) {
+async function atConsole(s: StrictSetup, command: string, o: { elsewhere?: boolean } = {}) {
   const elsewhere = join(s.dirs.operatorDir, "..", "another-operator");
   if (o.elsewhere) mkdirSync(elsewhere, { recursive: true, mode: 0o700 });
   const lines: string[] = [];
@@ -251,12 +270,10 @@ async function atConsole(
       command,
       ...["--campaign", s.dirs.campaignDir, "--campaign-id", s.campaignId],
       ...["--operator-dir", o.elsewhere ? elsewhere : s.dirs.operatorDir],
-      ...(o.extra ?? []),
     ],
     {
       terminal: scriptedTerminal("confirm"),
       out: (line) => lines.push(line),
-      ...(o.requestId ? { requestId: o.requestId } : {}),
     },
   );
   return lines.join("\n");
@@ -352,6 +369,16 @@ describe("1: a recovered journey is proven, and the phone stays open", () => {
     expect(said(await phone(s, setOff))).toContain("STATUS TRAVEL_ALREADY_SET_OFF");
   });
 
+  it("but never by the ledger's word alone", async () => {
+    const s = cloneSetup(home);
+    await interrupted(s, setOff);
+    unsettled(await phone(s, recover, { campaignFs: failing("journal", 1, "before") }));
+    editLedger(s, (intents) => (intents[0].status = "COMMITTED"));
+    expect(said(unsettled(await phone(s, recover)))).toContain(
+      "RECOVERY BLOCKED: the original operation's owner records remain incomplete",
+    );
+  });
+
   // a strict setup refuses the console's `relocate`, so this one runs over the console's own fixture, whose owners the phone cannot name
   it("and the console's older kind of journey likewise", async () => {
     const dirs = copyCampaign(await seedTemplate());
@@ -373,10 +400,16 @@ describe("1: a recovered journey is proven, and the phone stays open", () => {
       options: {},
       collection: await captureCollection(config, "relocation", { extension }),
     } as unknown as PendingOperation;
-    for (const again of [false, true]) {
+    for (const again of [false, true, "after the arrival"]) {
+      if (again === "after the arrival") {
+        const later = await openSession({ ...dirs, operatorDir: `${dirs.operatorDir}-other` });
+        const arrived = await advance(ctxOf(later, scriptedTerminal("confirm")));
+        await later.close();
+        expect(arrived.status).toBe("ADVANCE_COMMITTED");
+      }
       const lines: string[] = [];
       const env = { terminal: scriptedTerminal(), out: (line: string) => lines.push(line) };
-      const code = await runCollectionOperation(config, pending, env, again, { extension });
+      const code = await runCollectionOperation(config, pending, env, !!again, { extension });
       expect(lines.join("\n")).toContain(again ? "settled and verified" : "RELOCATION_COMMITTED");
       expect(code, lines.join("\n")).toBe(0);
     }
@@ -427,9 +460,12 @@ describe("2: a choice rightly dropped is settled, not damage", () => {
     const s = cloneSetup(away);
     await interrupted(s, carryOn);
     unsettled(await phone(s, recover, { lost: true }));
-    const file = JSON.parse(readFileSync(ledgerPath(s), "utf8"));
-    file.intents = file.intents.filter((i: any) => i.kind !== "TRAVEL");
-    writeFileSync(ledgerPath(s), JSON.stringify(file));
+    editLedger(s, (intents) =>
+      intents.splice(
+        intents.findIndex((i) => i.kind === "TRAVEL"),
+        1,
+      ),
+    );
     expect(said(unsettled(await phone(s, recover)))).toContain(
       "RECOVERY BLOCKED: the retained choices no longer match the original operation",
     );
@@ -563,14 +599,26 @@ describe("6: a recovery answers for the request that was pending", () => {
     expect(said(settled(await phone(s, recover)))).toContain(NOTHING);
   });
 
-  it("a request confirmed on the phone's page, without the chat's capability, is answered for as well", async () => {
+  it("a finish confirmed on the phone's page, without the chat's capability, is answered for as well", async () => {
     const s = cloneSetup(away);
-    expect(await atConsole(s, "finish-journey", { requestId: "page" })).toContain(
-      "STATUS ARRIVE_COMPLETED\nthe character has arrived",
+    await phone(s, finishOnThePage, { lost: true });
+    expect(said(settled(await phone(s, recover)))).toContain(
+      "STATUS ARRIVE_COMPLETED\nthis request had been recorded: ",
     );
-    const own = await atConsole(s, "reconcile", { requestId: "page" });
-    expect(own).toContain("STATUS ARRIVE_COMPLETED\nthis request had been recorded: ");
-    expect(await atConsole(s, "reconcile", { requestId: "another" })).toContain(NOTHING);
-    expect(await atConsole(s, "reconcile")).toContain("STATUS NOTHING_TO_RECONCILE");
   });
+
+  it.each([
+    ["wait", home_, wait(3), (i: any): unknown => (i.transaction.cause = "another")],
+    ["journey", home_, setOff, (i: any): unknown => (i.publication.cause = "another")],
+  ] as const)(
+    "a %s that the journal does not hold as kept is not told as recorded",
+    async (_what, from, ask, edit) => {
+      const s = cloneSetup(from());
+      unsettled(await phone(s, ask, { lost: true }));
+      editLedger(s, (intents) => edit(intents[0]));
+      const told = said(unsettled(await phone(s, recover)));
+      expect(told).toContain("STATUS STALE_INTENT");
+      expect(told).not.toContain("this request had been recorded");
+    },
+  );
 });
