@@ -75,6 +75,7 @@ export const WAIT_CHAT_1_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/integration/p5-s0-inert-possession.test.ts",
   "tests/integration/p5-s1-inert-release.test.ts",
   "tests/integration/p5-s2-inert-occupancy.test.ts",
+  "tests/integration/phone-bridge.test.ts",
   "tests/security/operator-null-pc-security.test.ts",
   "tests/security/operator-security.test.ts",
   "tests/support/a5t-scoped-deltas.ts",
