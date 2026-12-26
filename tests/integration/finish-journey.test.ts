@@ -175,6 +175,8 @@ function failingLedger(n = 1, when: "before" | "after" = "before", hit?: () => v
   };
 }
 let minted = 0;
+/** The last request made here, by the identity the phone service would have given it. */
+const lastRequest = () => String(minted).padStart(16, "0");
 const capability = (
   s: StrictSetup,
   verb: "wait" | "travel" | "finish-journey",
@@ -184,7 +186,7 @@ const capability = (
   bindOrdinaryAction({
     campaignId: s.campaignId,
     pcId: PC_ID,
-    operationId: `fj-${++minted}`,
+    operationId: (++minted, lastRequest()),
     client: "client",
     grant: "grant",
     ...over,
@@ -524,7 +526,7 @@ const leftByAKilledPhone =
         format: "immortalis-chat-pending-operation",
         format_version: 1,
         campaign_id: config.campaignId,
-        run_id: "0123456789abcdef",
+        run_id: lastRequest(),
         command,
         options,
         dispatched_at: 1,

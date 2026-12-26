@@ -17,6 +17,7 @@ import {
   pcTargetAdvance,
   pcTargetResume,
   reconcile,
+  reconcileRequest,
   relocate,
   status,
   OUTCOME_UNKNOWN,
@@ -327,6 +328,8 @@ import type { OrdinaryAction } from "./ordinary-action.ts";
 export interface CliEnvironment {
   /** In-process capability, never parsed from argv. */
   readonly ordinaryAction?: OrdinaryAction;
+  /** In process only, never parsed from argv: the phone's identity of the request, or for `reconcile` of the one to answer for. */
+  readonly requestId?: string;
   /** Exact basis captured by the scenario-free chat ingress, qualified only for the GM-led route. */
   readonly originalObservationTaskId?: string;
   readonly terminal?: OperatorTerminal;
@@ -434,6 +437,7 @@ export const exitOf = (
     case "TIME_ESTABLISHED":
     case "SETTING_DECLARED":
     case "NOTHING_TO_RECONCILE":
+    case "REQUEST_NOT_RECORDED":
       return EXIT.OK;
     case "DECLINED":
       return EXIT.DECLINED;
@@ -1088,6 +1092,7 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
           pollMs: 500,
           ...(env.ledgerFs ? { fs: env.ledgerFs } : {}),
         },
+        ...(env.requestId !== undefined ? { requestId: env.requestId } : {}),
         ...(isRequest && env.ordinaryAction ? { ordinaryAction: env.ordinaryAction } : {}),
         ...collectionRefereeHosts({
           stateDir: str("operator-dir") ?? defaultOperatorDir(str("campaign") ?? ""),
@@ -1133,7 +1138,9 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
                                         ? [await pcTargetResume(ctx)]
                                         : command === "wait"
                                           ? [await chatWait(ctx, waitInput)]
-                                          : await reconcile(ctx);
+                                          : env.requestId !== undefined
+                                            ? await reconcileRequest(ctx, env.requestId)
+                                            : await reconcile(ctx);
       // a failed write or removal of the request's record may have landed: its refusal is not known to be one
       const results = reported.map((r) =>
         isRequest && session.isAmbiguous && exitOf(r.status) === EXIT.UNAVAILABLE
@@ -1141,10 +1148,12 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
           : r,
       );
       for (const r of results) {
-        out(`STATUS ${r.status}`);
-        out(r.message);
+        out(`${r.earlier ? "EARLIER CHOICE" : "STATUS"} ${r.status}`);
+        out(r.earlier ? `not this request: ${r.message}` : r.message);
       }
-      return results.reduce<number>((code, r) => Math.max(code, exitOf(r.status)), EXIT.OK);
+      return results
+        .filter((r) => !r.earlier)
+        .reduce<number>((code, r) => Math.max(code, exitOf(r.status)), EXIT.OK);
     } finally {
       await session.close();
     }

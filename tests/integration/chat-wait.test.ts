@@ -158,11 +158,13 @@ const sessionOf = (s: StrictSetup, over: Partial<SessionParams> = {}) =>
     }),
   );
 let minted = 0;
+/** The last request made here, by the identity the phone service would have given it. */
+const lastRequest = () => String(minted).padStart(16, "0");
 const capability = (campaignId: string, pcId: string, action: object) =>
   bindOrdinaryAction({
     campaignId,
     pcId,
-    operationId: `wait-${++minted}`,
+    operationId: (++minted, lastRequest()),
     client: "client",
     grant: "grant",
     verb: "wait",
@@ -733,7 +735,7 @@ describe("case 7: a lost reply or a restart never makes one wait into two", () =
           format: "immortalis-chat-pending-operation",
           format_version: 1,
           campaign_id: config.campaignId,
-          run_id: "0123456789abcdef",
+          run_id: lastRequest(),
           command: "wait",
           options: { amount: "3", unit: "seconds", clock: "0" },
           dispatched_at: 1,
@@ -750,6 +752,7 @@ describe("case 7: a lost reply or a restart never makes one wait into two", () =
       expect(started.isError, started.text).toBe(false);
       const done = (await follow(r.chat, null)).data as any;
       expect(done.exit_code, report(done)).toBe(0);
+      expect(report(done)).toContain("STATUS WAIT_COMPLETED");
     } finally {
       await r.app.close();
     }

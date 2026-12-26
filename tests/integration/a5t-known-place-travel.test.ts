@@ -222,11 +222,13 @@ async function sessionOf(s: StrictSetup, over: Partial<SessionParams> = {}) {
 }
 const travelExchange = (s: StrictSetup, polls = 4000) => ({ ...exchangeOf(s), polls, pollMs: 5 });
 let minted = 0;
+/** The last request made here, by the identity the phone service would have given it. */
+const lastRequest = () => String(minted).padStart(16, "0");
 const capability = (s: StrictSetup, words: string) =>
   bindOrdinaryAction({
     campaignId: s.campaignId,
     pcId: PC_ID,
-    operationId: `a5t-${++minted}`,
+    operationId: (++minted, lastRequest()),
     client: "client",
     grant: "grant",
     verb: "travel",
@@ -419,7 +421,7 @@ const leftByAKilledPhone = (config: PhoneConfig) =>
       format: "immortalis-chat-pending-operation",
       format_version: 1,
       campaign_id: config.campaignId,
-      run_id: "0123456789abcdef",
+      run_id: lastRequest(),
       command: "go-to-known-place",
       options: { words: WORDS },
       dispatched_at: 1,
@@ -1295,7 +1297,7 @@ describe("case 6: interruption and recovery keep the same journey and ask nothin
   );
 
   it.each([
-    ["nothing had been written", "NOTHING_TO_RECONCILE", true],
+    ["nothing had been written", "REQUEST_NOT_RECORDED", true],
     ["the place no longer holds", "TRAVEL_REFUSED", true],
     ["another journey was made meanwhile", "TRAVEL_ALREADY_SET_OFF", true],
     ["time is left unfinished", "TRAVEL_TIME_UNFINISHED", true],

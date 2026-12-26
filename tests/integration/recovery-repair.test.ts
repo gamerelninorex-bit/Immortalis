@@ -241,7 +241,7 @@ const unsettled = (ended: Ended) => {
 async function atConsole(
   s: StrictSetup,
   command: string,
-  o: { extra?: readonly string[]; elsewhere?: boolean; fault?: Fault } = {},
+  o: { extra?: readonly string[]; elsewhere?: boolean; requestId?: string } = {},
 ) {
   const elsewhere = join(s.dirs.operatorDir, "..", "another-operator");
   if (o.elsewhere) mkdirSync(elsewhere, { recursive: true, mode: 0o700 });
@@ -253,7 +253,11 @@ async function atConsole(
       ...["--operator-dir", o.elsewhere ? elsewhere : s.dirs.operatorDir],
       ...(o.extra ?? []),
     ],
-    { terminal: scriptedTerminal("confirm"), out: (line) => lines.push(line), ...o.fault },
+    {
+      terminal: scriptedTerminal("confirm"),
+      out: (line) => lines.push(line),
+      ...(o.requestId ? { requestId: o.requestId } : {}),
+    },
   );
   return lines.join("\n");
 }
@@ -448,7 +452,9 @@ describe("3: a first request whose record may have landed is told as unknown, ne
       expect(kept(s)).toHaveLength(when === "after" ? before + 1 : before);
       const done = settled(await phone(s, recover));
       expect(done.exit_code, when).toBe(0);
-      if (when === "after") expect(said(done)).toContain(`STATUS ${status}`);
+      expect(said(done)).toContain(
+        `STATUS ${when === "after" ? status : "REQUEST_NOT_RECORDED"}\n`,
+      );
       // the phone kept it pending until then, and the same request now reaches its ordinary answer
       const again = said(settled(await phone(s, ask)));
       if (when === "before") expect(again).toContain(`STATUS ${status}`);
@@ -489,5 +495,82 @@ describe("5: a choice completed by a recovery from chat is a success", () => {
     const done = settled(await phone(s, recover));
     expect(said(done)).toContain(`STATUS ${status}`);
     expect(done.exit_code).toBe(0);
+  });
+});
+
+// -- 6 --------------------------------------------------------------------------------------------------------------------------
+
+const NOTHING = "STATUS REQUEST_NOT_RECORDED\nthis request recorded nothing";
+
+describe("6: a recovery answers for the request that was pending", () => {
+  it.each([
+    ["wait", home_, wait(3), "WAIT_COMPLETED", "3 seconds passed"],
+    ["journey", home_, setOff, "RELOCATION_COMMITTED", "the relocation is committed"],
+    ["finish", away_, carryOn, "ARRIVE_COMPLETED", "The journey took 7 seconds"],
+  ] as const)(
+    "a %s whose reply was lost is told as recorded",
+    async (_w, from, ask, status, words) => {
+      const s = cloneSetup(from());
+      unsettled(await phone(s, ask, { lost: true }));
+      const [records, time] = [kept(s), await clock(s)];
+      const done = settled(await phone(s, recover));
+      expect(done.exit_code).toBe(0);
+      expect(said(done)).toContain(`STATUS ${status}\nthis request had been recorded: `);
+      expect(said(done)).toContain(words);
+      for (const hidden of [PC_ID, NEW_LOCUS_ID, "operator-"])
+        expect(said(done)).not.toContain(hidden);
+      expect([kept(s), await clock(s)]).toEqual([records, time]);
+    },
+  );
+
+  it("a lost reply about a journey that stopped part-way gives no number", async () => {
+    const s = cloneSetup(away);
+    const spoiled = refuseWriteOf(logisticsDeliveryKey(WORLD_ID, PC_ID));
+    unsettled(await phone(s, carryOn, { lost: true }));
+    spoiled.mockRestore();
+    const done = settled(await phone(s, recover));
+    expect(said(done)).toContain("STATUS ARRIVE_NOT_FINISHED\nthis request had been recorded: ");
+    expect(said(done).replace(/exit code \d/, "")).not.toMatch(/\d/);
+  });
+
+  it.each([
+    ["journey", "wait", home_, wait(3), setOff, "WAIT_COMPLETED", 3],
+    ["wait", "journey", home_, setOff, wait(3), "RELOCATION_COMMITTED", 0],
+  ] as const)(
+    "a %s asked for while an earlier %s was still kept recorded nothing",
+    async (_what, _earlier, from, first, second, status, time) => {
+      const s = cloneSetup(from());
+      await interrupted(s, first);
+      expect(said(unsettled(await phone(s, second)))).toContain("STATUS RECONCILIATION_REQUIRED");
+      const done = settled(await phone(s, recover));
+      expect(done.exit_code).toBe(0);
+      expect(said(done)).toContain(`EARLIER CHOICE ${status}\nnot this request: `);
+      expect(said(done)).not.toContain(`STATUS ${status}`);
+      expect(said(done)).toContain(NOTHING);
+      expect([kept(s).length, await clock(s)]).toEqual([1, time]);
+      const next = time === 3 ? setOff : carryOn;
+      expect(settled(await phone(s, next)).exit_code).toBe(0);
+    },
+  );
+
+  it("while the earlier choice cannot be settled, the request stays pending", async () => {
+    const s = cloneSetup(home);
+    await interrupted(s, wait(3));
+    unsettled(await phone(s, setOff));
+    const failed = await phone(s, recover, { campaignFs: failing("journal", 1, "before") });
+    expect(said(unsettled(failed))).toContain("EARLIER CHOICE PC_TARGET_ADVANCE_OUTCOME_UNKNOWN");
+    expect(said(failed)).toContain("STATUS RECONCILIATION_REQUIRED");
+    expect(said(settled(await phone(s, recover)))).toContain(NOTHING);
+  });
+
+  it("a request confirmed on the phone's page, without the chat's capability, is answered for as well", async () => {
+    const s = cloneSetup(away);
+    expect(await atConsole(s, "finish-journey", { requestId: "page" })).toContain(
+      "STATUS ARRIVE_COMPLETED\nthe character has arrived",
+    );
+    const own = await atConsole(s, "reconcile", { requestId: "page" });
+    expect(own).toContain("STATUS ARRIVE_COMPLETED\nthis request had been recorded: ");
+    expect(await atConsole(s, "reconcile", { requestId: "another" })).toContain(NOTHING);
+    expect(await atConsole(s, "reconcile")).toContain("STATUS NOTHING_TO_RECONCILE");
   });
 });

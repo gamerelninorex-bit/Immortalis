@@ -335,7 +335,7 @@ export async function travel(
     campaign_id: session.campaignId,
     pc_id: pcId,
     words,
-    request_id: ctx.ordinaryAction?.operationId ?? `operator-travel:${uid}`,
+    request_id: ctx.requestId ?? ctx.ordinaryAction?.operationId ?? `operator-travel:${uid}`,
     question: { task_id: taskId, classification },
     answer: { verdict: "MATCH" as const, reason: answer.reason },
     host: { host_id: got.value!.host_id, claimed_model: got.value!.claimed_model },
