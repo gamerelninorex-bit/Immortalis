@@ -32,6 +32,7 @@ import {
   goToKnownPlace,
   reconcile,
   runCli,
+  type CliEnvironment,
   type OperatorTerminal,
   type SessionParams,
 } from "@immortalis/operator";
@@ -157,11 +158,13 @@ const sessionOf = (s: StrictSetup, over: Partial<SessionParams> = {}) =>
     }),
   );
 let minted = 0;
+/** The last request made here, by the identity the phone service would have given it. */
+const lastRequest = () => String(minted).padStart(16, "0");
 const capability = (campaignId: string, pcId: string, action: object) =>
   bindOrdinaryAction({
     campaignId,
     pcId,
-    operationId: `wait-${++minted}`,
+    operationId: (++minted, lastRequest()),
     client: "client",
     grant: "grant",
     verb: "wait",
@@ -279,6 +282,7 @@ async function service(
   over: Partial<PhoneConfig> = { chatWait: true },
   left?: (config: PhoneConfig) => void,
   link?: { scope: string; player?: string; referee?: string },
+  ledgerFs?: FsOps,
 ) {
   const config = await chatConfig({
     campaignDir: s.dirs.campaignDir,
@@ -298,7 +302,13 @@ async function service(
     operatorDir: s.dirs.operatorDir,
     base: `http://127.0.0.1:${config.port}`,
   };
-  return { ...(await run(slot, {}, link)), config };
+  const deps = ledgerFs
+    ? {
+        runCli: (argv: readonly string[], env: CliEnvironment) =>
+          runCli(argv, { ...env, ledgerFs }),
+      }
+    : {};
+  return { ...(await run(slot, deps, link)), config };
 }
 type Chat = Awaited<ReturnType<typeof service>>["chat"];
 const toolNames = async (chat: Chat) =>
@@ -685,8 +695,20 @@ describe("case 7: a lost reply or a restart never makes one wait into two", () =
     [2, "after", [], 3],
   ] as const)("at intent ledger write %i, %s it lands", async (n, when, settled, clock) => {
     const s = cloneSetup(counted);
-    const first = await ask(s, 3, { session: { ledgerFs: failingLedger(n, when) } });
-    expect(first.status).not.toBe("WAIT_CLOCK_MOVED");
+    const r = await service(s, { chatWait: true }, undefined, undefined, failingLedger(n, when));
+    try {
+      expect((await r.chat.call("wait", { amount: 3, unit: "seconds", clock: 0 })).isError).toBe(
+        false,
+      );
+      const first = (await follow(r.chat, null)).data as any;
+      expect(first).toMatchObject({ exit_code: 4, outcome: "UNCERTAIN" });
+      const told = n === 1 ? "OUTCOME_UNKNOWN" : "PC_TARGET_ADVANCE_OUTCOME_UNKNOWN";
+      expect(report(first)).toContain(`STATUS ${told}\n`);
+      const next = await r.chat.call("wait", { amount: 3, unit: "seconds", clock: 0 });
+      expect(next.isError).toBe(true); // held as pending
+    } finally {
+      await r.app.close();
+    }
     const results = (await reconcileNow(s)).map((r) => r.status);
     expect(results.filter((status) => status !== "NOTHING_TO_RECONCILE")).toEqual(settled);
     expect(await clockOf(s)).toBe(clock);
@@ -713,7 +735,7 @@ describe("case 7: a lost reply or a restart never makes one wait into two", () =
           format: "immortalis-chat-pending-operation",
           format_version: 1,
           campaign_id: config.campaignId,
-          run_id: "0123456789abcdef",
+          run_id: lastRequest(),
           command: "wait",
           options: { amount: "3", unit: "seconds", clock: "0" },
           dispatched_at: 1,
@@ -730,6 +752,7 @@ describe("case 7: a lost reply or a restart never makes one wait into two", () =
       expect(started.isError, started.text).toBe(false);
       const done = (await follow(r.chat, null)).data as any;
       expect(done.exit_code, report(done)).toBe(0);
+      expect(report(done)).toContain("STATUS WAIT_COMPLETED");
     } finally {
       await r.app.close();
     }

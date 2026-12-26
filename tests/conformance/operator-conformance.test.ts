@@ -340,6 +340,12 @@ describe("the package composes only the existing gateways and canonical reads", 
         "chatWait",
         // ARRIVE-CHAT-1: the player carries on to the end of the journey
         "finishJourney",
+        // AUDIT-FIX-1: the answer for a request in doubt, the recovery of one request, and what the phone's own recovery reads: the
+        // one status-to-exit rule and whether canon holds a console journey
+        "OUTCOME_UNKNOWN",
+        "exitOf",
+        "reconcileRequest",
+        "relocationFootprint",
         "isAnswered",
         "readTravelNote",
         "withdrawAnswer",

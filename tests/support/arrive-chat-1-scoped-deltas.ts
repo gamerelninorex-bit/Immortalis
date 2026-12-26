@@ -5,6 +5,8 @@ import { COLLECTION_ONE_CATALOGUE } from "./collection-one-scoped-deltas.ts";
  * on (the "one gathering at a time" merge, PR #253). tests/conformance/arrive-chat-1-scope.test.ts holds the live tree to them.
  */
 export const ARRIVE_CHAT_1_BASE = "c6deaaf2b36cb6bc964843cb4cc40728f5b29991";
+/** ARRIVE-CHAT-1's merge into `main` (PR #258). Its guard compares these two commits: a later slice edits the live tree. */
+export const ARRIVE_CHAT_1_MERGE = "7aff36eb3746ad98b76c852db5fc940b2909fb42";
 export const ARRIVE_CHAT_1_PREVIOUS_CATALOGUE = COLLECTION_ONE_CATALOGUE;
 export const ARRIVE_CHAT_1_CATALOGUE =
   "f02f4d8030ae68d3d212ffcc4acf877c79e7f3af3030f06523182ae136cac9f5";

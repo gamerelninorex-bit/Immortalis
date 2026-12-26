@@ -17,8 +17,10 @@ import {
   pcTargetAdvance,
   pcTargetResume,
   reconcile,
+  reconcileRequest,
   relocate,
   status,
+  OUTCOME_UNKNOWN,
   type CommandResult,
   type CommandStatus,
 } from "./commands.ts";
@@ -326,6 +328,8 @@ import type { OrdinaryAction } from "./ordinary-action.ts";
 export interface CliEnvironment {
   /** In-process capability, never parsed from argv. */
   readonly ordinaryAction?: OrdinaryAction;
+  /** In process only, never parsed from argv: the phone's identity of the request, or for `reconcile` of the one to answer for. */
+  readonly requestId?: string;
   /** Exact basis captured by the scenario-free chat ingress, qualified only for the GM-led route. */
   readonly originalObservationTaskId?: string;
   readonly terminal?: OperatorTerminal;
@@ -350,7 +354,8 @@ export const EXIT = {
   USAGE: 64,
 } as const;
 
-const exitOf = (
+/** The one rule from a reported status to the exit code; the phone's recovery uses it too. */
+export const exitOf = (
   s:
     | CommandStatus
     | LocalityStatus
@@ -432,6 +437,7 @@ const exitOf = (
     case "TIME_ESTABLISHED":
     case "SETTING_DECLARED":
     case "NOTHING_TO_RECONCILE":
+    case "REQUEST_NOT_RECORDED":
       return EXIT.OK;
     case "DECLINED":
       return EXIT.DECLINED;
@@ -442,6 +448,7 @@ const exitOf = (
     case "PC_TARGET_ADVANCE_OUTCOME_UNKNOWN":
     case "COLLECTION_OUTCOME_UNKNOWN":
     case "RECONCILIATION_REQUIRED":
+    case "OUTCOME_UNKNOWN":
       return EXIT.UNKNOWN;
     default:
       return EXIT.UNAVAILABLE;
@@ -1073,6 +1080,7 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
         );
         return EXIT.OK;
       }
+      const isRequest = ["go-to-known-place", "wait", "finish-journey"].includes(command!);
       const ctx = {
         session,
         terminal: terminal!,
@@ -1084,9 +1092,8 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
           pollMs: 500,
           ...(env.ledgerFs ? { fs: env.ledgerFs } : {}),
         },
-        ...(["go-to-known-place", "wait", "finish-journey"].includes(command!) && env.ordinaryAction
-          ? { ordinaryAction: env.ordinaryAction }
-          : {}),
+        ...(env.requestId !== undefined ? { requestId: env.requestId } : {}),
+        ...(isRequest && env.ordinaryAction ? { ordinaryAction: env.ordinaryAction } : {}),
         ...collectionRefereeHosts({
           stateDir: str("operator-dir") ?? defaultOperatorDir(str("campaign") ?? ""),
           campaignId: session.campaignId,
@@ -1096,7 +1103,7 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
           ...(env.ledgerFs ? { fs: env.ledgerFs } : {}),
         }),
       };
-      const results: readonly CommandResult[] =
+      const reported: readonly CommandResult[] =
         command === "initialize-time"
           ? [await initializeTime(ctx, str("setup")!)]
           : command === "declare-closed-setting"
@@ -1131,12 +1138,22 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
                                         ? [await pcTargetResume(ctx)]
                                         : command === "wait"
                                           ? [await chatWait(ctx, waitInput)]
-                                          : await reconcile(ctx);
+                                          : env.requestId !== undefined
+                                            ? await reconcileRequest(ctx, env.requestId)
+                                            : await reconcile(ctx);
+      // a failed write or removal of the request's record may have landed: its refusal is not known to be one
+      const results = reported.map((r) =>
+        isRequest && session.isAmbiguous && exitOf(r.status) === EXIT.UNAVAILABLE
+          ? OUTCOME_UNKNOWN
+          : r,
+      );
       for (const r of results) {
-        out(`STATUS ${r.status}`);
-        out(r.message);
+        out(`${r.earlier ? "EARLIER CHOICE" : "STATUS"} ${r.status}`);
+        out(r.earlier ? `not this request: ${r.message}` : r.message);
       }
-      return results.reduce<number>((code, r) => Math.max(code, exitOf(r.status)), EXIT.OK);
+      return results
+        .filter((r) => !r.earlier)
+        .reduce<number>((code, r) => Math.max(code, exitOf(r.status)), EXIT.OK);
     } finally {
       await session.close();
     }

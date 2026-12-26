@@ -99,6 +99,8 @@ const AdvanceIntentSchema = z.strictObject({
   intent_id: Id,
   status: Status,
   pc_id: EntityId,
+  /** the request that asked for it, as a kept journey names its own; a console choice has none */
+  request_id: Id.optional(),
   transaction: AdvanceTransaction,
 });
 export type AdvanceIntent = z.infer<typeof AdvanceIntentSchema>;
@@ -140,6 +142,7 @@ const PcTargetAdvanceIntentSchema = z.strictObject({
   status: Status,
   pc_id: EntityId,
   target: CanonicalTimeSchema,
+  request_id: Id.optional(),
   transaction: AdvanceTransaction,
 });
 export type PcTargetAdvanceIntent = z.infer<typeof PcTargetAdvanceIntentSchema>;

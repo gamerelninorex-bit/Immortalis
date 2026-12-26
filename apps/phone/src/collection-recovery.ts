@@ -25,13 +25,16 @@ import {
   collectFinish,
   collectionRefereeHosts,
   collectionTaskId,
+  exitOf,
   reconcile,
+  relocationFootprint,
   settleCollectionLapse,
   type CliEnvironment,
   type CommandResult,
   type Intent,
   type SessionParams,
 } from "@immortalis/operator";
+import { journeyStands } from "../../../packages/operator/src/known-place-travel.ts";
 import type { PhoneConfig } from "./config.ts";
 import type { PendingOperation } from "./recovery.ts";
 import { bindingHashOf, type ActionBinding } from "./pending-action.ts";
@@ -179,6 +182,8 @@ function originalIntents(session: Session, p: PendingOperation): readonly Intent
   const generated = `operator-intent:${id.uid}`;
   for (const old of id.ledger) {
     const current = all.find((i) => i.intent_id === old.id);
+    // a record is dropped only when it is proven to have taken no effect, so a dropped CONFIRMED one is settled
+    if (!current && old.status === "CONFIRMED") continue;
     if (!current || immutable(current) !== old.digest) return null;
   }
   if (
@@ -243,6 +248,8 @@ function originalIntents(session: Session, p: PendingOperation): readonly Intent
 }
 
 type Evidence = "NONE" | "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
+const readback = (ev: "NONE" | "COMPLETE"): string =>
+  `owner readback: the original operation is ${ev === "NONE" ? "without a committed effect" : "settled and verified"}`;
 /** The persisted Temporal fact, never the adapter's prospective object derived from an extraction. */
 function temporalObject(session: Session, pc: string, act: string) {
   const fact = session.campaign.store.getFact(
@@ -336,7 +343,15 @@ function evidence(session: Session, p: PendingOperation, intents: readonly Inten
         temporalTransactionKey(i.transaction.transaction_id),
       );
       if (!transaction || i.status !== "COMMITTED") partial = true;
-    } else return "UNAVAILABLE";
+    } else {
+      // a journey, proven by the commitment it made, which stays when the character has arrived
+      const { campaign } = session;
+      const stands =
+        i.kind === "TRAVEL"
+          ? journeyStands(campaign, i)
+          : relocationFootprint(campaign, i) === "MATCHES";
+      if (!stands || i.status !== "COMMITTED") partial = true;
+    }
   }
   return partial ? "PARTIAL" : "COMPLETE";
 }
@@ -346,16 +361,7 @@ function report(results: readonly CommandResult[], env: CliEnvironment): number 
   for (const r of results) {
     env.out?.(`STATUS ${r.status}`);
     env.out?.(r.message);
-    code = Math.max(
-      code,
-      /OUTCOME_UNKNOWN$|^RECONCILIATION_REQUIRED$/.test(r.status)
-        ? 4
-        : r.status === "DECLINED"
-          ? 2
-          : /COMMITTED$|^NOTHING_TO_RECONCILE$/.test(r.status)
-            ? 0
-            : 3,
-    );
+    code = Math.max(code, exitOf(r.status));
   }
   return code;
 }
@@ -448,9 +454,7 @@ export async function runCollectionOperation(
     if (ev === "UNAVAILABLE")
       return blocked("the original operation has no supported canonical proof");
     if (ev === "NONE" || ev === "COMPLETE") {
-      env.out?.(
-        `owner readback: the original operation is ${ev === "NONE" ? "without a committed effect" : "settled and verified"}`,
-      );
+      env.out?.(readback(ev));
       return 0;
     }
     if (p.command !== "settle-collection-lapse" && current.pc_id !== p.collection.pc_id)
@@ -500,9 +504,10 @@ export async function runCollectionOperation(
   if (!reopened.ok) return blocked("the original operation could not be read back");
   try {
     const originals = originalIntents(reopened.value, p);
-    if (!originals || evidence(reopened.value, p, originals) !== "COMPLETE")
+    const ev = originals && evidence(reopened.value, p, originals);
+    if (ev !== "NONE" && ev !== "COMPLETE")
       return blocked("the original operation's owner records remain incomplete");
-    env.out?.("owner readback: the original operation is settled and verified");
+    env.out?.(readback(ev));
     return 0;
   } finally {
     await reopened.value.close();

@@ -1162,6 +1162,8 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             block(`the ${cur.command} request's owner records did not settle it`);
           }
         },
+        // answered for this very request, by the identity its record was kept under
+        (env) => cli(built.value.argv, { ...env, requestId: cur.run_id }),
       );
       return { ok: true, run };
     }
@@ -1459,7 +1461,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
                   },
                   development: collectionObservation.development,
                 })
-              : cli(built.value.argv, execution);
+              : cli(built.value.argv, { ...execution, requestId: id });
           },
         ),
       };

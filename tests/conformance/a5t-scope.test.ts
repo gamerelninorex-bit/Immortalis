@@ -77,7 +77,8 @@ describe("A5-T shared pins", () => {
     const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
     for (const [path, pin] of Object.entries(A5T_SHARED_DELTAS)) {
       expect(sha(execFileSync("git", ["show", `${A5T_BASE}:${path}`])), path).toBe(pin.base);
-      expect(sha(readFileSync(path)), path).toBe(pin.head);
+      // AUDIT-FIX-1 (#255) edits the file again: this pin is read at A5-T's merge, and today's bytes are pinned by that package's guard
+      expect(sha(execFileSync("git", ["show", `${A5T_MERGE}:${path}`])), path).toBe(pin.head);
     }
   });
 });
