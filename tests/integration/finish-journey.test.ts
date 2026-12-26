@@ -584,6 +584,14 @@ describe("case 3: anything else due by the arrival, or committed and not yet sch
   const refused = async (s: StrictSetup, opened: (session: LocalOperatorSession) => void) => {
     const before = journal(s);
     const held = intents(s).length;
+    // the rule's own verdict, so that a refusal by the engine further on cannot stand in for it
+    const session = await sessionOf(s);
+    try {
+      opened(session);
+      expect(judgeArrival(session.campaign, PC_ID)).toEqual({ bar: "ARRIVE_NOT_POSSIBLE" });
+    } finally {
+      await session.close();
+    }
     const out = await finish(s, { opened });
     expect([out.status, out.message]).toEqual(["ARRIVE_NOT_POSSIBLE", HIDDEN]);
     expect(journal(s)).toBe(before);
