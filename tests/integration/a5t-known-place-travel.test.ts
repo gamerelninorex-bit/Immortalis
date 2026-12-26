@@ -44,10 +44,12 @@ import {
   reconcile,
   refereeDir,
   relocate,
+  runCli,
   secretPath,
   serveRefereeMcp,
   status,
   submitDecision,
+  type CliEnvironment,
   type OperatorTerminal,
   type SessionParams,
 } from "@immortalis/operator";
@@ -359,6 +361,7 @@ async function service(
   s: StrictSetup,
   refereeHostIds: readonly string[] = [HOST_ID],
   left?: (config: PhoneConfig) => void,
+  ledgerFs?: FsOps,
 ) {
   const config = await chatConfig({
     campaignDir: s.dirs.campaignDir,
@@ -377,7 +380,13 @@ async function service(
     operatorDir: s.dirs.operatorDir,
     base: `http://127.0.0.1:${config.port}`,
   };
-  return { ...(await run(slot)), base: slot.base };
+  const deps = ledgerFs
+    ? {
+        runCli: (argv: readonly string[], env: CliEnvironment) =>
+          runCli(argv, { ...env, ledgerFs }),
+      }
+    : {};
+  return { ...(await run(slot, deps)), base: slot.base };
 }
 type Chat = Awaited<ReturnType<typeof service>>["chat"];
 const toolNames = async (chat: Chat) =>
@@ -1221,13 +1230,24 @@ describe("case 6: interruption and recovery keep the same journey and ask nothin
   it("an interruption before the ledger write leaves nothing; after it, reconcile presents the same record", async () => {
     const s = cloneSetup(earned);
     const before = journal(s);
-    const through = (when: "before" | "after") =>
-      go(s, WORDS, { session: { ledgerFs: failingLedger(when) } });
-    expect(await through("before")).toBe("UNAVAILABLE");
-    expect(await reconcileNow(s)).toEqual(["NOTHING_TO_RECONCILE"]);
-    expect(await through("after")).toBe("UNAVAILABLE");
-    expect(journal(s)).toBe(before);
-    expect(await reconcileNow(s)).toEqual(["RELOCATION_COMMITTED"]);
+    // whether the record was kept is not known, so the phone is told exactly that and holds the request as pending
+    const through = async (when: "before" | "after") => {
+      const r = await service(s, [HOST_ID], undefined, failingLedger(when));
+      try {
+        const ended = await askByChat(s, r.chat, WORDS);
+        expect(ended).toMatchObject({ exit_code: 4, outcome: "UNCERTAIN" });
+        expect(ended.engine_report.join("\n")).toContain("STATUS OUTCOME_UNKNOWN");
+        expect((await r.chat.call("go_to_known_place", { words: WORDS })).isError).toBe(true);
+        expect(journal(s)).toBe(before);
+        return (await settle(r.chat)).exit_code;
+      } finally {
+        await r.app.close();
+      }
+    };
+    expect(await through("before")).toBe(0);
+    expect(intents(s)).toEqual([]);
+    expect(await through("after")).toBe(0);
+    expect(intents(s).map((i) => i.status)).toEqual(["COMMITTED"]);
     expect(questionsAsked(s)).toHaveLength(1);
   });
 

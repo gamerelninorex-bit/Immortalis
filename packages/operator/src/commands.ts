@@ -158,6 +158,7 @@ export type CommandStatus =
   | "INVALID_INPUT"
   | "SESSION_CLOSED"
   | "RECONCILIATION_REQUIRED"
+  | "OUTCOME_UNKNOWN"
   | "CHANGED_CHOICE"
   | "STALE_INTENT"
   | "NOTHING_TO_RECONCILE";
@@ -231,12 +232,16 @@ const MESSAGES: Record<CommandStatus, string> = {
   SESSION_CLOSED: "the session is closed",
   RECONCILIATION_REQUIRED:
     "an earlier confirmed choice is not yet reconciled; reopen the campaign and reconcile it first",
+  OUTCOME_UNKNOWN:
+    "whether this request took hold is not known; reconcile it before anything else is asked",
   CHANGED_CHOICE: "a different choice was already confirmed and cannot be replaced",
   STALE_INTENT: "the retained intent does not match the campaign",
   NOTHING_TO_RECONCILE: "there is nothing to reconcile",
 };
 
 const result = (status: CommandStatus): CommandResult => ({ status, message: MESSAGES[status] });
+/** The answer to a request whose record, or whose record's removal, may or may not have reached the disk. */
+export const OUTCOME_UNKNOWN: CommandResult = result("OUTCOME_UNKNOWN");
 
 /**
  * Labels the gateways require and F-027 gives no vocabulary for (RC-02 basis / secrecy). They are technical encodings authored

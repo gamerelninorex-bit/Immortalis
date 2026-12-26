@@ -42,6 +42,7 @@ import {
   runCli,
   secretPath,
   submitDecision,
+  type CliEnvironment,
   type OperatorTerminal,
   type SessionParams,
 } from "@immortalis/operator";
@@ -477,6 +478,7 @@ async function service(
   over: Partial<PhoneConfig> = {},
   left?: (config: PhoneConfig) => void,
   link?: Parameters<typeof run>[2],
+  ledgerFs?: FsOps,
 ) {
   const config = await chatConfig({
     campaignDir: s.dirs.campaignDir,
@@ -496,7 +498,13 @@ async function service(
     operatorDir: s.dirs.operatorDir,
     base: `http://127.0.0.1:${config.port}`,
   };
-  return { ...(await run(slot, {}, link)), config };
+  const deps = ledgerFs
+    ? {
+        runCli: (argv: readonly string[], env: CliEnvironment) =>
+          runCli(argv, { ...env, ledgerFs }),
+      }
+    : {};
+  return { ...(await run(slot, deps, link)), config };
 }
 type Chat = Awaited<ReturnType<typeof service>>["chat"];
 const toolNames = async (chat: Chat) =>
@@ -913,7 +921,22 @@ describe("case 8: interrupted anywhere, one arrival and never two", () => {
     for (const when of ["before", "after"] as const) {
       const s = cloneSetup(away);
       let hit = false;
-      await finish(s, { session: { ledgerFs: failingLedger(n, when, () => (hit = true)) } });
+      const r = await service(
+        s,
+        {},
+        undefined,
+        undefined,
+        failingLedger(n, when, () => (hit = true)),
+      );
+      try {
+        const first = await byChat(r.chat, "finish_journey");
+        expect(first).toMatchObject({ exit_code: 4, outcome: "UNCERTAIN" });
+        const told = n === 1 ? "OUTCOME_UNKNOWN" : "ADVANCE_OUTCOME_UNKNOWN";
+        expect(report(first)).toContain(`STATUS ${told}\n`);
+        expect((await r.chat.call("finish_journey", {})).isError).toBe(true); // held as pending
+      } finally {
+        await r.app.close();
+      }
       expect(hit).toBe(true);
       await reconcileNow(s);
       expect(["ARRIVE_ALREADY", "ARRIVE_COMPLETED"]).toContain((await finish(s)).status);

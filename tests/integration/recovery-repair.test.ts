@@ -2,7 +2,7 @@
 // AUDIT-FIX-1 (issue #255): waiting, setting off and finishing a journey, recovered from chat. The parts are numbered as the order's
 // six commits. Every case goes through the real phone service to its end, and is read again by a service started afresh.
 // MECHANISM ONLY: the game master and the chat host are scripts, and the disk faults and lost replies are injected.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -113,7 +113,11 @@ const clock = (s: StrictSetup) =>
 const phase = (s: StrictSetup) => read(s, (c) => c.pcCurrentLocus(PC_ID)!.phase);
 const ledgerPath = (s: StrictSetup) => join(s.dirs.operatorDir, ledgerFileName(s.campaignId));
 const kept = (s: StrictSetup): string[] =>
-  JSON.parse(readFileSync(ledgerPath(s), "utf8")).intents.map((i: any) => `${i.kind} ${i.status}`);
+  existsSync(ledgerPath(s))
+    ? JSON.parse(readFileSync(ledgerPath(s), "utf8")).intents.map(
+        (i: any) => `${i.kind} ${i.status}`,
+      )
+    : [];
 
 // -- faults ---------------------------------------------------------------------------------------------------------------------
 
@@ -425,5 +429,30 @@ describe("2: a choice rightly dropped is settled, not damage", () => {
     expect(said(unsettled(await phone(s, recover)))).toContain(
       "RECOVERY BLOCKED: the retained choices no longer match the original operation",
     );
+  });
+});
+
+// -- 3 --------------------------------------------------------------------------------------------------------------------------
+
+describe("3: a first request whose record may have landed is told as unknown, never as refused", () => {
+  it.each([
+    ["wait", home_, wait(3), "WAIT_COMPLETED"],
+    ["journey", home_, setOff, "RELOCATION_COMMITTED"],
+    ["finish", away_, carryOn, "ARRIVE_COMPLETED"],
+  ] as const)("a %s", async (_what, from, ask, status) => {
+    for (const when of ["before", "after"] as const) {
+      const s = cloneSetup(from());
+      const before = kept(s).length;
+      const first = await phone(s, ask, { ledgerFs: failing("ledger", 1, when) });
+      expect(said(unsettled(first)), when).toContain("STATUS OUTCOME_UNKNOWN");
+      expect(kept(s)).toHaveLength(when === "after" ? before + 1 : before);
+      const done = settled(await phone(s, recover));
+      expect(done.exit_code, when).toBe(0);
+      if (when === "after") expect(said(done)).toContain(`STATUS ${status}`);
+      // the phone kept it pending until then, and the same request now reaches its ordinary answer
+      const again = said(settled(await phone(s, ask)));
+      if (when === "before") expect(again).toContain(`STATUS ${status}`);
+      else expect(again).toMatch(/STATUS (WAIT_COMPLETED|TRAVEL_ALREADY_SET_OFF|ARRIVE_ALREADY)/);
+    }
   });
 });
