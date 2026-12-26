@@ -540,6 +540,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   const CHAT_COMMANDS = new Set([
     "observe-surroundings",
     "go-to-known-place",
+    "finish-journey",
     "wait",
     "collect",
     "collect-continue",
@@ -553,6 +554,8 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   const TRAVEL_SETTLED = /STATUS TRAVEL_(REFUSED|TIME_UNFINISHED|ALREADY_SET_OFF)\b/;
   /** likewise for a wait: each of these leaves nothing of it retained */
   const WAIT_SETTLED = /STATUS WAIT_(NOT_POSSIBLE|TIME_UNFINISHED|ON_THE_ROAD|GATHERING_OPEN)\b/;
+  /** and for finishing a journey */
+  const FINISH_SETTLED = /STATUS ARRIVE_(NOT_POSSIBLE|TIME_UNFINISHED|NOT_SET_OFF|ALREADY)\b/;
 
   const refuse = (status: number, reason: string): Launch => ({ ok: false, status, reason });
   const openingUnavailable = () => refuse(409, STRICT_SETUP_BLOCKER.detail);
@@ -1135,8 +1138,13 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       );
       return { ok: true, run };
     }
-    if (cur.command === "go-to-known-place" || cur.command === "wait") {
-      const settled = cur.command === "wait" ? WAIT_SETTLED : TRAVEL_SETTLED;
+    const ownReadback = new Map([
+      ["go-to-known-place", TRAVEL_SETTLED],
+      ["finish-journey", FINISH_SETTLED],
+      ["wait", WAIT_SETTLED],
+    ]);
+    const settled = ownReadback.get(cur.command);
+    if (settled) {
       // each recovers itself: reconcile presents the retained record again, or finds that nothing was written
       const built = buildPlayerCommand(config, { command: "reconcile" });
       if (!built.ok) return blocked(built.reason, [], true);
@@ -1306,7 +1314,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       let accepted: OrdinaryAction | undefined;
       if (ordinary) {
         // travel and waiting name no character and read no scenario
-        const travelling = command === "go-to-known-place" || command === "wait";
+        const travelling = ["go-to-known-place", "finish-journey", "wait"].includes(command);
         const actor =
           identity?.pc_id ??
           collection?.pc_id ??
@@ -1343,8 +1351,8 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             ? (command as OrdinaryVerb)
             : command === "go-to-known-place"
               ? "travel"
-              : command === "wait"
-                ? "wait"
+              : command === "wait" || command === "finish-journey"
+                ? command
                 : null;
         if (verb)
           accepted = bindOrdinaryAction({
@@ -1378,7 +1386,9 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
                             unit: options["unit"],
                             clock: Number(options["clock"]),
                           }
-                        : { task_id: identity?.task_id },
+                        : command === "finish-journey"
+                          ? {}
+                          : { task_id: identity?.task_id },
           });
       }
       if (closing) {

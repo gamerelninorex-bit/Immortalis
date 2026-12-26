@@ -57,7 +57,7 @@ import { TERMINAL_MAX_LINE, TERMINAL_MAX_LINES } from "./web-terminal.ts";
  *
  *   player scope   read_current_observation_glance   the engine's earned, current awareness read (the player-view transport, unchanged)
  *                  observe_surroundings, collect, continue_collection, finish_collection, cease_collection, settle_collection_lapse,
- *                  go_to_known_place (only with the gm-travel host), wait (only when switched on), reconcile_last_action
+ *                  go_to_known_place and finish_journey (only with the gm-travel host), wait (only when switched on), reconcile_last_action
  *                                                     the SHIPPED operator commands, run exactly as the phone page runs them
  *                  propose_original_setting, original_setting_status, resume_original_setting
  *                                                     the player's OWN authored ORIGINAL setting (one world, one locality, one finite source),
@@ -783,7 +783,12 @@ async function accountOf(
   const interrupted = goal !== null && goal.outcome === "IN_PROGRESS" && view?.live !== true;
   const phase = play?.kind === "OPEN" ? play.latest.phase : null;
   let next: string;
-  if (play?.kind === "OPEN" && play.time_unfinished)
+  if (play?.kind === "OPEN" && play.journey)
+    next =
+      play.journey === "ON_THE_ROAD"
+        ? "The character is on the road. The journey can be finished when the player carries on (finish_journey), never on your own."
+        : "The character has arrived and one last step of the journey is still open. It can be finished when the player carries on (finish_journey); no more time passes. State no clock reading until then.";
+  else if (play?.kind === "OPEN" && play.time_unfinished)
     next =
       "An earlier passage of time is unfinished. The operator must finish it: do not wait again, and state no clock reading until then.";
   else if (interrupted)
@@ -1648,7 +1653,7 @@ export function buildChatTools(d: ChatToolDeps): McpTool[] {
           {
             name: "go_to_known_place",
             title: "Set off to a known place",
-            description: `Propose that the character sets off to a place they know, as ONE request. Pass the player's own words for where they want to go as \`words\`, exactly as said and at most 240 characters; add no place name, route or time of your own. The request itself is the player's choice to go; nothing further is asked. The Game Master judges only whether those words mean the one place the character's own memory speaks of, and the engine decides whether the character can set off. Setting off advances no time and is not an arrival. If the journey is refused, say plainly that the character does not set off and narrate it naturally. Do not give away a hidden reason you know, and do not state an invented one as fact. An immediate refusal without a plain reason means either that the character gave no such memory, or that these words were already judged. In the second case, read that question again for the reason. ${PLAYER_RULES}`,
+            description: `Propose that the character sets off to a place they know, as ONE request. Pass the player's own words for where they want to go as \`words\`, exactly as said and at most 240 characters; add no place name, route or time of your own. The request itself is the player's choice to go; nothing further is asked. The Game Master judges only whether those words mean the one place the character's own memory speaks of, and the engine decides whether the character can set off. Setting off advances no time and is not an arrival: when the player's words plainly mean the whole trip, call finish_journey after the character has set off. If the journey is refused, say plainly that the character does not set off and narrate it naturally. Do not give away a hidden reason you know, and do not state an invented one as fact. An immediate refusal without a plain reason means either that the character gave no such memory, or that these words were already judged. In the second case, read that question again for the reason. ${PLAYER_RULES}`,
             inputSchema: {
               type: "object" as const,
               properties: {
@@ -1675,6 +1680,29 @@ export function buildChatTools(d: ChatToolDeps): McpTool[] {
               if (!onlyKeys(args, ["words"]) || typeof words !== "string")
                 return text("only the player's own words are accepted", true);
               return start("go-to-known-place", { words }, ctx);
+            },
+          },
+          // ARRIVE-CHAT-1: offered exactly where setting off is, so nobody can switch on leaving without arriving
+          {
+            name: "finish_journey",
+            title: "Finish the journey",
+            description: `Carry the character on to the end of the journey they are on, as ONE request with no arguments. Call this when the player's words plainly mean the whole trip, or when they choose to carry on. If they only want to set off, or to stop on the way, wait for them: never call this on your own. Time passes to the end of the journey and cannot be taken back. After an arrival, narrate it naturally. The engine has not told you what is there, so do not present an invented detail as an established fact. If the reply refuses, say what it says and no more: do not give away a hidden reason you know, and do not state an invented one as fact. ${PLAYER_RULES}`,
+            inputSchema: {
+              type: "object" as const,
+              properties: {},
+              additionalProperties: false,
+            },
+            annotations: {
+              readOnlyHint: false,
+              destructiveHint: false,
+              idempotentHint: false,
+              openWorldHint: false,
+            },
+            scope: "player" as const,
+            ordinaryAction: true,
+            handler: async (args: Record<string, unknown>, ctx: ToolContext) => {
+              if (!onlyKeys(args, [])) return text("this takes no arguments", true);
+              return start("finish-journey", {}, ctx);
             },
           },
         ]

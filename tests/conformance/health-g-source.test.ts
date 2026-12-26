@@ -71,6 +71,10 @@ import {
   COLLECTION_ONE_CATALOGUE,
   COLLECTION_ONE_SOURCE_PATHS,
 } from "../support/collection-one-scoped-deltas.ts";
+import {
+  ARRIVE_CHAT_1_CATALOGUE,
+  ARRIVE_CHAT_1_SOURCE_PATHS,
+} from "../support/arrive-chat-1-scoped-deltas.ts";
 import { HOST_1A_SOURCE_PATHS } from "../support/host-1a-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
@@ -123,6 +127,7 @@ describe("R4-G3a scoped source custody", () => {
           ...A5T_SOURCE_PATHS,
           ...WAIT_CHAT_1_SOURCE_PATHS,
           ...COLLECTION_ONE_SOURCE_PATHS,
+          ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...HOST_1A_SOURCE_PATHS,
           ".dockerignore",
         ]),
@@ -189,10 +194,11 @@ describe("R4-G3a scoped source custody", () => {
         `${A5T_CATALOGUE}.json`,
         `${WAIT_CHAT_1_CATALOGUE}.json`,
         `${COLLECTION_ONE_CATALOGUE}.json`,
+        `${ARRIVE_CHAT_1_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(COLLECTION_ONE_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_CHAT_1_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");

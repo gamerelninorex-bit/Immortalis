@@ -52,7 +52,8 @@ import { tempDir } from "../support/tmp.ts";
 
 const UNDER_WAY = {
   status: "COLLECTION_UNDER_WAY",
-  message: "a gathering is already under way; continue it, then finish or stop it",
+  message:
+    "a gathering is already under way; continue it, then finish or stop it; if it has lapsed, settle the lapse",
 };
 
 let ready: Slot;

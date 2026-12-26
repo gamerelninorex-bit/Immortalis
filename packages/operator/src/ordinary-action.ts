@@ -3,7 +3,13 @@ import type { LocalOperatorSession } from "./session.ts";
 
 /** Only these existing ordinary choices may use the chat request itself. Setup/mirrors never may. */
 export type OrdinaryVerb =
-  "collect" | "collect-finish" | "cease" | "observe-surroundings" | "travel" | "wait";
+  | "collect"
+  | "collect-finish"
+  | "cease"
+  | "observe-surroundings"
+  | "travel"
+  | "wait"
+  | "finish-journey";
 
 export interface OrdinaryAction {
   readonly operationId: string;

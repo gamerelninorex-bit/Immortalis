@@ -97,6 +97,13 @@ import type {
   PcTargetResumeIntent,
   RelocationIntent,
 } from "./ledger.ts";
+import {
+  FINISH_JOURNEY_TRIGGER,
+  alreadyThere,
+  arrivalReply,
+  judgeArrival,
+  type ArrivalBar,
+} from "./finish-journey.ts";
 import { OOC_BANNER, OOC_BOUNDARY_NOTE, OOC_DEBUG_NOTE } from "./ooc.ts";
 import type { LocalOperatorSession } from "./session.ts";
 import type { OperatorTerminal } from "./terminal.ts";
@@ -130,6 +137,10 @@ export type CommandStatus =
   | typeof PC_COLLECTION_COMMITTED
   | typeof COLLECTION_OUTCOME_UNKNOWN
   | "COLLECTION_UNDER_WAY"
+  | ArrivalBar
+  | "ARRIVE_COMPLETED"
+  | "ARRIVE_LAST_STEP_OPEN"
+  | "ARRIVE_NOT_FINISHED"
   | "TIME_ESTABLISHED"
   | "SETTING_DECLARED"
   | "TRAVEL_REFUSED"
@@ -181,14 +192,25 @@ const MESSAGES: Record<CommandStatus, string> = {
     "the collection step is committed; this is a transaction status only, not a report that anything was collected, that time passed, or what the character or anyone perceives or knows",
   COLLECTION_OUTCOME_UNKNOWN:
     "the outcome is not known; close, reopen and reconcile it by its original identity",
-  COLLECTION_UNDER_WAY: "a gathering is already under way; continue it, then finish or stop it",
+  COLLECTION_UNDER_WAY:
+    "a gathering is already under way; continue it, then finish or stop it; if it has lapsed, settle the lapse",
+  ARRIVE_TIME_UNFINISHED:
+    "an earlier passage of time is unfinished and is not this journey's; the operator must finish it. Nothing was changed",
+  ARRIVE_NOT_SET_OFF: "the character has not set off; nothing was changed",
+  ARRIVE_ALREADY: "the character has already arrived. No time passed on this request",
+  ARRIVE_NOT_POSSIBLE: "The journey cannot be finished from chat now. The operator can finish it.",
+  ARRIVE_COMPLETED: "the character has arrived",
+  ARRIVE_LAST_STEP_OPEN:
+    "the character has arrived, and one last step of the journey is still open",
+  ARRIVE_NOT_FINISHED: "time has passed and the journey is not finished",
   TIME_ESTABLISHED:
     "the campaign's starting chronology is established once; this is its origin only, not the passing of any time, an arrival or anything perceived",
   SETTING_DECLARED:
     "the closed setting is declared by its author; the owners derived its coverage. It is not a player choice, a grant of any right beyond its stated grounds, or the passing of any time",
   TRAVEL_REFUSED: "the character does not set off",
   TRAVEL_ALREADY_SET_OFF: "the character has already set off",
-  TRAVEL_GATHERING_OPEN: "a gathering is open; it must be finished or ceased first",
+  TRAVEL_GATHERING_OPEN:
+    "a gathering is open; continue it, then finish or stop it before setting off; if it has lapsed, settle the lapse",
   TRAVEL_TIME_UNFINISHED: "an earlier passage of time must be finished first",
   WAIT_COMPLETED: "the wait is committed",
   WAIT_CLOCK_MOVED: "the clock does not read what this request says",
@@ -197,7 +219,8 @@ const MESSAGES: Record<CommandStatus, string> = {
     "an earlier passage of time is unfinished, and the operator must finish it before any new wait",
   WAIT_ON_THE_ROAD:
     "the character has set off on a journey; it must be finished before any waiting",
-  WAIT_GATHERING_OPEN: "a gathering is open; it must be finished or ceased before any waiting",
+  WAIT_GATHERING_OPEN:
+    "a gathering is open; continue it, then finish or stop it before any waiting; if it has lapsed, settle the lapse",
   WAIT_NOT_POSSIBLE: "the character cannot wait now",
   REFEREE_PENDING:
     "the Game Master has not answered yet; nothing was changed, and the same words find the same question",
@@ -429,7 +452,9 @@ export async function relocate(ctx: CommandContext, input: unknown): Promise<Com
   if (clockHoldsRemainder(campaign)) {
     const held = session.ledger.relocation();
     if (!held) return result("UNAVAILABLE");
-    if (relocationFootprint(campaign, held) === "NONE") return abandonRelocation(ctx, held);
+    // a record that says it was committed, beside a journal with no journey, is kept for the operator as `reconcile` keeps it
+    if (relocationFootprint(campaign, held) === "NONE")
+      return held.status === "COMMITTED" ? result("STALE_INTENT") : abandonRelocation(ctx, held);
   }
   const { destination, delivery_at } = parsed.data;
   const choice: PcMovementCommitInput = {
@@ -677,6 +702,101 @@ export async function advance(ctx: CommandContext): Promise<CommandResult> {
     return result("UNAVAILABLE");
   }
   return presentAdvance(ctx, retained.value as AdvanceIntent);
+}
+
+// -- finishing the journey (ARRIVE-CHAT-1) -------------------------------------------------------------------------------------
+
+const arrivalRefusal = (ctx: CommandContext, pcId: string, bar: ArrivalBar): CommandResult =>
+  bar === "ARRIVE_ALREADY" ? alreadyThere(ctx.session.campaign, pcId) : result(bar);
+
+/**
+ * Presents a retained choice to finish, the first time and on recovery, through `advance`'s own route. While the journal holds
+ * nothing of it, it is judged again and dropped if it no longer passes; once any of it is written, it is only finished.
+ */
+async function presentFinish(ctx: CommandContext, intent: AdvanceIntent): Promise<CommandResult> {
+  const { session } = ctx;
+  const campaign = session.campaign;
+  if (!hasFootprint(campaign, intent.transaction.transaction_id)) {
+    const judged = judgeArrival(campaign, intent.pc_id);
+    if ("bar" in judged) {
+      const dropped = await session.ledger.discard(intent.intent_id);
+      if (!dropped.ok) session.markAmbiguous();
+      return arrivalRefusal(ctx, intent.pc_id, judged.bar);
+    }
+  }
+  const presented = await presentAdvance(ctx, intent);
+  return presented.status === PC_TRANSFER_ADVANCE_COMMITTED
+    ? arrivalReply(campaign, intent.pc_id)
+    : presented;
+}
+
+/**
+ * The player carries on: the character's own journey is finished by the route `advance` uses, in a new record marked as this choice.
+ * It takes no input at all. Setting off was a different choice, with its own record.
+ */
+export async function finishJourney(ctx: CommandContext): Promise<CommandResult> {
+  const refused = guard(ctx);
+  if (refused) return refused;
+  const { session, terminal } = ctx;
+  if (session.ledger.intents().some((i) => i.status === "CONFIRMED"))
+    return result("RECONCILIATION_REQUIRED");
+  const campaign = session.campaign;
+  const pcId = activePc(campaign);
+  if (!pcId) return result("UNAVAILABLE");
+  const judged = judgeArrival(campaign, pcId);
+  if ("bar" in judged) return arrivalRefusal(ctx, pcId, judged.bar);
+
+  const ordinal = session.ledger.advances().length + 1;
+  const { object_id, boundary_id } = judged.journey;
+  const subject = subjectOf({
+    verb: "finish-journey",
+    campaign_id: session.campaignId,
+    pc_id: pcId,
+    object_id,
+    boundary_id,
+    ordinal,
+  });
+  const confirmation = await requestOrdinaryConfirmation(
+    terminal,
+    "finish-journey",
+    subject,
+    // no time is named here: how long the journey is stays untold until the character has arrived
+    [
+      `CONFIRMATION — THE CHARACTER CARRIES ON TO THE END OF THE JOURNEY (choice #${ordinal})`,
+      OOC_BANNER,
+      `  campaign:  ${session.campaignId}`,
+      `  operator:  ${session.operator.username} (uid ${session.operator.uid})`,
+      `  character: ${pcId}`,
+      ``,
+      `This is a new choice, separate from setting off: time passes to the end of this one journey and no further.`,
+      `Time cannot be taken back.`,
+      OOC_DEBUG_NOTE,
+    ],
+    ctx.ordinaryAction ? { token: ctx.ordinaryAction, session, action: {} } : undefined,
+  );
+  if (!confirmation) return result("DECLINED");
+  if (!consumeConfirmation(confirmation, "finish-journey", subject)) return result("UNAVAILABLE");
+
+  const uid = (ctx.newId ?? randomUUID)();
+  const retained = await session.ledger.record({
+    kind: "ADVANCE",
+    intent_id: `operator-intent:${uid}`,
+    pc_id: pcId,
+    transaction: {
+      transaction_id: `operator-advance:${uid}`,
+      cause: `operator-advance-cause:${uid}`,
+      trigger: { kind: FINISH_JOURNEY_TRIGGER, ref: `operator-confirmation:${uid}` },
+      context: { ...PLAYER_CHOICE_AUTHORITY },
+      publication: { basis: OPERATOR_PUBLICATION_BASIS, secrecy: OPERATOR_PUBLICATION_SECRECY },
+    },
+  });
+  if (!retained.ok) {
+    session.markAmbiguous();
+    return result("UNAVAILABLE");
+  }
+  const presented = await presentFinish(ctx, retained.value as AdvanceIntent);
+  // the gateway's own refusal says nothing either
+  return presented.status === "UNAVAILABLE" ? result("ARRIVE_NOT_POSSIBLE") : presented;
 }
 
 // -- NULL-PC OOC time progression and recovery ---------------------------------------------------------------------------------
@@ -2002,9 +2122,23 @@ export async function reconcile(ctx: CommandContext): Promise<readonly CommandRe
           ? result(await presentTravel(ctx, intent))
           : intent.kind === "RELOCATION"
             ? await reconcileRelocation(ctx, intent)
-            : await presentAdvance(ctx, intent);
+            : intent.transaction.trigger.kind === FINISH_JOURNEY_TRIGGER
+              ? await presentFinish(ctx, intent)
+              : await presentAdvance(ctx, intent);
     }
-    results.push(outcome);
+    // a kept chat choice that the gateway refused, its record dropped, is reported as a fresh one would be (`outcome` is not changed)
+    const refusedChatChoice =
+      outcome.status === "UNAVAILABLE" &&
+      "transaction" in intent &&
+      !ctx.session.isAmbiguous &&
+      !ctx.session.ledger.intents().some((i) => i.intent_id === intent.intent_id)
+        ? intent.transaction.trigger.kind === CHAT_WAIT_TRIGGER
+          ? result("WAIT_NOT_POSSIBLE")
+          : intent.transaction.trigger.kind === FINISH_JOURNEY_TRIGGER
+            ? result("ARRIVE_NOT_POSSIBLE")
+            : undefined
+        : undefined;
+    results.push(refusedChatChoice ?? outcome);
     // T-ACT2-R1: a choice proven closed locally (its bare opening committed no effect and can never be finished, and the retained choice
     // was discarded by the ledger's own matched discard) is skipped: the sequence goes on to the next pending choice. Every other
     // refusal keeps its earlier standing and stops here.
@@ -2023,6 +2157,9 @@ export async function reconcile(ctx: CommandContext): Promise<readonly CommandRe
       outcome.status !== NULL_PC_OOC_HELD_ADVANCE_COMMITTED &&
       outcome.status !== PC_TARGET_ADVANCE_COMMITTED &&
       outcome.status !== "WAIT_COMPLETED" &&
+      outcome.status !== "ARRIVE_COMPLETED" &&
+      outcome.status !== "ARRIVE_LAST_STEP_OPEN" &&
+      outcome.status !== "ARRIVE_NOT_FINISHED" &&
       outcome.status !== PC_COLLECTION_COMMITTED
     )
       break;

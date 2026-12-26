@@ -142,7 +142,7 @@ The A2 measurements also exposed a transport completion delay: after owner readb
 
 ## Setting off to a known place (A5-T; off unless listed)
 
-`go_to_known_place { words }` is offered only when `IMMORTALIS_REFEREE_HOST_IDS` lists `gm-travel`. No deployment lists it, and none should until chat can finish a journey, the character can look at the destination and a strict setup is connected.
+`go_to_known_place { words }` is offered only when `IMMORTALIS_REFEREE_HOST_IDS` lists `gm-travel`. No deployment lists it, and none should until the character can look at the destination and a strict setup is connected. Until then, listing it is for disposable test campaigns only.
 
 - **One request is the choice.** The player's own words are the only argument; nothing else is asked. The Game Master judges only whether the words mean the one place the character's own statement speaks of; the engine then decides. No time passes and nothing claims an arrival.
 - **The same refusal for everything hidden.** The plain reasons are: already set off, a gathering open, an earlier action to reconcile, or an earlier passage of time to finish. Everything else reads the same to the player.
@@ -151,6 +151,17 @@ The A2 measurements also exposed a transport completion delay: after owner readb
 - **After leaving,** character and play status say `left_starting_place`, and the briefing's out-of-character part gives the position. This applies to every deployment, as does console `relocate` refusing while the clock holds an unfinished remainder.
 
 At the console: `go-to-known-place --words "..."`, with the usual typed confirmation.
+
+## Finishing the journey (ARRIVE-CHAT-1; offered where setting off is)
+
+`finish_journey` takes no argument. It is offered exactly when `go_to_known_place` is, so nobody can switch on leaving without arriving.
+
+- **Two choices, recorded separately.** The foundation page asks for a progression choice distinct from the choice to leave. Where the player's words plainly mean the whole trip, this reads that one sentence as holding two choices: the Game Master sets the character off and then finishes, as two requests, each with its own capability and ledger record. Otherwise it waits for the player to carry on. It never starts the second on its own.
+- **What else may be waiting.** The rule of waiting, as far as the arrival: everything due up to and including the arrival's instant must be harmless or be this character's own journey; what is due later does not matter; anything committed and not yet scheduled refuses at any distance. The character does not set off on a journey that would fail this: the player gets the usual hidden refusal, and the Game Master one more private note.
+- **Replies are read from where the character is:** arrived; arrived with one last step open; or not finished. A journey that stopped part-way is taken up by the same tool. Anything hidden gets one sentence: the operator can finish it.
+- **While a remainder is held,** play status tells no clock reading where the travel host is listed.
+
+At the console: `finish-journey`, with the usual typed confirmation. `advance` is unchanged.
 
 ## Authentication (OAuth 2.1)
 

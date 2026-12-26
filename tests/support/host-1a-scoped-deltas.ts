@@ -1,8 +1,8 @@
 /**
- * HOST-1a (issue #254): the exact paths this package owns, over the main it stands on (the one-gathering fix's merge, PR #253).
+ * HOST-1a (issue #254): the exact paths this package owns, over the main it stands on (ARRIVE-CHAT-1's merge, PR #258).
  * tests/conformance/host-1a-scope.test.ts holds the live tree to them; the older scope guards admit them from here.
  */
-export const HOST_1A_BASE = "c6deaaf2b36cb6bc964843cb4cc40728f5b29991";
+export const HOST_1A_BASE = "7aff36eb3746ad98b76c852db5fc940b2909fb42";
 export const HOST_1A_SOURCE_PATHS: readonly string[] = ["tools/campaign-backup.ts"];
 export const HOST_1A_DOCUMENT_PATHS: readonly string[] = ["docs/backup-restore.md"];
 export const HOST_1A_NEW_TEST_PATHS: readonly string[] = [
@@ -13,10 +13,10 @@ export const HOST_1A_NEW_TEST_PATHS: readonly string[] = [
 ];
 /** existing test files, scope-guard bookkeeping only: each with its reason */
 export const HOST_1A_RETAINED_TEST_PATHS: readonly string[] = [
-  // the previous live guard: its path list and line count are frozen at its merge instead of following the working tree
-  "tests/conformance/collection-one-scope.test.ts",
+  // the previous live guard: its path list, limits and catalogue custody are frozen at its merge instead of following the working tree
+  "tests/conformance/arrive-chat-1-scope.test.ts",
   // names that merge
-  "tests/support/collection-one-scoped-deltas.ts",
+  "tests/support/arrive-chat-1-scoped-deltas.ts",
   // each older guard below refuses any path it has not been told of: it admits the tool, and where it looks there, the page and tests
   "tests/conformance/a0-scope-conformance.test.ts",
   "tests/conformance/b1-s1-scope-conformance.test.ts",

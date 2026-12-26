@@ -7,6 +7,7 @@ import {
   attestCycle,
   cease,
   chatWait,
+  finishJourney,
   settleCollectionLapse,
   collectFinish,
   collect,
@@ -68,6 +69,7 @@ export const USAGE = `${OOC_BANNER}
 usage:
   immortalis-operator relocate  --campaign <dir> --campaign-id <id> --world <id> --locus <id> --delivery-unit <unit> --delivery-value <n>
   immortalis-operator advance   --campaign <dir> --campaign-id <id>
+  immortalis-operator finish-journey --campaign <dir> --campaign-id <id>
   immortalis-operator go-to-known-place --campaign <dir> --campaign-id <id> --words <what the player says> [--referee-wait <seconds>]
   immortalis-operator null-advance --campaign <dir> --campaign-id <id> --target-unit <unit> --target-value <n>
   immortalis-operator null-resume  --campaign <dir> --campaign-id <id>
@@ -423,6 +425,9 @@ const exitOf = (
     case "NULL_PC_HELD_ADVANCE_COMMITTED":
     case "PC_TARGET_ADVANCE_COMMITTED":
     case "WAIT_COMPLETED":
+    case "ARRIVE_COMPLETED":
+    case "ARRIVE_LAST_STEP_OPEN":
+    case "ARRIVE_NOT_FINISHED":
     case "COLLECTION_COMMITTED":
     case "TIME_ESTABLISHED":
     case "SETTING_DECLARED":
@@ -487,6 +492,7 @@ const OPTIONS = {
 const COMMAND_OPTIONS: Record<string, readonly string[]> = {
   relocate: ["world", "locus", "delivery-unit", "delivery-value"],
   advance: [],
+  "finish-journey": [],
   "go-to-known-place": ["words"],
   "null-advance": ["target-unit", "target-value"],
   "null-resume": [],
@@ -1078,7 +1084,7 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
           pollMs: 500,
           ...(env.ledgerFs ? { fs: env.ledgerFs } : {}),
         },
-        ...((command === "go-to-known-place" || command === "wait") && env.ordinaryAction
+        ...(["go-to-known-place", "wait", "finish-journey"].includes(command!) && env.ordinaryAction
           ? { ordinaryAction: env.ordinaryAction }
           : {}),
         ...collectionRefereeHosts({
@@ -1111,8 +1117,8 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
                           ? [await settleCollectionLapse(ctx)]
                           : command === "relocate"
                             ? [await relocate(ctx, relocateInput)]
-                            : command === "advance"
-                              ? [await advance(ctx)]
+                            : command === "advance" || command === "finish-journey"
+                              ? [await (command === "advance" ? advance : finishJourney)(ctx)]
                               : command === "go-to-known-place"
                                 ? [await goToKnownPlace(ctx, { words: str("words") })]
                                 : command === "null-advance"

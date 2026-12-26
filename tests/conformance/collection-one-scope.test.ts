@@ -4,13 +4,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
   COLLECTION_ONE_BASE,
   COLLECTION_ONE_CATALOGUE,
@@ -40,7 +37,7 @@ const manifest = (digest: string) =>
 
 describe("one gathering at a time: scope", () => {
   it("owns exactly its declared paths and stays inside its stops", () => {
-    // HOST-1a froze this fix's path list and line count at its own merge into `main`
+    // ARRIVE-CHAT-1 (#250) froze this fix's path list, limits and catalogue custody at its own merge into `main`
     const paths = git(
       "diff",
       "--name-status",
@@ -78,18 +75,28 @@ describe("one gathering at a time: scope", () => {
 describe("one gathering at a time: catalogue", () => {
   it("keeps every earlier manifest byte for byte and adds exactly one, the current one", () => {
     const prior = git("ls-tree", "-r", "--name-only", COLLECTION_ONE_BASE, directory);
+    expect(git("ls-tree", "-r", "--name-only", COLLECTION_ONE_MERGE, directory).sort()).toEqual(
+      [...prior, COLLECTION_ONE_MANIFEST].sort(),
+    );
     expect(
-      readdirSync(directory)
-        .map((name) => `${directory}/${name}`)
-        .sort(),
-    ).toEqual([...prior, COLLECTION_ONE_MANIFEST].sort());
-    expect(
-      git("diff", "--name-only", "--diff-filter=DMRT", COLLECTION_ONE_BASE, "--", directory),
+      git(
+        "diff",
+        "--name-only",
+        "--diff-filter=DMRT",
+        COLLECTION_ONE_BASE,
+        COLLECTION_ONE_MERGE,
+        "--",
+        directory,
+      ),
     ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(COLLECTION_ONE_MANIFEST)).digest("hex")).toBe(
       COLLECTION_ONE_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(COLLECTION_ONE_CATALOGUE);
+    expect(
+      git("show", `${COLLECTION_ONE_MERGE}:packages/engine/src/gm-wait-catalogue-current.ts`).join(
+        "\n",
+      ),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${COLLECTION_ONE_CATALOGUE}"`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([COLLECTION_ONE_PREVIOUS_CATALOGUE, COLLECTION_ONE_CATALOGUE]),
     );

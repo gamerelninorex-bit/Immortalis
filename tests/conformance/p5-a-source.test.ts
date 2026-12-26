@@ -155,11 +155,16 @@ import {
   WAIT_CHAT_1_TEST_PATHS,
 } from "../support/wait-chat-1-scoped-deltas.ts";
 import {
-  COLLECTION_ONE_CATALOGUE,
   COLLECTION_ONE_MANIFEST,
   COLLECTION_ONE_SOURCE_PATHS,
   COLLECTION_ONE_TEST_PATHS,
 } from "../support/collection-one-scoped-deltas.ts";
+import {
+  ARRIVE_CHAT_1_CATALOGUE,
+  ARRIVE_CHAT_1_MANIFEST,
+  ARRIVE_CHAT_1_SOURCE_PATHS,
+  ARRIVE_CHAT_1_TEST_PATHS,
+} from "../support/arrive-chat-1-scoped-deltas.ts";
 import { HOST_1A_SOURCE_PATHS, HOST_1A_TEST_PATHS } from "../support/host-1a-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
@@ -581,6 +586,7 @@ describe("P5 Package A scoped source custody", () => {
           ...A5T_SOURCE_PATHS,
           ...WAIT_CHAT_1_SOURCE_PATHS,
           ...COLLECTION_ONE_SOURCE_PATHS,
+          ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...HOST_1A_SOURCE_PATHS,
         ]),
       ].sort(),
@@ -627,6 +633,7 @@ describe("P5 Package A scoped source custody", () => {
             !A5T_SOURCE_PATHS.includes(p) &&
             !WAIT_CHAT_1_SOURCE_PATHS.includes(p) &&
             !COLLECTION_ONE_SOURCE_PATHS.includes(p) &&
+            !ARRIVE_CHAT_1_SOURCE_PATHS.includes(p) &&
             !HOST_1A_SOURCE_PATHS.includes(p),
         ),
     ).toEqual([]);
@@ -666,6 +673,7 @@ describe("P5 Package A scoped source custody", () => {
           ...A5T_TEST_PATHS,
           ...WAIT_CHAT_1_TEST_PATHS,
           ...COLLECTION_ONE_TEST_PATHS,
+          ...ARRIVE_CHAT_1_TEST_PATHS,
           ...HOST_1A_TEST_PATHS,
         ]),
       ].sort(),
@@ -854,11 +862,12 @@ describe("P5 Package A scoped source custody", () => {
         A5T_MANIFEST,
         WAIT_CHAT_1_MANIFEST,
         COLLECTION_ONE_MANIFEST,
+        ARRIVE_CHAT_1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_A_PREVIOUS_CATALOGUE}.json`);
     // Package A's rotation is current here until the later Package B1's (tests/support/p5-b1-scoped-deltas.ts), which retains it
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(COLLECTION_ONE_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_CHAT_1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_A_CATALOGUE);
   });
 });
