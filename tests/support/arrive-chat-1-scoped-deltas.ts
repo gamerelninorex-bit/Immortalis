@@ -40,10 +40,38 @@ export const ARRIVE_CHAT_1_NEW_SOURCE_PATHS: readonly string[] = [
   ...ARRIVE_CHAT_1_NEW_PRODUCTION_PATHS,
 ];
 
+export const ARRIVE_CHAT_1_SOURCE_PATHS: readonly string[] = [
+  ...ARRIVE_CHAT_1_CHANGED_SOURCE_PATHS,
+  ...ARRIVE_CHAT_1_NEW_SOURCE_PATHS,
+];
+
 export const ARRIVE_CHAT_1_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/collection-one-scope.test.ts",
+  "tests/conformance/health-g-source.test.ts",
+  "tests/conformance/historical-pin-provenance-conformance.test.ts",
+  "tests/conformance/p5-a-source.test.ts",
+  "tests/conformance/p5-b1-source.test.ts",
+  "tests/conformance/p5-s0-source.test.ts",
+  "tests/conformance/p5-s1-source.test.ts",
+  "tests/conformance/p5-s2-source.test.ts",
+  "tests/conformance/p5-s3-source.test.ts",
+  "tests/conformance/p5-s4-source.test.ts",
+  "tests/conformance/p5-s5-source.test.ts",
+  "tests/conformance/p5-s6-source.test.ts",
+  "tests/conformance/s1-b-scope.test.ts",
+  "tests/conformance/set-1-strict-s1-source.test.ts",
+  "tests/conformance/set-1-strict-s2-source.test.ts",
+  "tests/conformance/set-1-strict-s3-source.test.ts",
+  "tests/conformance/t-act2-a1-scope.test.ts",
+  "tests/conformance/t-act2-a3-a2-scope.test.ts",
+  "tests/conformance/t-act2-r1-scope.test.ts",
   "tests/integration/collection-one-at-a-time.test.ts",
+  "tests/integration/p5-s0-inert-possession.test.ts",
+  "tests/integration/p5-s1-inert-release.test.ts",
+  "tests/integration/p5-s2-inert-occupancy.test.ts",
+  "tests/support/act-1a1-predecessor.ts",
   "tests/support/collection-one-scoped-deltas.ts",
+  "tests/support/present-day-identities.ts",
 ];
 export const ARRIVE_CHAT_1_NEW_TEST_PATHS: readonly string[] = [
   "tests/conformance/arrive-chat-1-scope.test.ts",

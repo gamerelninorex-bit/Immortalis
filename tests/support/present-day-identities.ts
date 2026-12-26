@@ -32,9 +32,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/world/integrity.ts":
     "cc11fb78fefbcbfd520ee43a7e39aa6a9cb47b1d5600c3771d3a20d43cbe788d",
   "packages/operator/src/cli.ts":
-    "c40f62e07789ca3c8104ffeaff8150dac7f573cfe164d0242bbaeff67559468a",
+    "e78d6d6e1c1c36e91eaacf2d39d2b63d74716da15a7d04aa20c7a534f383fd76",
   "packages/operator/src/confirmation.ts":
-    "54c5cf853adcc2832596e497a1dad2cb577e5cdd9b89ea2da3971d993a7a70c3",
+    "57104922f001bda1b26ed46a64937ac9ff4596d2397db71228b8ee57c3a26544",
   "packages/operator/src/index.ts":
     "617daf3ad87a6d39f11758bfcb13a678cab24a6dcfaba69dae372a4bb9296725",
   "packages/operator/src/observation.ts":
@@ -42,7 +42,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/original-pc.ts":
     "da7ae2c0e081acfe9b7953c5f07933fc396512ae882e0cb48eb4f0023370fe89",
   "packages/operator/src/referee-exchange.ts":
-    "abcd3eeff063cb1f73030f33a797b56a80a744065169de699f6670aa79955716",
+    "60d1f6d8a2473ce5eccd9a2c43e48f4f6e02ed6ad9d55da8206b9ad8e718e28a",
   "packages/operator/src/referee-mcp.ts":
     "cf85741e97e076df8449c87673e89e98ce28fccf02eb4938063537b7e3fcdb5b",
   "packages/operator/src/referee-session.ts":
@@ -53,7 +53,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic":
     "cc307551593a63952c4d4304d4cd460efe131bb10f3631da9ad250be1ebdfbd7",
   "packages/engine/src/referee": "f3437f65448d5841a60b1e64c54870c13f6be07c72fe097e80de0317c798ed16",
-  "packages/operator/src": "8a03da777579a9782f4c38bdfd17c455b11c0a145a2b09f6ef1ff701d0b8ab65",
+  "packages/operator/src": "624ec6243754cf0435fc06a26b5fa9b7e5ff75e1b2694417a85fd85d0f447b24",
   "packages/protocol/src": "4d3a712e1b8eeaabb562353af8b7deb4fca7abb7c7784ef15c83ab71fbb2cdad",
 };
 
