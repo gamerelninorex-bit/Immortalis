@@ -71,6 +71,7 @@ import {
   COLLECTION_ONE_CATALOGUE,
   COLLECTION_ONE_SOURCE_PATHS,
 } from "../support/collection-one-scoped-deltas.ts";
+import { HOST_1A_SOURCE_PATHS } from "../support/host-1a-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -122,6 +123,7 @@ describe("R4-G3a scoped source custody", () => {
           ...A5T_SOURCE_PATHS,
           ...WAIT_CHAT_1_SOURCE_PATHS,
           ...COLLECTION_ONE_SOURCE_PATHS,
+          ...HOST_1A_SOURCE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),

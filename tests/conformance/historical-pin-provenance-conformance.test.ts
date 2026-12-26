@@ -227,6 +227,7 @@ import {
   COLLECTION_ONE_CATALOGUE,
   COLLECTION_ONE_SOURCE_PATHS,
 } from "../support/collection-one-scoped-deltas.ts";
+import { HOST_1A_DOCUMENT_PATHS, HOST_1A_SOURCE_PATHS } from "../support/host-1a-scoped-deltas.ts";
 
 /** A path-to-hash pin, in either shape the older suites use: `"path": "hash"` or `"path": { base: "hash", head: "hash" }`. */
 const PIN =
@@ -762,6 +763,8 @@ describe("ACT-1A.1 source custody", () => {
           ...WAIT_4B2D_PACKAGE_PATHS,
           ...A5T_DOCUMENT_PATHS,
           ...WAIT_CHAT_1_DOCUMENT_PATHS,
+          ...HOST_1A_DOCUMENT_PATHS,
+          ...HOST_1A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -821,6 +824,8 @@ describe("ACT-1A.1 source custody", () => {
         OFFICE_1_DOCUMENT_PATHS,
         A5T_DOCUMENT_PATHS,
         WAIT_CHAT_1_DOCUMENT_PATHS,
+        HOST_1A_DOCUMENT_PATHS,
+        HOST_1A_SOURCE_PATHS,
       ),
     );
     expect([...new Set([...changedFrom(SOC_1A_BASE), ...untracked])].sort()).toEqual(
@@ -875,6 +880,8 @@ describe("ACT-1A.1 source custody", () => {
         OFFICE_1_DOCUMENT_PATHS,
         A5T_DOCUMENT_PATHS,
         WAIT_CHAT_1_DOCUMENT_PATHS,
+        HOST_1A_DOCUMENT_PATHS,
+        HOST_1A_SOURCE_PATHS,
       ),
     );
   });

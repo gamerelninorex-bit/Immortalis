@@ -9,7 +9,7 @@ import {
   HOST_1A_BASE,
   HOST_1A_DOCUMENT_PATHS,
   HOST_1A_NEW_TEST_PATHS,
-  HOST_1A_PRODUCTION_PATHS,
+  HOST_1A_SOURCE_PATHS,
   HOST_1A_RETAINED_TEST_PATHS,
 } from "../support/host-1a-scoped-deltas.ts";
 
@@ -26,7 +26,7 @@ it("HOST-1a owns exactly its declared paths and stays inside its stops", () => {
   expect(paths.sort()).toEqual(
     [
       ...HOST_1A_RETAINED_TEST_PATHS.map((path) => `M\t${path}`),
-      ...[...HOST_1A_PRODUCTION_PATHS, ...HOST_1A_DOCUMENT_PATHS, ...HOST_1A_NEW_TEST_PATHS].map(
+      ...[...HOST_1A_SOURCE_PATHS, ...HOST_1A_DOCUMENT_PATHS, ...HOST_1A_NEW_TEST_PATHS].map(
         (path) => `A\t${path}`,
       ),
     ].sort(),
@@ -34,7 +34,7 @@ it("HOST-1a owns exactly its declared paths and stays inside its stops", () => {
   expect(paths.filter((row) => /^.\t(apps|packages|spec)\/|\tpackage\.json$/.test(row))).toEqual(
     [],
   );
-  const lines = HOST_1A_PRODUCTION_PATHS.map(
+  const lines = HOST_1A_SOURCE_PATHS.map(
     (path) => readFileSync(path, "utf8").split("\n").length - 1,
   ).reduce((sum, n) => sum + n, 0);
   expect(lines).toBeLessThan(600);

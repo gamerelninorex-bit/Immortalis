@@ -182,6 +182,7 @@ import {
   COLLECTION_ONE_SOURCE_PATHS,
   COLLECTION_ONE_TEST_PATHS,
 } from "../support/collection-one-scoped-deltas.ts";
+import { HOST_1A_SOURCE_PATHS, HOST_1A_TEST_PATHS } from "../support/host-1a-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const POPULATION = ALL_FACT_KINDS.filter((k) => k.owner === "population");
@@ -388,6 +389,7 @@ describe("P5 S3 scoped source custody", () => {
           ...A5T_SOURCE_PATHS,
           ...WAIT_CHAT_1_SOURCE_PATHS,
           ...COLLECTION_ONE_SOURCE_PATHS,
+          ...HOST_1A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -440,6 +442,7 @@ describe("P5 S3 scoped source custody", () => {
           ...A5T_TEST_PATHS,
           ...WAIT_CHAT_1_TEST_PATHS,
           ...COLLECTION_ONE_TEST_PATHS,
+          ...HOST_1A_TEST_PATHS,
         ]),
       ].sort(),
     );
