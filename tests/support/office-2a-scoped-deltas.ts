@@ -7,7 +7,7 @@ import { AUDIT_FIX_1_CATALOGUE, AUDIT_FIX_1_MERGE } from "./audit-fix-1-scoped-d
 export const OFFICE_2A_BASE = AUDIT_FIX_1_MERGE;
 export const OFFICE_2A_PREVIOUS_CATALOGUE = AUDIT_FIX_1_CATALOGUE;
 export const OFFICE_2A_CATALOGUE =
-  "da96241e40fee4f4b17730278b7e22840cd42bc5e173ad5217ebe4d7c1e542fb";
+  "77f7f07f9920db50439f98e65ca8a305346f77f27a93c384a3d9a20f71a3db23";
 export const OFFICE_2A_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${OFFICE_2A_CATALOGUE}.json`;
 export const OFFICE_2A_KIND_IDS = ["gip_office_founding"] as const;
 export const OFFICE_2A_CHECKPOINT_SEGMENT = "+OFFICE-2A-FOUNDING-V1";
