@@ -140,6 +140,7 @@ import {
   AUDIT_FIX_1_CHANGED_SOURCE_PATHS,
   AUDIT_FIX_1_NEW_SOURCE_PATHS,
 } from "../support/audit-fix-1-scoped-deltas.ts";
+import { HOST_1A_SOURCE_PATHS } from "../support/host-1a-scoped-deltas.ts";
 import {
   OFFICE_2A_CATALOGUE,
   OFFICE_2A_CHANGED_SOURCE_PATHS,
@@ -312,6 +313,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...COLLECTION_ONE_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...ARRIVE_CHAT_1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...AUDIT_FIX_1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...HOST_1A_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...OFFICE_2A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(

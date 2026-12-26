@@ -169,6 +169,7 @@ import {
   AUDIT_FIX_1_SOURCE_PATHS,
   AUDIT_FIX_1_TEST_PATHS,
 } from "../support/audit-fix-1-scoped-deltas.ts";
+import { HOST_1A_SOURCE_PATHS, HOST_1A_TEST_PATHS } from "../support/host-1a-scoped-deltas.ts";
 import {
   OFFICE_2A_CATALOGUE,
   OFFICE_2A_MANIFEST,
@@ -597,6 +598,7 @@ describe("P5 Package A scoped source custody", () => {
           ...COLLECTION_ONE_SOURCE_PATHS,
           ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...AUDIT_FIX_1_SOURCE_PATHS,
+          ...HOST_1A_SOURCE_PATHS,
           ...OFFICE_2A_SOURCE_PATHS,
         ]),
       ].sort(),
@@ -645,6 +647,7 @@ describe("P5 Package A scoped source custody", () => {
             !COLLECTION_ONE_SOURCE_PATHS.includes(p) &&
             !ARRIVE_CHAT_1_SOURCE_PATHS.includes(p) &&
             !AUDIT_FIX_1_SOURCE_PATHS.includes(p) &&
+            !HOST_1A_SOURCE_PATHS.includes(p) &&
             !OFFICE_2A_SOURCE_PATHS.includes(p),
         ),
     ).toEqual([]);
@@ -686,6 +689,7 @@ describe("P5 Package A scoped source custody", () => {
           ...COLLECTION_ONE_TEST_PATHS,
           ...ARRIVE_CHAT_1_TEST_PATHS,
           ...AUDIT_FIX_1_TEST_PATHS,
+          ...HOST_1A_TEST_PATHS,
           ...OFFICE_2A_TEST_PATHS,
         ]),
       ].sort(),

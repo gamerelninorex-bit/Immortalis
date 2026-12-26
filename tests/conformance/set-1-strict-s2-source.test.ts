@@ -140,6 +140,7 @@ import {
   AUDIT_FIX_1_SOURCE_PATHS,
   AUDIT_FIX_1_TEST_PATHS,
 } from "../support/audit-fix-1-scoped-deltas.ts";
+import { HOST_1A_SOURCE_PATHS, HOST_1A_TEST_PATHS } from "../support/host-1a-scoped-deltas.ts";
 import {
   OFFICE_2A_CATALOGUE,
   OFFICE_2A_MANIFEST,
@@ -214,6 +215,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...COLLECTION_ONE_SOURCE_PATHS,
           ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...AUDIT_FIX_1_SOURCE_PATHS,
+          ...HOST_1A_SOURCE_PATHS,
           ...OFFICE_2A_SOURCE_PATHS,
         ]),
       ].sort(),
@@ -251,6 +253,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...COLLECTION_ONE_TEST_PATHS,
           ...ARRIVE_CHAT_1_TEST_PATHS,
           ...AUDIT_FIX_1_TEST_PATHS,
+          ...HOST_1A_TEST_PATHS,
           ...OFFICE_2A_TEST_PATHS,
         ]),
       ].sort(),

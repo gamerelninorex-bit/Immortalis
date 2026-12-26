@@ -1,10 +1,11 @@
-import { AUDIT_FIX_1_CATALOGUE, AUDIT_FIX_1_MERGE } from "./audit-fix-1-scoped-deltas.ts";
+import { AUDIT_FIX_1_CATALOGUE } from "./audit-fix-1-scoped-deltas.ts";
+import { HOST_1A_MERGE } from "./host-1a-scoped-deltas.ts";
 
 /**
- * OFFICE-2a (issue #245: founding offices during play): the exact paths this package owns, over the main it stands on (AUDIT-FIX-1's
- * merge, PR #260). tests/conformance/office-2a-scope.test.ts holds the live tree to them.
+ * OFFICE-2a (issue #245: founding offices during play): the exact paths this package owns, over the main it stands on (HOST-1a's
+ * merge, PR #257). tests/conformance/office-2a-scope.test.ts holds the live tree to them.
  */
-export const OFFICE_2A_BASE = AUDIT_FIX_1_MERGE;
+export const OFFICE_2A_BASE = HOST_1A_MERGE;
 export const OFFICE_2A_PREVIOUS_CATALOGUE = AUDIT_FIX_1_CATALOGUE;
 export const OFFICE_2A_CATALOGUE =
   "77f7f07f9920db50439f98e65ca8a305346f77f27a93c384a3d9a20f71a3db23";
@@ -37,7 +38,6 @@ export const OFFICE_2A_SOURCE_PATHS: readonly string[] = [
 ];
 
 export const OFFICE_2A_RETAINED_TEST_PATHS: readonly string[] = [
-  "tests/conformance/audit-fix-1-scope.test.ts",
   "tests/conformance/e-o1b-scope.test.ts",
   "tests/conformance/e-o2-scope.test.ts",
   "tests/conformance/force-2a-scope.test.ts",
@@ -49,6 +49,7 @@ export const OFFICE_2A_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/conformance/gm-wait-catalogue-s2-census.test.ts",
   "tests/conformance/health-g-source.test.ts",
   "tests/conformance/historical-pin-provenance-conformance.test.ts",
+  "tests/conformance/host-1a-scope.test.ts",
   "tests/conformance/operator-conformance.test.ts",
   "tests/conformance/p5-a-source.test.ts",
   "tests/conformance/p5-b1-source.test.ts",
@@ -79,8 +80,8 @@ export const OFFICE_2A_RETAINED_TEST_PATHS: readonly string[] = [
   "tests/integration/t-act2-a3-a2-ww-workshop.test.ts",
   "tests/integration/v2-landing.test.ts",
   "tests/support/act-1a1-predecessor.ts",
-  "tests/support/audit-fix-1-scoped-deltas.ts",
   "tests/support/expected-surface.ts",
+  "tests/support/host-1a-scoped-deltas.ts",
   "tests/support/present-day-identities.ts",
 ];
 export const OFFICE_2A_NEW_TEST_PATHS: readonly string[] = [

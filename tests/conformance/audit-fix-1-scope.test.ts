@@ -39,7 +39,7 @@ const manifest = (digest: string) =>
 
 describe("AUDIT-FIX-1 scope", () => {
   it("owns exactly its declared paths and stays inside its stops", () => {
-    // OFFICE-2a (#245) froze this package's path list, limits and catalogue custody at its own merge into `main`
+    // HOST-1a (#254) froze this package's path list, limits and catalogue custody at its own merge into `main`
     const paths = git("diff", "--name-status", "--no-renames", AUDIT_FIX_1_BASE, AUDIT_FIX_1_MERGE);
     expect(paths.sort()).toEqual(
       [
@@ -78,9 +78,7 @@ describe("AUDIT-FIX-1 shared pins", () => {
       expect(sha(execFileSync("git", ["show", `${AUDIT_FIX_1_BASE}:${path}`])), path).toBe(
         pin.base,
       );
-      expect(sha(execFileSync("git", ["show", `${AUDIT_FIX_1_MERGE}:${path}`])), path).toBe(
-        pin.head,
-      );
+      expect(sha(readFileSync(path)), path).toBe(pin.head);
     }
   });
 });
