@@ -259,6 +259,9 @@ function report(store: Store, institutionId: string, officeId: string): string[]
   const began = founding ? "founded" : "established";
   const accepted = (words: string | undefined) =>
     words === undefined ? "" : `; the player accepted: ${quoted(words)}`;
+  // only the player's own character takes an office with an acceptance, so the record itself says who it was
+  const took = (holder: object, words: string | undefined) =>
+    words === undefined ? holderOf(holder) : "the player's own character";
   return [
     `office ${quoted(officeId)} of institution ${quoted(institutionId)}, record version ${fact.version}`,
     `competence: ${quoted(o.competence_scope)}`,
@@ -266,7 +269,7 @@ function report(store: Store, institutionId: string, officeId: string): string[]
     `now: ${holderOf(o, activePcIn(store))}`,
     ...(founding
       ? [
-          `founded at canonical time ${timeOf(founding.at)}: ${holderOf(founding.holder)}; what happened: ${quoted(founding.statement)}; the GM ruled: ${quoted(founding.ruling.statement)}${accepted(founding.player_acceptance)}`,
+          `founded at canonical time ${timeOf(founding.at)}: ${took(founding.holder, founding.player_acceptance)}; what happened: ${quoted(founding.statement)}; the GM ruled: ${quoted(founding.ruling.statement)}${accepted(founding.player_acceptance)}`,
         ]
       : []),
     changes.length === 0
@@ -274,7 +277,7 @@ function report(store: Store, institutionId: string, officeId: string): string[]
       : `as ${began}: ${holderOf(changes[0]!.previous)}`,
     ...changes.map(
       (c, i) =>
-        `  ${i + 1}. at canonical time ${timeOf(c.at)}, ${c.act}: ${holderOf(c.next)}; what happened: ${quoted(c.statement)}; the GM ruled: ${quoted(c.ruling.statement)}; relying on ${c.rules_relied_on.map((r) => r.rule).join(", ") || "none of the office's own rules"}${accepted(c.player_acceptance)}`,
+        `  ${i + 1}. at canonical time ${timeOf(c.at)}, ${c.act}: ${took(c.next, c.player_acceptance)}; what happened: ${quoted(c.statement)}; the GM ruled: ${quoted(c.ruling.statement)}; relying on ${c.rules_relied_on.map((r) => r.rule).join(", ") || "none of the office's own rules"}${accepted(c.player_acceptance)}`,
     ),
   ];
 }
