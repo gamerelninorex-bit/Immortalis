@@ -68,6 +68,7 @@ import {
 } from "../support/b2-scoped-deltas.ts";
 import { A5T_DOCUMENT_PATHS } from "../support/a5t-scoped-deltas.ts";
 import { WAIT_CHAT_1_DOCUMENT_PATHS } from "../support/wait-chat-1-scoped-deltas.ts";
+import { HOST_1A_DOCUMENT_PATHS, HOST_1A_SOURCE_PATHS } from "../support/host-1a-scoped-deltas.ts";
 
 /** The lines the base commit carried inline in the stage-bearing arm and the production file no longer does: the moved comparison (see B1S1-C2). */
 const MOVED_BLOCK_DELETIONS = 13;
@@ -263,6 +264,8 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
         ...OFFICE_1_DOCUMENT_PATHS,
         ...A5T_DOCUMENT_PATHS,
         ...WAIT_CHAT_1_DOCUMENT_PATHS,
+        ...HOST_1A_DOCUMENT_PATHS,
+        ...HOST_1A_SOURCE_PATHS,
         ...s2s3,
       ]);
       expect(
@@ -293,6 +296,7 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
         ...B2_PACKAGE_PATHS,
         ...B3_PACKAGE_PATHS,
         ...ACT_1A1_PACKAGE_PATHS,
+        ...HOST_1A_SOURCE_PATHS,
       ]);
       for (const p of B1_S1_UNTOUCHED) {
         expect(

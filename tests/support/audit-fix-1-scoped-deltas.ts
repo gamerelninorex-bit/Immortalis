@@ -5,6 +5,8 @@ import { ARRIVE_CHAT_1_CATALOGUE } from "./arrive-chat-1-scoped-deltas.ts";
  * over the main it stands on (ARRIVE-CHAT-1's merge, PR #258). tests/conformance/audit-fix-1-scope.test.ts holds the live tree to them.
  */
 export const AUDIT_FIX_1_BASE = "7aff36eb3746ad98b76c852db5fc940b2909fb42";
+/** AUDIT-FIX-1's merge into `main` (PR #260). Its guard compares these two commits: a later slice edits the live tree. */
+export const AUDIT_FIX_1_MERGE = "bff89be96a408b33cfeebb6bbf98cede1742e961";
 export const AUDIT_FIX_1_PREVIOUS_CATALOGUE = ARRIVE_CHAT_1_CATALOGUE;
 export const AUDIT_FIX_1_CATALOGUE =
   "a57cd8d6ff037e11c8019de44e19764f42514d684912591cc81f71e86211ef89";
