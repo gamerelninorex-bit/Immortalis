@@ -2006,7 +2006,16 @@ export async function reconcile(ctx: CommandContext): Promise<readonly CommandRe
             ? await reconcileRelocation(ctx, intent)
             : await presentAdvance(ctx, intent);
     }
-    results.push(outcome);
+    // a kept chat wait that the gateway refused, its record dropped, is reported as a fresh wait would be (`outcome` is not changed)
+    results.push(
+      outcome.status === "UNAVAILABLE" &&
+        intent.kind === "PC_TARGET_ADVANCE" &&
+        intent.transaction.trigger.kind === CHAT_WAIT_TRIGGER &&
+        !ctx.session.isAmbiguous &&
+        !ctx.session.ledger.intents().some((i) => i.intent_id === intent.intent_id)
+        ? result("WAIT_NOT_POSSIBLE")
+        : outcome,
+    );
     // T-ACT2-R1: a choice proven closed locally (its bare opening committed no effect and can never be finished, and the retained choice
     // was discarded by the ledger's own matched discard) is skipped: the sequence goes on to the next pending choice. Every other
     // refusal keeps its earlier standing and stops here.
