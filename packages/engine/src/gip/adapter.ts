@@ -41,7 +41,7 @@ import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../pers
 import { StageProviderRegistry } from "../temporal/providers.ts";
 import { TemporalCoordinator, type TemporalErrorCode } from "../temporal/coordinator.ts";
 import { gipSunsetTemporalObject } from "./declaration.ts";
-import { groupRecordsAct, officeStateOf, planOfficeChange } from "./office-change.ts";
+import { groupRecordsAct, officeStateOf, planOfficeChange, publishedAs } from "./office-change.ts";
 
 export type GipErrorCode = StoreCommitErrorCode | TemporalErrorCode | "INPUT_INVALID";
 
@@ -278,8 +278,10 @@ export class GipAdapter {
 
   /**
    * OFFICE-1: commits one holder change of an established office under the GM's ruling: the office at its next version and the
-   * record of the change, in one group. The act states no time and no rule text; both come from committed state. Presenting the
-   * same publication and act again reaches the original receipt, however far the office has moved since.
+   * record of the change, in one group. OFFICE-2a: a FOUND act commits the founding of one office the same way, the office at
+   * version 1 and its founding record, under an institution already committed. The act states no time and no rule text; both
+   * come from committed state. Presenting the same publication and act again reaches the original receipt, however far the office
+   * has moved since; the same intent published differently is a conflict.
    */
   async changeOfficeHolder(
     input: Publication & { readonly act: unknown },
@@ -298,7 +300,7 @@ export class GipAdapter {
       return fail("INPUT_INVALID", "office act failed validation", { issues: issues(act.error) });
     const earlier = this.#store.committedGroup(p.data.intent_id);
     if (earlier) {
-      return groupRecordsAct(earlier, act.data)
+      return groupRecordsAct(earlier, act.data) && publishedAs(earlier, p.data, act.data)
         ? this.#commit(earlier)
         : fail("INTENT_CONFLICT", "this intent already committed something else");
     }

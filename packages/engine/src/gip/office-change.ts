@@ -1,24 +1,35 @@
 import {
   CANON_WRITE_AUTHORITY,
+  FOUNDED_OFFICE_AUTHORITY_SOURCE,
+  InstitutionIdentitySchema,
   OWNER_GIP,
+  OfficeFoundingSchema,
   OfficeHolderChangeSchema,
   PLAYER_CHARACTER_BINDING_KEY,
   PlayerCharacterBindingSchema,
   StoredOfficeAuthorityLocusSchema,
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
+  UNSTATED_OFFICE_RULE,
+  CIVIC_P0_STAGE_INSTITUTION_SLOT_KEY,
   CIVIC_P0_STAGE_OFFICE_SLOT_KEY,
   civicInitialCompetenceKey,
+  gipInstitutionIdentityKey,
   gipOfficeAuthorityLocusKey,
+  gipOfficeFoundingKey,
   gipOfficeHolderChangeKey,
   pcExistenceContractKey,
   type CanonicalTime,
   type CommitGroup,
   type OfficeAct,
+  type OfficeFounding,
+  type OfficeFoundingAct,
+  type OfficeHolderAct,
   type OfficeHolderChange,
   type OfficeHolderState,
   type OwnerFact,
   type Publication,
+  type SourceRef,
   type StoredOfficeAuthorityLocus,
 } from "@immortalis/contracts";
 import {
@@ -28,14 +39,15 @@ import {
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
 import { civicStageSlot } from "../initial-setup/civic-verify.ts";
-import { GIP_OFFICE_CHANGE_RULE, factKind } from "../owners/registry.ts";
+import { GIP_OFFICE_CHANGE_RULE, GIP_OFFICE_RULING_RULE, factKind } from "../owners/registry.ts";
 import { isRejection, reject, type Rejection } from "../owners/rejection.ts";
 import type { CampaignStore } from "../persistence/store.ts";
 
 /**
  * OFFICE-1 — the one way an established office changes hands: the office moves from version n to n+1, and one record of the
- * change is created beside it, in one group. Everything here is a function of committed state. Admission derives both values and
- * compares them whole; load-time verification (integrity.ts) walks the same derivation back to the establishment. No scan.
+ * change is created beside it, in one group. OFFICE-2a adds the founding of an office during play: the office at version 1 and
+ * one founding record, in one group. Everything here is a function of committed state. Admission derives both values and compares
+ * them whole; load-time verification (integrity.ts) walks the same derivation back to where the office began. No scan.
  */
 
 /**
@@ -50,18 +62,25 @@ export const WORKSHOP_OFFICE_INSTITUTIONS = [
 
 export type OfficeChangeRefusalReason =
   | "OFFICE_NOT_ESTABLISHED"
+  | "OFFICE_ALREADY_EXISTS"
+  | "INSTITUTION_NOT_ESTABLISHED"
   | "NO_PLAYER_CHARACTER"
-  | "DECISION_BODY_OFFICE"
   | "PLAYER_CHARACTER_HOLDER"
+  | "PLAYER_ACCEPTANCE_REQUIRED"
+  | "PLAYER_ACCEPTANCE_NOT_APPLICABLE"
+  | "INACTIVE_PLAYER_CHARACTER"
   | "OFFICE_VACANT"
   | "OFFICE_NOT_VACANT"
   | "SAME_HOLDER"
   | "WORKSHOP_OFFICE"
   | "CIVIC_SETUP_UNFINISHED"
+  | "CIVIC_SETUP_INSTITUTION"
   | "NO_CANONICAL_TIME";
 
 const refuse = (reason: OfficeChangeRefusalReason, message: string, key: string): Rejection =>
   reject("REFERENCE_INVALID", message, { key, reason });
+const refused = (reason: OfficeChangeRefusalReason, key: string): Rejection =>
+  refuse(reason, REFUSALS[reason], key);
 
 /**
  * The value a pinned fact had at the version a later group pinned it at: the current value while nothing has moved, else exactly
@@ -81,11 +100,48 @@ export function officePinValue(
 }
 
 const holderState = (office: StoredOfficeAuthorityLocus): OfficeHolderState =>
-  "holder_ref" in office ? { holder_ref: office.holder_ref } : { vacant: true };
+  "holder_ref" in office
+    ? { holder_ref: office.holder_ref }
+    : "decision_body_ref" in office
+      ? { decision_body_ref: office.decision_body_ref }
+      : { vacant: true };
 
-/** What the GM authored of one change, as an act states it and as its record keeps it. */
-type Authored = Pick<OfficeAct, "kind" | "statement" | "relies_on" | "ruling"> & {
-  readonly holder_ref?: string | undefined;
+/** The holder an act brings in, with the player's own character resolved to who that is at this state (T5). */
+function incomingOf(act: OfficeAct, activePc: string): OfficeHolderState {
+  if (act.kind === "VACATE") return { vacant: true };
+  if (act.player_character) return { holder_ref: activePc };
+  if (act.holder_ref !== undefined) return { holder_ref: act.holder_ref };
+  if (act.decision_body_ref !== undefined) return { decision_body_ref: act.decision_body_ref };
+  return { vacant: true };
+}
+
+/** T5, from a record's own content: the player's words stand exactly when their own character takes the office. */
+const acceptanceRefusal = (
+  next: OfficeHolderState,
+  activePc: string,
+  acceptance: string | undefined,
+): OfficeChangeRefusalReason | null =>
+  "holder_ref" in next && next.holder_ref === activePc
+    ? acceptance === undefined
+      ? "PLAYER_ACCEPTANCE_REQUIRED"
+      : null
+    : acceptance === undefined
+      ? null
+      : "PLAYER_ACCEPTANCE_NOT_APPLICABLE";
+
+/** T6: the citation of a change is decided by its record's own content; OFFICE-1's covers exactly what it always did. */
+export const officeChangeRule = (r: OfficeHolderChange): SourceRef =>
+  r.rules_relied_on.length === 0 ||
+  "decision_body_ref" in r.previous ||
+  "decision_body_ref" in r.next ||
+  r.player_acceptance !== undefined
+    ? GIP_OFFICE_RULING_RULE
+    : GIP_OFFICE_CHANGE_RULE;
+
+/** What the GM authored of one change, with the holder it brings in resolved: as its record keeps it. */
+type Authored = Pick<OfficeHolderAct, "kind" | "statement" | "relies_on" | "ruling"> & {
+  readonly next: OfficeHolderState;
+  readonly player_acceptance?: string | undefined;
 };
 
 export const authoredOf = (r: OfficeHolderChange): Authored => ({
@@ -93,7 +149,13 @@ export const authoredOf = (r: OfficeHolderChange): Authored => ({
   statement: r.statement,
   relies_on: r.rules_relied_on.map((x) => x.rule),
   ruling: r.ruling.statement,
-  holder_ref: "holder_ref" in r.next ? r.next.holder_ref : undefined,
+  next: r.next,
+  player_acceptance: r.player_acceptance,
+});
+
+const gmRuling = (statement: string): OfficeHolderChange["ruling"] => ({
+  statement,
+  authority: { role: "role.gm", permission: "permission.rule.adjudicate" },
 });
 
 /**
@@ -104,20 +166,23 @@ export function deriveOfficeChange(
   before: StoredOfficeAuthorityLocus,
   act: Authored,
   at: CanonicalTime,
+  activePc: string,
 ):
   | { readonly office: StoredOfficeAuthorityLocus; readonly record: OfficeHolderChange }
   | OfficeChangeRefusalReason {
-  if ("decision_body_ref" in before) return "DECISION_BODY_OFFICE";
-  const held = "holder_ref" in before;
+  const held = !("vacant" in before);
   if (act.kind === "APPOINT" && held) return "OFFICE_NOT_VACANT";
   if (act.kind !== "APPOINT" && !held) return "OFFICE_VACANT";
-  if (held && act.kind === "REPLACE" && act.holder_ref === before.holder_ref) return "SAME_HOLDER";
+  // only a vacating leaves an office empty
+  if ((act.kind === "VACATE") !== "vacant" in act.next) return "OFFICE_VACANT";
+  if (act.kind === "REPLACE" && canonicalEqual(holderState(before), act.next)) return "SAME_HOLDER";
+  const acceptance = acceptanceRefusal(act.next, activePc, act.player_acceptance);
+  if (acceptance) return acceptance;
   const common: Record<string, unknown> = { ...before };
   delete common["holder_ref"];
+  delete common["decision_body_ref"];
   delete common["vacant"];
-  const office = StoredOfficeAuthorityLocusSchema.parse(
-    act.kind === "VACATE" ? { ...common, vacant: true } : { ...common, holder_ref: act.holder_ref },
-  );
+  const office = StoredOfficeAuthorityLocusSchema.parse({ ...common, ...act.next });
   return {
     office,
     record: {
@@ -128,60 +193,96 @@ export function deriveOfficeChange(
       next: holderState(office),
       statement: act.statement,
       rules_relied_on: act.relies_on.map((rule) => ({ rule, text: before[rule] })),
-      ruling: {
-        statement: act.ruling,
-        authority: { role: "role.gm", permission: "permission.rule.adjudicate" },
-      },
+      ruling: gmRuling(act.ruling),
+      ...(act.player_acceptance !== undefined ? { player_acceptance: act.player_acceptance } : {}),
       at,
     },
   };
 }
 
+/** The record of one founding, from the office as founded and what the GM authored; or why the player's words do not fit. */
+export function deriveOfficeFounding(
+  office: StoredOfficeAuthorityLocus,
+  authored: Pick<OfficeFoundingAct, "statement" | "ruling" | "player_acceptance">,
+  at: CanonicalTime,
+  activePc: string,
+): OfficeFounding | OfficeChangeRefusalReason {
+  const holder = holderState(office);
+  const acceptance = acceptanceRefusal(holder, activePc, authored.player_acceptance);
+  if (acceptance) return acceptance;
+  return {
+    institution_id: office.institution_id,
+    office_id: office.office_id,
+    holder,
+    statement: authored.statement,
+    ruling: gmRuling(authored.ruling),
+    ...(authored.player_acceptance !== undefined
+      ? { player_acceptance: authored.player_acceptance }
+      : {}),
+    at,
+  };
+}
+
 const REFUSALS: Record<OfficeChangeRefusalReason, string> = {
   OFFICE_NOT_ESTABLISHED: "no such office is established",
+  OFFICE_ALREADY_EXISTS: "that office already exists: change its holder instead of founding it",
+  INSTITUTION_NOT_ESTABLISHED:
+    "no such institution is established: found it with its identity_label",
   NO_PLAYER_CHARACTER:
-    "an office changes hands only once a player character is bound: setting up and changing are kept apart",
-  DECISION_BODY_OFFICE: "an office held by a decision body does not change hands here",
+    "no player character is bound yet: before play, the set-up commands make offices and nothing changes them",
   PLAYER_CHARACTER_HOLDER:
-    "a current or former player character is never appointed to or removed from an office",
+    "the player's own character is not named by identifier: state player_character: true, with their own words in player_acceptance",
+  PLAYER_ACCEPTANCE_REQUIRED:
+    "the player's character takes an office only when the player accepts it: give their own words in player_acceptance",
+  PLAYER_ACCEPTANCE_NOT_APPLICABLE:
+    "player_acceptance is only for the player's own character taking an office: leave it out",
+  INACTIVE_PLAYER_CHARACTER:
+    "that person is a player character who is not the active one, and cannot take an office: name somebody else",
   OFFICE_VACANT: "the office is vacant: nobody holds it",
   OFFICE_NOT_VACANT: "the office is held: only a vacant office is appointed to",
   SAME_HOLDER: "the named holder already holds the office",
-  WORKSHOP_OFFICE: "a Workshop or P5 office does not change hands",
+  WORKSHOP_OFFICE:
+    "a Workshop or P5 office does not change hands and its institution takes no new office",
   CIVIC_SETUP_UNFINISHED:
     "the civic set-up that established this office is unfinished: finish it before the office changes hands",
+  CIVIC_SETUP_INSTITUTION:
+    "the civic set-up made that institution: found the office under another institution",
   NO_CANONICAL_TIME: "no canonical temporal basis is established",
 };
 
-/** Which offices and people are outside this slice whatever the act says (point reads only). */
+/** The active player character the binding names, or undefined before play. */
+export const activePcOf = (binding: unknown): string | undefined => {
+  const bound = PlayerCharacterBindingSchema.safeParse(binding);
+  return bound.success ? bound.data.active_pc.entity_id : undefined;
+};
+
+/** T5: an inactive player character is never brought in. Judged against the facts of that moment, never again on open. */
+const inactivePc = (state: OfficeState, next: OfficeHolderState, activePc: string) =>
+  "holder_ref" in next &&
+  next.holder_ref !== activePc &&
+  state.facts.has(pcExistenceContractKey(next.holder_ref));
+
+/** A Workshop or P5 office, or an institution of one: the fixed names, and whatever an adopted Charter names. */
+function workshops(
+  state: OfficeState,
+  institutionId: string,
+  named: (charterKey: string) => boolean,
+): boolean {
+  if ((WORKSHOP_OFFICE_INSTITUTIONS as readonly string[]).includes(institutionId)) return true;
+  const charter = state.facts.get(workshopCharterKey(state.campaign_id));
+  if (!charter) return false;
+  const read = WorkshopCharterSchema.safeParse(charter.value);
+  // a charter this build cannot read names nothing it can rule out
+  return !read.success || [read.data.office.key, read.data.attendant_post.key].some(named);
+}
+
+/** Which offices are outside a change whatever the act says (point reads only). */
 function outOfReach(
   state: OfficeState,
   office: OwnerFact,
   value: StoredOfficeAuthorityLocus,
-  incoming: string | undefined,
 ): OfficeChangeRefusalReason | null {
-  const bound = PlayerCharacterBindingSchema.safeParse(
-    state.facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value,
-  );
-  if (!bound.success) return "NO_PLAYER_CHARACTER";
-  if ("decision_body_ref" in value) return "DECISION_BODY_OFFICE";
-  const outgoing = "holder_ref" in value ? value.holder_ref : undefined;
-  const playerCharacter = (ref: string | undefined) =>
-    ref !== undefined &&
-    (ref === bound.data.active_pc.entity_id || state.facts.has(pcExistenceContractKey(ref)));
-  if ([outgoing, incoming].some(playerCharacter)) return "PLAYER_CHARACTER_HOLDER";
-  if ((WORKSHOP_OFFICE_INSTITUTIONS as readonly string[]).includes(value.institution_id))
-    return "WORKSHOP_OFFICE";
-  const charter = state.facts.get(workshopCharterKey(state.campaign_id));
-  if (charter) {
-    const named = WorkshopCharterSchema.safeParse(charter.value);
-    // a charter this build cannot read names nothing it can rule out
-    if (
-      !named.success ||
-      [named.data.office.key, named.data.attendant_post.key].includes(office.key)
-    )
-      return "WORKSHOP_OFFICE";
-  }
+  if (workshops(state, value.institution_id, (key) => key === office.key)) return "WORKSHOP_OFFICE";
   if (
     office.provenance.group_id ===
       civicStageSlot(state.campaign_id, CIVIC_P0_STAGE_OFFICE_SLOT_KEY).group_id &&
@@ -206,9 +307,12 @@ export const officeStateOf = (store: Pick<CampaignStore, "getFact" | "head">): O
   },
 });
 
-/** The exact pins of one change: the office at its version, canonical time and the active character binding. */
-function pinsOf(state: OfficeState, officeKey: string) {
-  const facts = [officeKey, TEMPORAL_STATE_KEY, PLAYER_CHARACTER_BINDING_KEY].map((key) => ({
+/**
+ * The exact pins of one group: the office at its version (for a founding, its institution), canonical time and the active
+ * character binding.
+ */
+function pinsOf(state: OfficeState, firstKey: string) {
+  const facts = [firstKey, TEMPORAL_STATE_KEY, PLAYER_CHARACTER_BINDING_KEY].map((key) => ({
     key,
     fact: state.facts.get(key),
   }));
@@ -223,13 +327,14 @@ function changeable(
   state: OfficeState,
   institutionId: string,
   officeId: string,
-  incoming: string | undefined,
+  next: OfficeHolderState,
 ):
   | Rejection
   | {
       readonly fact: OwnerFact;
       readonly value: StoredOfficeAuthorityLocus;
       readonly at: CanonicalTime;
+      readonly activePc: string;
     } {
   const key = gipOfficeAuthorityLocusKey(institutionId, officeId);
   const fact = state.facts.get(key);
@@ -241,28 +346,31 @@ function changeable(
     value.data.institution_id !== institutionId ||
     value.data.office_id !== officeId
   )
-    return refuse("OFFICE_NOT_ESTABLISHED", REFUSALS.OFFICE_NOT_ESTABLISHED, key);
-  const out = outOfReach(state, fact, value.data, incoming);
-  if (out) return refuse(out, REFUSALS[out], key);
+    return refused("OFFICE_NOT_ESTABLISHED", key);
+  const activePc = activePcOf(state.facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value);
+  if (activePc === undefined) return refused("NO_PLAYER_CHARACTER", key);
+  if (inactivePc(state, next, activePc)) return refused("INACTIVE_PLAYER_CHARACTER", key);
+  const out = outOfReach(state, fact, value.data);
+  if (out) return refused(out, key);
   const temporal = TemporalStateSchema.safeParse(state.facts.get(TEMPORAL_STATE_KEY)?.value);
-  if (!temporal.success) return refuse("NO_CANONICAL_TIME", REFUSALS.NO_CANONICAL_TIME, key);
-  return { fact, value: value.data, at: temporal.data.canonical_time };
+  if (!temporal.success) return refused("NO_CANONICAL_TIME", key);
+  return { fact, value: value.data, at: temporal.data.canonical_time, activePc };
 }
+
+type Write = CommitGroup["writes"][number];
 
 /** Admission of the one change group (office, then record), from (group, state) alone. */
 export function officeChangeCheck(group: CommitGroup, state: OfficeState): Rejection | null {
-  const [office, record] = group.writes as [
-    CommitGroup["writes"][number],
-    CommitGroup["writes"][number],
-  ];
+  const [office, record] = group.writes as [Write, Write];
   const bad = (message: string) => reject("REFERENCE_INVALID", message, { key: office.key });
-  if (!canonicalEqual(group.rule, GIP_OFFICE_CHANGE_RULE))
-    return bad(
-      "a change to an office is committed under the change citation, not the establishment's",
-    );
+  const miscited = () =>
+    bad("a change to an office is committed under the change citation, not the establishment's");
+  if (![GIP_OFFICE_CHANGE_RULE, GIP_OFFICE_RULING_RULE].some((r) => canonicalEqual(group.rule, r)))
+    return miscited();
   const stated = OfficeHolderChangeSchema.safeParse(record.value);
   if (!stated.success)
     return reject("VALUE_INVALID", "the change record violates its contract", { key: record.key });
+  if (!canonicalEqual(group.rule, officeChangeRule(stated.data))) return miscited();
   const { institution_id, office_id } = stated.data;
   if (
     office.key !== gipOfficeAuthorityLocusKey(institution_id, office_id) ||
@@ -272,10 +380,10 @@ export function officeChangeCheck(group: CommitGroup, state: OfficeState): Rejec
   )
     return bad("a change record is created once, at the office version the change produces");
   const authored = authoredOf(stated.data);
-  const from = changeable(state, institution_id, office_id, authored.holder_ref);
+  const from = changeable(state, institution_id, office_id, authored.next);
   if (isRejection(from)) return from;
-  const derived = deriveOfficeChange(from.value, authored, from.at);
-  if (typeof derived === "string") return refuse(derived, REFUSALS[derived], office.key);
+  const derived = deriveOfficeChange(from.value, authored, from.at, from.activePc);
+  if (typeof derived === "string") return refused(derived, office.key);
   if (
     !canonicalEqual(office.value, derived.office) ||
     !canonicalEqual(record.value, derived.record)
@@ -304,53 +412,235 @@ export function officeChangeCheck(group: CommitGroup, state: OfficeState): Rejec
   return null;
 }
 
+/**
+ * T9 and T5 for a founding, everything but who the institution is: an office that does not exist yet, in play, for a holder who
+ * may take it, outside the set-up machinery. Gives the time and the active character it was judged at.
+ */
+function foundable(
+  state: OfficeState,
+  institutionId: string,
+  officeId: string,
+  holder: OfficeHolderState,
+): Rejection | { readonly at: CanonicalTime; readonly activePc: string } {
+  const key = gipOfficeAuthorityLocusKey(institutionId, officeId);
+  if (state.facts.has(key)) return refused("OFFICE_ALREADY_EXISTS", key);
+  const activePc = activePcOf(state.facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value);
+  if (activePc === undefined) return refused("NO_PLAYER_CHARACTER", key);
+  if (inactivePc(state, holder, activePc)) return refused("INACTIVE_PLAYER_CHARACTER", key);
+  if (workshops(state, institutionId, (k) => k.startsWith(`gip/institution/${institutionId}/`)))
+    return refused("WORKSHOP_OFFICE", key);
+  if (
+    state.facts.get(gipInstitutionIdentityKey(institutionId))?.provenance.group_id ===
+    civicStageSlot(state.campaign_id, CIVIC_P0_STAGE_INSTITUTION_SLOT_KEY).group_id
+  )
+    return refused("CIVIC_SETUP_INSTITUTION", key);
+  const temporal = TemporalStateSchema.safeParse(state.facts.get(TEMPORAL_STATE_KEY)?.value);
+  if (!temporal.success) return refused("NO_CANONICAL_TIME", key);
+  return { at: temporal.data.canonical_time, activePc };
+}
+
+/** The office a FOUND act states, holding who it says: an unstated rule says so in words, and nothing else is invented. */
+const foundedOffice = (
+  act: OfficeFoundingAct,
+  holder: OfficeHolderState,
+): StoredOfficeAuthorityLocus =>
+  StoredOfficeAuthorityLocusSchema.parse({
+    institution_id: act.institution_id,
+    office_id: act.office_id,
+    authority_source_ref: FOUNDED_OFFICE_AUTHORITY_SOURCE,
+    competence_scope: act.competence_scope,
+    powers: act.powers ?? [],
+    duties: act.duties ?? [],
+    selection_rule: act.selection_rule ?? UNSTATED_OFFICE_RULE,
+    succession_rule: act.succession_rule ?? UNSTATED_OFFICE_RULE,
+    removal_rule: act.removal_rule ?? UNSTATED_OFFICE_RULE,
+    ...holder,
+  });
+
+/**
+ * The whole act, judged before its first write (T2): the office and record it would make, whether or not its institution is
+ * there yet; or why it cannot be. Writes nothing.
+ */
+export function judgeOfficeFounding(
+  state: OfficeState,
+  act: OfficeFoundingAct,
+): Rejection | { readonly office: StoredOfficeAuthorityLocus; readonly record: OfficeFounding } {
+  const key = gipOfficeAuthorityLocusKey(act.institution_id, act.office_id);
+  const activePc = activePcOf(state.facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value);
+  const holder = incomingOf(act, activePc ?? "");
+  const from = foundable(state, act.institution_id, act.office_id, holder);
+  if ("code" in from) return from;
+  if (act.holder_ref === from.activePc) return refused("PLAYER_CHARACTER_HOLDER", key);
+  const office = foundedOffice(act, holder);
+  const record = deriveOfficeFounding(office, act, from.at, from.activePc);
+  return typeof record === "string" ? refused(record, key) : { office, record };
+}
+
+/** Admission of the one founding group (office at version 1, then its record), from (group, state) alone. */
+export function officeFoundingCheck(group: CommitGroup, state: OfficeState): Rejection | null {
+  const [office, record] = group.writes as [Write, Write];
+  const bad = (message: string) => reject("REFERENCE_INVALID", message, { key: office.key });
+  if (!canonicalEqual(group.rule, GIP_OFFICE_RULING_RULE))
+    return bad("an office is founded during play under the GM-ruling citation");
+  const stated = OfficeFoundingSchema.safeParse(record.value);
+  const value = StoredOfficeAuthorityLocusSchema.safeParse(office.value);
+  if (!stated.success || !value.success)
+    return reject("VALUE_INVALID", "the founded office or its record violates its contract", {
+      key: record.key,
+    });
+  const { institution_id, office_id, authority_source_ref } = value.data;
+  if (
+    office.key !== gipOfficeAuthorityLocusKey(institution_id, office_id) ||
+    record.key !== gipOfficeFoundingKey(institution_id, office_id) ||
+    office.expected_version !== 0 ||
+    record.expected_version !== 0 ||
+    authority_source_ref !== FOUNDED_OFFICE_AUTHORITY_SOURCE
+  )
+    return bad("an office is founded once, at its own key, with its one founding record");
+  const from = foundable(state, institution_id, office_id, holderState(value.data));
+  if ("code" in from) return from;
+  const identityKey = gipInstitutionIdentityKey(institution_id);
+  const identity = state.facts.get(identityKey);
+  const named = InstitutionIdentitySchema.safeParse(identity?.value);
+  if (
+    identity?.owner !== OWNER_GIP ||
+    !named.success ||
+    named.data.institution_id !== institution_id
+  )
+    return refused("INSTITUTION_NOT_ESTABLISHED", office.key);
+  const derived = deriveOfficeFounding(
+    value.data,
+    {
+      statement: stated.data.statement,
+      ruling: stated.data.ruling.statement,
+      player_acceptance: stated.data.player_acceptance,
+    },
+    from.at,
+    from.activePc,
+  );
+  if (typeof derived === "string") return refused(derived, office.key);
+  if (!canonicalEqual(record.value, derived))
+    return bad("a founding record states exactly the office's first holder and the current time");
+  if (
+    office.unit !== null ||
+    record.unit !== null ||
+    office.basis !== record.basis ||
+    office.secrecy !== record.secrecy
+  )
+    return reject("VALUE_INVALID", "a founding writes one basis and secrecy on both", {
+      key: office.key,
+    });
+  const pins = pinsOf(state, identityKey);
+  if (
+    !canonicalEqual(group.reads, pins.reads) ||
+    !canonicalEqual(group.depends_on, pins.depends_on)
+  )
+    return bad(
+      "a founding pins exactly the institution, canonical time and the active character binding, each at its current version",
+    );
+  return null;
+}
+
+/** One GIP write of a change or founding group: every GIP kind has the one owner and facet. */
+function writeOf(
+  key: string,
+  value: unknown,
+  basis: string,
+  secrecy: Write["secrecy"],
+  expected_version: number,
+): Write {
+  const { owner, facet } = factKind("gip_office_holder_change");
+  const stated = value as Write["value"];
+  return { key, owner, facet, value: stated, unit: null, basis, secrecy, expected_version };
+}
+
+function groupOf(
+  state: OfficeState,
+  p: Publication,
+  rule: SourceRef,
+  pinned: string,
+  writes: Write[],
+): CommitGroup {
+  const { owner, facet } = factKind("gip_office_holder_change");
+  const { group_id, intent_id, cause } = p;
+  const authority = { ...CANON_WRITE_AUTHORITY };
+  return {
+    campaign_id: state.campaign_id,
+    group_id,
+    intent_id,
+    owner,
+    facet,
+    cause,
+    rule,
+    authority,
+    ...pinsOf(state, pinned),
+    writes,
+  };
+}
+
 /** The group one act would commit at this state, already judged; or why it is refused. Writes nothing. */
 export function planOfficeChange(
   state: OfficeState,
   p: Publication,
   act: OfficeAct,
 ): CommitGroup | Rejection {
-  const incoming = act.kind === "VACATE" ? undefined : act.holder_ref;
-  const from = changeable(state, act.institution_id, act.office_id, incoming);
+  if (act.kind === "FOUND") {
+    const judged = judgeOfficeFounding(state, act);
+    if ("code" in judged) return judged;
+    const key = gipOfficeAuthorityLocusKey(act.institution_id, act.office_id);
+    const foundingKey = gipOfficeFoundingKey(act.institution_id, act.office_id);
+    const identityKey = gipInstitutionIdentityKey(act.institution_id);
+    const group = groupOf(state, p, GIP_OFFICE_RULING_RULE, identityKey, [
+      writeOf(key, judged.office, p.basis, p.secrecy, 0),
+      writeOf(foundingKey, judged.record, p.basis, p.secrecy, 0),
+    ]);
+    return officeFoundingCheck(group, state) ?? group;
+  }
+  const activePc = activePcOf(state.facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value);
+  const next = incomingOf(act, activePc ?? "");
+  const from = changeable(state, act.institution_id, act.office_id, next);
   if (isRejection(from)) return from;
-  const derived = deriveOfficeChange(from.value, { ...act, holder_ref: incoming }, from.at);
-  if (typeof derived === "string") return refuse(derived, REFUSALS[derived], from.fact.key);
-  const kind = factKind("gip_office_holder_change");
-  const write = (key: string, value: unknown, basis: string, expected_version: number) => ({
-    key,
-    owner: kind.owner,
-    facet: kind.facet,
-    value: value as CommitGroup["writes"][number]["value"],
-    unit: null,
-    basis,
-    secrecy: from.fact.secrecy,
-    expected_version,
-  });
-  const group: CommitGroup = {
-    campaign_id: state.campaign_id,
-    group_id: p.group_id,
-    intent_id: p.intent_id,
-    owner: kind.owner,
-    facet: kind.facet,
-    cause: p.cause,
-    rule: GIP_OFFICE_CHANGE_RULE,
-    authority: { ...CANON_WRITE_AUTHORITY },
-    ...pinsOf(state, from.fact.key),
-    writes: [
-      write(from.fact.key, derived.office, from.fact.basis, from.fact.version),
-      write(
-        gipOfficeHolderChangeKey(act.institution_id, act.office_id, from.fact.version + 1),
-        derived.record,
-        p.basis,
-        0,
-      ),
-    ],
-  };
+  if (act.kind !== "VACATE" && act.holder_ref === from.activePc)
+    return refused("PLAYER_CHARACTER_HOLDER", from.fact.key);
+  const derived = deriveOfficeChange(
+    from.value,
+    { ...act, next, player_acceptance: act.kind === "VACATE" ? undefined : act.player_acceptance },
+    from.at,
+    from.activePc,
+  );
+  if (typeof derived === "string") return refused(derived, from.fact.key);
+  const { secrecy, basis, version, key } = from.fact;
+  const recordKey = gipOfficeHolderChangeKey(act.institution_id, act.office_id, version + 1);
+  const group = groupOf(state, p, officeChangeRule(derived.record), key, [
+    writeOf(key, derived.office, basis, secrecy, version),
+    writeOf(recordKey, derived.record, p.basis, secrecy, 0),
+  ]);
   return officeChangeCheck(group, state) ?? group;
+}
+
+/** Whether a record states the holder the act names: the player's character is named by the words it came with. */
+function namesHolder(
+  stated: OfficeHolderState,
+  acceptance: string | undefined,
+  act: Exclude<OfficeAct, { kind: "VACATE" }>,
+): boolean {
+  if (acceptance !== act.player_acceptance) return false;
+  if (act.player_character) return "holder_ref" in stated;
+  return canonicalEqual(stated, incomingOf(act, ""));
 }
 
 /** Whether a committed group records exactly this act: what makes presenting one file again a read-back and not a second change. */
 export function groupRecordsAct(group: CommitGroup, act: OfficeAct): boolean {
+  if (act.kind === "FOUND") {
+    const record = OfficeFoundingSchema.safeParse(group.writes[1]?.value);
+    return (
+      record.success &&
+      record.data.statement === act.statement &&
+      record.data.ruling.statement === act.ruling &&
+      namesHolder(record.data.holder, record.data.player_acceptance, act) &&
+      canonicalEqual(group.writes[0]!.value, foundedOffice(act, record.data.holder))
+    );
+  }
   const record = OfficeHolderChangeSchema.safeParse(group.writes[1]?.value);
   if (!record.success) return false;
   const was = authoredOf(record.data);
@@ -361,6 +651,20 @@ export function groupRecordsAct(group: CommitGroup, act: OfficeAct): boolean {
     was.statement === act.statement &&
     was.ruling === act.ruling &&
     canonicalEqual(was.relies_on, act.relies_on) &&
-    was.holder_ref === (act.kind === "VACATE" ? undefined : act.holder_ref)
+    (act.kind === "VACATE" || namesHolder(was.next, was.player_acceptance, act))
+  );
+}
+
+/**
+ * Whether a committed group was published exactly as this is (audit finding 6): the same group, cause and record basis. A founding
+ * takes its secrecy from the publication too; a change keeps the office's own and ignores the caller's.
+ */
+export function publishedAs(group: CommitGroup, p: Publication, act: OfficeAct): boolean {
+  const record = group.writes[1];
+  return (
+    group.group_id === p.group_id &&
+    group.cause === p.cause &&
+    record?.basis === p.basis &&
+    (act.kind !== "FOUND" || record.secrecy === p.secrecy)
   );
 }

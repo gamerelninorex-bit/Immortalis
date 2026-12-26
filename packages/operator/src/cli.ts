@@ -91,7 +91,7 @@ usage:
   immortalis-operator change-formation --campaign <dir> --campaign-id <id> --formation-file <file>
   immortalis-operator formation-status --campaign <dir> --campaign-id <id> --formation <id>
   immortalis-operator change-office     --campaign <dir> --campaign-id <id> --office-file <file>
-  immortalis-operator office-status     --campaign <dir> --campaign-id <id> --institution <id> --office <id>
+  immortalis-operator office-status     --campaign <dir> --campaign-id <id> [--institution <id> --office <id>]
   immortalis-operator author-character   --campaign <dir> --campaign-id <id> --world <id> --locus <id> --player-character <id> [--referee-wait <seconds>]
   immortalis-operator establish-character-locus --campaign <dir> --campaign-id <id> --player-character <id> [--referee-wait <seconds>]
   immortalis-operator observe-surroundings --campaign <dir> --campaign-id <id> --player-character <id> [--source <source-key>] [--attention <what the player looks at>] [--referee-wait <seconds>]
@@ -238,13 +238,17 @@ change-formation: YOU, as GM, muster, detach, recombine or disband ONE formation
   file only while the campaign's time has not moved. All three can happen to one person again: each new ruling needs different words.
 formation-status: reads one formation: who is recorded, who is still in the ledger and where, who died in it, who was taken from it and what
   became of them, and what is not modelled. It changes nothing.
-change-office: YOU, as GM, vacate an established office, appoint to a vacant one or replace its holder, from a local file you author (a regular
-  file you own that nobody else can write): { "format": "immortalis-office-act", "format_version": 1, "act": { "kind": "VACATE",
-  "institution_id", "office_id", "statement" (what happened), "relies_on": [one or more of "selection_rule", "succession_rule",
-  "removal_rule"], "ruling" (your own) } }, or "APPOINT"/"REPLACE" with "holder_ref" too. Only once a player character is bound, never to or
-  from one, and never a Workshop or P5 office. The act is shown back with the office's own rule text for ONE typed confirmation. The same
-  file is one act for good: run again it finishes or reads back the original and changes nothing more.
-office-status: reads one office: who holds it now and every holder before, with the time and ruling of each change. It changes nothing.
+change-office: YOU, as GM, found an office during play, or vacate an office, appoint to a vacant one or replace its holder, from a local file
+  you author (a regular file you own that nobody else can write): { "format": "immortalis-office-act", "format_version": 1, "act": { "kind":
+  "VACATE", "institution_id", "office_id", "statement" (what happened), "relies_on": [any of "selection_rule", "succession_rule",
+  "removal_rule", or none], "ruling" (your own) } }, or "APPOINT"/"REPLACE" with one of "holder_ref", "decision_body_ref" (a council) or
+  "player_character": true too. "FOUND" takes "institution_id", "identity_label" (for a new institution), "office_id", "competence_scope",
+  one of those three or "vacant": true, "statement", "ruling", and if you like "powers", "duties" and the three rules. Only once a player
+  character is bound, and never a Workshop or P5 office. The player's character takes an office only with "player_acceptance", their own
+  words; they may lose it without agreeing, but never record that they resigned unless they chose to. The act is shown back for ONE typed
+  confirmation. The same file is one act for good: run again it finishes or reads back the original and changes nothing more.
+office-status: reads one office (--institution and --office): who holds it now and every holder before, with the time and ruling of each
+  change. Without them it lists every office and who holds it. It changes nothing.
 locality-status: reports what a campaign holds of an operator-confirmed locality and says READY only when all three facts are
   committed and the campaign verifies; a partially constructed campaign is INCOMPLETE.
 author-character: for a campaign whose --world and --locus are ALREADY established (this command never creates, defaults or infers
@@ -403,6 +407,7 @@ export const exitOf = (
     case "POPULATION_READY":
     case "OFFICE_CHANGED":
     case "OFFICE_REPORT":
+    case "OFFICE_LIST":
       return EXIT.OK;
     case "FORMATION_INCOMPLETE":
     case "FORMATION_OUTCOME_UNKNOWN":
@@ -520,7 +525,7 @@ const COMMAND_OPTIONS: Record<string, readonly string[]> = {
   "change-formation": ["formation-file"],
   "formation-status": ["formation"],
   "change-office": ["office-file"],
-  "office-status": ["institution", "office"],
+  "office-status": [],
   "author-character": ["world", "locus", "player-character"],
   "establish-character-locus": ["player-character"],
   "observe-surroundings": ["player-character"],
@@ -551,6 +556,7 @@ const OPTIONAL_OPTIONS: Record<string, readonly string[]> = {
   "attest-cycle": ["referee-wait"],
   "collect-continue": ["referee-wait"],
   "go-to-known-place": ["referee-wait"],
+  "office-status": ["institution", "office"],
 };
 
 type Parsed =
@@ -589,6 +595,9 @@ function parse(argv: readonly string[]): Parsed {
       if (value !== undefined && !allowed.has(name)) return { ok: false };
     for (const need of ["campaign", ...(COMMAND_OPTIONS[command] ?? [])])
       if (typeof values[need] !== "string" || values[need] === "") return { ok: false };
+    // one office is named by both, and every office is listed by neither
+    if (command === "office-status" && !values["institution"] !== !values["office"])
+      return { ok: false };
     if (
       command !== "status" &&
       command !== "locality-status" &&
@@ -834,8 +843,8 @@ export async function runCli(argv: readonly string[], env: CliEnvironment = {}):
         command === "office-status"
           ? await officeStatus({
               ...common,
-              institutionId: str("institution")!,
-              officeId: str("office")!,
+              ...(str("institution") ? { institutionId: str("institution")! } : {}),
+              ...(str("office") ? { officeId: str("office")! } : {}),
             })
           : await changeOffice({
               ...common,
