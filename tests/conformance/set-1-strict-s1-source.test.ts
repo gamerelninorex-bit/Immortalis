@@ -252,14 +252,16 @@ describe("SET-1 strict setup S1 source custody", () => {
           ...A5T_CHANGED_SOURCE_PATHS,
           ...WAIT_CHAT_1_CHANGED_SOURCE_PATHS,
           ...COLLECTION_ONE_CHANGED_SOURCE_PATHS,
-          // two of these files were added after S1's base, by A5-T and WAIT-CHAT-1: they stay additions from here
+          // some of these files were added after S1's base, by OFFICE-1, A5-T and WAIT-CHAT-1: they stay additions from here
           ...[
             ...ARRIVE_CHAT_1_CHANGED_SOURCE_PATHS,
             ...AUDIT_FIX_1_CHANGED_SOURCE_PATHS,
             ...OFFICE_2A_CHANGED_SOURCE_PATHS,
           ].filter(
             (path) =>
-              !A5T_NEW_SOURCE_PATHS.includes(path) && !WAIT_CHAT_1_NEW_SOURCE_PATHS.includes(path),
+              !OFFICE_1_NEW_SOURCE_PATHS.includes(path) &&
+              !A5T_NEW_SOURCE_PATHS.includes(path) &&
+              !WAIT_CHAT_1_NEW_SOURCE_PATHS.includes(path),
           ),
         ]
           .filter((path) => !alreadyAdded.has(path))
