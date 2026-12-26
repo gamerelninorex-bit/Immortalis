@@ -456,3 +456,23 @@ describe("3: a first request whose record may have landed is told as unknown, ne
     }
   });
 });
+
+// -- 4 --------------------------------------------------------------------------------------------------------------------------
+
+describe("4: a refusal is told only when the record was really removed", () => {
+  it.each([
+    ["wait", home_, wait(3), departByGateway, "WAIT_ON_THE_ROAD"],
+    ["journey", home_, setOff, departByGateway, "TRAVEL_ALREADY_SET_OFF"],
+    ["finish", away_, carryOn, finishElsewhere, "ARRIVE_ALREADY"],
+  ] as const)("a kept %s whose removal fails", async (_what, from, ask, overtake, why) => {
+    const s = cloneSetup(from());
+    unsettled(await phone(s, ask, { campaignFs: failing("journal", 1, "before") }));
+    const before = kept(s);
+    await overtake(s);
+    const failed = unsettled(await phone(s, recover, { ledgerFs: failing("ledger", 1, "before") }));
+    expect(said(failed)).not.toContain(why);
+    expect(kept(s)).toEqual(before);
+    expect(said(settled(await phone(s, recover)))).toContain(`STATUS ${why}`);
+    expect(kept(s)).toHaveLength(before.length - 1);
+  });
+});

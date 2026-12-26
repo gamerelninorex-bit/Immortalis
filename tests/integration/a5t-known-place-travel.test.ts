@@ -1351,6 +1351,10 @@ describe("case 6: interruption and recovery keep the same journey and ask nothin
     spy(vi.spyOn(CanonicalCampaign.prototype, "verify")).mockReturnValue([
       "a stubbed violation" as any,
     ]);
+    // while its removal fails nothing is told as refused, to the player or in the game master's note
+    const failed = await reconcileNow(s, { ledgerFs: failingLedger("before") });
+    expect(failed).toEqual(["OUTCOME_UNKNOWN"]);
+    expect([await noteOf(s), intents(s).length]).toEqual([null, 1]);
     expect(await reconcileNow(s)).toEqual([REFUSED]);
     expect(await noteOf(s)).toBe(TRAVEL_NOTES.ENGINE_REFUSED);
     expect(intents(s)).toEqual([]);

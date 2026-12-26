@@ -379,16 +379,21 @@ export async function presentTravel(
     session.markAmbiguous();
     return RELOCATION_OUTCOME_UNKNOWN;
   }
-  const abandon = async (status: CommandStatus): Promise<CommandStatus> => {
+  // a refusal, and the game master's note of it, is told only when the record is really gone
+  const abandon = async (
+    status: CommandStatus,
+    note?: TravelNoteReason,
+  ): Promise<CommandStatus> => {
     const gone = await session.ledger.discard(intent.intent_id);
-    if (!gone.ok) session.markAmbiguous();
+    if (!gone.ok) {
+      session.markAmbiguous();
+      return "OUTCOME_UNKNOWN";
+    }
+    if (note && ctx.travelExchange)
+      await writeTravelNote(ctx.travelExchange, intent.question.task_id, note);
     return status;
   };
-  const refuse = async (reason: TravelNoteReason): Promise<CommandStatus> => {
-    if (ctx.travelExchange)
-      await writeTravelNote(ctx.travelExchange, intent.question.task_id, reason);
-    return abandon("TRAVEL_REFUSED");
-  };
+  const refuse = (reason: TravelNoteReason) => abandon("TRAVEL_REFUSED", reason);
   if (held !== null && held !== intent.publication.cause)
     return held.startsWith(TRAVEL_CAUSE) ? "STALE_INTENT" : abandon("TRAVEL_ALREADY_SET_OFF");
   if (held === null) {

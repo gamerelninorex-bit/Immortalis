@@ -714,6 +714,16 @@ export async function advance(ctx: CommandContext): Promise<CommandResult> {
 const arrivalRefusal = (ctx: CommandContext, pcId: string, bar: ArrivalBar): CommandResult =>
   bar === "ARRIVE_ALREADY" ? alreadyThere(ctx.session.campaign, pcId) : result(bar);
 
+/** Removes a choice that no longer passes. If the removal fails, the record may still stand, so no refusal may be told. */
+async function dropped(
+  session: LocalOperatorSession,
+  intent: { readonly intent_id: string },
+): Promise<boolean> {
+  const gone = await session.ledger.discard(intent.intent_id);
+  if (!gone.ok) session.markAmbiguous();
+  return gone.ok;
+}
+
 /**
  * Presents a retained choice to finish, the first time and on recovery, through `advance`'s own route. While the journal holds
  * nothing of it, it is judged again and dropped if it no longer passes; once any of it is written, it is only finished.
@@ -724,8 +734,7 @@ async function presentFinish(ctx: CommandContext, intent: AdvanceIntent): Promis
   if (!hasFootprint(campaign, intent.transaction.transaction_id)) {
     const judged = judgeArrival(campaign, intent.pc_id);
     if ("bar" in judged) {
-      const dropped = await session.ledger.discard(intent.intent_id);
-      if (!dropped.ok) session.markAmbiguous();
+      if (!(await dropped(session, intent))) return OUTCOME_UNKNOWN;
       return arrivalRefusal(ctx, intent.pc_id, judged.bar);
     }
   }
@@ -1247,9 +1256,7 @@ async function presentPcTargetChoice(
   if (waiting && !hasFootprint(campaign, waiting.transaction.transaction_id)) {
     const barred = waitBar(campaign, waiting.pc_id);
     if (barred) {
-      const dropped = await session.ledger.discard(waiting.intent_id);
-      if (!dropped.ok) session.markAmbiguous();
-      return result(barred);
+      return (await dropped(session, waiting)) ? result(barred) : OUTCOME_UNKNOWN;
     }
   }
   const before = campaign.store.head().revision;
