@@ -90,6 +90,8 @@ export const PLAYER_COMMANDS: Readonly<Record<string, Spec>> = {
     options: { words: "words", "referee-wait": "int" },
     optional: ["referee-wait"],
   },
+  // offered, like the one above, only by a deployment that lists the travel host
+  "finish-journey": { options: {} },
   // offered only by a deployment that switched chat waiting on
   wait: { options: { amount: "whole", unit: "unit", clock: "whole" } },
   reconcile: { options: {} },
@@ -117,7 +119,10 @@ export interface CommandRequest {
 /** Validates a phone request against the closed set and builds the argument vector the shipped CLI parses (it re-validates strictly). */
 export function buildPlayerCommand(config: PhoneConfig, request: CommandRequest): BuildResult {
   const name = typeof request.command === "string" ? request.command : "";
-  const offered = Object.hasOwn(PLAYER_COMMANDS, name) && (name !== "wait" || !!config.chatWait);
+  const offered =
+    Object.hasOwn(PLAYER_COMMANDS, name) &&
+    (name !== "wait" || !!config.chatWait) &&
+    (name !== "finish-journey" || config.refereeHostIds.includes("gm-travel"));
   const spec = offered ? PLAYER_COMMANDS[name] : undefined;
   if (!spec) return { ok: false, reason: "that is not a command this front end offers" };
   const given =

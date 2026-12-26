@@ -1113,6 +1113,8 @@ export const TRAVEL_NOTES = {
   NO_ROAD: "There is no road.",
   NO_TRAVEL_TIME: "The road has no travel time.",
   ENGINE_REFUSED: "The engine refused the journey for another reason.",
+  NOT_FINISHABLE:
+    "Something else falls due before the character could arrive, so the journey could not be finished from chat.",
 } as const;
 export type TravelNoteReason = keyof typeof TRAVEL_NOTES;
 export const NO_TRAVEL_NOTE = "No reason is recorded.";

@@ -58,6 +58,7 @@ export type ConfirmationVerb =
   | "observe-surroundings"
   | "travel"
   | "wait"
+  | "finish-journey"
   | "accept-clarification"
   | "accept-delegation";
 
