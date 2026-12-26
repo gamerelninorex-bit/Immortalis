@@ -142,6 +142,7 @@ describe("existing owners, the gateway, the referee surface and the specificatio
         "additional-source.ts",
         "bin.ts",
         "chat-wait.ts", // WAIT-CHAT-1: a stated wait from chat
+        "finish-journey.ts", // ARRIVE-CHAT-1: the character finishes a journey from chat
         "cli.ts",
         "closed-setting.ts",
         "collection-clarification.ts",
