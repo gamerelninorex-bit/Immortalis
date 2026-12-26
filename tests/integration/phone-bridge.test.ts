@@ -388,7 +388,7 @@ describe("MECHANISM: the closed command set builds the argument vector from the 
     expect(readdirSync(c.setupDir)).toEqual([]);
   });
 
-  it("offers exactly the collection loop's commands, A5-T's one journey to a known place and WAIT-CHAT-1's stated wait; only the wait moves time by a stated number, and none names where to relocate the character", () => {
+  it("offers exactly the collection loop's commands, A5-T's one journey to a known place, ARRIVE-CHAT-1's finishing of it and WAIT-CHAT-1's stated wait; only the wait moves time by a stated number, and none names where to relocate the character", () => {
     expect(Object.keys(PLAYER_COMMANDS).sort()).toEqual(
       [
         "attest-cycle",
@@ -403,6 +403,7 @@ describe("MECHANISM: the closed command set builds the argument vector from the 
         "delegate-collection-cycle",
         "establish-character-locus",
         "establish-locality",
+        "finish-journey",
         "go-to-known-place",
         "initialize-time",
         "locality-status",
@@ -420,6 +421,8 @@ describe("MECHANISM: the closed command set builds the argument vector from the 
       "clock",
       "unit",
     ]);
+    // ARRIVE-CHAT-1: finishing the journey takes nothing at all
+    expect(PLAYER_COMMANDS["finish-journey"]!.options).toEqual({});
     // A5-T: the journey takes the player's words and nothing that names a place, a road or a time
     expect(Object.keys(PLAYER_COMMANDS["go-to-known-place"]!.options).sort()).toEqual([
       "referee-wait",
