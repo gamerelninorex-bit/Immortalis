@@ -25,6 +25,7 @@ import {
   collectFinish,
   collectionRefereeHosts,
   collectionTaskId,
+  exitOf,
   reconcile,
   relocationFootprint,
   settleCollectionLapse,
@@ -360,16 +361,7 @@ function report(results: readonly CommandResult[], env: CliEnvironment): number 
   for (const r of results) {
     env.out?.(`STATUS ${r.status}`);
     env.out?.(r.message);
-    code = Math.max(
-      code,
-      /OUTCOME_UNKNOWN$|^RECONCILIATION_REQUIRED$/.test(r.status)
-        ? 4
-        : r.status === "DECLINED"
-          ? 2
-          : /COMMITTED$|^NOTHING_TO_RECONCILE$/.test(r.status)
-            ? 0
-            : 3,
-    );
+    code = Math.max(code, exitOf(r.status));
   }
   return code;
 }

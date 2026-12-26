@@ -476,3 +476,18 @@ describe("4: a refusal is told only when the record was really removed", () => {
     expect(kept(s)).toHaveLength(before.length - 1);
   });
 });
+
+// -- 5 --------------------------------------------------------------------------------------------------------------------------
+
+describe("5: a choice completed by a recovery from chat is a success", () => {
+  it.each([
+    ["wait", home_, wait(3), "WAIT_COMPLETED"],
+    ["finish", away_, carryOn, "ARRIVE_COMPLETED"],
+  ] as const)("a %s", async (_what, from, ask, status) => {
+    const s = cloneSetup(from());
+    await interrupted(s, ask);
+    const done = settled(await phone(s, recover));
+    expect(said(done)).toContain(`STATUS ${status}`);
+    expect(done.exit_code).toBe(0);
+  });
+});

@@ -351,7 +351,8 @@ export const EXIT = {
   USAGE: 64,
 } as const;
 
-const exitOf = (
+/** The one rule from a reported status to the exit code; the phone's recovery uses it too. */
+export const exitOf = (
   s:
     | CommandStatus
     | LocalityStatus
