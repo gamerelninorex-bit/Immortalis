@@ -312,6 +312,9 @@ describe("the package composes only the existing gateways and canonical reads", 
         "groupRecordsAct",
         "officeStateOf",
         "planOfficeChange",
+        // WAIT-CHAT-1: the two committed-but-not-scheduled checks a wait must pass
+        "freightDispatchPendingViolation",
+        "gipEnrollmentPendingViolation",
       ].sort(),
     );
     expect(
@@ -330,6 +333,8 @@ describe("the package composes only the existing gateways and canonical reads", 
         "TRAVEL_NOTES",
         "clearTravelNote",
         "goToKnownPlace",
+        // WAIT-CHAT-1: the one stated wait from chat
+        "chatWait",
         "isAnswered",
         "readTravelNote",
         "withdrawAnswer",

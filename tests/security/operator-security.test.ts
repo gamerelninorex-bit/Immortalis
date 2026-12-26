@@ -38,6 +38,8 @@ describe("the mechanism cannot reach authority it was not given", () => {
         expect(
           s.startsWith("node:") ||
             s.startsWith("./") ||
+            // WAIT-CHAT-1: the engine does not publish its health hold; one module reads it, as ruled (#243, comment 8081754782)
+            (f === `${SRC}/chat-wait.ts` && s === "../../engine/src/temporal/health-guard.ts") ||
             ["zod", "@immortalis/contracts", "@immortalis/engine", "@immortalis/protocol"].includes(
               s,
             ),
@@ -235,7 +237,14 @@ describe("the mechanism cannot reach authority it was not given", () => {
         !x.endsWith("/initial-timed-governance.ts") &&
         !x.endsWith("/initial-local-demand.ts"),
     ))
-      expect(identifiers(f), f).not.toMatch(
+      // WAIT-CHAT-1: `chat-wait.ts` only reads; it names Population's owner to know the one scheduled step that may be waiting
+      // (tests/conformance/wait-chat-1-scope.test.ts forbids it every write)
+      expect(
+        f.endsWith("/chat-wait.ts")
+          ? identifiers(f).replace(/\bOWNER_POPULATION\b/g, "")
+          : identifiers(f),
+        f,
+      ).not.toMatch(
         /\.commit\(|\.registerObject\(|\.advance\(|establishCanonicalTime|continueRemainder|commitPcVoluntaryMovement|establishPcMovementRequest|commitMovement|\.dispatch\(|establishWorld|establishLocus|releasePlayerCharacter|bindPlayerCharacter|handoverExistingActor|coupleExistingActor|establishPcPhysicalLocusCustody|CanonicalCampaign\.create|createFileCampaign|CANON_WRITE_AUTHORITY|OWNER_|FACET_|\bfactKind\b/,
       );
   });

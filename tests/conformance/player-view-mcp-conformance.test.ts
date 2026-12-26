@@ -141,6 +141,7 @@ describe("existing owners, the gateway, the referee surface and the specificatio
         "gm-wait-ingress.ts",
         "additional-source.ts",
         "bin.ts",
+        "chat-wait.ts", // WAIT-CHAT-1: a stated wait from chat
         "cli.ts",
         "closed-setting.ts",
         "collection-clarification.ts",

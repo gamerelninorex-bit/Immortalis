@@ -187,7 +187,7 @@ export async function readPlayContext(
 
       const found = readLocality(campaign, config.campaignId, pin, shared);
       const state = characterStateOf(campaign, config, pin, keep, { ...shared, setting: found });
-      const play = playOf(campaign, state, facts);
+      const play = playOf(campaign, state, facts, config.chatWait);
 
       const setting: SettingPart =
         found.kind === "READY"

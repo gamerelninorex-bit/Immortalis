@@ -47,6 +47,11 @@ export interface PhoneConfig {
   readonly operatorLedgerVersion?: 1 | 2;
   /** This Phone startup owns every accepted player dispatch for the configured interaction. */
   readonly collectionDevelopment?: boolean;
+  /**
+   * WAIT-CHAT-1: a stated wait from chat, OFF unless the operator turns it on. Its one value says the condition of doing so: time cannot
+   * be taken back, so this is for a disposable test campaign only.
+   */
+  readonly chatWait?: boolean;
 }
 
 export type ConfigResult =
@@ -107,6 +112,9 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   const collectionDevelopment = env["IMMORTALIS_COLLECTION_DEVELOPMENT"];
   if (collectionDevelopment !== undefined && collectionDevelopment !== "exclusive-phone")
     problems.push("IMMORTALIS_COLLECTION_DEVELOPMENT must be exclusive-phone when enabled");
+  const chatWait = env["IMMORTALIS_CHAT_WAIT"];
+  if (chatWait !== undefined && chatWait !== "disposable-test-campaign")
+    problems.push("IMMORTALIS_CHAT_WAIT must be disposable-test-campaign when enabled");
   const gmWaitHostIds = (env["IMMORTALIS_GM_WAIT_HOST_IDS"] ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -163,6 +171,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
     ok: true,
     value: {
       ...(collectionDevelopment === "exclusive-phone" ? { collectionDevelopment: true } : {}),
+      ...(chatWait === "disposable-test-campaign" ? { chatWait: true } : {}),
       campaignDir,
       campaignId,
       operatorDir,

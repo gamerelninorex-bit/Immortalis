@@ -57,6 +57,8 @@ export type PlayRead =
       readonly latest: PlayPhase;
       /** set once the character has left the starting place; no destination, travel time or arrival is ever stated here */
       readonly left_starting_place?: true;
+      /** WAIT-CHAT-1: an unfinished remainder is held, so the clock is not told; the operator finishes it */
+      readonly time_unfinished?: true;
     }
   | { readonly kind: "UNAVAILABLE"; readonly detail: string };
 
@@ -71,6 +73,7 @@ export function playOf(
   campaign: CanonicalCampaign,
   character: CharacterState,
   facts: readonly OwnerFact[],
+  withholdHeld = false,
 ): PlayRead {
   if (character.kind === "BLOCKED") return playIdentityUnavailable();
   if (character.kind === "UNAVAILABLE") return playUnavailable(false);
@@ -79,12 +82,15 @@ export function playOf(
 
   const clock = campaign.store.getFact(TEMPORAL_STATE_KEY);
   const state = clock ? TemporalStateSchema.safeParse(clock.value) : undefined;
-  const time = state?.success ? state.data.canonical_time : null;
-  if (pc === null) return { kind: "OPEN", time, attempts: 0, latest: { phase: "NO_ATTEMPT" } };
+  const held = withholdHeld && !!state?.success && state.data.continuation !== null;
+  const time = state?.success && !held ? state.data.canonical_time : null;
+  const unfinished = held ? { time_unfinished: true as const } : {};
+  if (pc === null)
+    return { kind: "OPEN", time, attempts: 0, latest: { phase: "NO_ATTEMPT" }, ...unfinished };
   const left =
     character.kind === "BOUND" && character.left_starting_place
-      ? { left_starting_place: true as const }
-      : {};
+      ? { left_starting_place: true as const, ...unfinished }
+      : unfinished;
   const adapter = new PcCollectionAdapter(campaign.store);
   const commitments = facts
     .filter((f) => {
@@ -167,7 +173,7 @@ export async function readPlay(config: PhoneConfig): Promise<PlayRead> {
           facts,
           verify: () => violations,
         });
-        return playOf(campaign, character, facts);
+        return playOf(campaign, character, facts, config.chatWait);
       });
     } finally {
       await campaign.close().catch(() => undefined);
