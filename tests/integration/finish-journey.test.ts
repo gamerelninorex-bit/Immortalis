@@ -9,13 +9,20 @@ import {
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
 } from "@immortalis/contracts";
-import { nodeFs, type CanonicalCampaign, type FsOps } from "@immortalis/engine";
+import {
+  PcCollectionAdapter,
+  nodeFs,
+  type CanonicalCampaign,
+  type FsOps,
+} from "@immortalis/engine";
 import {
   LocalOperatorSession,
   REFEREE_OP_KNOWN_PLACE,
   bindHost,
   chatWait,
+  collect,
   establishInitialPopulation,
+  goToKnownPlace,
   ledgerFileName,
   reconcile,
   refereeDir,
@@ -383,6 +390,48 @@ describe("a kept wait that is refused is answered as a fresh one would be", () =
       expect(await reconcileNow(s, { ledgerFs: failingLedger() })).toEqual(["UNAVAILABLE"]);
       expect(intents(s)).toHaveLength(1);
       expect(await reconcileNow(s)).toEqual(["WAIT_NOT_POSSIBLE"]);
+    }
+  });
+});
+
+// added by the order: each names a way out in every state, so that none says which state it is
+describe("the three sentences about an open gathering", () => {
+  it("collecting, setting off and waiting each name continuing, finishing, stopping and settling", async () => {
+    const s = cloneSetup(base);
+    const session = await sessionOf(s);
+    try {
+      spy(vi.spyOn(PcCollectionAdapter.prototype, "hold")).mockReturnValue({
+        state: "IN_FLIGHT",
+      } as any);
+      const ctx = {
+        session,
+        terminal: silent,
+        travelExchange: { ...exchangeOf(s), polls: 1, pollMs: 5 },
+      };
+      const gathering = {
+        source: { world_id: WORLD_ID, source_key: "reeds" },
+        reserve_id: "reserve",
+        quantity: { amount: 1, unit: "bundle" },
+        mechanism_id: "hands",
+        basis_id: "basis",
+      };
+      expect(await collect(ctx, gathering)).toEqual({
+        status: "COLLECTION_UNDER_WAY",
+        message:
+          "a gathering is already under way; continue it, then finish or stop it; if it has lapsed, settle the lapse",
+      });
+      expect(await goToKnownPlace(ctx, { words: "the flats" })).toEqual({
+        status: "TRAVEL_GATHERING_OPEN",
+        message:
+          "a gathering is open; continue it, then finish or stop it before setting off; if it has lapsed, settle the lapse",
+      });
+      expect(await chatWait(ctx, { amount: 1, unit: "seconds", clock: 0 })).toEqual({
+        status: "WAIT_GATHERING_OPEN",
+        message:
+          "a gathering is open; continue it, then finish or stop it before any waiting; if it has lapsed, settle the lapse",
+      });
+    } finally {
+      await session.close();
     }
   });
 });

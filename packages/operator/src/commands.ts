@@ -181,14 +181,16 @@ const MESSAGES: Record<CommandStatus, string> = {
     "the collection step is committed; this is a transaction status only, not a report that anything was collected, that time passed, or what the character or anyone perceives or knows",
   COLLECTION_OUTCOME_UNKNOWN:
     "the outcome is not known; close, reopen and reconcile it by its original identity",
-  COLLECTION_UNDER_WAY: "a gathering is already under way; continue it, then finish or stop it",
+  COLLECTION_UNDER_WAY:
+    "a gathering is already under way; continue it, then finish or stop it; if it has lapsed, settle the lapse",
   TIME_ESTABLISHED:
     "the campaign's starting chronology is established once; this is its origin only, not the passing of any time, an arrival or anything perceived",
   SETTING_DECLARED:
     "the closed setting is declared by its author; the owners derived its coverage. It is not a player choice, a grant of any right beyond its stated grounds, or the passing of any time",
   TRAVEL_REFUSED: "the character does not set off",
   TRAVEL_ALREADY_SET_OFF: "the character has already set off",
-  TRAVEL_GATHERING_OPEN: "a gathering is open; it must be finished or ceased first",
+  TRAVEL_GATHERING_OPEN:
+    "a gathering is open; continue it, then finish or stop it before setting off; if it has lapsed, settle the lapse",
   TRAVEL_TIME_UNFINISHED: "an earlier passage of time must be finished first",
   WAIT_COMPLETED: "the wait is committed",
   WAIT_CLOCK_MOVED: "the clock does not read what this request says",
@@ -197,7 +199,8 @@ const MESSAGES: Record<CommandStatus, string> = {
     "an earlier passage of time is unfinished, and the operator must finish it before any new wait",
   WAIT_ON_THE_ROAD:
     "the character has set off on a journey; it must be finished before any waiting",
-  WAIT_GATHERING_OPEN: "a gathering is open; it must be finished or ceased before any waiting",
+  WAIT_GATHERING_OPEN:
+    "a gathering is open; continue it, then finish or stop it before any waiting; if it has lapsed, settle the lapse",
   WAIT_NOT_POSSIBLE: "the character cannot wait now",
   REFEREE_PENDING:
     "the Game Master has not answered yet; nothing was changed, and the same words find the same question",
