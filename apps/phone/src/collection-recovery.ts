@@ -181,6 +181,8 @@ function originalIntents(session: Session, p: PendingOperation): readonly Intent
   const generated = `operator-intent:${id.uid}`;
   for (const old of id.ledger) {
     const current = all.find((i) => i.intent_id === old.id);
+    // a record is dropped only when it is proven to have taken no effect, so a dropped CONFIRMED one is settled
+    if (!current && old.status === "CONFIRMED") continue;
     if (!current || immutable(current) !== old.digest) return null;
   }
   if (
@@ -245,6 +247,8 @@ function originalIntents(session: Session, p: PendingOperation): readonly Intent
 }
 
 type Evidence = "NONE" | "COMPLETE" | "PARTIAL" | "UNAVAILABLE";
+const readback = (ev: "NONE" | "COMPLETE"): string =>
+  `owner readback: the original operation is ${ev === "NONE" ? "without a committed effect" : "settled and verified"}`;
 /** The persisted Temporal fact, never the adapter's prospective object derived from an extraction. */
 function temporalObject(session: Session, pc: string, act: string) {
   const fact = session.campaign.store.getFact(
@@ -458,9 +462,7 @@ export async function runCollectionOperation(
     if (ev === "UNAVAILABLE")
       return blocked("the original operation has no supported canonical proof");
     if (ev === "NONE" || ev === "COMPLETE") {
-      env.out?.(
-        `owner readback: the original operation is ${ev === "NONE" ? "without a committed effect" : "settled and verified"}`,
-      );
+      env.out?.(readback(ev));
       return 0;
     }
     if (p.command !== "settle-collection-lapse" && current.pc_id !== p.collection.pc_id)
@@ -510,9 +512,10 @@ export async function runCollectionOperation(
   if (!reopened.ok) return blocked("the original operation could not be read back");
   try {
     const originals = originalIntents(reopened.value, p);
-    if (!originals || evidence(reopened.value, p, originals) !== "COMPLETE")
+    const ev = originals && evidence(reopened.value, p, originals);
+    if (ev !== "NONE" && ev !== "COMPLETE")
       return blocked("the original operation's owner records remain incomplete");
-    env.out?.("owner readback: the original operation is settled and verified");
+    env.out?.(readback(ev));
     return 0;
   } finally {
     await reopened.value.close();

@@ -374,3 +374,56 @@ describe("1: a recovered journey is proven, and the phone stays open", () => {
     }
   });
 });
+
+// -- 2 --------------------------------------------------------------------------------------------------------------------------
+
+/** A wait that was kept, after which the character set off; and a finish that was kept, after which the console finished it. */
+const overtaken = {
+  wait: async () => {
+    const s = cloneSetup(home);
+    await interrupted(s, wait(3));
+    await departByGateway(s);
+    return s;
+  },
+  finish: async () => {
+    const s = cloneSetup(away);
+    await interrupted(s, carryOn);
+    await finishElsewhere(s);
+    return s;
+  },
+};
+
+describe("2: a choice rightly dropped is settled, not damage", () => {
+  it.each([
+    ["wait", "WAIT_ON_THE_ROAD", carryOn, "ARRIVE_COMPLETED"],
+    ["finish", "ARRIVE_ALREADY", wait(2), "WAIT_COMPLETED"],
+  ] as const)("a %s dropped by a recovery from chat", async (what, why, next, after) => {
+    const s = await overtaken[what]();
+    const before = kept(s).length;
+    const dropped = settled(await phone(s, recover));
+    expect(said(dropped)).toContain(`STATUS ${why}`);
+    expect(kept(s)).toHaveLength(before - 1);
+    expect(said(settled(await phone(s, next)))).toContain(`STATUS ${after}`);
+  });
+
+  it("also when the first recovery was cut off before it could drop it", async () => {
+    const s = await overtaken.wait();
+    unsettled(await phone(s, recover, { ledgerFs: failing("ledger", 1, "before") }));
+    expect(kept(s)).toEqual(["PC_TARGET_ADVANCE CONFIRMED"]);
+    const done = settled(await phone(s, recover));
+    expect([done.exit_code, kept(s)]).toEqual([0, []]);
+    expect(said(settled(await phone(s, carryOn)))).toContain("STATUS ARRIVE_COMPLETED");
+  });
+
+  it("a committed record that goes missing still blocks", async () => {
+    const s = cloneSetup(away);
+    await interrupted(s, carryOn);
+    unsettled(await phone(s, recover, { lost: true }));
+    const file = JSON.parse(readFileSync(ledgerPath(s), "utf8"));
+    file.intents = file.intents.filter((i: any) => i.kind !== "TRAVEL");
+    writeFileSync(ledgerPath(s), JSON.stringify(file));
+    expect(said(unsettled(await phone(s, recover)))).toContain(
+      "RECOVERY BLOCKED: the retained choices no longer match the original operation",
+    );
+  });
+});
