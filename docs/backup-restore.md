@@ -54,6 +54,7 @@ refused: the message names it.
 - Only the two folders you name are carried. If `IMMORTALIS_SCENARIO_FILE` or `IMMORTALIS_SETUP_DIR` points outside the operator
   folder, keep and restore those yourself; without its scenario file a restored game refuses to play.
 - A campaign with a strict setup record is refused, because that record is tied to the campaign's folder path.
+- The campaign destination must be an ordinary folder, not the root of a mounted disk: restore ends by renaming a folder onto it.
 - Restore with the same build that made the backup. Nothing is converted between builds.
 - Nothing stops two restored copies of one backup being played apart.
 - Restoring an old backup returns the world to that moment.
