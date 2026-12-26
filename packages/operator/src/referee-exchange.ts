@@ -992,11 +992,16 @@ export async function vouchedDecision(
   } catch {
     return fail("IO_FAILED", "the answer cannot be read");
   }
+  // a read that fails says nothing about the answer, so it is never called malformed (which would withdraw it)
+  let bytes: Buffer;
+  try {
+    bytes = await fs.readFile(decisionPath(p, task.task_id));
+  } catch {
+    return fail("IO_FAILED", "the answer cannot be read");
+  }
   let parsed;
   try {
-    parsed = DecisionFileSchema.safeParse(
-      JSON.parse((await fs.readFile(decisionPath(p, task.task_id))).toString("utf8")),
-    );
+    parsed = DecisionFileSchema.safeParse(JSON.parse(bytes.toString("utf8")));
   } catch {
     return fail("DECISION_MALFORMED", "the answer file is not valid");
   }

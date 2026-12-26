@@ -429,7 +429,9 @@ export async function relocate(ctx: CommandContext, input: unknown): Promise<Com
   if (clockHoldsRemainder(campaign)) {
     const held = session.ledger.relocation();
     if (!held) return result("UNAVAILABLE");
-    if (relocationFootprint(campaign, held) === "NONE") return abandonRelocation(ctx, held);
+    // a record that says it was committed, beside a journal with no journey, is kept for the operator as `reconcile` keeps it
+    if (relocationFootprint(campaign, held) === "NONE")
+      return held.status === "COMMITTED" ? result("STALE_INTENT") : abandonRelocation(ctx, held);
   }
   const { destination, delivery_at } = parsed.data;
   const choice: PcMovementCommitInput = {
