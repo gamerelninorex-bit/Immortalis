@@ -74,8 +74,8 @@ const found = (over: Record<string, unknown> = {}): any => {
   return act;
 };
 
-/** A Charter this build can read, naming these two keys as its office and its attendant post. */
-function charterNaming(officeKey: string, postKey: string) {
+/** A Charter this build can read, naming these keys as its institution, office and attendant post. */
+function charterNaming(institutionKey: string, officeKey: string, postKey: string) {
   const fact = (key: string) => ({
     owner: "gip",
     facet: "gip_institution_identity",
@@ -100,7 +100,7 @@ function charterNaming(officeKey: string, postKey: string) {
       catalogue_sha256: "0".repeat(64),
     },
     order: fact("order"),
-    institution: fact("institution"),
+    institution: fact(institutionKey),
     office: fact(officeKey),
     scope: fact("scope"),
     world: fact("world"),
@@ -324,13 +324,17 @@ describe("case 4: each founding refusal live, raw and on strict replay", () => {
         gipPublication(91),
         found(),
       );
-    const here = gipOfficeAuthorityLocusKey(INSTITUTION_COURT, "office-charter-named");
-    const elsewhere = gipOfficeAuthorityLocusKey("institution-elsewhere", "office-charter-named");
+    // a Charter's office and post stand under the institution it names (its adoption requires it)
+    const naming = (institutionId: string) =>
+      charterNaming(
+        gipInstitutionIdentityKey(institutionId),
+        gipOfficeAuthorityLocusKey(institutionId, "office-charter-named"),
+        gipOfficeAuthorityLocusKey(institutionId, "post-charter-named"),
+      );
     const refused = { details: { reason: "WORKSHOP_OFFICE" } };
-    expect(under(charterNaming(here, elsewhere))).toMatchObject(refused);
-    expect(under(charterNaming(elsewhere, here))).toMatchObject(refused);
+    expect(under(naming(INSTITUTION_COURT))).toMatchObject(refused);
     expect(under({ not: "a charter" })).toMatchObject(refused);
-    expect(under(charterNaming(elsewhere, elsewhere))).toHaveProperty("writes");
+    expect(under(naming("institution-elsewhere"))).toHaveProperty("writes");
     await x.s.campaign.close();
   });
 

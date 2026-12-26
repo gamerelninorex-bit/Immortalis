@@ -35,6 +35,7 @@ import {
 import {
   WorkshopCharterSchema,
   workshopCharterKey,
+  type WorkshopCharter,
 } from "../../../contracts/src/workshop-opening.ts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
@@ -258,23 +259,24 @@ export const activePcOf = (binding: unknown): string | undefined => {
 };
 
 /** T5: an inactive player character is never brought in. Judged against the facts of that moment, never again on open. */
-const inactivePc = (state: OfficeState, next: OfficeHolderState, activePc: string) =>
-  "holder_ref" in next &&
-  next.holder_ref !== activePc &&
-  state.facts.has(pcExistenceContractKey(next.holder_ref));
+const inactivePc = (state: OfficeState, next: OfficeHolderState, activePc: string) => {
+  const ref = "holder_ref" in next ? next.holder_ref : undefined;
+  return ref !== undefined && ref !== activePc && state.facts.has(pcExistenceContractKey(ref));
+};
 
 /** A Workshop or P5 office, or an institution of one: the fixed names, and whatever an adopted Charter names. */
 function workshops(
   state: OfficeState,
-  institutionId: string,
-  named: (charterKey: string) => boolean,
+  value: { readonly institution_id: string },
+  named: (read: WorkshopCharter) => boolean,
 ): boolean {
-  if ((WORKSHOP_OFFICE_INSTITUTIONS as readonly string[]).includes(institutionId)) return true;
+  if ((WORKSHOP_OFFICE_INSTITUTIONS as readonly string[]).includes(value.institution_id))
+    return true;
   const charter = state.facts.get(workshopCharterKey(state.campaign_id));
   if (!charter) return false;
   const read = WorkshopCharterSchema.safeParse(charter.value);
   // a charter this build cannot read names nothing it can rule out
-  return !read.success || [read.data.office.key, read.data.attendant_post.key].some(named);
+  return !read.success || named(read.data);
 }
 
 /** Which offices are outside a change whatever the act says (point reads only). */
@@ -283,7 +285,8 @@ function outOfReach(
   office: OwnerFact,
   value: StoredOfficeAuthorityLocus,
 ): OfficeChangeRefusalReason | null {
-  if (workshops(state, value.institution_id, (key) => key === office.key)) return "WORKSHOP_OFFICE";
+  const named = (c: WorkshopCharter) => [c.office.key, c.attendant_post.key].includes(office.key);
+  if (workshops(state, value, named)) return "WORKSHOP_OFFICE";
   if (
     office.provenance.group_id ===
       civicStageSlot(state.campaign_id, CIVIC_P0_STAGE_OFFICE_SLOT_KEY).group_id &&
@@ -428,7 +431,10 @@ function foundable(
   const activePc = activePcOf(state.facts.get(PLAYER_CHARACTER_BINDING_KEY)?.value);
   if (activePc === undefined) return refused("NO_PLAYER_CHARACTER", key);
   if (inactivePc(state, holder, activePc)) return refused("INACTIVE_PLAYER_CHARACTER", key);
-  if (workshops(state, institutionId, (k) => k.startsWith(`gip/institution/${institutionId}/`)))
+  // a Charter is adopted only with its office and post under the institution it names, so that one key says which is its own
+  const namesIt = (c: WorkshopCharter) =>
+    c.institution.key === gipInstitutionIdentityKey(institutionId);
+  if (workshops(state, { institution_id: institutionId }, namesIt))
     return refused("WORKSHOP_OFFICE", key);
   if (
     state.facts.get(gipInstitutionIdentityKey(institutionId))?.provenance.group_id ===
