@@ -315,6 +315,9 @@ describe("the package composes only the existing gateways and canonical reads", 
         "groupRecordsAct",
         "officeStateOf",
         "planOfficeChange",
+        // OFFICE-2a: the founding's own judgement for the screen, and who the player character is
+        "activePcOf",
+        "judgeOfficeFounding",
         // WAIT-CHAT-1: the two committed-but-not-scheduled checks a wait must pass
         "freightDispatchPendingViolation",
         "gipEnrollmentPendingViolation",

@@ -187,11 +187,16 @@ import {
   ARRIVE_CHAT_1_TEST_PATHS,
 } from "../support/arrive-chat-1-scoped-deltas.ts";
 import {
-  AUDIT_FIX_1_CATALOGUE,
   AUDIT_FIX_1_MANIFEST,
   AUDIT_FIX_1_SOURCE_PATHS,
   AUDIT_FIX_1_TEST_PATHS,
 } from "../support/audit-fix-1-scoped-deltas.ts";
+import {
+  OFFICE_2A_CATALOGUE,
+  OFFICE_2A_MANIFEST,
+  OFFICE_2A_SOURCE_PATHS,
+  OFFICE_2A_TEST_PATHS,
+} from "../support/office-2a-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const POPULATION = ALL_FACT_KINDS.filter((k) => k.owner === "population");
@@ -400,6 +405,7 @@ describe("P5 S3 scoped source custody", () => {
           ...COLLECTION_ONE_SOURCE_PATHS,
           ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...AUDIT_FIX_1_SOURCE_PATHS,
+          ...OFFICE_2A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -454,6 +460,7 @@ describe("P5 S3 scoped source custody", () => {
           ...COLLECTION_ONE_TEST_PATHS,
           ...ARRIVE_CHAT_1_TEST_PATHS,
           ...AUDIT_FIX_1_TEST_PATHS,
+          ...OFFICE_2A_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -562,11 +569,12 @@ describe("P5 S3 scoped source custody", () => {
         COLLECTION_ONE_MANIFEST,
         ARRIVE_CHAT_1_MANIFEST,
         AUDIT_FIX_1_MANIFEST,
+        OFFICE_2A_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S3_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S3_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_2A_CATALOGUE);
   });
 });
 

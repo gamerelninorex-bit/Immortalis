@@ -10,6 +10,7 @@ import {
   CANONICAL_OWNER_REGISTRY,
   GIP_FACT_KINDS,
   GIP_OFFICE_CHANGE_RULE,
+  GIP_OFFICE_RULING_RULE,
   GIP_OFFICE_RULE,
   GIP_RULE,
   GIP_INSTRUMENT_RULE,
@@ -59,11 +60,13 @@ describe("IA-01 source/version fidelity (GIP registration aspect)", () => {
           ? GIP_OFFICE_RULE
           : kind.id === "gip_office_holder_change"
             ? GIP_OFFICE_CHANGE_RULE
-            : kind.id === "gip_scope_binding"
-              ? GIP_SCOPE_BINDING_RULE
-              : kind.id === "gip_governance_instrument" || kind.id === "gip_sunset_enrollment"
-                ? GIP_INSTRUMENT_RULE
-                : GIP_RULE,
+            : kind.id === "gip_office_founding"
+              ? GIP_OFFICE_RULING_RULE
+              : kind.id === "gip_scope_binding"
+                ? GIP_SCOPE_BINDING_RULE
+                : kind.id === "gip_governance_instrument" || kind.id === "gip_sunset_enrollment"
+                  ? GIP_INSTRUMENT_RULE
+                  : GIP_RULE,
       );
       expect(kind.rule.artifact).toBe(ws007.url);
       expect(kind.rule.native_pin).toBe(ws007.native_pin);
@@ -72,6 +75,7 @@ describe("IA-01 source/version fidelity (GIP registration aspect)", () => {
     }
     expect(GIP_OFFICE_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
     expect(GIP_OFFICE_CHANGE_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
+    expect(GIP_OFFICE_RULING_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
     expect(GIP_SCOPE_BINDING_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
     expect(GIP_INSTRUMENT_RULE.authority_lineage).toEqual(GIP_RULE.authority_lineage);
     const lineage = GIP_RULE.authority_lineage.join("\n");
@@ -138,6 +142,7 @@ describe("IA-03 owner exclusivity: the GIP owner holds the Institution Identity,
         k.id
           .replace("gip_office_authority_locus", "")
           .replace("gip_office_holder_change", "")
+          .replace("gip_office_founding", "")
           .replace("gip_scope_binding", "")
           .replace("gip_governance_instrument", ""),
       ).not.toMatch(

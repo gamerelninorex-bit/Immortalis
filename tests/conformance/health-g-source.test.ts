@@ -79,6 +79,7 @@ import {
   AUDIT_FIX_1_CATALOGUE,
   AUDIT_FIX_1_SOURCE_PATHS,
 } from "../support/audit-fix-1-scoped-deltas.ts";
+import { OFFICE_2A_CATALOGUE, OFFICE_2A_SOURCE_PATHS } from "../support/office-2a-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -132,6 +133,7 @@ describe("R4-G3a scoped source custody", () => {
           ...COLLECTION_ONE_SOURCE_PATHS,
           ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...AUDIT_FIX_1_SOURCE_PATHS,
+          ...OFFICE_2A_SOURCE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),
@@ -199,10 +201,11 @@ describe("R4-G3a scoped source custody", () => {
         `${COLLECTION_ONE_CATALOGUE}.json`,
         `${ARRIVE_CHAT_1_CATALOGUE}.json`,
         `${AUDIT_FIX_1_CATALOGUE}.json`,
+        `${OFFICE_2A_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_2A_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");

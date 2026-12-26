@@ -27,6 +27,7 @@ import { EXPECTED_LEGACY_RULE_KIND_IDS, expectedKindIds } from "../support/expec
 import { adapterMethods } from "../support/surface-checks.ts";
 import { PROTOCOL_ONLY_EVENT_SIGNAL_READ, protocolIndexExports } from "../support/protocol.ts";
 import { withoutOffice1Allowance } from "../support/office-1-scoped-deltas.ts";
+import { withoutOffice2aAllowance } from "../support/office-2a-scoped-deltas.ts";
 
 /** Source with comments AND string literals removed: only the identifiers and operators of the code remain. */
 const identifiers = (file: string): string =>
@@ -107,6 +108,7 @@ describe("IA-03 owner exclusivity and the lifecycle guard: an ADVANCING office u
     expect(GIP_FACT_KINDS.map((k) => k.id).filter((id) => id.includes("office"))).toEqual([
       "gip_office_authority_locus",
       "gip_office_holder_change",
+      "gip_office_founding",
     ]);
     expect(readdirSync(GIP_DIR).sort()).toEqual([
       "adapter.ts",
@@ -363,7 +365,10 @@ describe("fourteenth slice — the decision_body_ref branch of the same Office /
 
   it("decision_body_ref is never read, resolved or dereferenced by any GIP engine module, and no body-side construct exists", () => {
     for (const f of GIP_SOURCES.filter((f) => !f.endsWith("contracts/src/gip.ts")))
-      expect(identifiers(f), f).not.toMatch(/\bdecision_body_ref\b|decisionBody/i);
+      // (OFFICE-2a's founding carries a body reference with the office, in the change module alone)
+      expect(withoutOffice2aAllowance(f, identifiers(f), "bodyRef"), f).not.toMatch(
+        /\bdecision_body_ref\b|decisionBody/i,
+      );
     // the contract names each reference only as the one exclusive field of its branch
     const contract = identifiers("packages/contracts/src/gip.ts");
     expect(contract.match(/\bdecision_body_ref\b/g)).toHaveLength(1);
