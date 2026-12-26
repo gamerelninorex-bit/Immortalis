@@ -43,6 +43,9 @@ export const WAIT_CHAT_1_SOURCE_PATHS: readonly string[] = [
 ];
 
 export const WAIT_CHAT_1_RETAINED_TEST_PATHS: readonly string[] = [
+  // not this package's work: two chance-prone tests fixed on main (PR #248), listed with the live guard, which compares the working tree
+  "tests/integration/civic-p0.test.ts",
+  "tests/integration/source-observation-foundation.test.ts",
   "tests/conformance/a5t-scope.test.ts",
   "tests/conformance/b1-s1-scope-conformance.test.ts",
   "tests/conformance/b1-s2s3-scope-conformance.test.ts",
