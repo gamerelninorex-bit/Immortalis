@@ -81,6 +81,7 @@ import {
   AUDIT_FIX_1_CATALOGUE,
   AUDIT_FIX_1_SOURCE_PATHS,
 } from "../support/audit-fix-1-scoped-deltas.ts";
+import { HOST_1A_SOURCE_PATHS } from "../support/host-1a-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -133,6 +134,7 @@ describe("P5 S1 scoped source custody", () => {
           ...COLLECTION_ONE_SOURCE_PATHS,
           ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...AUDIT_FIX_1_SOURCE_PATHS,
+          ...HOST_1A_SOURCE_PATHS,
         ]),
       ].sort(),
     );

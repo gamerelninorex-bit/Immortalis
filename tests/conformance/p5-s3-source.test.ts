@@ -192,6 +192,7 @@ import {
   AUDIT_FIX_1_SOURCE_PATHS,
   AUDIT_FIX_1_TEST_PATHS,
 } from "../support/audit-fix-1-scoped-deltas.ts";
+import { HOST_1A_SOURCE_PATHS, HOST_1A_TEST_PATHS } from "../support/host-1a-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const POPULATION = ALL_FACT_KINDS.filter((k) => k.owner === "population");
@@ -400,6 +401,7 @@ describe("P5 S3 scoped source custody", () => {
           ...COLLECTION_ONE_SOURCE_PATHS,
           ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...AUDIT_FIX_1_SOURCE_PATHS,
+          ...HOST_1A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -454,6 +456,7 @@ describe("P5 S3 scoped source custody", () => {
           ...COLLECTION_ONE_TEST_PATHS,
           ...ARRIVE_CHAT_1_TEST_PATHS,
           ...AUDIT_FIX_1_TEST_PATHS,
+          ...HOST_1A_TEST_PATHS,
         ]),
       ].sort(),
     );

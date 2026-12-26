@@ -58,6 +58,7 @@ import {
 import { A1_2A_PACKAGE_PATHS } from "../support/a1-2a-scoped-deltas.ts";
 import { B2_PACKAGE_PATHS, bytesNowGiven, unionPaths } from "../support/b2-scoped-deltas.ts";
 import { v1Capture, v2Capture } from "../support/clock-origin.ts";
+import { HOST_1A_SOURCE_PATHS } from "../support/host-1a-scoped-deltas.ts";
 
 const git = (...args: string[]): Buffer | null => {
   try {
@@ -173,6 +174,7 @@ describe("the A0 scoped-delta table: every pin is a real byte change, recorded o
     expect(outside.sort()).toEqual(
       unionPaths(
         A0_OUTSIDE_PACKAGE_PATHS,
+        HOST_1A_SOURCE_PATHS,
         B1_S2S3_TOOLS_PATHS,
         B3_SOURCE_PATHS,
         ACT_1A1_NON_PACKAGE_PATHS,
@@ -242,6 +244,7 @@ describe("the A0 scoped-delta table: every pin is a real byte change, recorded o
     expect(outside.sort()).toEqual(
       unionPaths(
         A0_OUTSIDE_PACKAGE_PATHS,
+        HOST_1A_SOURCE_PATHS,
         B1_S2S3_TOOLS_PATHS,
         B3_SOURCE_PATHS,
         ACT_1A1_NON_PACKAGE_PATHS,

@@ -4,19 +4,17 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
   AUDIT_FIX_1_BASE,
   AUDIT_FIX_1_CATALOGUE,
   AUDIT_FIX_1_CHANGED_SOURCE_PATHS,
   AUDIT_FIX_1_DOCUMENT_PATHS,
   AUDIT_FIX_1_MANIFEST,
+  AUDIT_FIX_1_MERGE,
   AUDIT_FIX_1_NEW_SOURCE_PATHS,
   AUDIT_FIX_1_NEW_TEST_PATHS,
   AUDIT_FIX_1_PREVIOUS_CATALOGUE,
@@ -41,10 +39,8 @@ const manifest = (digest: string) =>
 
 describe("AUDIT-FIX-1 scope", () => {
   it("owns exactly its declared paths and stays inside its stops", () => {
-    const paths = [
-      ...git("diff", "--name-status", "--no-renames", AUDIT_FIX_1_BASE),
-      ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-    ];
+    // HOST-1a (#254) froze this package's path list, limits and catalogue custody at its own merge into `main`
+    const paths = git("diff", "--name-status", "--no-renames", AUDIT_FIX_1_BASE, AUDIT_FIX_1_MERGE);
     expect(paths.sort()).toEqual(
       [
         ...[
@@ -58,7 +54,14 @@ describe("AUDIT-FIX-1 scope", () => {
       ].sort(),
     );
     // insertions plus deletions; generated files and the docs are not counted
-    const edited = git("diff", "--numstat", AUDIT_FIX_1_BASE, "--", ...AUDIT_FIX_1_PRODUCTION_PATHS)
+    const edited = git(
+      "diff",
+      "--numstat",
+      AUDIT_FIX_1_BASE,
+      AUDIT_FIX_1_MERGE,
+      "--",
+      ...AUDIT_FIX_1_PRODUCTION_PATHS,
+    )
       .flatMap((row) => row.split("\t").slice(0, 2).map(Number))
       .reduce((sum, n) => sum + n, 0);
     expect(edited).toBeLessThanOrEqual(300);
@@ -83,18 +86,28 @@ describe("AUDIT-FIX-1 shared pins", () => {
 describe("AUDIT-FIX-1 catalogue", () => {
   it("keeps every earlier manifest byte for byte and adds exactly one, the current one", () => {
     const prior = git("ls-tree", "-r", "--name-only", AUDIT_FIX_1_BASE, directory);
+    expect(git("ls-tree", "-r", "--name-only", AUDIT_FIX_1_MERGE, directory).sort()).toEqual(
+      [...prior, AUDIT_FIX_1_MANIFEST].sort(),
+    );
     expect(
-      readdirSync(directory)
-        .map((name) => `${directory}/${name}`)
-        .sort(),
-    ).toEqual([...prior, AUDIT_FIX_1_MANIFEST].sort());
-    expect(
-      git("diff", "--name-only", "--diff-filter=DMRT", AUDIT_FIX_1_BASE, "--", directory),
+      git(
+        "diff",
+        "--name-only",
+        "--diff-filter=DMRT",
+        AUDIT_FIX_1_BASE,
+        AUDIT_FIX_1_MERGE,
+        "--",
+        directory,
+      ),
     ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(AUDIT_FIX_1_MANIFEST)).digest("hex")).toBe(
       AUDIT_FIX_1_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_1_CATALOGUE);
+    expect(
+      git("show", `${AUDIT_FIX_1_MERGE}:packages/engine/src/gm-wait-catalogue-current.ts`).join(
+        "\n",
+      ),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${AUDIT_FIX_1_CATALOGUE}"`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([AUDIT_FIX_1_PREVIOUS_CATALOGUE, AUDIT_FIX_1_CATALOGUE]),
     );
