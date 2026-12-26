@@ -224,12 +224,13 @@ export function deriveOfficeFounding(
 }
 
 const REFUSALS: Record<OfficeChangeRefusalReason, string> = {
-  OFFICE_NOT_ESTABLISHED: "no such office is established",
+  OFFICE_NOT_ESTABLISHED:
+    "no such office is established: check the ids with office-status, or found it with a FOUND act",
   OFFICE_ALREADY_EXISTS: "that office already exists: change its holder instead of founding it",
   INSTITUTION_NOT_ESTABLISHED:
     "no such institution is established: found it with its identity_label",
   NO_PLAYER_CHARACTER:
-    "no player character is bound yet: before play, the set-up commands make offices and nothing changes them",
+    "no player character is bound yet: bind one first; before play, the set-up commands make offices",
   PLAYER_CHARACTER_HOLDER:
     "the player's own character is not named by identifier: state player_character: true, with their own words in player_acceptance",
   PLAYER_ACCEPTANCE_REQUIRED:
@@ -238,16 +239,16 @@ const REFUSALS: Record<OfficeChangeRefusalReason, string> = {
     "player_acceptance is only for the player's own character taking an office: leave it out",
   INACTIVE_PLAYER_CHARACTER:
     "that person is a player character who is not the active one, and cannot take an office: name somebody else",
-  OFFICE_VACANT: "the office is vacant: nobody holds it",
-  OFFICE_NOT_VACANT: "the office is held: only a vacant office is appointed to",
-  SAME_HOLDER: "the named holder already holds the office",
+  OFFICE_VACANT: "the office is vacant: nobody holds it, so fill it with APPOINT",
+  OFFICE_NOT_VACANT: "the office is held: change the holder with REPLACE or VACATE",
+  SAME_HOLDER: "the named holder already holds the office: name somebody else",
   WORKSHOP_OFFICE:
-    "a Workshop or P5 office does not change hands and its institution takes no new office",
+    "a Workshop or P5 office does not change hands and its institution takes no new office: use another institution",
   CIVIC_SETUP_UNFINISHED:
     "the civic set-up that established this office is unfinished: finish it before the office changes hands",
   CIVIC_SETUP_INSTITUTION:
     "the civic set-up made that institution: found the office under another institution",
-  NO_CANONICAL_TIME: "no canonical temporal basis is established",
+  NO_CANONICAL_TIME: "no canonical temporal basis is established: establish canonical time first",
 };
 
 /** The active player character the binding names, or undefined before play. */
