@@ -15,6 +15,9 @@ backup-tool backup --campaign-dir <dir> --operator-dir <dir> --campaign-id <id> 
 The new folder must not exist, or be empty. The source folders are not changed. `backup.json` is written last, and it lists every
 file with its size and SHA-256: a folder without a complete one is not a backup.
 
+If a backup is interrupted, or ends with `failed:`, delete the unfinished folder, because it can already hold secrets. Then
+back up into a new one.
+
 **The backup holds host secrets and keys.** Its folders are `0700` and its files `0600`. It is not encrypted: keep it where only
 you can read it.
 
@@ -26,13 +29,18 @@ backup-tool restore --from <backup> --campaign-dir <dir> --operator-dir <dir> --
 
 Both destinations must not exist, or be empty. Restore checks the whole backup first and never writes over or merges into a game.
 
+**Restore under the same user number** (`id -u`) as the one that played the game: the operator folder records it. Under
+another number the restore still reports success, but the game then refuses to play.
+
 **After a restore, change both secrets** (`IMMORTALIS_PLAYER_TOKEN` and `IMMORTALIS_REFEREE_TOKEN`) before starting the service.
 Sign-in grants and spent-token records are not in a backup, because an older copy could bring a revoked or used token back.
-Changing the secrets revokes every token, and every connected client signs in again.
+Changing the secrets revokes every token, and every connected client signs in again. It does not change the host secrets kept
+in the operator folder: a restore brings them back as they were, so anyone who has had the backup has them.
 
 If a restore is interrupted, run exactly the same command again, without starting the service in between. Until it finishes there
 is no campaign at the destination; a folder named `<campaign-dir>.restoring-…` holds the work in progress. If the second run still
-refuses, delete that folder and both destinations, then restore again.
+refuses, delete that folder and both destinations, then restore again. If anything has been played on either destination
+since, move it aside instead of deleting it.
 
 ## If backup refuses
 
