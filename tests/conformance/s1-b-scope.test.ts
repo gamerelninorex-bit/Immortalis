@@ -46,10 +46,11 @@ import { OFFICE_1_MANIFEST } from "../support/office-1-scoped-deltas.ts";
 import { A5T_MANIFEST } from "../support/a5t-scoped-deltas.ts";
 import { WAIT_CHAT_1_MANIFEST } from "../support/wait-chat-1-scoped-deltas.ts";
 import { COLLECTION_ONE_MANIFEST } from "../support/collection-one-scoped-deltas.ts";
+import { ARRIVE_CHAT_1_MANIFEST } from "../support/arrive-chat-1-scoped-deltas.ts";
 import {
-  ARRIVE_CHAT_1_CATALOGUE,
-  ARRIVE_CHAT_1_MANIFEST,
-} from "../support/arrive-chat-1-scoped-deltas.ts";
+  AUDIT_FIX_1_CATALOGUE,
+  AUDIT_FIX_1_MANIFEST,
+} from "../support/audit-fix-1-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -102,6 +103,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
       WAIT_CHAT_1_MANIFEST,
       COLLECTION_ONE_MANIFEST,
       ARRIVE_CHAT_1_MANIFEST,
+      AUDIT_FIX_1_MANIFEST,
     ].sort(),
   );
   for (const path of beforePaths)
@@ -111,7 +113,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
   expect(
     git("show", `${S1_C_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
   ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${S1_B_CATALOGUE}"`);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_CHAT_1_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_1_CATALOGUE);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
     expect.arrayContaining([S1_W_CATALOGUE, T_ACT2_A3_A2_CATALOGUE, S1_B_CATALOGUE]),
   );

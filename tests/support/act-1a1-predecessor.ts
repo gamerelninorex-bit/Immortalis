@@ -84,6 +84,7 @@ import { A5T_SOURCE_PATHS } from "./a5t-scoped-deltas.ts";
 import { WAIT_CHAT_1_SOURCE_PATHS } from "./wait-chat-1-scoped-deltas.ts";
 import { COLLECTION_ONE_SOURCE_PATHS } from "./collection-one-scoped-deltas.ts";
 import { ARRIVE_CHAT_1_SOURCE_PATHS } from "./arrive-chat-1-scoped-deltas.ts";
+import { AUDIT_FIX_1_SOURCE_PATHS } from "./audit-fix-1-scoped-deltas.ts";
 
 export const ACT_1A1_BASE = "5d52b82a39172f715af02c3152d54f1f47c58068";
 export const ACT_1A1_INTEGRATION_BASE = "cc9bcb907b96e18266f47e5719437dd17e7f697f";
@@ -210,6 +211,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...WAIT_CHAT_1_SOURCE_PATHS,
     ...COLLECTION_ONE_SOURCE_PATHS,
     ...ARRIVE_CHAT_1_SOURCE_PATHS,
+    ...AUDIT_FIX_1_SOURCE_PATHS,
     ...FORCE_1A_DOCUMENT_PATHS,
     ...V2_LANDING_SOURCE_PATHS,
     ...FORCE_2A_DOCUMENT_PATHS,

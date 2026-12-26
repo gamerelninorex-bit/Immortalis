@@ -4,13 +4,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
   ARRIVE_CHAT_1_BASE,
   ARRIVE_CHAT_1_CATALOGUE,
@@ -18,6 +15,7 @@ import {
   ARRIVE_CHAT_1_CHANGED_SOURCE_PATHS,
   ARRIVE_CHAT_1_DOCUMENT_PATHS,
   ARRIVE_CHAT_1_MANIFEST,
+  ARRIVE_CHAT_1_MERGE,
   ARRIVE_CHAT_1_NEW_PRODUCTION_PATHS,
   ARRIVE_CHAT_1_NEW_SOURCE_PATHS,
   ARRIVE_CHAT_1_NEW_TEST_PATHS,
@@ -39,14 +37,17 @@ const manifest = (digest: string) =>
   GmWaitCatalogueManifestV2Schema.parse(
     JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8")),
   );
-const lines = (path: string) => readFileSync(path, "utf8").split("\n").length - 1;
 
 describe("ARRIVE-CHAT-1 scope", () => {
   it("owns exactly its declared paths and stays inside its stops", () => {
-    const paths = [
-      ...git("diff", "--name-status", "--no-renames", ARRIVE_CHAT_1_BASE),
-      ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-    ];
+    // AUDIT-FIX-1 (#255) froze this package's path list, limits and catalogue custody at its own merge into `main`
+    const paths = git(
+      "diff",
+      "--name-status",
+      "--no-renames",
+      ARRIVE_CHAT_1_BASE,
+      ARRIVE_CHAT_1_MERGE,
+    );
     expect(paths.sort()).toEqual(
       [
         ...[
@@ -64,12 +65,22 @@ describe("ARRIVE-CHAT-1 scope", () => {
       "diff",
       "--numstat",
       ARRIVE_CHAT_1_BASE,
+      ARRIVE_CHAT_1_MERGE,
       "--",
       ...ARRIVE_CHAT_1_CHANGED_PRODUCTION_PATHS,
     )
       .flatMap((row) => row.split("\t").slice(0, 2).map(Number))
       .reduce((sum, n) => sum + n, 0);
-    const created = ARRIVE_CHAT_1_NEW_PRODUCTION_PATHS.map(lines).reduce((sum, n) => sum + n, 0);
+    const created = git(
+      "diff",
+      "--numstat",
+      ARRIVE_CHAT_1_BASE,
+      ARRIVE_CHAT_1_MERGE,
+      "--",
+      ...ARRIVE_CHAT_1_NEW_PRODUCTION_PATHS,
+    )
+      .map((row) => Number(row.split("\t")[0]))
+      .reduce((sum, n) => sum + n, 0);
     expect(edited + created).toBeLessThan(550);
     expect(ARRIVE_CHAT_1_TEST_PATHS.length).toBeLessThanOrEqual(80);
     for (const path of ARRIVE_CHAT_1_PRODUCTION_PATHS)
@@ -88,18 +99,28 @@ describe("ARRIVE-CHAT-1 scope", () => {
 describe("ARRIVE-CHAT-1 catalogue", () => {
   it("keeps every earlier manifest byte for byte and adds exactly one, the current one", () => {
     const prior = git("ls-tree", "-r", "--name-only", ARRIVE_CHAT_1_BASE, directory);
+    expect(git("ls-tree", "-r", "--name-only", ARRIVE_CHAT_1_MERGE, directory).sort()).toEqual(
+      [...prior, ARRIVE_CHAT_1_MANIFEST].sort(),
+    );
     expect(
-      readdirSync(directory)
-        .map((name) => `${directory}/${name}`)
-        .sort(),
-    ).toEqual([...prior, ARRIVE_CHAT_1_MANIFEST].sort());
-    expect(
-      git("diff", "--name-only", "--diff-filter=DMRT", ARRIVE_CHAT_1_BASE, "--", directory),
+      git(
+        "diff",
+        "--name-only",
+        "--diff-filter=DMRT",
+        ARRIVE_CHAT_1_BASE,
+        ARRIVE_CHAT_1_MERGE,
+        "--",
+        directory,
+      ),
     ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(ARRIVE_CHAT_1_MANIFEST)).digest("hex")).toBe(
       ARRIVE_CHAT_1_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_CHAT_1_CATALOGUE);
+    expect(
+      git("show", `${ARRIVE_CHAT_1_MERGE}:packages/engine/src/gm-wait-catalogue-current.ts`).join(
+        "\n",
+      ),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${ARRIVE_CHAT_1_CATALOGUE}"`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([ARRIVE_CHAT_1_PREVIOUS_CATALOGUE, ARRIVE_CHAT_1_CATALOGUE]),
     );
