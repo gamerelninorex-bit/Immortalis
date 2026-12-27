@@ -830,3 +830,22 @@ export const BOOTSTRAP_SUNSET_POLICY_OFFICE_1: readonly SunsetPolicyRow[] = [
   ...BOOTSTRAP_SUNSET_POLICY_FORCE_2B,
   ...OFFICE_CHANGE_SUNSET_POLICY_DELTA,
 ];
+
+/**
+ * Restrictive additive delta under OFFICE-2a: a founding during play has no reviewed effect on the bounded sunset exception either,
+ * so its record takes the office's own `UNREVIEWED_BLOCK`.
+ */
+export const OFFICE_FOUNDING_SUNSET_POLICY_DELTA: readonly SunsetPolicyRow[] = [
+  {
+    kind: "gip_office_founding",
+    policy: "UNREVIEWED_BLOCK",
+    effect:
+      "A post-Completion office founding conservatively withholds this bounded exception until its effect has an explicitly reviewed policy. Existing canon is retained; this is not rejection of the owner's lawful write.",
+  },
+];
+
+/** The OFFICE-1 table and the OFFICE-2a row. */
+export const BOOTSTRAP_SUNSET_POLICY_OFFICE_2A: readonly SunsetPolicyRow[] = [
+  ...BOOTSTRAP_SUNSET_POLICY_OFFICE_1,
+  ...OFFICE_FOUNDING_SUNSET_POLICY_DELTA,
+];

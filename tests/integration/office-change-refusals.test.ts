@@ -232,6 +232,7 @@ async function refusedEverywhere(
   dir: string,
   act: OfficeAct,
   reason: string,
+  rawReason = reason,
 ): Promise<void> {
   const head = s.campaign.store.head();
   const live = await s.gip.changeOfficeHolder({ ...gipPublication(90), act });
@@ -240,10 +241,24 @@ async function refusedEverywhere(
   const group = unjudged(s, act);
   const raw = await s.campaign.store.commit(group);
   expect(raw.ok, reason).toBe(false);
-  if (!raw.ok) expect(JSON.stringify(raw.error), reason).toContain(reason);
+  if (!raw.ok) expect(JSON.stringify(raw.error), reason).toContain(rawReason);
   expect(s.campaign.store.head(), reason).toEqual(head);
   await s.campaign.close();
   expect(await replayed(dir, group), reason).toMatch(/REPLAY_MISMATCH|CANON_INTEGRITY/);
+}
+
+/** The act is taken, and the campaign opens again with the office as it left it (OFFICE-2a lifts the refusal). */
+async function takenAndReopened(
+  s: GipSeeded,
+  dir: string,
+  act: OfficeAct,
+  office: Record<string, unknown>,
+): Promise<void> {
+  await must(s.gip.changeOfficeHolder({ ...gipPublication(90), act }));
+  const key = gipOfficeAuthorityLocusKey(act.institution_id, act.office_id);
+  expect(s.campaign.store.getFact(key)!.value).toMatchObject(office);
+  await s.campaign.close();
+  await (await must(CanonicalCampaign.open(dir))).close();
 }
 
 const court = (kind: OfficeAct["kind"], holder?: string) =>
@@ -277,20 +292,15 @@ describe("case 4: each refusal live, raw and on strict replay", () => {
     await refusedEverywhere(s, dir, court("VACATE"), "NO_PLAYER_CHARACTER");
   });
 
-  it("a decision-body office", async () => {
+  it("a decision-body office changes hands", async () => {
     const { s, dir } = await seeded();
     await establishDecisionBodyOffice(s, 11);
-    await refusedEverywhere(s, dir, court("VACATE"), "DECISION_BODY_OFFICE");
+    await takenAndReopened(s, dir, court("VACATE"), { vacant: true });
   });
 
-  it.each([
-    ["the bound character incoming", HOLDER_REF_A, pc],
-    ["the bound character outgoing", pc, HOLDER_REF_B],
-    ["a former player character incoming", HOLDER_REF_A, FORMER_PC],
-    ["a former player character outgoing", FORMER_PC, HOLDER_REF_B],
-  ])("%s", async (_name, holder, incoming) => {
+  /** An office held by this holder, in a campaign that also has a released player character who is not the bound one. */
+  async function heldBy(holder: string): Promise<{ s: GipSeeded; dir: string }> {
     const { s, dir } = await seeded();
-    // released, and not the bound one
     await must(
       s.campaign.releasePlayerCharacter({
         ...publication(30),
@@ -298,7 +308,34 @@ describe("case 4: each refusal live, raw and on strict replay", () => {
       }),
     );
     await establishOffice(s, 11, INSTITUTION_COURT, OFFICE_MAGISTRATE, { holder_ref: holder });
-    await refusedEverywhere(s, dir, court("REPLACE", incoming), "PLAYER_CHARACTER_HOLDER");
+    return { s, dir };
+  }
+
+  it.each([
+    // the bound character is brought in only as such and with the player's own words; a raw group says neither
+    [
+      "the bound character incoming by identifier",
+      pc,
+      "PLAYER_CHARACTER_HOLDER",
+      "PLAYER_ACCEPTANCE_REQUIRED",
+    ],
+    [
+      "a former player character incoming",
+      FORMER_PC,
+      "INACTIVE_PLAYER_CHARACTER",
+      "INACTIVE_PLAYER_CHARACTER",
+    ],
+  ])("%s", async (_name, incoming, reason, rawReason) => {
+    const { s, dir } = await heldBy(HOLDER_REF_A);
+    await refusedEverywhere(s, dir, court("REPLACE", incoming), reason, rawReason);
+  });
+
+  it.each([
+    ["the bound character outgoing", pc],
+    ["a former player character outgoing", FORMER_PC],
+  ])("%s", async (_name, holder) => {
+    const { s, dir } = await heldBy(holder);
+    await takenAndReopened(s, dir, court("REPLACE", HOLDER_REF_B), { holder_ref: HOLDER_REF_B });
   });
 
   it("the same holder again", async () => {

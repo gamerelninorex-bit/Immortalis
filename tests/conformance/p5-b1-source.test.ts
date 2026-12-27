@@ -141,12 +141,17 @@ import {
   ARRIVE_CHAT_1_TEST_PATHS,
 } from "../support/arrive-chat-1-scoped-deltas.ts";
 import {
-  AUDIT_FIX_1_CATALOGUE,
   AUDIT_FIX_1_MANIFEST,
   AUDIT_FIX_1_SOURCE_PATHS,
   AUDIT_FIX_1_TEST_PATHS,
 } from "../support/audit-fix-1-scoped-deltas.ts";
 import { HOST_1A_SOURCE_PATHS, HOST_1A_TEST_PATHS } from "../support/host-1a-scoped-deltas.ts";
+import {
+  OFFICE_2A_CATALOGUE,
+  OFFICE_2A_MANIFEST,
+  OFFICE_2A_SOURCE_PATHS,
+  OFFICE_2A_TEST_PATHS,
+} from "../support/office-2a-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -209,6 +214,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...AUDIT_FIX_1_SOURCE_PATHS,
           ...HOST_1A_SOURCE_PATHS,
+          ...OFFICE_2A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -282,6 +288,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...ARRIVE_CHAT_1_TEST_PATHS,
           ...AUDIT_FIX_1_TEST_PATHS,
           ...HOST_1A_TEST_PATHS,
+          ...OFFICE_2A_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -477,10 +484,11 @@ describe("P5 Package B1 catalogue chain", () => {
         COLLECTION_ONE_MANIFEST,
         ARRIVE_CHAT_1_MANIFEST,
         AUDIT_FIX_1_MANIFEST,
+        OFFICE_2A_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_2A_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

@@ -173,12 +173,17 @@ import {
   ARRIVE_CHAT_1_TEST_PATHS,
 } from "../support/arrive-chat-1-scoped-deltas.ts";
 import {
-  AUDIT_FIX_1_CATALOGUE,
   AUDIT_FIX_1_MANIFEST,
   AUDIT_FIX_1_SOURCE_PATHS,
   AUDIT_FIX_1_TEST_PATHS,
 } from "../support/audit-fix-1-scoped-deltas.ts";
 import { HOST_1A_SOURCE_PATHS, HOST_1A_TEST_PATHS } from "../support/host-1a-scoped-deltas.ts";
+import {
+  OFFICE_2A_CATALOGUE,
+  OFFICE_2A_MANIFEST,
+  OFFICE_2A_SOURCE_PATHS,
+  OFFICE_2A_TEST_PATHS,
+} from "../support/office-2a-scoped-deltas.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const source = () => readFileSync(join(ROOT, P5_S4_MODULE_PATH), "utf8");
@@ -333,6 +338,7 @@ describe("P5 S4 scoped source custody", () => {
           ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...AUDIT_FIX_1_SOURCE_PATHS,
           ...HOST_1A_SOURCE_PATHS,
+          ...OFFICE_2A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -385,6 +391,7 @@ describe("P5 S4 scoped source custody", () => {
           ...ARRIVE_CHAT_1_TEST_PATHS,
           ...AUDIT_FIX_1_TEST_PATHS,
           ...HOST_1A_TEST_PATHS,
+          ...OFFICE_2A_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -487,11 +494,12 @@ describe("P5 S4 scoped source custody", () => {
         COLLECTION_ONE_MANIFEST,
         ARRIVE_CHAT_1_MANIFEST,
         AUDIT_FIX_1_MANIFEST,
+        OFFICE_2A_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S4_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S4_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_2A_CATALOGUE);
   });
 });
 

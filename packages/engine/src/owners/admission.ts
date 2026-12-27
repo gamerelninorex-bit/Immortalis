@@ -851,6 +851,8 @@ const FORCE_2B_CHECKPOINT_SEGMENT = "+FORCE-2B-CAPTURE-CUSTODY-V1";
 const OFFICE_1_CHECKPOINT_SEGMENT = "+OFFICE-1-HOLDER-CHANGE-V1";
 /** FORCE-2c: the same, for the historical verification of a captive's death under the formation their detachment had rejoined. */
 const FORCE_2C_CHECKPOINT_SEGMENT = "+FORCE-2C-DETACHMENT-CAPTIVES-V1";
+/** OFFICE-2a: the same, for the historical verification of foundings and of every change the widened rules admit. */
+const OFFICE_2A_CHECKPOINT_SEGMENT = "+OFFICE-2A-FOUNDING-V1";
 
 /**
  * ACT-2 V1 strict-replay judgement, at the ACTUAL incremental prestate of each group (never the final state): the authored-interval
@@ -1127,6 +1129,7 @@ function buildCanonicalAdmission(
       FORCE_2B_CHECKPOINT_SEGMENT +
       OFFICE_1_CHECKPOINT_SEGMENT +
       FORCE_2C_CHECKPOINT_SEGMENT +
+      OFFICE_2A_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +
@@ -1987,6 +1990,7 @@ export function identityMismatch(
         ? null
         : "institution and office identity does not match the key";
     case "gip_office_holder_change":
+    case "gip_office_founding":
       return v["institution_id"] === ids[0] && v["office_id"] === ids[1]
         ? null
         : "institution and office identity does not match the key";

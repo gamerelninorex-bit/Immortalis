@@ -183,6 +183,7 @@ import {
   InstitutionIdentitySchema,
   OfficeAuthorityLocusHolderSchema,
   OfficeAuthorityLocusVacantSchema,
+  OfficeFoundingSchema,
   OfficeHolderChangeSchema,
   StoredOfficeAuthorityLocusSchema,
   OWNER_DIPLOMACY,
@@ -562,6 +563,7 @@ export const GIP_FACT_KIND_IDS = [
   "gip_institution_identity",
   "gip_office_authority_locus",
   "gip_office_holder_change",
+  "gip_office_founding",
   "gip_scope_binding",
   "gip_governance_instrument",
   "gip_sunset_enrollment",
@@ -3662,6 +3664,17 @@ export const GIP_OFFICE_CHANGE_RULE: SourceRef = rule(
 );
 
 /**
+ * OFFICE-2a T6: the governing rule of what OFFICE-1's change citation does not cover, chosen by the record's own content: a
+ * founding during play, a ruling under none of the office's own rules, a council on either side, and the player's character
+ * taking office. Additive: OFFICE-1's citation stays on everything it covered.
+ */
+export const GIP_OFFICE_RULING_RULE: SourceRef = rule(
+  WS007_SOURCE,
+  "Draft v2.1 §2.1 GIP-owned persistent state (offices, succession, appointment, removal) and §2.2 Explicit non-ownership (individual motive, loyalty, belief, personality); §3.2 Office / Authority Locus (holder_ref OR decision_body_ref; authority belongs to the office/order, not personally to the current holder; an explicitly vacant office, which the section gives no field, is the Sovereign's OFFICE-1 decision D1); §8 (de facto effectiveness alone never creates de jure validity); §21.1 Create, §21.2 Update and §22 triggers, by the GM's recorded ruling, with or without one of the office's own rules (the Sovereign's OFFICE-2 decisions of 25 Dec 2026): founding during play, a council, and the player's own character by their own acceptance; seizure, dispute, delegation and every change of power, duty, reach or rule not implemented; with Scaling Profile v1.1 §3 Cardinality basis (authority persisted once at the office) and §5 Retrieval cost (no scan of former office holders)",
+  [WS007_LINEAGE, F017_LINEAGE, RUNTIME_TRANSLATION_LINEAGE],
+);
+
+/**
  * The governing rule for the GIP Scope Binding kind (fifteenth slice): one group, written once at establishment beneath one
  * committed Office / Authority Locus (the binding is ADVANCING in kind but no transition exists yet), and every load
  * re-verifies it against this citation. The clauses are the ones the state relies on: Draft v2.1 §2.1 (GIP owns Scope /
@@ -3782,6 +3795,11 @@ export const GIP_FACT_KINDS: readonly FactKind[] = [
           OfficeAuthorityLocusHolderSchema.safeParse(value).success ||
           OfficeAuthorityLocusVacantSchema.safeParse(value).success,
       },
+      // OFFICE-2a: a founded office, a council's and one the player's character took; admission and integrity choose by content
+      {
+        rule: GIP_OFFICE_RULING_RULE,
+        admits: (value) => StoredOfficeAuthorityLocusSchema.safeParse(value).success,
+      },
     ],
     // only a genuine thirteenth-slice holder-branch office may still carry the superseded citation
     legacyRule: {
@@ -3799,6 +3817,23 @@ export const GIP_FACT_KINDS: readonly FactKind[] = [
     keyPattern: new RegExp(`^gip/institution/${ID}/office/${ID}/holder-change/([1-9][0-9]*)$`),
     valueSchema: OfficeHolderChangeSchema,
     rule: GIP_OFFICE_CHANGE_RULE,
+    alternateRules: [
+      {
+        rule: GIP_OFFICE_RULING_RULE,
+        admits: (value) => OfficeHolderChangeSchema.safeParse(value).success,
+      },
+    ],
+  },
+  {
+    id: "gip_office_founding",
+    owner: OWNER_GIP,
+    facet: FACET_GIP_INSTITUTION_IDENTITY,
+    im: "IM-06",
+    rc: ["RC-02"],
+    lifecycle: "SEALED",
+    keyPattern: new RegExp(`^gip/institution/${ID}/office/${ID}/founding$`),
+    valueSchema: OfficeFoundingSchema,
+    rule: GIP_OFFICE_RULING_RULE,
   },
   {
     id: "gip_scope_binding",

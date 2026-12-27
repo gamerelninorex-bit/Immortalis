@@ -3,11 +3,11 @@
  * the order's production-line and test-file stops. No catalogue custody: this package edits no file the catalogue fingerprints.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import {
   HOST_1A_BASE,
   HOST_1A_DOCUMENT_PATHS,
+  HOST_1A_MERGE,
   HOST_1A_NEW_TEST_PATHS,
   HOST_1A_SOURCE_PATHS,
   HOST_1A_RETAINED_TEST_PATHS,
@@ -19,10 +19,8 @@ const git = (...args: string[]) =>
     .filter(Boolean);
 
 it("HOST-1a owns exactly its declared paths and stays inside its stops", () => {
-  const paths = [
-    ...git("diff", "--name-status", "--no-renames", HOST_1A_BASE),
-    ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-  ];
+  // OFFICE-2a (#245) froze this package's path list and limits at its own merge into `main`
+  const paths = git("diff", "--name-status", "--no-renames", HOST_1A_BASE, HOST_1A_MERGE);
   expect(paths.sort()).toEqual(
     [
       ...HOST_1A_RETAINED_TEST_PATHS.map((path) => `M\t${path}`),
@@ -35,7 +33,9 @@ it("HOST-1a owns exactly its declared paths and stays inside its stops", () => {
     [],
   );
   const lines = HOST_1A_SOURCE_PATHS.map(
-    (path) => readFileSync(path, "utf8").split("\n").length - 1,
+    (path) =>
+      execFileSync("git", ["show", `${HOST_1A_MERGE}:${path}`], { encoding: "utf8" }).split("\n")
+        .length - 1,
   ).reduce((sum, n) => sum + n, 0);
   expect(lines).toBeLessThan(600);
   expect(HOST_1A_NEW_TEST_PATHS.length + HOST_1A_RETAINED_TEST_PATHS.length).toBeLessThanOrEqual(

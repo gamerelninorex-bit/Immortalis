@@ -4,6 +4,7 @@ import {
   InstitutionIdentitySchema,
   OWNER_GIP,
   OfficeAuthorityLocusSchema,
+  OfficeFoundingSchema,
   OfficeHolderChangeSchema,
   PLAYER_CHARACTER_BINDING_KEY,
   ScopeBindingSchema,
@@ -16,6 +17,7 @@ import {
   gipInstitutionIdentityKey,
   gipInstrumentKey,
   gipOfficeAuthorityLocusKey,
+  gipOfficeFoundingKey,
   gipOfficeHolderChangeKey,
   gipScopeBindingKey,
   gipSunsetInstrumentOfObject,
@@ -31,13 +33,20 @@ import {
 } from "@immortalis/contracts";
 import { civicIntegrityViolations } from "../initial-setup/civic-verify.ts";
 import { canonicalEqual } from "../hash.ts";
-import { GIP_OFFICE_CHANGE_RULE, resolveKey } from "../owners/registry.ts";
+import { GIP_OFFICE_CHANGE_RULE, GIP_OFFICE_RULING_RULE, resolveKey } from "../owners/registry.ts";
 import type { CampaignStore } from "../persistence/store.ts";
 import { journaledStageViolation } from "../production/admission.ts";
 import type { IntegrityViolation } from "../world/integrity.ts";
 import { deriveSunsetExpiry } from "./derive.ts";
 import { gipObjectViolation, pendingSunsetEnrollment } from "./declaration.ts";
-import { authoredOf, deriveOfficeChange, officePinValue } from "./office-change.ts";
+import {
+  activePcOf,
+  authoredOf,
+  deriveOfficeChange,
+  deriveOfficeFounding,
+  officeChangeRule,
+  officePinValue,
+} from "./office-change.ts";
 
 /**
  * Re-verifies, from committed state and the journal alone, that a loaded campaign's GIP state still tells one story (IM-12
@@ -53,7 +62,9 @@ import { authoredOf, deriveOfficeChange, officePinValue } from "./office-change.
  *    version and committing group — and nothing else (so no foreign read, actor, holder state or sibling authority was part
  *    of it); its governing-rule provenance is re-checked with every fact by canonical integrity, and by VERSION here;
  *  - an office past version 1 has exactly its OFFICE-1 change records 2 to n, each re-derived from its own group, and the
- *    chain ends at that same establishment; no change record exists that such a chain does not reach;
+ *    chain ends where the office began; no change record exists that such a chain does not reach;
+ *  - an office began either by that establishment, with no founding record, or (OFFICE-2a) by a founding during play: its one
+ *    founding record and first version, derived again from their own two-write group at its pins;
  *  - a binding, rule, expiry or change that pinned an office at an earlier version is checked against THAT version, found by
  *    exact lookup of the group it names, never against the current one;
  *  - an Authority Scope Binding is at the key its exact `institution_id`, `office_id` and `scope_binding_id` derive, is still its
@@ -116,6 +127,9 @@ export function verifyGipIntegrity(store: CampaignStore): readonly IntegrityViol
       }
     } else if (kindOf(f) === "gip_office_authority_locus") {
       verifyOffice(store, f, byKey, bad);
+    } else if (kindOf(f) === "gip_office_founding") {
+      if (f.version !== 1 || !byKey.has(f.key.slice(0, -"/founding".length)))
+        bad(f.key, "a founding record explains the first version of its office");
     } else if (kindOf(f) === "gip_office_holder_change") {
       const [, officeKey, number] = /^(.*)\/holder-change\/(\d+)$/.exec(f.key)!;
       const office = byKey.get(officeKey!);
@@ -137,9 +151,13 @@ export function verifyGipIntegrity(store: CampaignStore): readonly IntegrityViol
   return out;
 }
 
+/** The citations under which an office moves or is founded during play: never an establishment's. */
+const citedInPlay = (rule: CommitGroup["rule"]) =>
+  [GIP_OFFICE_CHANGE_RULE, GIP_OFFICE_RULING_RULE].some((r) => canonicalEqual(rule, r));
+
 /**
  * Load-time verification of a changed office (version n of 2 or more): it has exactly the records 2 to n, each is the one change
- * its own group derives from the version before it, and the chain ends at the establishment, which the caller then proves as it
+ * its own group derives from the version before it, and the chain ends where the office began, which the caller then proves as it
  * proves a version 1 office. A fixed number of exact lookups per change.
  */
 function officeHistory(
@@ -149,7 +167,7 @@ function officeHistory(
   byKey: ReadonlyMap<string, OwnerFact>,
 ): { readonly violation: string } | { readonly established: CommitGroup; readonly value: unknown } {
   const broken = (violation: string) => ({ violation });
-  if (!canonicalEqual(office.provenance.rule, GIP_OFFICE_CHANGE_RULE))
+  if (!citedInPlay(office.provenance.rule))
     return broken("a changed office carries the change citation");
   let after = value;
   let wrote = office.provenance.group_id;
@@ -165,7 +183,7 @@ function officeHistory(
     const [officeRead, timeRead, bindingRead] = group.reads;
     if (
       group.group_id !== wrote ||
-      !canonicalEqual(group.rule, GIP_OFFICE_CHANGE_RULE) ||
+      !canonicalEqual(group.rule, officeChangeRule(stated.data)) ||
       group.writes.length !== 2 ||
       officeWrite?.key !== office.key ||
       officeWrite.expected_version !== version - 1 ||
@@ -188,12 +206,14 @@ function officeHistory(
     );
     const before = StoredOfficeAuthorityLocusSchema.safeParse(pinned[0]);
     const time = TemporalStateSchema.safeParse(pinned[1]);
-    if (!before.success || !time.success || pinned[2] === undefined)
+    const activePc = activePcOf(pinned[2]);
+    if (!before.success || !time.success || activePc === undefined)
       return broken("a change's pins name the groups that wrote those versions");
     const derived = deriveOfficeChange(
       before.data,
       authoredOf(stated.data),
       time.data.canonical_time,
+      activePc,
     );
     if (
       typeof derived === "string" ||
@@ -239,12 +259,9 @@ function verifyOffice(
   }
   let group: CommitGroup | null;
   let established: unknown = f.value;
+  const founding = byKey.get(gipOfficeFoundingKey(office.institution_id, office.office_id));
   if (f.version === 1) {
     group = store.committedGroup(f.provenance.intent_id);
-    if (canonicalEqual(f.provenance.rule, GIP_OFFICE_CHANGE_RULE)) {
-      bad(f.key, "a version 1 office carries an establishment citation, never the change citation");
-      return;
-    }
   } else {
     const history = officeHistory(store, f, office, byKey);
     if ("violation" in history) {
@@ -253,10 +270,16 @@ function verifyOffice(
     }
     group = history.established;
     established = history.value;
-    if (canonicalEqual(group.rule, GIP_OFFICE_CHANGE_RULE)) {
-      bad(f.key, "a version 1 office carries an establishment citation, never the change citation");
-      return;
-    }
+  }
+  if (founding) {
+    // the office began during play: its first version and founding record are proved from their own group
+    const violation = group && foundingViolation(store, group, f.key, established, founding, byKey);
+    if (violation !== null) bad(f.key, violation);
+    return;
+  }
+  if (group && citedInPlay(group.rule)) {
+    bad(f.key, "a version 1 office carries an establishment citation, never the change citation");
+    return;
   }
   if (
     !OfficeAuthorityLocusSchema.safeParse(established).success ||
@@ -275,6 +298,64 @@ function verifyOffice(
       "an office was established by one create-only write that pinned exactly its committed Institution Identity and nothing else",
     );
   }
+}
+
+/**
+ * OFFICE-2a T8: a founded office's first version and founding record, derived again from their own group at its pins. Who is a
+ * player character today is never asked: only the active character the group pinned.
+ */
+function foundingViolation(
+  store: CampaignStore,
+  group: CommitGroup,
+  officeKey: string,
+  established: unknown,
+  record: OwnerFact,
+  byKey: ReadonlyMap<string, OwnerFact>,
+): string | null {
+  const broken =
+    "a founded office was committed as one first version and its one record, with its exact pins";
+  const office = StoredOfficeAuthorityLocusSchema.safeParse(established);
+  const stated = OfficeFoundingSchema.safeParse(record.value);
+  const [officeWrite, recordWrite] = group.writes;
+  if (
+    !office.success ||
+    !stated.success ||
+    !canonicalEqual(group.rule, GIP_OFFICE_RULING_RULE) ||
+    group.group_id !== record.provenance.group_id ||
+    group.writes.length !== 2 ||
+    officeWrite?.key !== officeKey ||
+    officeWrite.expected_version !== 0 ||
+    !canonicalEqual(officeWrite.value, established) ||
+    recordWrite?.key !== record.key ||
+    recordWrite.expected_version !== 0 ||
+    !canonicalEqual(recordWrite.value, record.value) ||
+    group.reads.length !== 3 ||
+    group.depends_on.length !== 3 ||
+    group.reads[0]!.key !== gipInstitutionIdentityKey(office.data.institution_id) ||
+    group.reads[1]!.key !== TEMPORAL_STATE_KEY ||
+    group.reads[2]!.key !== PLAYER_CHARACTER_BINDING_KEY
+  )
+    return broken;
+  const pinned = group.reads.map((read, i) =>
+    officePinValue(store, byKey.get(read.key), { ...read, group_id: group.depends_on[i]! }),
+  );
+  const time = TemporalStateSchema.safeParse(pinned[1]);
+  const activePc = activePcOf(pinned[2]);
+  if (!InstitutionIdentitySchema.safeParse(pinned[0]).success || !time.success || !activePc)
+    return "a founding's pins name the groups that wrote those versions";
+  const derived = deriveOfficeFounding(
+    office.data,
+    {
+      statement: stated.data.statement,
+      ruling: stated.data.ruling.statement,
+      player_acceptance: stated.data.player_acceptance,
+    },
+    time.data.canonical_time,
+    activePc,
+  );
+  return typeof derived !== "string" && canonicalEqual(derived, stated.data)
+    ? null
+    : "a founding record states exactly the office's first holder, at its pinned time";
 }
 
 /** The held (never vacant) office a binding or rule was made under, at the very version its group pinned. */

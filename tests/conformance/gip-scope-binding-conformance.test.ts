@@ -27,6 +27,7 @@ import {
 import { adapterMethods } from "../support/surface-checks.ts";
 import { PROTOCOL_ONLY_EVENT_SIGNAL_READ, protocolIndexExports } from "../support/protocol.ts";
 import { withoutOffice1Allowance } from "../support/office-1-scoped-deltas.ts";
+import { withoutOffice2aAllowance } from "../support/office-2a-scoped-deltas.ts";
 
 /** Source with comments AND string literals removed: only the identifiers and operators of the code remain. */
 const identifiers = (file: string): string =>
@@ -267,7 +268,15 @@ describe("IA-02 strict executable contract: the §5 minimum, nothing uninterpret
 
   it("the engine never reads, resolves, parses or executes an authored binding value: the scope reference, exception references, priority-or-conflict rule reference, condition, inheritance rule, classification and the office's competence_scope are never named", () => {
     for (const f of ENGINE_SOURCES)
-      expect(withoutOffice1Allowance(f, identifiers(f), "holder"), f).not.toMatch(
+      expect(
+        withoutOffice2aAllowance(
+          f,
+          withoutOffice1Allowance(f, identifiers(f), "holder"),
+          "bodyRef",
+          "foundedFields",
+        ),
+        f,
+      ).not.toMatch(
         /\.(scope_ref|scope_type|target_condition|inheritance_rule|exception_refs|priority_or_conflict_rule_ref|exceptions|conflict_refs|competence_scope|holder_ref|decision_body_ref|authority_source_ref|powers|duties)\b/,
       );
     for (const f of [...ENGINE_SOURCES, CONTRACT])

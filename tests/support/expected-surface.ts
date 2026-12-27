@@ -548,6 +548,14 @@ export const EXPECTED_FACT_KINDS: readonly ExpectedFactKind[] = [
     exampleKey: "gip/institution/i1/office/o1/holder-change/2",
   },
   {
+    id: "gip_office_founding",
+    owner: "gip",
+    facet: "gip_institution_identity",
+    lifecycle: "SEALED",
+    group: "GIP_FACT_KINDS",
+    exampleKey: "gip/institution/i1/office/o1/founding",
+  },
+  {
     id: "gip_scope_binding",
     owner: "gip",
     facet: "gip_institution_identity",

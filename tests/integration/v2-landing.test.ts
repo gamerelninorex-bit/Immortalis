@@ -35,6 +35,7 @@ import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.t
 import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
 import { FORCE_2C_CHECKPOINT_SEGMENT } from "../support/force-2c-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
+import { OFFICE_2A_CHECKPOINT_SEGMENT } from "../support/office-2a-scoped-deltas.ts";
 import { LEDGER_ID, populationDoc, writePopulation } from "../support/initial-population.ts";
 import { scriptedTerminal } from "../support/operator.ts";
 import { must } from "../support/temporal.ts";
@@ -216,7 +217,8 @@ describe("case 3: a checkpoint earned before the switch", () => {
       FORCE_2A_CHECKPOINT_SEGMENT +
         FORCE_2B_CHECKPOINT_SEGMENT +
         OFFICE_1_CHECKPOINT_SEGMENT +
-        FORCE_2C_CHECKPOINT_SEGMENT,
+        FORCE_2C_CHECKPOINT_SEGMENT +
+        OFFICE_2A_CHECKPOINT_SEGMENT,
       "",
     );
     expect(landing).not.toBe(current);

@@ -20,6 +20,7 @@ import {
   FORCE_2C_RETAINED_TEST_PATHS,
 } from "../support/force-2c-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
+import { OFFICE_2A_CHECKPOINT_SEGMENT } from "../support/office-2a-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -94,7 +95,11 @@ describe("FORCE-2c scope", () => {
       "+      FORCE_2C_CHECKPOINT_SEGMENT +",
     ]);
     const id = canonicalAdmission.checkpointVerifierId!;
-    expect(id.endsWith(OFFICE_1_CHECKPOINT_SEGMENT + FORCE_2C_CHECKPOINT_SEGMENT)).toBe(true);
+    expect(
+      id.endsWith(
+        OFFICE_1_CHECKPOINT_SEGMENT + FORCE_2C_CHECKPOINT_SEGMENT + OFFICE_2A_CHECKPOINT_SEGMENT,
+      ),
+    ).toBe(true);
     expect(id.split(FORCE_2C_CHECKPOINT_SEGMENT)).toHaveLength(2);
     expect(canonicalAdmission.historyVerificationId).not.toContain("FORCE-2C");
   });

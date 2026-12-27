@@ -82,6 +82,7 @@ import {
   AUDIT_FIX_1_SOURCE_PATHS,
 } from "../support/audit-fix-1-scoped-deltas.ts";
 import { HOST_1A_SOURCE_PATHS } from "../support/host-1a-scoped-deltas.ts";
+import { OFFICE_2A_CATALOGUE, OFFICE_2A_SOURCE_PATHS } from "../support/office-2a-scoped-deltas.ts";
 
 const git = (...args: string[]) => execFileSync("git", args, { maxBuffer: 16 * 1024 * 1024 });
 const paths = (out: Buffer) => out.toString("utf8").split("\n").filter(Boolean);
@@ -135,6 +136,7 @@ describe("P5 S1 scoped source custody", () => {
           ...ARRIVE_CHAT_1_SOURCE_PATHS,
           ...AUDIT_FIX_1_SOURCE_PATHS,
           ...HOST_1A_SOURCE_PATHS,
+          ...OFFICE_2A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -205,11 +207,12 @@ describe("P5 S1 scoped source custody", () => {
         `${directory}/${COLLECTION_ONE_CATALOGUE}.json`,
         `${directory}/${ARRIVE_CHAT_1_CATALOGUE}.json`,
         `${directory}/${AUDIT_FIX_1_CATALOGUE}.json`,
+        `${directory}/${OFFICE_2A_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S1_PREVIOUS_CATALOGUE}.json`);
     // S1's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_2A_CATALOGUE);
   });
 });
 
