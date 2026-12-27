@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   BoundaryIndexSchema,
+  JsonValueSchema,
   type CommitGroup,
   type JournalEntry,
   type OwnerFact,
@@ -1908,9 +1909,12 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
                 ? (key: string) => originFacts.get(key) ?? target.getFact(key)
                 : boundMember(target, property),
           });
-          return must(
-            new RefereeAdjudicationAdapter(store).observationTask({ pc_id: PC_ID, attempt: 0 }),
-          );
+          const task = new RefereeAdjudicationAdapter(store).observationTask({
+            pc_id: PC_ID,
+            attempt: 0,
+          });
+          if (!task.ok) throw new Error(task.error.message);
+          return task.value;
         });
       const here = await asked(home);
       const there = await asked(destination);
@@ -1956,7 +1960,7 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
           if (key === pcMovementCommitmentKey(PC_ID)) {
             const value = structuredClone(PcMovementCommitmentSchema.parse(fact.value));
             delete value.basis.corridor_interval;
-            variants.push({ ...fact, value });
+            variants.push({ ...fact, value: JsonValueSchema.parse(value) });
           }
           for (const changed of variants) {
             const getFact = (wanted: string) =>
