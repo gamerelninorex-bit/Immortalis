@@ -45,7 +45,7 @@ import {
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
-import { resolveEntityLocus } from "../logistics/locus.ts";
+import { resolveEntityLocus, type ResolvedEntityLocus } from "../logistics/locus.ts";
 import { pcHasOpenOccupancy } from "../pc-collection/state.ts";
 import { PC_MOVEMENT_ORIGINAL_RULE, PC_MOVEMENT_RULE, resolveKey } from "../owners/registry.ts";
 import {
@@ -543,15 +543,16 @@ export const isAuthoredOriginalJourney = (
  * The one read the gateway makes beyond the pins, the active-index scan, is not repeated: Temporal's object/index consistency
  * invariant makes the exact object's own `next_boundary` the same answer. A fact that is present but unreadable is not eligibility.
  */
-function stationaryEligible(
+export function stationaryEligible(
   get: FactReader,
   pcId: string,
   binding: PlayerCharacterBinding,
   custody: PcPhysicalLocusCustody,
+  arrival?: ResolvedEntityLocus,
 ): boolean {
   try {
     const worldId = custody.stationary_locus.world.entity_id;
-    const locus = resolveEntityLocus({ getFact: get }, worldId, pcId);
+    const locus = arrival ?? resolveEntityLocus({ getFact: get }, worldId, pcId);
     if (!locus || locus.stationary === null) return false;
     const movementBasis = pcMovementBasis(binding, custody);
     const handover = movementBasis === "HANDOVER";
@@ -576,7 +577,7 @@ function stationaryEligible(
       TemporalObjectSchema,
     );
     if ([willingness, request, commitment, transfer, object].some((v) => v === null)) return false;
-    if (object?.next_boundary) return false;
+    if (object?.next_boundary || (arrival && (!original || !object))) return false;
     switch (locus.phase) {
       case "STATIONARY_AT_ORIGIN":
         // no movement of any kind has been started: no willingness, request, Logistics commitment, transfer or registered object

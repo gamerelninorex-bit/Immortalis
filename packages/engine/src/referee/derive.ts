@@ -2,11 +2,15 @@ import {
   canonicalJson,
   ENDOWMENT_ITEM_ID,
   EntityId,
+  EntityTransitionCloseSchema,
   ExistenceContractSchema,
   FACET_WORLD_SOURCE_CONDITION,
   I002_ADMITTED_CLASS,
   I002_NON_INTRINSIC_CLASSES,
   OBSERVATION_BASE_REFS,
+  OBSERVATION_ARRIVAL_REF,
+  OBSERVATION_ARRIVAL_SENTENCE,
+  isObservationArrivalKey,
   OBSERVATION_PLACEMENT_REF,
   ORIGINAL_ACTIVATION,
   OWNER_WORLD_STATE,
@@ -34,6 +38,7 @@ import {
   pcExistenceContractKey,
   popPcOccupancyKey,
   worldLocusKey,
+  worldEntityTransitionKey,
   worldPcCurrentViewingKey,
   worldPcLocusCustodyKey,
   worldProfileKey,
@@ -48,6 +53,7 @@ import {
   type ObservationHostDecision,
   type ObservationPremise,
   type OwnerFact,
+  type PcCurrentViewing,
   type PhysicalHostDecision,
   type RefereeDecisionRecord,
   type RefereeInputRef,
@@ -56,7 +62,7 @@ import {
   type RefereeVerdict,
   type SceneHostDecision,
 } from "@immortalis/contracts";
-import { sha256Canonical } from "../hash.ts";
+import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { extractionCredited } from "../pc-collection/state.ts";
 
 /**
@@ -215,6 +221,7 @@ export interface ObservationContext {
   readonly observed_at: CanonicalTime;
   /** the player's separately confirmed native-presence statement, verbatim, as the committed binding preserves it */
   readonly statement: string;
+  readonly arrival?: typeof OBSERVATION_ARRIVAL_SENTENCE;
   /** the accepted character's own statements */
   readonly pc: readonly CandidateItem[];
   readonly facts: readonly DeliveredFact[];
@@ -250,6 +257,7 @@ export interface ViewingContext {
   readonly request: SceneRequest;
   /** the player's separately confirmed native-presence statement, verbatim, as the committed binding preserves it */
   readonly statement: string;
+  readonly arrival?: typeof OBSERVATION_ARRIVAL_SENTENCE;
   readonly pc: readonly CandidateItem[];
   readonly facts: readonly DeliveredFact[];
   readonly refs: readonly RefereeInputRef[];
@@ -517,18 +525,44 @@ function collectionOutcome(
 }
 
 /** The identity of the current viewing circumstance of one basis: derived from the BASIS (never from the wording of a request). */
+type ViewingPins = PcCurrentViewing["basis"]["pinned_versions"];
+
 export function currentViewingId(input: {
   pc_id: string;
   observed_at: CanonicalTime;
-  pins: {
-    pc: number;
-    binding: number;
-    custody: number;
-    world: number;
-    locus: number;
-  };
+  pins: ViewingPins;
+  locus_key?: string;
 }): string {
-  return sha256Canonical({ current_viewing: 1, ...input }).slice(0, 32);
+  const { locus_key, ...basis } = input;
+  return sha256Canonical(
+    input.pins.arrival
+      ? {
+          current_viewing: 2,
+          ...basis,
+          pins: {
+            ...input.pins,
+            locus: { fact_key: locus_key, version: input.pins.locus },
+          },
+        }
+      : { current_viewing: 1, ...basis },
+  ).slice(0, 32);
+}
+
+export function viewingPins(refs: readonly RefereeInputRef[]): ViewingPins {
+  const [pc, binding, custody, world, locus] = refs;
+  const arrival = refs.at(-1);
+  return {
+    pc: pc!.version,
+    binding: binding!.version,
+    custody: custody!.version,
+    world: world!.version,
+    locus: locus!.version,
+    ...(arrival && isObservationArrivalKey(arrival.fact_key)
+      ? {
+          arrival: { fact_key: arrival.fact_key, version: arrival.version },
+        }
+      : {}),
+  };
 }
 
 const refOf = (f: OwnerFact): RefereeInputRef => ({
@@ -544,17 +578,14 @@ const refOf = (f: OwnerFact): RefereeInputRef => ({
 function observationBase(
   facts: Facts,
   pcId: string,
+  arrival: OwnerFact | undefined,
 ):
   | {
       ok: true;
       worldId: string;
       locusId: string;
       statement: string;
-      pcFact: OwnerFact;
-      bindingFact: OwnerFact;
-      custodyFact: OwnerFact;
-      worldFact: OwnerFact;
-      locusFact: OwnerFact;
+      refs: readonly RefereeInputRef[];
       pc: ExistenceContract;
       world: ReturnType<typeof WorldProfileSchema.parse>;
       locus: ReturnType<typeof WorldLocusSchema.parse>;
@@ -583,18 +614,28 @@ function observationBase(
   if (binding.active_pc.entity_id !== pcId || binding.transition.type !== "ACTIVATION")
     return unavailable("the operative binding is the first ACTIVATION of exactly this character");
   const worldId = binding.coupling.world.entity_id;
-  const locusId = binding.coupling.locus.entity_id;
+  const originId = binding.coupling.locus.entity_id;
   if (
     custody.pc_id !== pcId ||
     custody.basis.established_from !== ORIGINAL_ACTIVATION ||
     custody.stationary_locus.world.entity_id !== worldId ||
     custody.stationary_locus.world.fact_key !== binding.coupling.world.fact_key ||
-    custody.stationary_locus.locus.entity_id !== locusId ||
+    custody.stationary_locus.locus.entity_id !== originId ||
     custody.stationary_locus.locus.fact_key !== binding.coupling.locus.fact_key
   )
     return unavailable(
       "the custody is the character's ORIGINAL one, at the locus the binding couples",
     );
+  const close = arrival ? EntityTransitionCloseSchema.safeParse(arrival.value) : undefined;
+  if (
+    arrival &&
+    (!close?.success ||
+      arrival.key !== worldEntityTransitionKey(worldId, pcId) ||
+      close.data.entity.entity_id !== pcId ||
+      close.data.locus.to.world.entity_id !== worldId)
+  )
+    return unavailable("the current observation is not available");
+  const locusId = close?.data?.locus.to.locus.entity_id ?? originId;
   const worldFact = facts(worldProfileKey(worldId));
   const locusFact = facts(worldLocusKey(worldId, locusId));
   if (!worldFact || !locusFact) return unavailable("the coupled world and locus must be committed");
@@ -607,16 +648,12 @@ function observationBase(
     ok: true,
     worldId,
     locusId,
-    statement: binding.transition.basis.statement,
-    pcFact,
-    bindingFact,
-    custodyFact,
-    worldFact,
-    locusFact,
+    statement: arrival ? "" : binding.transition.basis.statement,
+    refs: [pcFact, bindingFact, custodyFact, worldFact, locusFact].map(refOf),
     pc: pc.data,
     world: world.data,
     locus: locus.data,
-    coupling: binding.coupling,
+    coupling: close?.data?.locus.to ?? binding.coupling,
   };
 }
 
@@ -629,19 +666,10 @@ function viewingFor(
   facts: Facts,
   pcId: string,
   at: CanonicalTime,
-  base: Extract<ReturnType<typeof observationBase>, { ok: true }>,
+  refs: readonly RefereeInputRef[],
 ): { fact: OwnerFact; delivered: DeliveredFact } | null | "invalid" {
-  const id = currentViewingId({
-    pc_id: pcId,
-    observed_at: at,
-    pins: {
-      pc: base.pcFact.version,
-      binding: base.bindingFact.version,
-      custody: base.custodyFact.version,
-      world: base.worldFact.version,
-      locus: base.locusFact.version,
-    },
-  });
+  const pins = viewingPins(refs);
+  const id = currentViewingId({ pc_id: pcId, observed_at: at, pins, locus_key: refs[4]!.fact_key });
   const fact = facts(worldPcCurrentViewingKey(pcId, id));
   if (!fact) return null;
   const v = PcCurrentViewingSchema.safeParse(fact.value);
@@ -649,6 +677,7 @@ function viewingFor(
     !v.success ||
     v.data.viewing_id !== id ||
     v.data.pc_id !== pcId ||
+    (pins.arrival !== undefined && !canonicalEqual(v.data.basis.pinned_versions, pins)) ||
     v.data.circumstance.state !== "SUPPORTED" ||
     v.data.observed_at.value !== at.value ||
     v.data.observed_at.unit !== at.unit
@@ -743,6 +772,7 @@ export function observationContext(
     attempt: number;
     pc_id: string;
     observed_at: CanonicalTime;
+    arrival?: OwnerFact | undefined;
     /** default `LATEST`: a new question cites the PC's own most recent completed collection, if any */
     outcome?: ObservationOutcomeSelector;
     source_key?: string;
@@ -756,7 +786,7 @@ export function observationContext(
     code: "CONTEXT_UNAVAILABLE" as const,
     message,
   });
-  const base = observationBase(facts, input.pc_id);
+  const base = observationBase(facts, input.pc_id, input.arrival);
   if (!base.ok) return unavailable(base.message);
   const { worldId, locusId } = base;
   const source =
@@ -775,8 +805,11 @@ export function observationContext(
     input.source_key === undefined ? (input.outcome ?? "LATEST") : "NONE",
   );
   const mode = input.scene ?? { viewing: "AUTO" };
+  const arrivalRefs = input.arrival ? [refOf(input.arrival)] : [];
   const viewing =
-    mode.viewing === "AUTO" ? viewingFor(facts, input.pc_id, input.observed_at, base) : null;
+    mode.viewing === "AUTO"
+      ? viewingFor(facts, input.pc_id, input.observed_at, [...base.refs, ...arrivalRefs])
+      : null;
   if (viewing === "invalid")
     return unavailable("the published current viewing circumstance is not this basis's");
   return {
@@ -788,6 +821,7 @@ export function observationContext(
       subject: { pc_id: input.pc_id, world_id: worldId, locus_id: locusId },
       observed_at: input.observed_at,
       statement: base.statement,
+      ...(input.arrival ? { arrival: OBSERVATION_ARRIVAL_SENTENCE } : {}),
       pc: refereeCandidateItems(base.pc),
       facts: [
         ...deliveredFacts(base.world, base.locus),
@@ -796,14 +830,11 @@ export function observationContext(
         ...(viewing ? [viewing.delivered] : []),
       ],
       refs: [
-        refOf(base.pcFact),
-        refOf(base.bindingFact),
-        refOf(base.custodyFact),
-        refOf(base.worldFact),
-        refOf(base.locusFact),
+        ...base.refs,
         ...(outcome ? [outcome.ref] : []),
         ...(source ? [refOf(source.fact)] : []),
         ...(viewing ? [refOf(viewing.fact)] : []),
+        ...arrivalRefs,
       ],
     },
   };
@@ -1451,9 +1482,11 @@ export type ObservationVerdict =
 
 /** The delivered text one premise cites, or undefined when it names nothing that was delivered. */
 function premiseText(ctx: ObservationContext, p: ObservationPremise): string | undefined {
+  if (p.from === "ARRIVAL_RECORD")
+    return p.ref === OBSERVATION_ARRIVAL_REF ? ctx.arrival : undefined;
   if (p.from === "PC_STATEMENT") return ctx.pc.find((i) => i.item_id === p.ref)?.text;
   if (p.from === "PLACEMENT_STATEMENT")
-    return p.ref === OBSERVATION_PLACEMENT_REF ? ctx.statement : undefined;
+    return !ctx.arrival && p.ref === OBSERVATION_PLACEMENT_REF ? ctx.statement : undefined;
   if (p.from === "CURRENT_VIEWING")
     return ctx.facts.find((f) => f.fact_id === p.ref && f.from === "viewing")?.text;
   // a world fact is never the viewing circumstance: that is cited only as CURRENT_VIEWING
@@ -1536,7 +1569,13 @@ export function deriveObservation(
         "the faculty rests only on the character's own statements: no sensory ability is invented from the world, the placement or a label",
       ),
     };
-  if (!only(decision.position.premises, ["PLACEMENT_STATEMENT", "WORLD_FACT"]))
+  if (
+    !only(decision.position.premises, [
+      ctx.arrival ? "ARRIVAL_RECORD" : "PLACEMENT_STATEMENT",
+      "WORLD_FACT",
+      ...(ctx.arrival ? ["CURRENT_VIEWING"] : []),
+    ])
+  )
     return {
       ok: false,
       refusal: refuse(
@@ -1568,13 +1607,20 @@ export function deriveObservation(
   // Its generic world/locus/source facts can complement placement, but clear air or a shared locus cannot replace it.
   if (
     decision.position.state === "ESTABLISHED" &&
-    !decision.position.premises.some((p) => p.from === "PLACEMENT_STATEMENT")
+    (ctx.arrival
+      ? !ctx.facts.some((f) => f.fact_id === "viewing.current" && f.from === "viewing") ||
+        !decision.position.premises.some(
+          (p) => p.from === "ARRIVAL_RECORD" && p.evidence_quote === ctx.arrival,
+        )
+      : !decision.position.premises.some((p) => p.from === "PLACEMENT_STATEMENT"))
   )
     return {
       ok: false,
       refusal: refuse(
         "GROUNDS_UNSUPPORTED",
-        "the delivered position evidence must independently cite the confirmed placement; generic world facts, shared locus and ordinary-look feasibility cannot establish this character's viewing circumstances",
+        ctx.arrival
+          ? "the position requires the quoted arrival sentence and the published ruling"
+          : "the delivered position evidence must independently cite the confirmed placement; generic world facts, shared locus and ordinary-look feasibility cannot establish this character's viewing circumstances",
       ),
     };
   const checked = checkAssessments(ctx.facts, decision.assessments);
@@ -1698,6 +1744,7 @@ export function viewingContext(
     attempt: number;
     pc_id: string;
     observed_at: CanonicalTime;
+    arrival?: OwnerFact | undefined;
     request: SceneRequest;
   },
 ):
@@ -1717,7 +1764,7 @@ export function viewingContext(
         hasControlChar(st)))
   )
     return unavailable("the request is a bounded plain-text look");
-  const base = observationBase(facts, input.pc_id);
+  const base = observationBase(facts, input.pc_id, input.arrival);
   if (!base.ok) return unavailable(base.message);
   return {
     ok: true,
@@ -1730,15 +1777,10 @@ export function viewingContext(
       observed_at: input.observed_at,
       request: { kind: "LOOK", statement: st },
       statement: base.statement,
+      ...(input.arrival ? { arrival: OBSERVATION_ARRIVAL_SENTENCE } : {}),
       pc: refereeCandidateItems(base.pc),
       facts: deliveredFacts(base.world, base.locus),
-      refs: [
-        refOf(base.pcFact),
-        refOf(base.bindingFact),
-        refOf(base.custodyFact),
-        refOf(base.worldFact),
-        refOf(base.locusFact),
-      ],
+      refs: [...base.refs, ...(input.arrival ? [refOf(input.arrival)] : [])],
     },
   };
 }
@@ -1788,11 +1830,15 @@ function scenePremiseText(
   const t =
     p.from === "PC_STATEMENT"
       ? ctx.pc.find((i) => i.item_id === p.ref)?.text
-      : p.from === "PLACEMENT_STATEMENT"
-        ? p.ref === OBSERVATION_PLACEMENT_REF
-          ? ctx.statement
+      : p.from === "ARRIVAL_RECORD"
+        ? p.ref === OBSERVATION_ARRIVAL_REF
+          ? ctx.arrival
           : undefined
-        : ctx.facts.find((f) => f.fact_id === p.ref)?.text;
+        : p.from === "PLACEMENT_STATEMENT"
+          ? !ctx.arrival && p.ref === OBSERVATION_PLACEMENT_REF
+            ? ctx.statement
+            : undefined
+          : ctx.facts.find((f) => f.fact_id === p.ref)?.text;
   return t === undefined ? undefined : { text: t };
 }
 
@@ -1954,9 +2000,11 @@ function sceneRecordViolation(
       ? null
       : incoherent("the record's verdict is not the one its answer derives");
   const ids = irIdentities(r);
+  const arrival = isObservationArrivalKey(keys.at(-1)) ? facts(keys.at(-1)!) : undefined;
   if (
     !ids ||
-    keys.length !== OBSERVATION_BASE_REFS ||
+    keys.length !== OBSERVATION_BASE_REFS + Number(arrival !== undefined) ||
+    (arrival && arrival.key !== worldEntityTransitionKey(ids.world_id, r.subject.pc_id)) ||
     keys[0] !== pcExistenceContractKey(r.subject.pc_id) ||
     keys[1] !== PLAYER_CHARACTER_BINDING_KEY ||
     keys[2] !== worldPcLocusCustodyKey(r.subject.pc_id) ||
@@ -1975,6 +2023,7 @@ function sceneRecordViolation(
     attempt: r.attempt,
     pc_id: r.subject.pc_id,
     observed_at: r.input.observed_at,
+    arrival,
     request: { kind: "LOOK", statement: r.input.statement },
   });
   if (!built.ok) return { code: built.code, message: built.message, stale: false };
@@ -2254,6 +2303,9 @@ function observationRecordViolation(
   if (
     !ids ||
     !layout ||
+    (layout.arrival !== null &&
+      (layout.arrival !== worldEntityTransitionKey(ids.world_id, r.subject.pc_id) ||
+        r.input.statement !== "")) ||
     (layout.variant.kind === "SCOPED" && !(named && named.world_id === ids.world_id)) ||
     (layout.variant.kind === "DELIVERY" && !(cited && cited[1] === ids.world_id)) ||
     (layout.viewing !== null && layout.viewing.pc_id !== r.subject.pc_id) ||
@@ -2287,6 +2339,7 @@ function observationRecordViolation(
     attempt: r.attempt,
     pc_id: r.subject.pc_id,
     observed_at: r.input.observed_at,
+    arrival: layout.arrival ? facts(layout.arrival) : undefined,
     outcome: cited ? { extraction_id: cited[2]! } : "NONE",
     ...(named ? { source_key: named.source_key } : {}),
     // a fact published AFTER this decision can never change the question it was asked: only what the record cited is rebuilt

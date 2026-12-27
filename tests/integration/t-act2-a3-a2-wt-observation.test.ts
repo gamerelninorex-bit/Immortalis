@@ -150,13 +150,6 @@ describe("WT1/WT7: beyond its lawful origin every NEW entry point is refused wit
         );
       },
     ],
-    [
-      "DESTINATION_COMMITTED",
-      async (s) => {
-        await must(arrive(s, true, "tx-wt-arrived"));
-        expect((s.campaign.pcCurrentLocus(PC_ID) as any).phase).toBe("DESTINATION_COMMITTED");
-      },
-    ],
   ];
   for (const [phase, reach] of cells)
     it(`${phase}: task, direct evaluation, record, viewing task and scene evaluation refuse identically`, async () => {
@@ -181,6 +174,46 @@ describe("WT1/WT7: beyond its lawful origin every NEW entry point is refused wit
       );
     }, 90000);
 });
+
+it("T1, T2: fresh tasks succeed on the settled authored arrival and reject origin answers", async () => {
+  const s = await strictOriginal();
+  const o = origin(s, 1);
+  expect(await relocate(s)).toEqual({ ok: true, value: { status: "RELOCATION_COMMITTED" } });
+  await must(arrive(s, true, "tx-wt-arrived"));
+  expect(s.campaign.pcCurrentLocus(PC_ID)?.phase).toBe("DESTINATION_COMMITTED");
+  const before = snapshotFacts(s);
+  const head = s.store.head();
+  const e = entryPoints(s, o, 1);
+  expect(currentObservationRefused(s.store, PC_ID)).toBe(false);
+  expect(e.observationTask()).toMatchObject({
+    ok: true,
+    value: {
+      context: {
+        subject: { locus_id: DEST_LOCUS },
+        statement: "",
+        arrival: "The character has finished its journey and is now at this place.",
+      },
+    },
+  });
+  expect(e.viewingTask()).toMatchObject({
+    ok: true,
+    value: {
+      context: {
+        subject: { locus_id: DEST_LOCUS },
+        statement: "",
+        arrival: "The character has finished its journey and is now at this place.",
+      },
+    },
+  });
+  unavailable(e.evaluateObservation());
+  expect(await e.recordObservation()).toMatchObject({
+    ok: false,
+    error: { code: "TASK_MISMATCH" },
+  });
+  unavailable(e.evaluateScene());
+  expect(snapshotFacts(s)).toEqual(before);
+  expect(s.store.head()).toEqual(head);
+}, 90000);
 
 describe("WT1b: an origin that is actually unresolved, rival or unreadable is never a lawful origin", () => {
   it("a rival fallback record, a malformed transfer or transition, and a throwing read all refuse; a PC with no custody is not this guard's subject", async () => {

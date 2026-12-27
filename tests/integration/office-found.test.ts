@@ -238,8 +238,12 @@ describe("case 7: an OFFICE-1 change is byte for byte what it was", () => {
     ]);
     const dirs = await officeCampaign();
     for (const doc of [vacate(), appoint(), replace()]) await changed(dirs, doc);
+    const journalSha256 = {
+      base: "94a263990c9d0583aae70cc17ed1474d60de8290d82ff37634d7ea6dc1f92739",
+      fourthLock: "2b1ae7657b3f244bb89271440a7dbe385ba271da706fb42a9317eeb216ed541f",
+    };
     expect(createHash("sha256").update(journalOf(dirs)).digest("hex")).toBe(
-      "94a263990c9d0583aae70cc17ed1474d60de8290d82ff37634d7ea6dc1f92739",
+      journalSha256.fourthLock,
     );
     expect(JSON.stringify(await status(dirs))).toContain("established");
   });

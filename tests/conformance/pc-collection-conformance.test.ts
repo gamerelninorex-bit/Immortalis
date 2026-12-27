@@ -675,7 +675,7 @@ describe("the BLUE repair: the exact cycle is grounded, the §11 determination i
     const module = code("packages/protocol/src/current-observation-glance.ts");
     const glance = module.slice(module.indexOf("export function readCurrentObservationGlance"));
     // (13 collection reads, plus the five fixed locus reads of the current-basis origin check, T-ACT2 A3→A2 T1)
-    expect(glance.match(/view\.getFact\(/g)).toHaveLength(18);
+    expect(glance.match(/view\.getFact\(/g)).toHaveLength(23);
     expect(glance.match(/view\.committedGroup\(/g)).toHaveLength(1);
     expect(glance).not.toMatch(/\.commit\(|\.listFacts\(|outcome\?:|source_key\?:/);
   });

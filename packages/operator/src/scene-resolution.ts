@@ -7,11 +7,12 @@ import {
 import {
   RefereeAdjudicationAdapter,
   currentViewingId,
+  viewingPins,
   type CanonicalCampaign,
 } from "@immortalis/engine";
 import { OPERATOR_PUBLICATION_SECRECY } from "./commands.ts";
 import { UNKNOWN_OUTCOME, result, type CharacterResult } from "./original-pc.ts";
-import { readConfig } from "./referee-exchange.ts";
+import { REFEREE_OP_KNOWN_PLACE, readConfig } from "./referee-exchange.ts";
 import { askScene, type RefereeRuntime } from "./referee-session.ts";
 import type { LocalOperatorSession } from "./session.ts";
 
@@ -31,7 +32,12 @@ import type { LocalOperatorSession } from "./session.ts";
  */
 
 /** Whether the campaign's trusted binding has a host for the scene operation (read before the player is asked anything). */
-export async function sceneHostBound(campaignId: string, rt: RefereeRuntime): Promise<boolean> {
+export async function sceneHostBound(
+  campaignId: string,
+  rt: Pick<RefereeRuntime, "stateDir" | "operatorUid" | "fs">,
+  arrived = false,
+  listedHosts?: readonly string[],
+): Promise<boolean> {
   const held = await readConfig(
     {
       stateDir: rt.stateDir,
@@ -40,7 +46,15 @@ export async function sceneHostBound(campaignId: string, rt: RefereeRuntime): Pr
     },
     rt.operatorUid,
   );
-  return held.ok && held.value.hosts.some((h) => h.operations.includes(REFEREE_OP_SCENE));
+  return (
+    held.ok &&
+    held.value.hosts.some((h) => h.operations.includes(REFEREE_OP_SCENE)) &&
+    (!arrived ||
+      ((listedHosts?.includes("gm-travel") ?? true) &&
+        held.value.hosts.some(
+          (h) => h.host_id === "gm-travel" && h.operations.includes(REFEREE_OP_KNOWN_PLACE),
+        )))
+  );
 }
 
 export type SceneStep =
@@ -65,17 +79,11 @@ export function planScene(
   });
   if (!legacy.ok) return { error: legacy.error.message };
   const refs = legacy.value.context.refs;
-  const [pc, binding, custody, world, locus] = refs;
   const viewingId = currentViewingId({
     pc_id: input.pcId,
     observed_at: input.at,
-    pins: {
-      pc: pc!.version,
-      binding: binding!.version,
-      custody: custody!.version,
-      world: world!.version,
-      locus: locus!.version,
-    },
+    pins: viewingPins(refs),
+    locus_key: refs[4]!.fact_key,
   });
   const viewing_key = worldPcCurrentViewingKey(input.pcId, viewingId);
   return {

@@ -240,6 +240,7 @@ import {
   REFEREE_SCENE_RULE,
   WORLD_CORRIDOR_INTERVAL_RULE,
   WORLD_PC_CURRENT_VIEWING_RULE,
+  WORLD_PC_ARRIVED_VIEWING_RULE,
   factKind,
   resolveKey,
   type FactKind,
@@ -823,7 +824,7 @@ function currentObservationHistoricalCheck(
   if (is(REFEREE_OBSERVATION_RULE) || is(REFEREE_SCENE_RULE)) {
     const subject = (first.value as { subject?: { pc_id?: unknown } } | null)?.subject;
     pcId = typeof subject?.pc_id === "string" ? subject.pc_id : undefined;
-  } else if (is(WORLD_PC_CURRENT_VIEWING_RULE)) {
+  } else if (is(WORLD_PC_CURRENT_VIEWING_RULE) || is(WORLD_PC_ARRIVED_VIEWING_RULE)) {
     const id = (first.value as { pc_id?: unknown } | null)?.pc_id;
     pcId = typeof id === "string" ? id : undefined;
   } else if (is(EPISTEMIC_ACCESS_OBSERVATION_RULE)) {
@@ -832,8 +833,13 @@ function currentObservationHistoricalCheck(
     );
     pcId = binding.success ? binding.data.active_pc.entity_id : undefined;
   }
+  const last = group.reads.at(-1);
   return pcId !== undefined &&
-    currentObservationRefused({ getFact: (k) => state.facts.get(k) }, pcId)
+    currentObservationRefused(
+      { getFact: (k) => state.facts.get(k) },
+      pcId,
+      last ? [{ fact_key: last.key, version: last.version }] : [],
+    )
     ? reject("REFERENCE_INVALID", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE, { key: first.key })
     : null;
 }
@@ -1132,6 +1138,7 @@ function buildCanonicalAdmission(
       FORCE_2C_CHECKPOINT_SEGMENT +
       OFFICE_2A_CHECKPOINT_SEGMENT +
       ACT_1A1_ARRIVED_LOOK_LOCK_CHECKPOINT_SEGMENT +
+      "+ARRIVED-LOOK-V1" +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +

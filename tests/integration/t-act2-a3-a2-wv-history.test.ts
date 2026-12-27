@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- witnesses edit recorded groups to present forged history */
 // ACT-2 V1 history witnesses WV: the one combined historical verifier. The RECORDED history identity is unchanged; only the checkpoint
 // identity carries the V1 segment, at the one common point. V1 never switches on a persisted checkpoint marker: it rejudges each recorded
@@ -67,7 +68,8 @@ const beforeForce = (a: { readonly checkpointVerifierId?: string }): string => {
       FORCE_2B_CHECKPOINT_SEGMENT +
       OFFICE_1_CHECKPOINT_SEGMENT +
       FORCE_2C_CHECKPOINT_SEGMENT +
-      OFFICE_2A_CHECKPOINT_SEGMENT,
+      OFFICE_2A_CHECKPOINT_SEGMENT +
+      ARRIVE_LOOK_1_CHECKPOINT_SUFFIX,
   );
   expect(parts).toHaveLength(2);
   return parts.join("");
@@ -111,7 +113,8 @@ describe("WV1: the identities — recorded history byte-identical, the V1 segmen
           FORCE_2B_CHECKPOINT_SEGMENT +
           OFFICE_1_CHECKPOINT_SEGMENT +
           FORCE_2C_CHECKPOINT_SEGMENT +
-          OFFICE_2A_CHECKPOINT_SEGMENT,
+          OFFICE_2A_CHECKPOINT_SEGMENT +
+          ARRIVE_LOOK_1_CHECKPOINT_SUFFIX,
       ),
     ).toBe(true);
     expect(fixture.historyVerificationId!.includes(V1)).toBe(false);

@@ -752,6 +752,16 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
       "55d92950d1be55413402762fcc321d05df44472362cd1d468e051c2b100af215",
     ],
   };
+  const fourthLockHead = {
+    ordinary: "d206da3f719566cd1aa29461fe9d41fc47c841c2a4e38c9d1722c0df78f87b2d",
+    pcb: "b3da0e3a33f846421aeae55d9bc5d324719db25980f640cde0a5e2ea7e1a267d",
+    interrupted: "c9a0c7765cc5a24f8ff886d167e3bd40ba0c042ac4e9f0c72d57f31a8d45e41d",
+  };
+  const fourthLockPredecessorEncodingHead = {
+    ordinary: "59b7b2d4a75aa7ec9ca08de4032c5fa67db825dba353b6c5f5242e833fa481a1",
+    pcb: "23265abccf3ae8a60eb4980752af50b2c60ed0a7569889513e1439af9df085c6",
+    interrupted: "81d2701725a753481c8669740cd3b3031334bcd8761de7e002aba5ca504f0194",
+  };
   for (const mode of ["ordinary", "pcb", "interrupted"] as const) {
     it(`preserves the post-S-4 ${mode} canonical seed under the current lock`, async () => {
       const dir = tempDir(),
@@ -784,9 +794,13 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
           ),
         );
       const head = s.campaign.store.head();
-      expect([head.state_sha256, head.journal_head_sha256]).toEqual(r1Golden[mode]);
+      expect([head.state_sha256, head.journal_head_sha256]).toEqual([
+        r1Golden[mode][0],
+        fourthLockHead[mode],
+      ]);
+      expect(head.journal_head_sha256).not.toBe(r1Golden[mode][1]);
       // the same committed groups and receipts under the predecessor's encoding are exactly the P0 chain; under R1's, the pinned head
-      expect(rechain(dir, "predecessor")).toBe(currentGolden[mode][1]);
+      expect(rechain(dir, "predecessor")).toBe(fourthLockPredecessorEncodingHead[mode]);
       expect(rechain(dir, "r1")).toBe(head.journal_head_sha256);
       expect(expectProjectionsProved(dir)).toBe(mode === "pcb" ? 3 : 1);
       expect(head.journal_head_sha256).not.toBe(currentGolden[mode][1]);

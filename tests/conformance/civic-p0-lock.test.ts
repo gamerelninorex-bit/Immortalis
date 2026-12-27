@@ -11,6 +11,7 @@ import {
 import { CIVIC_P0_HISTORY_SEGMENT, canonicalAdmission } from "@immortalis/engine";
 import {
   ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
+  ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256,
   ACT_1A1_CIVIC_P0_LOCK_CHECKPOINT_SEGMENT,
   ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256,
   ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT,
@@ -32,7 +33,8 @@ import { ACT_ORIGINAL_LOCK_PATH } from "../../tools/check-set-1-relay-lock.ts";
 const sha256 = (bytes: string) => createHash("sha256").update(bytes).digest("hex");
 const original = readFileSync(ACT_ORIGINAL_LOCK_PATH, "utf8");
 const second = readFileSync(ACT_SET_1_LOCK_PATH, "utf8");
-const third = readFileSync("spec/f027/spec-lock.json", "utf8");
+const third = readFileSync("spec/f027/act-1a1-civic-p0-spec-lock.json.freeze", "utf8");
+const fourth = readFileSync("spec/f027/spec-lock.json", "utf8");
 
 type Lock = Record<string, unknown> & {
   design_lineage_successors: Record<string, unknown>[];
@@ -66,7 +68,7 @@ it("preserves the original and the SET-1-R1 lock bytes exactly, each under its r
 
 it("installs the third lock as the second plus exactly the two approved rows, under its recorded digest", () => {
   expect(sha256(third)).toBe(ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256);
-  expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256);
+  expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256);
   expect(checkCivicP0Lock(second, third)).toEqual([]);
   const prior: Lock = JSON.parse(second);
   const next: Lock = JSON.parse(third);
@@ -102,14 +104,15 @@ it("the appended lowering names exactly the two P0 kinds, their rules and the on
   );
 });
 
-it("admits exactly the three closed digests and no other", () => {
+it("admits exactly the four closed digests and no other", () => {
   for (const digest of [
     ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
     ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256,
     ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256,
+    ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256,
   ])
     expect(isAct1A1AdmissionSpecLock(digest)).toBe(true);
-  expect(new Set([original, second, third].map(sha256)).size).toBe(3);
+  expect(new Set([original, second, third, fourth].map(sha256)).size).toBe(4);
   for (const unknown of [
     undefined,
     "",

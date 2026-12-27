@@ -1,3 +1,7 @@
+import {
+  ARRIVE_LOOK_1_CATALOGUE,
+  ARRIVE_LOOK_1_MANIFEST,
+} from "../support/arrive-look-1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -49,10 +53,7 @@ import { COLLECTION_ONE_MANIFEST } from "../support/collection-one-scoped-deltas
 import { ARRIVE_CHAT_1_MANIFEST } from "../support/arrive-chat-1-scoped-deltas.ts";
 import { AUDIT_FIX_1_MANIFEST } from "../support/audit-fix-1-scoped-deltas.ts";
 import { OFFICE_2A_MANIFEST } from "../support/office-2a-scoped-deltas.ts";
-import {
-  AUDIT_FIX_2_CATALOGUE,
-  AUDIT_FIX_2_MANIFEST,
-} from "../support/audit-fix-2-scoped-deltas.ts";
+import { AUDIT_FIX_2_MANIFEST } from "../support/audit-fix-2-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -108,6 +109,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
       AUDIT_FIX_1_MANIFEST,
       OFFICE_2A_MANIFEST,
       AUDIT_FIX_2_MANIFEST,
+      ARRIVE_LOOK_1_MANIFEST,
     ].sort(),
   );
   for (const path of beforePaths)
@@ -117,7 +119,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
   expect(
     git("show", `${S1_C_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
   ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${S1_B_CATALOGUE}"`);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_2_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_LOOK_1_CATALOGUE);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
     expect.arrayContaining([S1_W_CATALOGUE, T_ACT2_A3_A2_CATALOGUE, S1_B_CATALOGUE]),
   );

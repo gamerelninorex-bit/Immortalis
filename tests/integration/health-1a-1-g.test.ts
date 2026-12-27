@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
@@ -71,7 +72,8 @@ const laterSegments =
   FORCE_2B_CHECKPOINT_SEGMENT +
   OFFICE_1_CHECKPOINT_SEGMENT +
   FORCE_2C_CHECKPOINT_SEGMENT +
-  OFFICE_2A_CHECKPOINT_SEGMENT;
+  OFFICE_2A_CHECKPOINT_SEGMENT +
+  ARRIVE_LOOK_1_CHECKPOINT_SUFFIX;
 const reserved = [
   ["health/actor/pc bad/hearing/condition/condition", false],
   ["world/w/locus/l/acoustic-emission/a", { emission_class_id: null }],

@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
 import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
@@ -287,7 +288,8 @@ describe("every accepted generation is frozen history, and nothing unaccepted is
       FORCE_2B_CHECKPOINT_SEGMENT +
       OFFICE_1_CHECKPOINT_SEGMENT +
       FORCE_2C_CHECKPOINT_SEGMENT +
-      OFFICE_2A_CHECKPOINT_SEGMENT;
+      OFFICE_2A_CHECKPOINT_SEGMENT +
+      ARRIVE_LOOK_1_CHECKPOINT_SUFFIX;
     expect(id.slice(0, -checkpointSuffix.length)).toMatch(
       /\+WORKSHOP-ORIGINAL-POLICY-RESOLVER-V11:[0-9a-f]{64}$/,
     );

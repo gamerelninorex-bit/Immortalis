@@ -12,6 +12,7 @@ import {
   OWNER_WORLD_STATE,
   compareTime,
   fail,
+  isObservationArrivalKey,
   ok,
   pcExistenceContractKey,
   refereeDecisionKey,
@@ -25,13 +26,18 @@ import {
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
 import { canonicalEqual } from "../hash.ts";
-import { WORLD_PC_CURRENT_VIEWING_RULE, resolveKey } from "../owners/registry.ts";
+import {
+  WORLD_PC_ARRIVED_VIEWING_RULE,
+  WORLD_PC_CURRENT_VIEWING_RULE,
+  resolveKey,
+} from "../owners/registry.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
 import type { CampaignStore } from "../persistence/store.ts";
 import {
   committedCanonicalTime,
   currentViewingId,
   recordContextViolation,
+  viewingPins,
 } from "../referee/derive.ts";
 import type { IntegrityViolation } from "./integrity.ts";
 import type { FactView } from "./pc-locus-custody.ts";
@@ -90,23 +96,22 @@ export function derivePcCurrentViewing(
   if (r.subject.pc_id !== target.pc_id) return missing("the ruling is another character's");
   if (r.verdict !== "VIEWING_SUPPORTED" || v === null || v.statement === null)
     return missing("only a supported ruling publishes a viewing circumstance");
-  if (r.input.refs.length !== 5) return missing("the ruling does not cite its basis");
+  if (r.input.refs.length !== 5 + Number(isObservationArrivalKey(r.input.refs.at(-1)?.fact_key)))
+    return missing("the ruling does not cite its basis");
   if (r.input.statement !== null)
     return missing(
       "a viewing circumstance is published from the physical ruling of the basis, never from a classification of words",
     );
   const bad = recordContextViolation(r, (k) => facts.get(k));
   if (bad) return missing(`the ruling no longer re-derives: ${bad.message}`);
-  const [pc, binding, custody, world, locus] = r.input.refs;
-  const pins = {
-    pc: pc!.version,
-    binding: binding!.version,
-    custody: custody!.version,
-    world: world!.version,
-    locus: locus!.version,
-  };
+  const pins = viewingPins(r.input.refs);
   const value = PcCurrentViewingSchema.safeParse({
-    viewing_id: currentViewingId({ pc_id: target.pc_id, observed_at: r.input.observed_at, pins }),
+    viewing_id: currentViewingId({
+      pc_id: target.pc_id,
+      observed_at: r.input.observed_at,
+      pins,
+      locus_key: r.input.refs[4]!.fact_key,
+    }),
     pc_id: target.pc_id,
     observed_at: r.input.observed_at,
     basis: { pinned_versions: pins },
@@ -124,6 +129,11 @@ export function derivePcCurrentViewing(
     ? ok(value.data)
     : missing("the result is not a representable current viewing circumstance");
 }
+
+export const currentViewingRule = (value: PcCurrentViewing) =>
+  value.basis.pinned_versions.arrival
+    ? WORLD_PC_ARRIVED_VIEWING_RULE
+    : WORLD_PC_CURRENT_VIEWING_RULE;
 
 const taskOf = (key: string): string | null => RULING_KEY.exec(key)?.[1] ?? null;
 
@@ -153,7 +163,10 @@ export function pcCurrentViewingViolation(
     if (!now || compareTime(now, v.observed_at) !== 0)
       return "a viewing circumstance is published at the canonical basis of its look only: a changed basis requires a new ruling";
     // ACT-2 D1: a NEW circumstance of an original-custody PC is published only where its custody stationarily states it is
-    if (currentObservationRefused({ getFact: (k) => facts.get(k) }, v.pc_id))
+    const arrival = v.basis.pinned_versions.arrival;
+    if (
+      currentObservationRefused({ getFact: (k) => facts.get(k) }, v.pc_id, arrival ? [arrival] : [])
+    )
       return CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE;
   }
   return null;
@@ -165,16 +178,18 @@ export function worldSceneGroupCheck(group: CommitGroup, state: CampaignState): 
     return reject("VALUE_INVALID", "one scene fact publishes exactly one circumstance");
   const w = group.writes[0]!;
   const v = PcCurrentViewingSchema.parse(w.value);
+  const arrival = v.basis.pinned_versions.arrival;
   for (const [key, what] of [
     [pcExistenceContractKey(v.pc_id), "the PC's released contract"],
     [PLAYER_CHARACTER_BINDING_KEY, "the operative PC binding"],
     [worldPcLocusCustodyKey(v.pc_id), "the PC's physical-locus custody"],
     [v.ruling.fact_key, "the retained current-viewing ruling"],
+    ...(arrival ? ([[arrival.fact_key, "the committed arrival"]] as const) : []),
   ] as const) {
     const p = requirePrerequisite(group, state, key, what);
     if (isRejection(p)) return p;
   }
-  if (!canonicalEqual(group.rule, WORLD_PC_CURRENT_VIEWING_RULE))
+  if (!canonicalEqual(group.rule, currentViewingRule(v)))
     return reject("VALUE_INVALID", "a viewing record carries its own governing citation", {
       key: w.key,
     });
@@ -203,13 +218,15 @@ export function verifySceneIntegrity(store: CampaignStore): readonly IntegrityVi
     const v = parsed.data;
     const violation = pcCurrentViewingViolation(rf.key, v, byKey, "VERIFICATION");
     if (violation) bad(rf.key, violation);
-    if (!canonicalEqual(rf.provenance.rule, WORLD_PC_CURRENT_VIEWING_RULE))
+    if (!canonicalEqual(rf.provenance.rule, currentViewingRule(v)))
       bad(rf.key, "a scene fact carries its own governing citation");
+    const arrival = v.basis.pinned_versions.arrival;
     const pins = [
       { key: pcExistenceContractKey(v.pc_id), version: v.basis.pinned_versions.pc },
       { key: PLAYER_CHARACTER_BINDING_KEY, version: v.basis.pinned_versions.binding },
       { key: worldPcLocusCustodyKey(v.pc_id), version: v.basis.pinned_versions.custody },
       { key: v.ruling.fact_key, version: v.ruling.version },
+      ...(arrival ? [{ key: arrival.fact_key, version: arrival.version }] : []),
     ];
     for (const pin of pins) {
       const target = byKey.get(pin.key);

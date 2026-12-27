@@ -313,7 +313,8 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
     // + the ROADBED R3-T25 freight lineage row, appended after it
     // + the F-014B A0 CAL-TIME T-1 lineage row (CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE), appended last
     // + the ACT-1B / CIVIC-1A lineage row (ACT-1B-CIVIC-1A-LINEAGE), appended after the SET-1 relay row
-    expect(lock["design_lineage_successors"]).toHaveLength(14);
+    expect(lock["design_lineage_successors"]).toHaveLength(15);
+    expect(lock["design_lineage_successors"][14].id).toBe("PC-ARRIVED-LOOK-PREMISE-LINEAGE");
     expect(lock["design_lineage_successors"][13].id).toBe("ACT-1B-CIVIC-1A-LINEAGE");
     expect(lock["design_lineage_successors"][12].id).toBe("SET-1-RELAY-LINEAGE");
     expect(lock["design_lineage_successors"][11].id).toBe(ACT_1A1_LINEAGE);
@@ -338,6 +339,7 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
       ACT_1A1_LOWERING,
       "SET-1-RELAY-LOWERING",
       "ACT-1B-CIVIC-1A-P0-LOWERING",
+      "PC-ARRIVED-LOOK-WORLD-LOWERING",
     ]);
     expect(Object.keys(REQUIRED_EXECUTABLE_LOWERINGS)).toEqual([
       ...rows.slice(0, 5).map((r) => r.id),
@@ -347,6 +349,7 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
       ACT_1A1_LOWERING,
       "SET-1-RELAY-LOWERING",
       "ACT-1B-CIVIC-1A-P0-LOWERING",
+      "PC-ARRIVED-LOOK-WORLD-LOWERING",
     ]);
   });
 

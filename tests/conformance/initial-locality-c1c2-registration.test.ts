@@ -47,10 +47,12 @@ describe("the C-1/C-2 clarification is registered additively and bound to the co
       BOOTSTRAP_C1C2_LOWERING_ID,
     ]);
     // the ratified core lowering still states the companion's literal parser; the amendment is a separate, citing row
-    expect(ids("design_lineage_successors").at(-2)).toBe("SET-1-RELAY-LINEAGE");
-    expect(ids("executable_lowerings").at(-2)).toBe("SET-1-RELAY-LOWERING");
-    expect(ids("design_lineage_successors").at(-1)).toBe("ACT-1B-CIVIC-1A-LINEAGE");
-    expect(ids("executable_lowerings").at(-1)).toBe("ACT-1B-CIVIC-1A-P0-LOWERING");
+    expect(ids("design_lineage_successors").at(-3)).toBe("SET-1-RELAY-LINEAGE");
+    expect(ids("executable_lowerings").at(-3)).toBe("SET-1-RELAY-LOWERING");
+    expect(ids("design_lineage_successors").at(-2)).toBe("ACT-1B-CIVIC-1A-LINEAGE");
+    expect(ids("executable_lowerings").at(-2)).toBe("ACT-1B-CIVIC-1A-P0-LOWERING");
+    expect(ids("design_lineage_successors").at(-1)).toBe("PC-ARRIVED-LOOK-PREMISE-LINEAGE");
+    expect(ids("executable_lowerings").at(-1)).toBe("PC-ARRIVED-LOOK-WORLD-LOWERING");
     expect(row("executable_lowerings", BOOTSTRAP_CORE_LOWERING_ID).parser).toBe(
       "INITIAL_LOCALITY_PARSER_V1",
     );

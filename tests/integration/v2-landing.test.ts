@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 /**
  * The V2 landing: the owner history (E-O1b, E-O2) and FORCE-1a on one line of code. Case 5 runs both in one campaign, and
  * case 3 opens a checkpoint earned under each identity that preceded the landing's.
@@ -218,7 +219,8 @@ describe("case 3: a checkpoint earned before the switch", () => {
         FORCE_2B_CHECKPOINT_SEGMENT +
         OFFICE_1_CHECKPOINT_SEGMENT +
         FORCE_2C_CHECKPOINT_SEGMENT +
-        OFFICE_2A_CHECKPOINT_SEGMENT,
+        OFFICE_2A_CHECKPOINT_SEGMENT +
+        ARRIVE_LOOK_1_CHECKPOINT_SUFFIX,
       "",
     );
     expect(landing).not.toBe(current);

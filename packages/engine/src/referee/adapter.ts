@@ -1,5 +1,6 @@
 import {
   CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE,
+  currentObservationBasis,
   currentObservationRefused,
 } from "../pc-movement/current-observation.ts";
 import {
@@ -350,12 +351,14 @@ export class RefereeAdjudicationAdapter {
     const facts = (k: string) => this.#store.getFact(k);
     const at = committedCanonicalTime(facts);
     if (!at) return fail("CONTEXT_UNAVAILABLE", "no canonical temporal basis is established");
-    if (currentObservationRefused(this.#store, input.pc_id))
+    const basis = currentObservationBasis(this.#store, input.pc_id);
+    if (basis.kind === "REFUSED")
       return fail("CONTEXT_UNAVAILABLE", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE);
     const built = observationContext(facts, {
       campaign_id: this.#store.head().campaign_id,
       observed_at: at,
       ...input,
+      arrival: basis.kind === "ARRIVED" ? basis.arrival : undefined,
     });
     return built.ok
       ? ok({ context: built.context, task_id: refereeTaskId(built.context) })
@@ -370,7 +373,11 @@ export class RefereeAdjudicationAdapter {
     const parsed = parseAnswer(ObservationHostDecisionSchema, answer);
     if (!parsed.ok) return parsed;
     // a direct evaluation is a new observation too: the same guard at the actual prestate, not only at task creation
-    if (currentObservationRefused(this.#store, context.subject.pc_id))
+    if (
+      currentObservationRefused(this.#store, context.subject.pc_id, context.refs) ||
+      (context.arrival &&
+        context.refs.some((ref) => this.#store.getFact(ref.fact_key)?.version !== ref.version))
+    )
       return fail("CONTEXT_UNAVAILABLE", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE);
     // the values a source-scoped appearance may never carry are re-read from the committed Source Condition the question pins
     const withheld = observationWithheld((k) => this.#store.getFact(k), context);
@@ -442,12 +449,14 @@ export class RefereeAdjudicationAdapter {
     const facts = (k: string) => this.#store.getFact(k);
     const at = committedCanonicalTime(facts);
     if (!at) return fail("CONTEXT_UNAVAILABLE", "no canonical temporal basis is established");
-    if (currentObservationRefused(this.#store, input.pc_id))
+    const basis = currentObservationBasis(this.#store, input.pc_id);
+    if (basis.kind === "REFUSED")
       return fail("CONTEXT_UNAVAILABLE", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE);
     const built = viewingContext(facts, {
       campaign_id: this.#store.head().campaign_id,
       observed_at: at,
       ...input,
+      arrival: basis.kind === "ARRIVED" ? basis.arrival : undefined,
     });
     return built.ok
       ? ok({ context: built.context, task_id: refereeTaskId(built.context) })
@@ -461,7 +470,11 @@ export class RefereeAdjudicationAdapter {
   ): Result<{ verdict: RefereeVerdict; decision: SceneHostDecision }, RefereeErrorCode> {
     const parsed = parseAnswer(SceneHostDecisionSchema, answer);
     if (!parsed.ok) return parsed;
-    if (currentObservationRefused(this.#store, context.subject.pc_id))
+    if (
+      currentObservationRefused(this.#store, context.subject.pc_id, context.refs) ||
+      (context.arrival &&
+        context.refs.some((ref) => this.#store.getFact(ref.fact_key)?.version !== ref.version))
+    )
       return fail("CONTEXT_UNAVAILABLE", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE);
     const derived = deriveScene(context, parsed.value);
     return derived.ok

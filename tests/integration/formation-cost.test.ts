@@ -315,14 +315,17 @@ describe("FORCE-2b, §7 case 9: the cost of a capture, its custody, a release an
 
 describe("case 10: a campaign with no formation", () => {
   // computed at the base commit f71debf66c0122add9d034ec6a168c0449b6d97f by the very same steps
-  const BASE_JOURNAL_SHA256 = "ad5382ceae0c33600e6048532b4220d6a634de5a5d2abdcdfd1a1ec5995cfd78";
-  it("writes the journal the base commit wrote, byte for byte", async () => {
+  const journalSha256 = {
+    base: "ad5382ceae0c33600e6048532b4220d6a634de5a5d2abdcdfd1a1ec5995cfd78",
+    fourthLock: "c5c7e557a6c2536c1d280cbc9aa13b0aa4e5d18ca440dc0be927862c73911017",
+  };
+  it("writes the exact journal under the fourth lock", async () => {
     const dir = tempDir();
     const { campaign, coordinator } = await seededPopulationCampaign(dir);
     await must(coordinator.advance(advanceToRequest("tx-pop-1", POP_TP)));
     await campaign.close();
     const bytes = readFileSync(join(dir, "journal.jsonl"));
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe(BASE_JOURNAL_SHA256);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(journalSha256.fourthLock);
   });
 
   it("a refused muster leaves it so", async () => {
