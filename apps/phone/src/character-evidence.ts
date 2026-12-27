@@ -294,6 +294,10 @@ export const STRICT_SETUP_BLOCKER = {
   code: "STRICT_SETUP",
   detail: "This setup action is not available.",
 } as const;
+export const STRICT_GATHER_BLOCKER = {
+  ...STRICT_SETUP_BLOCKER,
+  detail: "The start of this game isn't finished yet.",
+} as const;
 
 /**
  * Reads the campaign afresh (an owner-verified open) and reports what it holds of the character, against the VERIFIED original setting

@@ -1,4 +1,8 @@
 import {
+  GATHER_DESTINATION_A_CATALOGUE,
+  GATHER_DESTINATION_A_SOURCE_PATHS,
+} from "../support/gather-destination-a-scoped-deltas.ts";
+import {
   ARRIVE_LOOK_1_CATALOGUE,
   ARRIVE_LOOK_1_SOURCE_PATHS,
 } from "../support/arrive-look-1-scoped-deltas.ts";
@@ -145,6 +149,7 @@ describe("P5 S2 scoped source custody", () => {
           ...OFFICE_2A_SOURCE_PATHS,
           ...AUDIT_FIX_2_SOURCE_PATHS,
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
+          ...GATHER_DESTINATION_A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -232,7 +237,7 @@ describe("P5 S2 scoped source custody", () => {
     );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);
     // S2's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_LOOK_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
   });
 });
 

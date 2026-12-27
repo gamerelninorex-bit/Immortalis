@@ -653,7 +653,16 @@ describe("ordinary phone setup launches (T1 mechanism)", () => {
       ] as const) {
         const response = await phone.chat.call(tool, input);
         expect(response.isError, cut + " " + tool + ": " + response.text).toBe(true);
-        expect(response.text, cut + " " + tool).toContain("This setup action is not available.");
+        const gathering = [
+          "propose_collection_preparation",
+          "declare_closed_setting",
+          "finish_collection_setup",
+        ].includes(tool);
+        expect(response.text, cut + " " + tool).toBe(
+          gathering
+            ? "The start of this game isn't finished yet."
+            : "This setup action is not available.",
+        );
       }
       const login = await fetch(`${s.base}/api/login`, {
         method: "POST",

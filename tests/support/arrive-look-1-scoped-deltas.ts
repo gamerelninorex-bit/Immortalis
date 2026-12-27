@@ -1,5 +1,6 @@
 /** The ARRIVE-LOOK-1 scope, recorded independently of its live source and catalogue. */
 export const ARRIVE_LOOK_1_BASE = "5fe12127dfaf696bc6b55465289c12493550edbb";
+export const ARRIVE_LOOK_1_MERGE = "06b5797fb65dc6f27f17950348cd4a9b43f32d6d";
 export const ARRIVE_LOOK_1_CATALOGUE =
   "91431e877759deab56fdf1b44dab01a2e226098b0c1f21c9bd0720861d4b8bf6";
 export const ARRIVE_LOOK_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${ARRIVE_LOOK_1_CATALOGUE}.json`;
