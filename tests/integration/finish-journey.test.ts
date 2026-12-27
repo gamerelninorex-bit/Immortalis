@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests read raw facts and scripted tool answers */
 // ARRIVE-CHAT-1: the character finishes a journey from chat (issue #250, brief section 6). The cases are numbered as the brief's.
 // MECHANISM ONLY: the game master and the chat host are scripts; no live model read any sentence.
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -481,6 +482,7 @@ async function service(
   left?: (config: PhoneConfig) => void,
   link?: Parameters<typeof run>[2],
   ledgerFs?: FsOps,
+  campaignFs?: FsOps,
 ) {
   const config = await chatConfig({
     campaignDir: s.dirs.campaignDir,
@@ -500,12 +502,13 @@ async function service(
     operatorDir: s.dirs.operatorDir,
     base: `http://127.0.0.1:${config.port}`,
   };
-  const deps = ledgerFs
-    ? {
-        runCli: (argv: readonly string[], env: CliEnvironment) =>
-          runCli(argv, { ...env, ledgerFs }),
-      }
-    : {};
+  const deps =
+    ledgerFs || campaignFs
+      ? {
+          runCli: (argv: readonly string[], env: CliEnvironment) =>
+            runCli(argv, { ...env, ledgerFs, campaignFs }),
+        }
+      : {};
   return { ...(await run(slot, deps, link)), config };
 }
 type Chat = Awaited<ReturnType<typeof service>>["chat"];
@@ -564,6 +567,93 @@ const leftByAKilledPhone =
     ).toBe(true);
 
 // -- the cases ----------------------------------------------------------------------------------------------------------------
+
+describe("the phone can take back a writer lock it gave up", () => {
+  it.each(["remove LOCK", "create claim", "publish claim"] as const)(
+    "recovers a finished arrival when release fails to %s",
+    async (fault) => {
+      const s = cloneSetup(away);
+      const lock = join(s.dirs.campaignDir, "LOCK");
+      let failures = 0;
+      const fs: FsOps = {
+        ...nodeFs,
+        remove: async (path) => {
+          if (fault === "remove LOCK" && path === lock && failures < 2) {
+            failures++;
+            throw new Error("injected LOCK removal failure");
+          }
+          await nodeFs.remove(path);
+        },
+        createExclusive: async (path, text) => {
+          const fail = fault !== "remove LOCK" && path.startsWith(`${lock}.claim.`) && !failures;
+          if (fail) failures++;
+          if (fail && fault === "create claim") throw new Error("injected claim creation failure");
+          await nodeFs.createExclusive(path, text);
+          if (fail) throw new Error("injected loss of claim creation report");
+        },
+      };
+      const r = await service(s, { chatWait: true }, undefined, undefined, undefined, fs);
+      try {
+        const first = await byChat(r.chat, "finish_journey");
+        expect(first.outcome).toBe("UNCERTAIN");
+        expect(failures).toBe(1);
+        expect(existsSync(lock)).toBe(true);
+        if (fault === "remove LOCK") {
+          const early = await byChat(r.chat, "reconcile_last_action");
+          expect(report(early)).toContain("LOCKED");
+        }
+        const recovered = await byChat(r.chat, "reconcile_last_action");
+        expect(report(recovered)).toContain("STATUS ARRIVE_COMPLETED");
+        const waited = await byChat(r.chat, "wait", { amount: 2, unit: "seconds", clock: 7 });
+        expect(report(waited)).toContain("STATUS WAIT_COMPLETED");
+      } finally {
+        await r.app.close();
+      }
+      expect(await clockOf(s)).toBe(9);
+    },
+  );
+
+  it("recovers from a lost LOCK creation report and refuses other nonces", async () => {
+    const s = cloneSetup(earned);
+    const lock = join(s.dirs.campaignDir, "LOCK");
+    let loseReport = true;
+    const fs: FsOps = {
+      ...nodeFs,
+      createExclusive: async (path, text) => {
+        await nodeFs.createExclusive(path, text);
+        if (path === lock && loseReport) {
+          loseReport = false;
+          throw new Error("injected loss of LOCK creation report");
+        }
+      },
+    };
+    const r = await service(s, { chatWait: true }, undefined, undefined, undefined, fs);
+    const wait = { amount: 2, unit: "seconds", clock: 0 };
+    try {
+      expect(report(await byChat(r.chat, "wait", wait))).toContain("LOCKED");
+      expect(loseReport).toBe(false);
+      const abandoned = readFileSync(lock, "utf8");
+      const unknown = `${JSON.stringify({ ...JSON.parse(abandoned), nonce: randomUUID() })}\n`;
+      writeFileSync(lock, unknown);
+      expect((await r.chat.call("wait", wait)).isError).toBe(true);
+      expect(readFileSync(lock, "utf8")).toBe(unknown);
+      writeFileSync(lock, abandoned);
+      expect(report(await byChat(r.chat, "wait", wait))).toContain("STATUS WAIT_COMPLETED");
+
+      const open = await openSetup(s);
+      try {
+        const owned = readFileSync(lock, "utf8");
+        expect((await r.chat.call("wait", { ...wait, clock: 2 })).isError).toBe(true);
+        expect(readFileSync(lock, "utf8")).toBe(owned);
+      } finally {
+        await open.close();
+      }
+    } finally {
+      await r.app.close();
+    }
+    expect(await clockOf(s)).toBe(2);
+  });
+});
 
 describe("cases 1 and 2: set off, then finish: one arrival, as the console's advance makes it", () => {
   it("one chat request sets off and the next brings the character in, naming the place", async () => {
