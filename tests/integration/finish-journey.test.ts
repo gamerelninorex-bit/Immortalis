@@ -27,14 +27,19 @@ import {
   logisticsDeliveryKey,
   logisticsObjectId,
   logisticsTransferKey,
+  pcCollectionRequestId,
   pcMovementCommitmentKey,
   pcMovementRequestId,
   pcMovementRequestKey,
+  popPcOccupancyKey,
   populationCloseKey,
+  productionExtractionKey,
+  productionReserveKey,
   temporalObjectKey,
   worldEntityTransitionKey,
   worldLocusKey,
   worldSourceConditionKey,
+  worldSourceDeliveryKey,
   worldPcLocusCustodyKey,
 } from "@immortalis/contracts";
 import {
@@ -126,10 +131,16 @@ import { gipSunsetPcTemplate } from "../support/operator-pc-target.ts";
 import { RELOCATION_MATERIAL } from "../support/protocol-relocation.ts";
 import { must } from "../support/temporal.ts";
 import { GLANCE_REQUEST, PROTOCOL_REFUSAL } from "../support/protocol.ts";
-import { observationAnswer, verbConsole } from "../support/observation.ts";
+import { BASIS, observationAnswer, verbConsole } from "../support/observation.ts";
 import { HOST_ID as LOOK_HOST, startScriptedHost } from "../support/original-pc.ts";
 import { SCENE_HOST, bindScene, sceneAnswer, startScene } from "../support/scene.ts";
-import { LOCUS_ID, SOURCE_KEY } from "../support/locality.ts";
+import { LOCUS_ID, openOrdinary, SOURCE_KEY } from "../support/locality.ts";
+import {
+  collectAndComplete,
+  originalCollectionCampaign,
+  SALT,
+  SALT_TAU,
+} from "../support/pc-collection-original.ts";
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -1857,6 +1868,54 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
       } finally {
         await hosts.stop();
       }
+    });
+
+    it("T3: a real gathering at the origin is not part of the arrived question", async () => {
+      const act = "arrive-look-origin-gathering";
+      const extraction = pcCollectionRequestId(PC_ID, act);
+      const delivery = worldSourceDeliveryKey(WORLD_ID, extraction);
+      const { dirs } = await originalCollectionCampaign();
+      const gathered = await openOrdinary(dirs.campaignDir);
+      const originFacts = new Map<string, OwnerFact>();
+      try {
+        await collectAndComplete(gathered, act, 3, "tx-arrive-look-origin-gathering", {
+          ...BASIS,
+          value: BASIS.value + 3 * SALT_TAU,
+        });
+        for (const key of [
+          popPcOccupancyKey(PC_ID),
+          productionExtractionKey(extraction),
+          productionReserveKey(SALT.reserve),
+          worldSourceConditionKey(WORLD_ID, SOURCE_KEY),
+          delivery,
+        ]) {
+          const fact = gathered.store.getFact(key);
+          if (!fact) throw new Error(`the completed gathering did not produce ${key}`);
+          originFacts.set(key, fact);
+        }
+      } finally {
+        await gathered.close();
+      }
+
+      // Overlay the same completed gathering onto both observation views. Settlement and each place
+      // come from the real journey. The read-only overlay isolates the locality predicate.
+      const asked = (setup: StrictSetup) =>
+        read(setup, (c) => {
+          const store = new Proxy(c.store, {
+            get: (target, property) =>
+              property === "getFact"
+                ? (key: string) => originFacts.get(key) ?? target.getFact(key)
+                : boundMember(target, property),
+          });
+          return must(
+            new RefereeAdjudicationAdapter(store).observationTask({ pc_id: PC_ID, attempt: 0 }),
+          );
+        });
+      const here = await asked(home);
+      const there = await asked(destination);
+      expect(here.context.refs.map((ref) => ref.fact_key)).toContain(delivery);
+      expect(there.context.refs.map((ref) => ref.fact_key)).not.toContain(delivery);
+      expect(there.context.facts.some((fact) => fact.from === "outcome")).toBe(false);
     });
 
     it("T1: the task and the Glance refuse each missing or unreadable premise after reopen", async () => {
