@@ -20,6 +20,7 @@ export const GATHER_DESTINATION_A_TEST_PATHS: readonly string[] = [
   "tests/conformance/gather-destination-a-scope.test.ts",
   "tests/conformance/health-g-source.test.ts",
   "tests/conformance/historical-pin-provenance-conformance.test.ts",
+  "tests/conformance/p1-scope.test.ts",
   "tests/conformance/p5-a-source.test.ts",
   "tests/conformance/p5-b1-source.test.ts",
   "tests/conformance/p5-s0-source.test.ts",
