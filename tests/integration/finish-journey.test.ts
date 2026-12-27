@@ -14,6 +14,7 @@ import {
   OBSERVATION_ARRIVAL_REF,
   OBSERVATION_PLACEMENT_REF,
   PLAYER_CHARACTER_BINDING_KEY,
+  PcMovementCommitmentSchema,
   TemporalObjectSchema,
   REFEREE_OP_OBSERVATION,
   REFEREE_OP_SCENE,
@@ -1953,7 +1954,7 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
           const variants: (OwnerFact | undefined)[] = [undefined, { ...fact, value: {} }];
           if (key === temporalObjectKey(JOURNEY)) variants.push({ ...fact, value: pending });
           if (key === pcMovementCommitmentKey(PC_ID)) {
-            const value = structuredClone(fact.value) as { basis: { corridor_interval?: unknown } };
+            const value = structuredClone(PcMovementCommitmentSchema.parse(fact.value));
             delete value.basis.corridor_interval;
             variants.push({ ...fact, value });
           }
