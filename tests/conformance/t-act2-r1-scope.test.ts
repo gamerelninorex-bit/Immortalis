@@ -1,4 +1,9 @@
 import {
+  ARRIVE_LOOK_1_CATALOGUE,
+  ARRIVE_LOOK_1_SOURCE_PATHS,
+  ARRIVE_LOOK_1_TEST_PATHS,
+} from "../support/arrive-look-1-scoped-deltas.ts";
+import {
   E_O1A_CHANGED_SOURCE_PATHS,
   E_O1A_RETAINED_TEST_PATHS,
 } from "../support/e-o1a-scoped-deltas.ts";
@@ -99,7 +104,6 @@ import {
 } from "../support/office-2a-scoped-deltas.ts";
 import {
   AUDIT_FIX_2_BASE,
-  AUDIT_FIX_2_CATALOGUE,
   AUDIT_FIX_2_CHANGED_SOURCE_PATHS,
   AUDIT_FIX_2_RETAINED_TEST_PATHS,
 } from "../support/audit-fix-2-scoped-deltas.ts";
@@ -271,6 +275,8 @@ describe("T-ACT2-R1 scope: the live work tree keeps this construction's own delt
       ...AUDIT_FIX_1_RETAINED_TEST_PATHS,
       ...OFFICE_2A_RETAINED_TEST_PATHS,
       ...AUDIT_FIX_2_RETAINED_TEST_PATHS,
+      ...ARRIVE_LOOK_1_SOURCE_PATHS,
+      ...ARRIVE_LOOK_1_TEST_PATHS,
     ]);
   const owned = (): string[] => [
     ...T_ACT2_R1_CHANGED_SOURCE_PATHS,
@@ -323,7 +329,7 @@ describe("T-ACT2-R1 scope: the generated catalogue", () => {
   });
 
   it("points the current catalogue at the generated digest and retains the predecessor among the archived manifests", () => {
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_LOOK_1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_R1_CATALOGUE);

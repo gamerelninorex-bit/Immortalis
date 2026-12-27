@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 /**
  * E-O2 scope guard. Case 13 (the successor sunset table as literals; the V1 segment and the recorded history identity unmoved),
  * the slice's exact path list and production budget from the base it was built from, and catalogue custody. The V2 landing
@@ -101,7 +102,8 @@ it("case 13: the setup segment follows FORCE-1a's; the V1 segment and the record
         FORCE_2B_CHECKPOINT_SEGMENT +
         OFFICE_1_CHECKPOINT_SEGMENT +
         FORCE_2C_CHECKPOINT_SEGMENT +
-        OFFICE_2A_CHECKPOINT_SEGMENT,
+        OFFICE_2A_CHECKPOINT_SEGMENT +
+        ARRIVE_LOOK_1_CHECKPOINT_SUFFIX,
       "",
     )
     .split(LIVE_SEGMENT);

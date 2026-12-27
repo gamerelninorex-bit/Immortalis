@@ -214,9 +214,17 @@ async function run(
   // made and its records exist, so what remains is completed by identity and shown — nothing new is asked, confirmed or decided.
   let decisionKey: string;
   const earned = campaign.store.getFact(accessEventKey(eventId));
+  const newArrival =
+    first.value.context.arrival !== undefined && (!earned || p.attention !== undefined);
   const hasScene =
     (originalChat || !earned || p.attention !== undefined) &&
-    (await sceneHostBound(campaignId, rt));
+    (await sceneHostBound(campaignId, rt, newArrival));
+  if (newArrival && !hasScene)
+    return result(
+      "OBSERVATION_NOT_AVAILABLE",
+      ["the current observation is not available"],
+      "CONTEXT_UNAVAILABLE",
+    );
   if (originalChat && !hasScene) return notEstablished();
   if (earned) {
     const cited = campaign.store.committedGroup(earned.provenance.intent_id)?.reads[0]?.key;
@@ -270,8 +278,7 @@ async function run(
     // it never overwrites, rerolls or reuses that negative.
     let task = first.value;
     let lookConfirmed = false;
-    const worldId = binding.value.coupling.world.entity_id;
-    const locusId = binding.value.coupling.locus.entity_id;
+    const { world_id: worldId, locus_id: locusId } = first.value.context.subject;
     const confirmLook = async (current: typeof first.value): Promise<CharacterResult | null> => {
       // the qualified variant (a scoped Source Condition or a completed delivery), if the question has one: exactly as before, whether or
       // not a viewing circumstance also follows it
@@ -291,6 +298,7 @@ async function run(
         locus: campaign.locus(worldId, locusId)!.fact.version,
         // a source-scoped choice is bound to the exact source version it was shown at; an unscoped choice's subject is unchanged
         ...(sourcePin ? { source: sourcePin.version } : {}),
+        ...(layout?.arrival ? { arrival: current.context.refs.at(-1)!.version } : {}),
       };
       const subject = subjectOf({
         verb: "observe-surroundings",

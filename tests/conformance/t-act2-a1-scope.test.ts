@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CATALOGUE } from "../support/arrive-look-1-scoped-deltas.ts";
 import { S1_W_BASE } from "../support/s1-w-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -21,7 +22,6 @@ import {
   T_ACT2_A1_RETAINED_TEST_PATHS,
   T_ACT2_A1_TEST_PATHS,
 } from "../support/t-act2-a1-scoped-deltas.ts";
-import { AUDIT_FIX_2_CATALOGUE } from "../support/audit-fix-2-scoped-deltas.ts";
 
 /**
  * T-ACT2-A1-R scope guard. The construction is bounded: one predicate in `liveSceneCoverage` (operative handover authority), the one
@@ -127,10 +127,10 @@ describe("T-ACT2-A1-R scope: the exact path set and change kind against the exac
     // the lock is compared with the base's own blob, never with a literal identity stated here (today's identities live only in the
     // current-look conformance suite, which forbids any other suite from stating them)
     expect(
-      git("hash-object", "spec/f027/spec-lock.json").trim(),
-      "the working specification lock",
+      git("hash-object", "spec/f027/act-1a1-civic-p0-spec-lock.json.freeze").trim(),
+      "the specification lock retained from this slice",
     ).toBe(git("rev-parse", `${T_ACT2_A1_BASE}:spec/f027/spec-lock.json`).trim());
-    expect(git("diff", "--name-only", T_ACT2_A1_BASE, "--", "spec/")).toBe("");
+    expect(git("diff", "--name-only", T_ACT2_A1_BASE, S1_W_BASE, "--", "spec/")).toBe("");
     for (const p of [
       "packages/engine/src/index.ts",
       "packages/engine/src/owners/registry.ts",
@@ -226,7 +226,7 @@ describe("T-ACT2-A1-R scope: the generated catalogue", () => {
   });
 
   it("points the current catalogue at the generated digest and retains the predecessor among the archived manifests", () => {
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_LOOK_1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_PREDECESSOR_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(T_ACT2_A1_CATALOGUE);
   });

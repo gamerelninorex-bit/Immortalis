@@ -1,3 +1,7 @@
+import {
+  ARRIVE_LOOK_1_CATALOGUE,
+  ARRIVE_LOOK_1_SOURCE_PATHS,
+} from "../support/arrive-look-1-scoped-deltas.ts";
 import { E_O1A_CATALOGUE, E_O1A_SOURCE_PATHS } from "../support/e-o1a-scoped-deltas.ts";
 import { S1_C_CATALOGUE, S1_C_SOURCE_PATHS } from "../support/s1-c-scoped-deltas.ts";
 import { FORCE_1A_CATALOGUE, FORCE_1A_SOURCE_PATHS } from "../support/force-1a-scoped-deltas.ts";
@@ -141,6 +145,7 @@ describe("R4-G3a scoped source custody", () => {
           ...HOST_1A_SOURCE_PATHS,
           ...OFFICE_2A_SOURCE_PATHS,
           ...AUDIT_FIX_2_SOURCE_PATHS,
+          ...ARRIVE_LOOK_1_SOURCE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),
@@ -210,10 +215,11 @@ describe("R4-G3a scoped source custody", () => {
         `${AUDIT_FIX_1_CATALOGUE}.json`,
         `${OFFICE_2A_CATALOGUE}.json`,
         `${AUDIT_FIX_2_CATALOGUE}.json`,
+        `${ARRIVE_LOOK_1_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_LOOK_1_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");

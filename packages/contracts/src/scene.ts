@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Sha256, Version } from "./ids.ts";
 import { FALLBACK_BASIS, FACET_WORLD_FALLBACK_ENTITY } from "./production.ts";
-import { RefereeInputRefSchema } from "./referee.ts";
+import { RefereeInputRefSchema, isObservationArrivalKey } from "./referee.ts";
 import { CanonicalTimeSchema } from "./temporal.ts";
 import { EntityId, OWNER_WORLD_STATE } from "./world-foundation.ts";
 
@@ -59,6 +59,9 @@ export const PcCurrentViewingSchema = z.strictObject({
       custody: Version.min(1),
       world: Version.min(1),
       locus: Version.min(1),
+      arrival: z
+        .strictObject({ fact_key: RefereeInputRefSchema.shape.fact_key, version: Version.min(1) })
+        .optional(),
     }),
   }),
   /** only that an ordinary look was requested, and the digest of the words it was requested in (null for a bare look) */
@@ -102,6 +105,7 @@ export interface ObservationRefLayout {
         readonly world_id: string;
         readonly extraction_id: string;
       };
+  readonly arrival: string | null;
   readonly viewing: { readonly index: number; readonly key: string; readonly pc_id: string } | null;
 }
 
@@ -135,7 +139,8 @@ export function parseObservationRefLayout(
     viewing = { index: i, key: keys[i]!, pc_id: v[1]! };
     i++;
   }
-  return i === keys.length ? { variant, viewing } : null;
+  const arrival = isObservationArrivalKey(keys[i]) ? keys[i++]! : null;
+  return i === keys.length ? { variant, viewing, arrival } : null;
 }
 
 /** The same layout read from a record's own citations (so a caller that must stay free of iteration need not build the key list). */

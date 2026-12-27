@@ -9,6 +9,7 @@ import {
   PLAYER_CHOICE_AUTHORITY,
   PROTOCOL_OP_COMMIT_CONFIRMED_PC_CORRIDOR_RELOCATION,
   REFEREE_AUTHORITY,
+  RefereeDecisionRecordSchema,
   logisticsTransferKey,
   worldEntityTransitionKey,
   worldFallbackEntityKey,
@@ -40,6 +41,7 @@ import { RELOCATION_MATERIAL } from "../support/protocol-relocation.ts";
 import { sceneAnswer } from "../support/scene.ts";
 import {
   DEST_LOCUS,
+  ORIGIN_LOCUS,
   PAIR_KEY,
   PC_ID,
   strictOriginal,
@@ -150,13 +152,6 @@ describe("WT1/WT7: beyond its lawful origin every NEW entry point is refused wit
         );
       },
     ],
-    [
-      "DESTINATION_COMMITTED",
-      async (s) => {
-        await must(arrive(s, true, "tx-wt-arrived"));
-        expect((s.campaign.pcCurrentLocus(PC_ID) as any).phase).toBe("DESTINATION_COMMITTED");
-      },
-    ],
   ];
   for (const [phase, reach] of cells)
     it(`${phase}: task, direct evaluation, record, viewing task and scene evaluation refuse identically`, async () => {
@@ -181,6 +176,46 @@ describe("WT1/WT7: beyond its lawful origin every NEW entry point is refused wit
       );
     }, 90000);
 });
+
+it("T1, T2: fresh tasks succeed on the settled authored arrival and reject origin answers", async () => {
+  const s = await strictOriginal();
+  const o = origin(s, 1);
+  expect(await relocate(s)).toEqual({ ok: true, value: { status: "RELOCATION_COMMITTED" } });
+  await must(arrive(s, true, "tx-wt-arrived"));
+  expect(s.campaign.pcCurrentLocus(PC_ID)?.phase).toBe("DESTINATION_COMMITTED");
+  const before = snapshotFacts(s);
+  const head = s.store.head();
+  const e = entryPoints(s, o, 1);
+  expect(currentObservationRefused(s.store, PC_ID)).toBe(false);
+  expect(e.observationTask()).toMatchObject({
+    ok: true,
+    value: {
+      context: {
+        subject: { locus_id: DEST_LOCUS },
+        statement: "",
+        arrival: "The character has finished its journey and is now at this place.",
+      },
+    },
+  });
+  expect(e.viewingTask()).toMatchObject({
+    ok: true,
+    value: {
+      context: {
+        subject: { locus_id: DEST_LOCUS },
+        statement: "",
+        arrival: "The character has finished its journey and is now at this place.",
+      },
+    },
+  });
+  unavailable(e.evaluateObservation());
+  expect(await e.recordObservation()).toMatchObject({
+    ok: false,
+    error: { code: "TASK_MISMATCH" },
+  });
+  unavailable(e.evaluateScene());
+  expect(snapshotFacts(s)).toEqual(before);
+  expect(s.store.head()).toEqual(head);
+}, 90000);
 
 describe("WT1b: an origin that is actually unresolved, rival or unreadable is never a lawful origin", () => {
   it("a rival fallback record, a malformed transfer or transition, and a throwing read all refuse; a PC with no custody is not this guard's subject", async () => {
@@ -275,6 +310,70 @@ describe("WT2: raw owner admission refuses the same new publication at its OWN p
     expect(snapshotFacts(s)).toEqual(before);
     expect(s.store.head()).toEqual(head);
   }, 120000);
+
+  it.each(["scene", "obs"] as const)(
+    "WT2: a raw %s citing the origin is refused at the settled arrival instant",
+    async (kind) => {
+      const s = await strictOriginal();
+      try {
+        expect(await relocate(s)).toMatchObject({ ok: true });
+        await must(arrive(s, true, "tx-wt2-settled"));
+        expect(s.campaign.pcCurrentLocus(PC_ID)?.phase).toBe("DESTINATION_COMMITTED");
+        expect(currentObservationRefused(s.store, PC_ID)).toBe(false);
+
+        // Prepare and capture an origin-cited group using the real clock and premise facts.
+        // This view is only used to construct the specimen. The commit uses the actual store.
+        const movementKeys = new Set([
+          logisticsTransferKey(W, PC_ID),
+          worldEntityTransitionKey(W, PC_ID),
+        ]);
+        const captured: CommitGroup[] = [];
+        const store = new Proxy(s.store, {
+          get(target, property) {
+            if (property === "getFact")
+              return (key: string) => (movementKeys.has(key) ? undefined : target.getFact(key));
+            if (property === "commit")
+              return async (group: CommitGroup) => {
+                captured.push(group);
+                return { ok: false, error: { code: "UNKNOWN_OUTCOME", message: "captured" } };
+              };
+            const value: unknown = Reflect.get(target, property);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+        const o = origin({ ...s, store }, 1);
+        expect(o[kind].context.subject.locus_id).toBe(ORIGIN_LOCUS);
+        const input = { operation: { ...REFEREE_AUTHORITY }, host: HOST, pc_id: PC_ID, attempt: 1 };
+        if (kind === "scene") {
+          await o.ref.recordScene({
+            ...input,
+            kind: "CURRENT_VIEWING",
+            request: { kind: "LOOK", statement: null },
+            answer: o.scene.answer,
+          });
+        } else {
+          await o.ref.recordObservation({ ...input, answer: o.obs.answer });
+        }
+        expect(captured).toHaveLength(1);
+        const group = captured[0]!;
+        expect(RefereeDecisionRecordSchema.parse(group.writes[0]!.value)).toMatchObject({
+          operation: o[kind].context.operation,
+          input: { observed_at: { unit: "seconds", value: 9 } },
+        });
+        const before = snapshotFacts(s);
+        const head = s.store.head();
+        expect(await s.store.commit(group)).toMatchObject({
+          ok: false,
+          error: { message: CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE },
+        });
+        expect(snapshotFacts(s)).toEqual(before);
+        expect(s.store.head()).toEqual(head);
+      } finally {
+        await s.campaign.close();
+      }
+    },
+    120000,
+  );
 });
 
 describe("WT3/WT5: the same instant — a ruling made BEFORE the movement stays committed and verifies; the publication AFTER it is refused", () => {

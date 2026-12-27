@@ -453,15 +453,27 @@ function dryRun(
   );
   const pcBySlot = new Map<string, number>();
   for (const i of ctx.pc) pcBySlot.set(i.slot, (pcBySlot.get(i.slot) ?? 0) + 1);
+  const presence = ctx.arrival
+    ? "the arrival sentence"
+    : `a placement statement of ${ctx.statement.length} characters`;
   c.add(
     "B19",
     "PASS",
-    `the referee would be shown: ${ctx.pc.length} statement(s) of the character [${[...pcBySlot].map(([k, n]) => `${k} x${n}`).join(", ")}]; a placement statement of ${ctx.statement.length} characters; ${ctx.facts.length} world fact(s) [${ctx.facts.map((f) => f.fact_id).join(", ")}]`,
+    `the referee would be shown: ${ctx.pc.length} statement(s) of the character [${[...pcBySlot].map(([k, n]) => `${k} x${n}`).join(", ")}]; ${presence}; ${ctx.facts.length} world fact(s) [${ctx.facts.map((f) => f.fact_id).join(", ")}]`,
   );
-  for (const line of EVALUATOR_LEGEND) c.add("B20", "PASS", `evaluator: ${line}`);
+  for (const line of EVALUATOR_LEGEND)
+    c.add(
+      "B20",
+      "PASS",
+      `evaluator: ${
+        ctx.arrival && line.startsWith("position ")
+          ? "position rests on the arrival sentence and the published ordinary-look ruling"
+          : line
+      }`,
+    );
   if (opts.verbatim === true) {
     for (const i of ctx.pc) c.add("B21", "PASS", `statement ${i.slot}: ${i.text}`);
-    c.add("B21", "PASS", `placement: ${ctx.statement}`);
+    c.add("B21", "PASS", ctx.arrival ? `arrival: ${ctx.arrival}` : `placement: ${ctx.statement}`);
     for (const f of ctx.facts) c.add("B21", "PASS", `fact ${f.fact_id}: ${f.text}`);
   }
 }

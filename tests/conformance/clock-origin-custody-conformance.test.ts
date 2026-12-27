@@ -45,19 +45,21 @@ const lowering = () => row("executable_lowerings", CLOCK_ORIGIN.lowering_id);
 describe("the lowering row carries one native citation and a checked authority lineage", () => {
   it("is appended after the ROADBED rows (lineage and lowering), exactly once each, never executable as lineage", () => {
     const ids = (k: string) => lock[k].map((r: any) => r.id);
-    expect(ids("design_lineage_successors").slice(-5)).toEqual([
+    expect(ids("design_lineage_successors").slice(-6)).toEqual([
       "ROADBED-FREIGHT-FI-LINEAGE",
       CLOCK_ORIGIN.lineage_id,
       ACT_1A1_LINEAGE,
       "SET-1-RELAY-LINEAGE",
       "ACT-1B-CIVIC-1A-LINEAGE",
+      "PC-ARRIVED-LOOK-PREMISE-LINEAGE",
     ]);
-    expect(ids("executable_lowerings").slice(-5)).toEqual([
+    expect(ids("executable_lowerings").slice(-6)).toEqual([
       "ROADBED-FREIGHT-FI-LOWERING",
       CLOCK_ORIGIN.lowering_id,
       ACT_1A1_LOWERING,
       "SET-1-RELAY-LOWERING",
       "ACT-1B-CIVIC-1A-P0-LOWERING",
+      "PC-ARRIVED-LOOK-WORLD-LOWERING",
     ]);
     const lineage = row("design_lineage_successors", CLOCK_ORIGIN.lineage_id);
     expect(lineage).toMatchObject({
@@ -192,6 +194,7 @@ describe("the checker asserts EXACT equality, so each tampering of the custody i
       "spec/f027/ms-setup-v08-manifest.json",
       ACT_ORIGINAL_LOCK_PATH,
       ACT_SET_1_LOCK_PATH,
+      "spec/f027/act-1a1-civic-p0-spec-lock.json.freeze",
       "packages/contracts/src/spec-identity.ts",
       "packages/engine/src/initial-setup/rules.ts",
       "packages/engine/src/owners/admission.ts",

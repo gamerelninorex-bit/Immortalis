@@ -188,8 +188,13 @@ function checkObservationEvent(
 ): Rejection | null {
   const generic = checkEvent(group, state, w);
   if (generic) return generic;
-  // ACT-2 D1: a NEW observation event of an original-custody PC beyond its lawful origin is not published (an already-earned one stays)
-  if (activePcCurrentObservationRefused({ getFact: (k) => state.facts.get(k) }))
+  const last = group.reads.at(-1);
+  if (
+    activePcCurrentObservationRefused(
+      { getFact: (k) => state.facts.get(k) },
+      last ? [{ fact_key: last.key, version: last.version }] : [],
+    )
+  )
     return ref(CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE, { key: w.key });
   const violation = observationEventViolation(
     {

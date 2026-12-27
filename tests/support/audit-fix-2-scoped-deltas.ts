@@ -2,6 +2,7 @@ import { OFFICE_2A_CATALOGUE, OFFICE_2A_MERGE } from "./office-2a-scoped-deltas.
 
 /** AUDIT-FIX-2 (issue #266): the four repairs and their scope and catalogue bookkeeping. */
 export const AUDIT_FIX_2_BASE = OFFICE_2A_MERGE;
+export const AUDIT_FIX_2_MERGE = "5fe12127dfaf696bc6b55465289c12493550edbb";
 export const AUDIT_FIX_2_PREVIOUS_CATALOGUE = OFFICE_2A_CATALOGUE;
 export const AUDIT_FIX_2_CATALOGUE =
   "c5009ed8c6ab76e1d93c2e4039466cb6262a7b4e0dd36889f9f7f09440508119";

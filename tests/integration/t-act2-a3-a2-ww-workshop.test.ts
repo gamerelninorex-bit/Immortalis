@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any -- witnesses present recorded groups to the composed admissions */
 // ACT-2 D2 witnesses WW (and the composition half of WC): a Workshop-parameterized composition — a TRUSTED parameter of the admission, never
 // a persisted marker — admits no V1 original-journey or authored-interval citation, live or in strict replay. The production and normal
@@ -132,7 +133,8 @@ describe("WW2: a Workshop-parameterized composition refuses the V1 citations liv
           FORCE_2B_CHECKPOINT_SEGMENT +
           OFFICE_1_CHECKPOINT_SEGMENT +
           FORCE_2C_CHECKPOINT_SEGMENT +
-          OFFICE_2A_CHECKPOINT_SEGMENT,
+          OFFICE_2A_CHECKPOINT_SEGMENT +
+          ARRIVE_LOOK_1_CHECKPOINT_SUFFIX,
       ),
     ).toBe(true);
     expect(a.historyVerificationId!.includes(V1)).toBe(false);

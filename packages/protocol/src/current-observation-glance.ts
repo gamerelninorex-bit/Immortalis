@@ -11,8 +11,15 @@ import {
   WorldSourceConditionSchema,
   WorldSourceDeliverySchema,
   parseObservationRefsLayout,
+  isObservationArrivalKey,
   parseWorldSourceConditionKey,
+  logisticsCommitmentKey,
   logisticsDeliveryKey,
+  logisticsObjectId,
+  pcMovementCommitmentKey,
+  pcMovementRequestId,
+  pcMovementRequestKey,
+  temporalObjectKey,
   logisticsTransferKey,
   productionExtractionKey,
   productionReserveKey,
@@ -260,7 +267,7 @@ export function readCurrentObservationGlance(
   const decisionKey = step(ABSENT_ID, () => group?.reads[0]?.key ?? ABSENT_ID);
   const decisionFact = step(undefined, () => view.getFact(decisionKey));
   const cited = step(
-    [] as readonly { readonly fact_key: string }[],
+    [] as readonly { readonly fact_key: string; readonly version: number }[],
     () => observationRecordOf(decisionFact)?.input.refs ?? [],
   );
   const premiseKey = (n: number): string => cited[n]?.fact_key ?? ABSENT_ID;
@@ -274,6 +281,7 @@ export function readCurrentObservationGlance(
   // The seventh slot is the owner-published current viewing circumstance (or the sentinel). It is read for EVERY invocation, so the
   // access pattern stays constant whatever the record cites.
   const premise6 = step(undefined, () => view.getFact(premiseKey(6)));
+  const premise7 = step(undefined, () => view.getFact(premiseKey(7)));
   const collection = step(null, () => collectionKeys(premise5, decisionFact));
   const sourceKey = collection?.source ?? ABSENT_ID;
   const source = step(undefined, () => view.getFact(sourceKey));
@@ -316,14 +324,29 @@ export function readCurrentObservationGlance(
     failed: false,
   }));
   const deliveryFact = deliveryRead.fact;
+  const movementKey = step(ABSENT_ID, () => pcMovementCommitmentKey(recipient_id));
+  const movement = step(undefined, () => view.getFact(movementKey));
+  const requestKey = step(ABSENT_ID, () => pcMovementRequestKey(recipient_id));
+  const movementRequest = step(undefined, () => view.getFact(requestKey));
+  const commitmentKey = step(ABSENT_ID, () => logisticsCommitmentKey(custodyWorld, recipient_id));
+  const commitment = step(undefined, () => view.getFact(commitmentKey));
+  const temporalObjectKeyAtBasis = step(ABSENT_ID, () =>
+    temporalObjectKey(logisticsObjectId(pcMovementRequestId(recipient_id))),
+  );
+  const temporalObject = step(undefined, () => view.getFact(temporalObjectKeyAtBasis));
   const locusFacts = new Map<string, OwnerFact | undefined>([
     [worldPcLocusCustodyKey(recipient_id), custodyFact],
     [entityKey, entityFact],
     [transitionKey, transitionFact],
     [transferKey, transferFact],
     [deliveryKey, deliveryFact],
+    [premiseKey(1), premise1],
+    [movementKey, movement],
+    [requestKey, movementRequest],
+    [commitmentKey, commitment],
+    [temporalObjectKeyAtBasis, temporalObject],
   ]);
-  // an original PC beyond its lawful origin has no current Glance; any failure of this judgement (a failed read included) refuses
+  // The cited basis must match the live observation basis. A failed read refuses.
   const beyondOrigin = step(
     true,
     () =>
@@ -332,7 +355,7 @@ export function readCurrentObservationGlance(
       transitionRead.failed ||
       transferRead.failed ||
       deliveryRead.failed ||
-      currentObservationRefused({ getFact: (k) => locusFacts.get(k) }, recipient_id),
+      currentObservationRefused({ getFact: (k) => locusFacts.get(k) }, recipient_id, cited),
   );
 
   // -- the owner's source qualification, over exactly those facts; it makes no read of its own ----------------------------
@@ -346,6 +369,7 @@ export function readCurrentObservationGlance(
     [premiseKey(4), premise4],
     [premiseKey(5), premise5],
     [premiseKey(6), premise6],
+    [premiseKey(7), premise7],
     [
       sourceKey,
       step(undefined, () =>
@@ -390,6 +414,8 @@ export function readCurrentObservationGlance(
       eventFact.key === accessEventKey(eventId) &&
       isObservationEarnedFact(eventFact) &&
       group !== null &&
+      (!isObservationArrivalKey(cited.at(-1)?.fact_key) ||
+        cited.every((ref) => prefetched.get(ref.fact_key)?.version === ref.version)) &&
       violation === null,
   );
 

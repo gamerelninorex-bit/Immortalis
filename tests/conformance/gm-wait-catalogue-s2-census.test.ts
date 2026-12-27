@@ -145,9 +145,9 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
     // commitment, and the World-State corridor): 27 carriers, 43 alternates, and no other count moves
     // OFFICE-1: ONE additive alternate, the change rule, on the GIP office, which becomes a carrier: 28 carriers, 45 alternates
     // OFFICE-2a: the ruling rule as ONE more alternate on the GIP office and the first on the holder-change record: 29 carriers, 47
-    expect(withAlt.length).toBe(29);
-    // 44 = those 43 plus E-O2's setup recognition ruling on the referee record, which already carried alternates
-    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(47);
+    // ARRIVE-LOOK-1 adds the first alternate on the current viewing fact.
+    expect(withAlt.length).toBe(30);
+    expect(manifest.kinds.reduce((n, k) => n + k.alternate_refs.length, 0)).toBe(48);
     expect(manifest.kinds.find((k) => k.id === "initial_setup_input")!.alternate_refs).toHaveLength(
       4,
     );
@@ -168,6 +168,7 @@ describe("[S2] [mechanism only] the census agrees with the registry, with the Co
       "temporal_state",
       "referee_decision",
       "pc_capability",
+      "world_pc_current_viewing",
     ])
       expect(idsWithAlt.has(k), k).toBe(true);
   });

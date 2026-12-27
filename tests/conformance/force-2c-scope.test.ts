@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -97,7 +98,10 @@ describe("FORCE-2c scope", () => {
     const id = canonicalAdmission.checkpointVerifierId!;
     expect(
       id.endsWith(
-        OFFICE_1_CHECKPOINT_SEGMENT + FORCE_2C_CHECKPOINT_SEGMENT + OFFICE_2A_CHECKPOINT_SEGMENT,
+        OFFICE_1_CHECKPOINT_SEGMENT +
+          FORCE_2C_CHECKPOINT_SEGMENT +
+          OFFICE_2A_CHECKPOINT_SEGMENT +
+          ARRIVE_LOOK_1_CHECKPOINT_SUFFIX,
       ),
     ).toBe(true);
     expect(id.split(FORCE_2C_CHECKPOINT_SEGMENT)).toHaveLength(2);

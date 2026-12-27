@@ -544,10 +544,16 @@ export const OBSERVATION_PREMISE_KINDS = [
   "PLACEMENT_STATEMENT",
   "WORLD_FACT",
   "CURRENT_VIEWING",
+  "ARRIVAL_RECORD",
 ] as const;
 export type ObservationPremiseKind = (typeof OBSERVATION_PREMISE_KINDS)[number];
 /** The `ref` of a PLACEMENT_STATEMENT premise: there is exactly one such statement in a delivered context. */
 export const OBSERVATION_PLACEMENT_REF = "placement.statement";
+export const isObservationArrivalKey = (key: string | undefined): boolean =>
+  key !== undefined && /^world\/[^/]+\/entity\/[^/]+\/transition$/.test(key);
+export const OBSERVATION_ARRIVAL_REF = "arrival.record";
+export const OBSERVATION_ARRIVAL_SENTENCE =
+  "The character has finished its journey and is now at this place.";
 /**
  * The facts every direct-perception question cites, in order: the released character, the binding, the custody, the world and the locus.
  * A question the trusted side scoped to ONE Source Condition cites that source as a sixth, at this index, and never any other.
@@ -795,7 +801,11 @@ export const RefereeDecisionRecordSchema = z.discriminatedUnion("operation", [
   }),
   z.strictObject({
     ...RecordCore,
-    input: ObservationRecordInput,
+    input: ObservationRecordInput.extend({
+      statement: z.string().max(600).nullable(),
+    }).refine(
+      ({ statement, refs }) => statement !== "" || isObservationArrivalKey(refs.at(-1)?.fact_key),
+    ),
     /** the trusted operation context under which the ENGINE validated the answer and derived the verdict; never read from the answer */
     validated_under: z.strictObject({
       role: z.literal(OBSERVATION_RESOLVER_AUTHORITY.role),

@@ -42,7 +42,7 @@ import { must } from "../support/temporal.ts";
  * sentinel; the seventh is the owner-published current viewing circumstance, or the sentinel — and one `committedGroup`) plus the
  * five fixed beyond-origin locus-custody reads (ACT-2 A3/T1), then the unchanged IM-13 guard's fixed seven and one.
  */
-const EXPECTED_READS = 13 + 1 + 5 + 7 + 1;
+const EXPECTED_READS = 13 + 1 + 5 + 5 + 7 + 1;
 
 interface Call {
   readonly method: "getFact" | "committedGroup";

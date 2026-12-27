@@ -200,7 +200,7 @@ describe("the read is read-only, causally inert and has no discovery surface", (
     // eighteen: the twelve of the bounded collection qualification, the fixed seventh citation slot (the owner-published current
     // viewing circumstance, or the sentinel), and the five fixed locus reads of the current-basis origin check (T-ACT2 A3→A2 T1), read for
     // EVERY invocation
-    expect(body.match(/view\.getFact\(/g)).toHaveLength(18);
+    expect(body.match(/view\.getFact\(/g)).toHaveLength(23);
     expect(body.match(/view\.committedGroup\(/g)).toHaveLength(1);
     expect(src.match(/observationEventViolation\(/g)).toHaveLength(1);
     expect(src.match(/deriveEventSignalProjection\(/g)).toHaveLength(1);

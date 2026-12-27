@@ -185,11 +185,16 @@ describe("what is refused writes nothing", () => {
 
 describe("with no first close stated, the command does exactly what it did", () => {
   // computed at the base commit f71debf66c0122add9d034ec6a168c0449b6d97f by the very same steps
-  const BASE_JOURNAL_SHA256 = "d384588f06a8a0b12b9e3855559c052d260ab73008492a4a5658c954bb2b9b60";
-  it("writes the journal the base commit wrote, byte for byte", async () => {
+  const journalSha256 = {
+    base: "d384588f06a8a0b12b9e3855559c052d260ab73008492a4a5658c954bb2b9b60",
+    fourthLock: "187725f43ec562f7427bd1576f8279506dd6800c562d82e02af555e7de7cdc36",
+  };
+  it("writes the exact journal under the fourth lock", async () => {
     const dirs = await timedCampaign();
     await addPopulation(dirs, writePopulation(populationDoc()));
-    expect(createHash("sha256").update(journalOf(dirs)).digest("hex")).toBe(BASE_JOURNAL_SHA256);
+    expect(createHash("sha256").update(journalOf(dirs)).digest("hex")).toBe(
+      journalSha256.fourthLock,
+    );
     await read(dirs, (c) => {
       expect(c.store.getFact(TEMPORAL_BOUNDARY_INDEX_KEY)?.value.entries ?? []).toEqual([]);
     });

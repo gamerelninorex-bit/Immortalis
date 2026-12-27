@@ -7,23 +7,49 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   BoundaryIndexSchema,
+  JsonValueSchema,
+  type CommitGroup,
+  type JournalEntry,
+  type OwnerFact,
   LOGISTICS_FREIGHT_DISPATCH_ENROLLMENT_KEY,
+  OBSERVATION_PLACEMENT_REF,
+  PLAYER_CHARACTER_BINDING_KEY,
+  PcMovementCommitmentSchema,
+  TemporalObjectSchema,
+  REFEREE_OP_OBSERVATION,
+  REFEREE_OP_SCENE,
   PLAYER_CHOICE_AUTHORITY,
   TEMPORAL_BOUNDARY_INDEX_KEY,
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
+  accessEventKey,
+  accessPacketKey,
+  logisticsCommitmentKey,
   logisticsDeliveryKey,
   logisticsObjectId,
   logisticsTransferKey,
+  pcCollectionRequestId,
+  pcMovementCommitmentKey,
   pcMovementRequestId,
+  pcMovementRequestKey,
+  popPcOccupancyKey,
   populationCloseKey,
+  productionExtractionKey,
+  productionReserveKey,
   temporalObjectKey,
   worldEntityTransitionKey,
+  worldLocusKey,
+  worldSourceConditionKey,
+  worldSourceDeliveryKey,
+  worldPcLocusCustodyKey,
 } from "@immortalis/contracts";
 import {
+  CanonicalCampaign,
+  CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE,
   PcCollectionAdapter,
+  RefereeAdjudicationAdapter,
   nodeFs,
-  type CanonicalCampaign,
+  observationEventId,
   type FsOps,
 } from "@immortalis/engine";
 import {
@@ -36,6 +62,7 @@ import {
   finishJourney,
   goToKnownPlace,
   ledgerFileName,
+  observeSurroundings,
   pcTargetAdvance,
   pendingTasks,
   readTravelNote,
@@ -49,10 +76,25 @@ import {
   type OperatorTerminal,
   type SessionParams,
 } from "@immortalis/operator";
+import { act2V1HistoricalCheck } from "../../packages/engine/src/owners/admission.ts";
+import { refereeTaskId } from "../../packages/engine/src/referee/derive.ts";
+import {
+  WORLD_PC_ARRIVED_VIEWING_RULE,
+  WORLD_PC_CURRENT_VIEWING_RULE,
+} from "../../packages/engine/src/owners/registry.ts";
+import {
+  verifySceneIntegrity,
+  worldSceneGroupCheck,
+} from "../../packages/engine/src/world/scene-custody.ts";
+import {
+  bindTrustedCurrentPlayerContext,
+  readCurrentObservationGlance,
+} from "@immortalis/protocol";
 import { buildPlayerCommand } from "../../apps/phone/src/commands.ts";
 import type { PhoneConfig } from "../../apps/phone/src/config.ts";
-import { writePending } from "../../apps/phone/src/recovery.ts";
+import { captureObservation, pendingPath, writePending } from "../../apps/phone/src/recovery.ts";
 import { nothingHidden } from "../../packages/operator/src/chat-wait.ts";
+import { runPlayerViewBindCli } from "../../packages/operator/src/player-view-mcp.ts";
 import { judgeArrival } from "../../packages/operator/src/finish-journey.ts";
 import { bindOrdinaryAction } from "../../packages/operator/src/ordinary-action.ts";
 import { REFEREE, chatConfig } from "../support/chat-client.ts";
@@ -68,6 +110,7 @@ import {
   exchangeOf,
   hostAnswers,
   NEW_LOCUS_ID,
+  NEW_SOURCE_KEY,
   PC_ID,
   pendingQuestions,
   produce,
@@ -88,6 +131,17 @@ import {
 import { gipSunsetPcTemplate } from "../support/operator-pc-target.ts";
 import { RELOCATION_MATERIAL } from "../support/protocol-relocation.ts";
 import { must } from "../support/temporal.ts";
+import { GLANCE_REQUEST, PROTOCOL_REFUSAL } from "../support/protocol.ts";
+import { BASIS, observationAnswer, verbConsole } from "../support/observation.ts";
+import { HOST_ID as LOOK_HOST, startScriptedHost } from "../support/original-pc.ts";
+import { SCENE_HOST, bindScene, sceneAnswer, startScene } from "../support/scene.ts";
+import { LOCUS_ID, openOrdinary, SOURCE_KEY } from "../support/locality.ts";
+import {
+  collectAndComplete,
+  originalCollectionCampaign,
+  SALT,
+  SALT_TAU,
+} from "../support/pc-collection-original.ts";
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -1393,4 +1447,955 @@ describe("the three sentences about an open gathering", () => {
       await session.close();
     }
   });
+});
+
+describe("ARRIVE-LOOK-1: a witnessed destination through the real observation and chat paths", () => {
+  const path = "Daylight reaches the bank and there is a clear line of sight to its face.";
+  const blindBody = "One ordinary human body; I am permanently blind and have no visual faculty.";
+  const darkPath = "The bank is in complete darkness, with no light reaching the face.";
+  const blockedPath = "An opaque fixed screen blocks the whole line of sight to the face.";
+  const surface = "The exposed face has a broad curved band with a bright white edge.";
+  const appearance = "a broad curved band with a bright white edge";
+  const refusal = "This observation is not available. Nothing was started.";
+  const viewHost = "arrived-look-view";
+  let destination: StrictSetup;
+  let home: StrictSetup;
+  let going: StrictSetup;
+
+  beforeAll(async () => {
+    const locality = twoFactLocality();
+    locality.locus.constraints.push(
+      { aspect: "light", statement: path },
+      { aspect: "surface", statement: surface },
+    );
+    locality.source.access_facts.push({ aspect: "surface", statement: surface });
+    const atHome = await strictSetupAtCustody({ destination: true, corridor: true, locality })
+      .then(bindTravelHost)
+      .then(recognise);
+    await bindScene(atHome.dirs.operatorDir, SCENE_HOST, atHome.campaignId);
+    home = atHome;
+    going = await sentOff(home);
+    destination = cloneSetup(going);
+    expect((await finish(destination)).status).toBe("ARRIVE_COMPLETED");
+  }, 180_000);
+
+  function scenarioConfig(setup: StrictSetup, configured: boolean, travel: boolean) {
+    const scenarioFile = join(setup.dirs.operatorDir, "arrived-look-scenario.json");
+    if (configured)
+      writeFileSync(
+        scenarioFile,
+        JSON.stringify({
+          player_character: PC_ID,
+          world: WORLD_ID,
+          source: NEW_SOURCE_KEY,
+          reserve: "reserve-arrived-look",
+          quantity_unit: "handful",
+          mechanism: "hand",
+          basis: "arrived-look-test",
+        }),
+        { mode: 0o600 },
+      );
+    return {
+      scenarioFile,
+      playerViewHostId: viewHost,
+      refereeHostIds: [SCENE_HOST, LOOK_HOST, ...(travel ? [HOST_ID] : [])],
+    };
+  }
+
+  async function bindView(setup: StrictSetup) {
+    expect(
+      await runPlayerViewBindCli(
+        [
+          "--campaign",
+          setup.dirs.campaignDir,
+          "--campaign-id",
+          setup.campaignId,
+          "--operator-dir",
+          setup.dirs.operatorDir,
+          "--host-id",
+          viewHost,
+        ],
+        { out: () => undefined },
+      ),
+    ).toBe(0);
+  }
+
+  function lookHosts(
+    setup: StrictSetup,
+    condition?: "blind" | "dark" | "blocked",
+    arrivalQuote?: string,
+  ) {
+    const documents: Record<string, any>[] = [];
+    const answers: Record<string, any>[] = [];
+    const gm = startScene(setup.dirs.operatorDir, (doc) => {
+      if (doc.operation !== REFEREE_OP_SCENE) return null;
+      documents.push(doc);
+      return sceneAnswer(doc, condition === "blind" ? { vetoes: /permanently blind/ } : {});
+    });
+    const perception = startScriptedHost(
+      setup.dirs,
+      (doc) => {
+        if (doc.operation !== REFEREE_OP_OBSERVATION) return null;
+        documents.push(doc);
+        const { context } = doc;
+        if (!context.arrival) return observationAnswer(doc);
+        const arrivalRef =
+          doc.response_shape.position.premises.find(
+            (premise: { from?: string }) => premise.from === "ARRIVAL_RECORD",
+          )?.ref ?? /`(context\.arrival)`/.exec(doc.purpose)?.[1];
+        if (!arrivalRef)
+          throw new Error("The delivered question does not identify the arrival sentence.");
+        const body = context.pc.find((fact: any) => /ordinary human body/i.test(fact.text));
+        const pathText =
+          condition === "dark" ? darkPath : condition === "blocked" ? blockedPath : path;
+        const link = context.facts.find((fact: any) => fact.text.endsWith(pathText));
+        const target =
+          context.facts.find(
+            (fact: any) => fact.from === "source" && fact.text.endsWith(surface),
+          ) ?? context.facts.find((fact: any) => fact.text.endsWith(surface));
+        if (!body || !link || !target || !context.arrival) return null;
+        const grounds = {
+          grounds: "Scripted judgment of the delivered fact.",
+          rule_ids: ["F014D-6"],
+        };
+        const world = (fact: any) => ({
+          from: "WORLD_FACT",
+          ref: fact.fact_id,
+          evidence_quote: fact.text,
+        });
+        const answer = {
+          task_id: doc.task_id,
+          faculty: {
+            ...grounds,
+            state: "ESTABLISHED",
+            premises: [
+              {
+                from: "PC_STATEMENT",
+                ref: body.item_id,
+                evidence_quote: "ordinary, fully functioning colour vision",
+              },
+            ],
+          },
+          position: {
+            ...grounds,
+            state: "ESTABLISHED",
+            premises: [
+              {
+                from: "ARRIVAL_RECORD",
+                ref: arrivalRef,
+                evidence_quote: arrivalQuote ?? context.arrival,
+              },
+            ],
+          },
+          path: {
+            ...grounds,
+            state:
+              condition === "dark"
+                ? "NOT_ESTABLISHED"
+                : condition === "blocked"
+                  ? "BLOCKED"
+                  : "OPEN",
+            premises: [world(link)],
+          },
+          payload: !condition
+            ? {
+                source_fact_id: target.fact_id,
+                referent: "the band",
+                content: appearance,
+                basis: [world(target)],
+              }
+            : null,
+          assessments: context.facts.map((fact: any) => ({
+            ...grounds,
+            fact_id: fact.fact_id,
+            relation: "NOT_RELEVANT",
+            evidence_quote: null,
+          })),
+          unresolved_forks: [],
+        };
+        answers.push(answer);
+        return answer;
+      },
+      LOOK_HOST,
+      null,
+    );
+    return {
+      gm,
+      perception,
+      documents,
+      answers,
+      stop: () => Promise.all([gm.stop(), perception.stop()]),
+    };
+  }
+
+  function unbindTravel(setup: StrictSetup) {
+    const bindingsFile = join(refereeDir(exchangeOf(setup)), "config.json");
+    const bindings = JSON.parse(readFileSync(bindingsFile, "utf8"));
+    bindings.hosts = bindings.hosts.filter((host: { host_id: string }) => host.host_id !== HOST_ID);
+    writeFileSync(bindingsFile, JSON.stringify(bindings));
+  }
+
+  it.each([false, true])(
+    "T8 refuses before dispatch on both chat routes (scenario configured: %s)",
+    async (configured) => {
+      const setup = cloneSetup(destination);
+      const hosts = lookHosts(setup);
+      const r = await service(setup, scenarioConfig(setup, configured, false));
+      try {
+        const before = journal(setup);
+        expect(await r.chat.call("observe_surroundings")).toMatchObject({
+          isError: true,
+          text: refusal,
+        });
+        expect(existsSync(pendingPath(r.config))).toBe(false);
+        expect(journal(setup)).toBe(before);
+        expect(hosts.documents).toEqual([]);
+      } finally {
+        await r.app.close();
+        await hosts.stop();
+      }
+    },
+  );
+
+  it("T8: the operator gives the old refusal if the travel host is absent", async () => {
+    const setup = cloneSetup(destination);
+    unbindTravel(setup);
+    const hosts = lookHosts(setup);
+    const look = (held: StrictSetup) =>
+      observeSurroundings({
+        ...held.dirs,
+        campaignId: held.campaignId,
+        pcId: PC_ID,
+        terminal: silent,
+        refereePollMs: 5,
+        refereePolls: 1000,
+      });
+    try {
+      const before = journal(setup);
+      const oldRefusal = await look(going);
+      expect(oldRefusal).toMatchObject({
+        status: "OBSERVATION_NOT_AVAILABLE",
+        details: ["the current observation is not available"],
+      });
+      expect(await look(setup)).toEqual(oldRefusal);
+      expect(journal(setup)).toBe(before);
+      expect(hosts.documents).toEqual([]);
+    } finally {
+      await hosts.stop();
+    }
+  });
+
+  it("T7 and T8: chat looks once, verifies on reopen, and recovers the original identity after travel is unlisted", async () => {
+    const setup = cloneSetup(destination);
+    await bindView(setup);
+    const hosts = lookHosts(setup);
+    const config = scenarioConfig(setup, true, true);
+    const r = await service(setup, config);
+    try {
+      const identity = await captureObservation(r.config, PC_ID);
+      expect(identity).not.toBeNull();
+      const output = await byChat(r.chat, "observe_surroundings");
+      expect(report(output)).toContain("STATUS OBSERVATION_RECEIVED");
+      expect(hosts.gm.answered).toHaveLength(1);
+      expect(hosts.perception.answered).toHaveLength(1);
+      expect(hosts.documents.map((doc) => doc.context.arrival)).toEqual([
+        "The character has finished its journey and is now at this place.",
+        "The character has finished its journey and is now at this place.",
+      ]);
+      for (const doc of hosts.documents) {
+        expect(doc.context).not.toHaveProperty("statement");
+        expect(doc.premise_kinds).not.toHaveProperty("PLACEMENT_STATEMENT");
+      }
+      expect(await clockOf(setup)).toBe(7);
+      expect(await read(setup, (c) => c.verify())).toEqual([]);
+      expect(
+        writePending(r.config, {
+          format: "immortalis-chat-pending-operation",
+          format_version: 1,
+          campaign_id: setup.campaignId,
+          run_id: output.run_id,
+          command: "observe-surroundings",
+          options: { "player-character": PC_ID },
+          dispatched_at: 1,
+          state: "DISPATCHED",
+          blocker: null,
+          identity,
+          collection: null,
+          setup: null,
+        }),
+      ).toBe(true);
+    } finally {
+      await r.app.close();
+      await hosts.stop();
+    }
+    unbindTravel(setup);
+    const nextConfig = scenarioConfig(setup, true, false);
+    const next = await service(setup, nextConfig);
+    try {
+      const head = journal(setup);
+      const recovered = await byChat(next.chat, "reconcile_last_action");
+      expect(report(recovered)).toContain("committed and verified");
+      expect(journal(setup)).toBe(head);
+      expect(existsSync(pendingPath(next.config))).toBe(false);
+      expect(
+        JSON.stringify((await next.chat.call("read_current_observation_glance")).data),
+      ).toContain(appearance);
+    } finally {
+      await next.app.close();
+    }
+  });
+
+  it("section 5: a scoped look with eight references appears in Glance and in a new chat's briefing", async () => {
+    const setup = cloneSetup(destination);
+    await bindView(setup);
+    const hosts = lookHosts(setup);
+    try {
+      const seen = await observeSurroundings({
+        ...setup.dirs,
+        campaignId: setup.campaignId,
+        pcId: PC_ID,
+        sourceKey: NEW_SOURCE_KEY,
+        terminal: verbConsole("observe-surroundings"),
+        refereePollMs: 5,
+        refereePolls: 1000,
+      });
+      expect(seen.status, JSON.stringify(seen)).toBe("OBSERVATION_RECEIVED");
+      expect(
+        hosts.documents.find((doc) => doc.operation === REFEREE_OP_OBSERVATION)?.context.refs,
+      ).toHaveLength(8);
+    } finally {
+      await hosts.stop();
+    }
+    const r = await service(setup, scenarioConfig(setup, true, true));
+    try {
+      const glance = await r.chat.call("read_current_observation_glance");
+      const briefing = await r.chat.call("get_play_context");
+      expect(glance.isError, glance.text).toBe(false);
+      expect(JSON.stringify(glance.data)).toContain(appearance);
+      expect(JSON.stringify(briefing.data)).toContain(appearance);
+      expect(await read(setup, (c) => c.verify())).toEqual([]);
+    } finally {
+      await r.app.close();
+    }
+  });
+
+  testArrivedControls();
+
+  function testArrivedControls() {
+    const look = (setup: StrictSetup) =>
+      observeSurroundings({
+        ...setup.dirs,
+        campaignId: setup.campaignId,
+        pcId: PC_ID,
+        terminal: verbConsole("observe-surroundings"),
+        refereePollMs: 5,
+        refereePolls: 1000,
+      });
+
+    it("review: the game master can cite the arrival ref from the delivered perception question", async () => {
+      const setup = cloneSetup(destination);
+      const hosts = lookHosts(setup);
+      try {
+        const result = await look(setup);
+        expect(result.status).toBe("OBSERVATION_RECEIVED");
+        const question = hosts.documents.find((doc) => doc.operation === REFEREE_OP_OBSERVATION);
+        expect(question?.response_shape.position.premises).toContainEqual(
+          expect.objectContaining({ from: "ARRIVAL_RECORD", ref: "arrival.record" }),
+        );
+        expect(hosts.answers[0]?.position.premises[0].ref).toBe(
+          question?.response_shape.position.premises[0].ref,
+        );
+      } finally {
+        await hosts.stop();
+      }
+    });
+
+    it("review: a look may quote an exact arrival excerpt, and invented words are refused", async () => {
+      const setup = cloneSetup(destination);
+      const excerpt = "is now at this place";
+      const hosts = lookHosts(setup, undefined, excerpt);
+      try {
+        expect((await look(setup)).status).toBe("OBSERVATION_RECEIVED");
+        await read(setup, (c) => {
+          const adapter = new RefereeAdjudicationAdapter(c.store);
+          const task = adapter.observationTask({ pc_id: PC_ID, attempt: 0 });
+          if (!task.ok) throw new Error(task.error.message);
+          const [answer] = hosts.answers;
+          const [premise] = answer!.position.premises;
+          expect(premise.evidence_quote).toBe(excerpt);
+          expect(
+            adapter.evaluateObservation(task.value.context, {
+              ...answer,
+              position: {
+                ...answer!.position,
+                premises: [{ ...premise, evidence_quote: "is standing on the ridge" }],
+              },
+            }),
+          ).toMatchObject({ ok: false, error: { code: "GROUNDS_UNSUPPORTED" } });
+        });
+      } finally {
+        await hosts.stop();
+      }
+    });
+
+    it("review: Glance withholds an arrived look when a cited version changes", async () => {
+      const setup = cloneSetup(destination);
+      const hosts = lookHosts(setup);
+      try {
+        expect((await look(setup)).status).toBe("OBSERVATION_RECEIVED");
+      } finally {
+        await hosts.stop();
+      }
+      await read(setup, (c) => {
+        const locus = c.store.getFact(worldLocusKey(WORLD_ID, NEW_LOCUS_ID))!;
+        const glance = (current: OwnerFact) =>
+          readCurrentObservationGlance(
+            bindTrustedCurrentPlayerContext({
+              recipient_id: PC_ID,
+              view: {
+                getFact: (key) => (key === locus.key ? current : c.store.getFact(key)),
+                committedGroup: c.store.committedGroup.bind(c.store),
+              },
+            }),
+            GLANCE_REQUEST(),
+          );
+        expect(glance(locus).ok).toBe(true);
+        expect(JSON.stringify(glance({ ...locus, version: locus.version + 1 }))).toBe(
+          PROTOCOL_REFUSAL,
+        );
+      });
+    });
+
+    it("T4, T5, T10: only the two arrived premises establish position and only the matching citation verifies", async () => {
+      const setup = cloneSetup(destination);
+      const hosts = lookHosts(setup);
+      try {
+        expect((await look(setup)).status).toBe("OBSERVATION_RECEIVED");
+        await read(setup, (c) => {
+          const ref = new RefereeAdjudicationAdapter(c.store);
+          const current = ref.observationTask({ pc_id: PC_ID, attempt: 0 });
+          const bare = ref.observationTask({
+            pc_id: PC_ID,
+            attempt: 0,
+            scene: { viewing: "NONE" },
+          });
+          if (!current.ok || !bare.ok) throw new Error("Expected both arrived questions to build.");
+          const at = current.value;
+          const noViewing = bare.value;
+          const [answer] = hosts.answers;
+          expect(ref.evaluateObservation(at.context, answer).ok).toBe(true);
+          const forgedContext = { ...at.context, refs: noViewing.context.refs };
+          expect(
+            ref.evaluateObservation(forgedContext, {
+              ...answer,
+              task_id: refereeTaskId(forgedContext),
+            }).ok,
+          ).toBe(false);
+          const staleContext: typeof at.context = {
+            ...at.context,
+            observed_at: { unit: "seconds", value: 6 },
+          };
+          expect(
+            ref.evaluateObservation(staleContext, {
+              ...answer,
+              task_id: refereeTaskId(staleContext),
+            }).ok,
+          ).toBe(false);
+          expect(
+            ref.evaluateObservation(noViewing.context, {
+              ...answer,
+              task_id: noViewing.task_id,
+              assessments: answer!.assessments.filter((a: any) => a.fact_id !== "viewing.current"),
+            }).ok,
+          ).toBe(false);
+          const original = c.binding()!.value.transition;
+          if (original.type !== "ACTIVATION")
+            throw new Error("the fixture must have original custody");
+          for (const premise of [
+            {
+              from: "PLACEMENT_STATEMENT",
+              ref: OBSERVATION_PLACEMENT_REF,
+              evidence_quote: original.basis.statement,
+            },
+            { from: "CURRENT_VIEWING", ref: "viewing.current", evidence_quote: "SUPPORTED" },
+          ])
+            expect(
+              ref.evaluateObservation(at.context, {
+                ...answer,
+                position: { ...answer!.position, premises: [premise] },
+              }).ok,
+            ).toBe(false);
+          expect(ref.observationTask({ pc_id: PC_ID, attempt: 0, source_key: SOURCE_KEY }).ok).toBe(
+            false,
+          );
+
+          const origin = c.store.getFact(worldLocusKey(WORLD_ID, LOCUS_ID))!;
+          const originSource = c.store.getFact(worldSourceConditionKey(WORLD_ID, SOURCE_KEY))!;
+          const arrivedSource = c.store.getFact(worldSourceConditionKey(WORLD_ID, NEW_SOURCE_KEY))!;
+          expect(at.context.refs[4]!.version).toBe(origin.version);
+          expect(at.context.refs[4]!.fact_key).toBe(worldLocusKey(WORLD_ID, NEW_LOCUS_ID));
+          expect(originSource.version).toBe(arrivedSource.version);
+          expect(at.context.refs.map((r) => r.fact_key)).not.toContain(originSource.key);
+
+          const { group, state, facts } = viewingCitation(
+            setup,
+            c,
+            WORLD_PC_ARRIVED_VIEWING_RULE,
+            WORLD_PC_CURRENT_VIEWING_RULE,
+          );
+          const schedule = facts.get(temporalObjectKey(JOURNEY))!;
+          expect(act2V1HistoricalCheck(group, state)).toBeNull();
+          facts.delete(schedule.key);
+          expect(act2V1HistoricalCheck(group, state)).toMatchObject({
+            message: CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE,
+          });
+        });
+      } finally {
+        await hosts.stop();
+      }
+    });
+
+    it("T3: a real gathering at the origin is not part of the arrived question", async () => {
+      const act = "arrive-look-origin-gathering";
+      const extraction = pcCollectionRequestId(PC_ID, act);
+      const delivery = worldSourceDeliveryKey(WORLD_ID, extraction);
+      const { dirs } = await originalCollectionCampaign();
+      const gathered = await openOrdinary(dirs.campaignDir);
+      const originFacts = new Map<string, OwnerFact>();
+      try {
+        await collectAndComplete(gathered, act, 3, "tx-arrive-look-origin-gathering", {
+          ...BASIS,
+          value: BASIS.value + 3 * SALT_TAU,
+        });
+        for (const key of [
+          popPcOccupancyKey(PC_ID),
+          productionExtractionKey(extraction),
+          productionReserveKey(SALT.reserve),
+          worldSourceConditionKey(WORLD_ID, SOURCE_KEY),
+          delivery,
+        ]) {
+          const fact = gathered.store.getFact(key);
+          if (!fact) throw new Error(`the completed gathering did not produce ${key}`);
+          originFacts.set(key, fact);
+        }
+      } finally {
+        await gathered.close();
+      }
+
+      // Overlay the same completed gathering onto both observation views. Settlement and each place
+      // come from the real journey. The read-only overlay isolates the locality predicate.
+      const asked = (setup: StrictSetup) =>
+        read(setup, (c) => {
+          const store = new Proxy(c.store, {
+            get: (target, property) =>
+              property === "getFact"
+                ? (key: string) => originFacts.get(key) ?? target.getFact(key)
+                : boundMember(target, property),
+          });
+          const task = new RefereeAdjudicationAdapter(store).observationTask({
+            pc_id: PC_ID,
+            attempt: 0,
+          });
+          if (!task.ok) throw new Error(task.error.message);
+          return task.value;
+        });
+      const here = await asked(home);
+      const there = await asked(destination);
+      expect(here.context.refs.map((ref) => ref.fact_key)).toContain(delivery);
+      expect(there.context.refs.map((ref) => ref.fact_key)).not.toContain(delivery);
+      expect(there.context.facts.some((fact) => fact.from === "outcome")).toBe(false);
+    });
+
+    it("T1: the task and the Glance refuse each missing or unreadable premise after reopen", async () => {
+      const setup = cloneSetup(destination);
+      const hosts = lookHosts(setup);
+      try {
+        expect((await look(setup)).status).toBe("OBSERVATION_RECEIVED");
+      } finally {
+        await hosts.stop();
+      }
+      const pending = await read(going, (c) => c.store.getFact(temporalObjectKey(JOURNEY))!.value);
+      expect(TemporalObjectSchema.parse(pending).next_boundary).not.toBeNull();
+      await read(setup, (c) => {
+        const glide = (getFact: typeof c.store.getFact) =>
+          readCurrentObservationGlance(
+            bindTrustedCurrentPlayerContext({
+              recipient_id: PC_ID,
+              view: { getFact, committedGroup: c.store.committedGroup.bind(c.store) },
+            }),
+            GLANCE_REQUEST(),
+          );
+        expect(glide(c.store.getFact.bind(c.store)).ok).toBe(true);
+        const keys = [
+          PLAYER_CHARACTER_BINDING_KEY,
+          worldPcLocusCustodyKey(PC_ID),
+          pcMovementCommitmentKey(PC_ID),
+          pcMovementRequestKey(PC_ID),
+          logisticsCommitmentKey(WORLD_ID, PC_ID),
+          logisticsTransferKey(WORLD_ID, PC_ID),
+          temporalObjectKey(JOURNEY),
+          worldEntityTransitionKey(WORLD_ID, PC_ID),
+        ];
+        for (const key of keys) {
+          const fact = c.store.getFact(key)!;
+          const variants: (OwnerFact | undefined)[] = [undefined, { ...fact, value: {} }];
+          if (key === temporalObjectKey(JOURNEY)) variants.push({ ...fact, value: pending });
+          if (key === pcMovementCommitmentKey(PC_ID)) {
+            const value = structuredClone(PcMovementCommitmentSchema.parse(fact.value));
+            delete value.basis.corridor_interval;
+            variants.push({ ...fact, value: JsonValueSchema.parse(value) });
+          }
+          for (const changed of variants) {
+            const getFact = (wanted: string) =>
+              wanted === key ? changed : c.store.getFact(wanted);
+            const store = new Proxy(c.store, {
+              get: (target, property) =>
+                property === "getFact" ? getFact : boundMember(target, property),
+            });
+            expect(
+              new RefereeAdjudicationAdapter(store).observationTask({ pc_id: PC_ID, attempt: 0 })
+                .ok,
+              key,
+            ).toBe(false);
+            expect(JSON.stringify(glide(getFact)), key).toBe(PROTOCOL_REFUSAL);
+          }
+        }
+      });
+    });
+
+    it("J2: a home look made after committing to leave still opens", async () => {
+      const setup = cloneSetup(home);
+      const queued = await openSetup(setup);
+      try {
+        await must(
+          queued.commitPcVoluntaryMovement({
+            ...RELOCATION_MATERIAL,
+            group_id: "arrive-look:choice",
+            intent_id: "arrive-look:choice",
+            pc_id: PC_ID,
+            destination: { world_id: WORLD_ID, locus_id: NEW_LOCUS_ID },
+            authored_under: { ...PLAYER_CHOICE_AUTHORITY },
+            interval_journey: true,
+          } as Parameters<CanonicalCampaign["commitPcVoluntaryMovement"]>[0]),
+        );
+        expect(queued.pcCurrentLocus(PC_ID)?.phase).toBe("STATIONARY_AT_ORIGIN");
+      } finally {
+        await queued.close();
+      }
+      const hosts = lookHosts(setup);
+      try {
+        expect((await look(setup)).status).toBe("OBSERVATION_RECEIVED");
+        await read(setup, (c) => {
+          expect(c.verify()).toEqual([]);
+          viewingCitation(setup, c, WORLD_PC_CURRENT_VIEWING_RULE, WORLD_PC_ARRIVED_VIEWING_RULE);
+        });
+      } finally {
+        await hosts.stop();
+      }
+    });
+
+    it.each(["blind", "dark", "blocked"] as const)(
+      "T6: the arrived look returns only the existing nothing answer when %s",
+      async (condition) => {
+        const locality = twoFactLocality();
+        locality.locus.constraints.push(
+          {
+            aspect: "light",
+            statement:
+              condition === "dark" ? darkPath : condition === "blocked" ? blockedPath : path,
+          },
+          { aspect: "surface", statement: surface },
+        );
+        const setup = await strictSetupAtCustody({
+          destination: true,
+          corridor: true,
+          locality,
+          ...(condition === "blind" ? { embodiment: blindBody } : {}),
+        })
+          .then(bindTravelHost)
+          .then(recognise)
+          .then(sentOff);
+        await bindScene(setup.dirs.operatorDir, SCENE_HOST, setup.campaignId);
+        expect((await finish(setup)).status).toBe("ARRIVE_COMPLETED");
+        const hosts = lookHosts(setup, condition);
+        try {
+          expect(await look(setup)).toMatchObject({
+            status: "OBSERVATION_NOT_ESTABLISHED",
+            details: ["nothing was received at this basis"],
+          });
+          expect(hosts.gm.answered).toHaveLength(1);
+          expect(hosts.perception.answered).toHaveLength(condition === "blind" ? 0 : 1);
+          await read(setup, (c) => {
+            const id = observationEventId(PC_ID, { unit: "seconds", value: 7 });
+            expect(c.store.getFact(accessEventKey(id))).toBeUndefined();
+            expect(c.verify()).toEqual([]);
+          });
+        } finally {
+          await hosts.stop();
+        }
+      },
+    );
+
+    it("T9: a negative ruling is never reopened by new wording or an unrelated journal write", async () => {
+      const setup = cloneSetup(destination);
+      const bareTasks: string[] = [];
+      const gm = startScene(setup.dirs.operatorDir, (doc) => {
+        if (doc.operation !== REFEREE_OP_SCENE) return null;
+        const answer = sceneAnswer(doc) as Record<string, any>;
+        if (doc.context.request.statement === null) {
+          bareTasks.push(doc.task_id);
+          answer.viewing.state = "NOT_ESTABLISHED";
+          answer.viewing.premises = [];
+          answer.viewing.statement = null;
+        }
+        return answer;
+      });
+      try {
+        const first = await look(setup);
+        expect(first.status).toBe("OBSERVATION_NOT_ESTABLISHED");
+        const clock = await clockOf(setup);
+        const c = await openSetup(setup);
+        try {
+          await must(
+            c.establishLocus({
+              group_id: "arrive-look:unrelated",
+              intent_id: "arrive-look:unrelated",
+              cause: "arrive-look:unrelated",
+              basis: "arrive-look-test",
+              secrecy: "sealed",
+              locus: {
+                locus_id: "unrelated-locus",
+                designation: "Faraway hills",
+                world: { entity_id: WORLD_ID, fact_key: `world/${WORLD_ID}/profile` },
+                constraints: [],
+              },
+            }),
+          );
+        } finally {
+          await c.close();
+        }
+        const retry = await observeSurroundings({
+          ...setup.dirs,
+          campaignId: setup.campaignId,
+          pcId: PC_ID,
+          attention: "look across the bank",
+          terminal: verbConsole("observe-surroundings"),
+          refereePollMs: 5,
+          refereePolls: 1000,
+        });
+        expect(retry.message).toBe(first.message);
+        expect(bareTasks).toHaveLength(1);
+        expect(await clockOf(setup)).toBe(clock);
+      } finally {
+        await gm.stop();
+      }
+    });
+
+    function writesLookStep(group: CommitGroup, step: string, id: string) {
+      return group.writes.some((write) => {
+        if (step === "viewing fact") return write.key.includes("/current-viewing/");
+        if (step === "earned event") return write.key === accessEventKey(id);
+        if (step === "packet") return write.key === accessPacketKey(id, PC_ID);
+        const value = write.value as { operation?: string } | null;
+        return (
+          value?.operation === (step === "scene ruling" ? REFEREE_OP_SCENE : REFEREE_OP_OBSERVATION)
+        );
+      });
+    }
+
+    it.each(["scene ruling", "viewing fact", "perception decision", "earned event"] as const)(
+      "T2 and T10: departure at the same instant fences an outstanding %s",
+      async (step) => {
+        const setup = cloneSetup(home);
+        const hosts = lookHosts(setup);
+        const at = { unit: "seconds", value: 0 } as const;
+        const id = observationEventId(PC_ID, at);
+        let outstanding: CommitGroup | undefined;
+        const fs: FsOps = {
+          ...nodeFs,
+          async appendDurable(file, line) {
+            const { group } = JSON.parse(line) as JournalEntry;
+            if (writesLookStep(group, step, id)) {
+              outstanding = group;
+              throw new Error("The write did not land.");
+            }
+            await nodeFs.appendDurable(file, line);
+          },
+        };
+        try {
+          const stopped = await observeSurroundings({
+            ...setup.dirs,
+            campaignId: setup.campaignId,
+            pcId: PC_ID,
+            terminal: verbConsole("observe-surroundings"),
+            refereePollMs: 5,
+            refereePolls: 1000,
+            campaignFs: fs,
+          });
+          expect(stopped.status).toBe("CHARACTER_OUTCOME_UNKNOWN");
+          if (!outstanding) throw new Error("the expected write was never attempted");
+          const group = outstanding;
+          expect(
+            await read(setup, (c) => act2V1HistoricalCheck(group, c.store.canonicalState!())),
+          ).toBeNull();
+          expect((await setOff(setup)).status).toBe("RELOCATION_COMMITTED");
+          expect(await clockOf(setup)).toBe(0);
+          const before = journal(setup);
+          const c = await openSetup(setup);
+          try {
+            expect(act2V1HistoricalCheck(group, c.store.canonicalState!())).toMatchObject({
+              message: CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE,
+            });
+            expect(await c.store.commit(group)).toMatchObject({
+              ok: false,
+              error: { message: CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE },
+            });
+            expect(journal(setup)).toBe(before);
+          } finally {
+            await c.close();
+          }
+        } finally {
+          await hosts.stop();
+        }
+      },
+    );
+
+    it.each([
+      "scene ruling",
+      "viewing fact",
+      "perception decision",
+      "earned event",
+      "packet",
+    ] as const)("T9: recovers one arrived look after losing the %s write reply", async (step) => {
+      const setup = cloneSetup(destination);
+      const hosts = lookHosts(setup);
+      let lost = false;
+      const id = observationEventId(PC_ID, { unit: "seconds", value: 7 });
+      const fs: FsOps = {
+        ...nodeFs,
+        async appendDurable(file, line) {
+          await nodeFs.appendDurable(file, line);
+          if (lost || !line.trim()) return;
+          const { group } = JSON.parse(line) as JournalEntry;
+          if (writesLookStep(group, step, id)) {
+            lost = true;
+            throw new Error("Lost journal append reply.");
+          }
+        },
+      };
+      try {
+        const result = await observeSurroundings({
+          ...setup.dirs,
+          campaignId: setup.campaignId,
+          pcId: PC_ID,
+          terminal: verbConsole("observe-surroundings"),
+          refereePollMs: 5,
+          refereePolls: 1000,
+          campaignFs: fs,
+        });
+        expect(lost).toBe(true);
+        expect(result.status).toBe("CHARACTER_OUTCOME_UNKNOWN");
+        expect((await look(setup)).status).toBe("OBSERVATION_RECEIVED");
+        expect(hosts.gm.answered).toHaveLength(1);
+        expect(hosts.perception.answered).toHaveLength(1);
+        expect(await read(setup, (c) => c.verify())).toEqual([]);
+      } finally {
+        await hosts.stop();
+      }
+    });
+
+    it("J2 and T10: a home look followed by travel and arrival survives strict replay", async () => {
+      const setup = cloneSetup(home);
+      const hosts = lookHosts(setup);
+      try {
+        expect((await look(setup)).status).toBe("OBSERVATION_RECEIVED");
+        const earlier = await read(setup, (c) =>
+          c.store
+            .listFacts()
+            .filter((f) => f.key.includes("/current-viewing/") || f.key.startsWith("referee/")),
+        );
+        expect((await setOff(setup)).status).toBe("RELOCATION_COMMITTED");
+        expect((await finish(setup)).status).toBe("ARRIVE_COMPLETED");
+        expect((await look(setup)).status).toBe("OBSERVATION_RECEIVED");
+        expect(await read(setup, (c) => c.verify())).toEqual([]);
+        const replayed = await must(
+          CanonicalCampaign.open(setup.dirs.campaignDir, {
+            audit: true,
+            testkitFixtureAdmission: setup.admission(),
+          }),
+        );
+        try {
+          expect(replayed.verify()).toEqual([]);
+          for (const fact of earlier) expect(replayed.store.getFact(fact.key)).toEqual(fact);
+        } finally {
+          await replayed.close();
+        }
+      } finally {
+        await hosts.stop();
+      }
+    });
+  }
+
+  function viewingCitation(
+    setup: StrictSetup,
+    c: CanonicalCampaign,
+    expectedCitation: typeof WORLD_PC_ARRIVED_VIEWING_RULE | typeof WORLD_PC_CURRENT_VIEWING_RULE,
+    forgedCitation: typeof WORLD_PC_ARRIVED_VIEWING_RULE | typeof WORLD_PC_CURRENT_VIEWING_RULE,
+  ) {
+    const viewing = c.store.listFacts().find((fact) => fact.key.includes("/current-viewing/"))!;
+    expect(viewing.provenance.rule).toEqual(expectedCitation);
+    const group = c.store.committedGroup(viewing.provenance.intent_id)!;
+    const receipt = c.store.lookupReceipt(viewing.provenance.intent_id)!;
+    const facts = new Map<string, OwnerFact>();
+    for (const line of journal(setup).trimEnd().split("\n")) {
+      const entry = JSON.parse(line) as JournalEntry;
+      if (entry.revision >= receipt.revision) break;
+      const { group: prior } = entry;
+      for (const { expected_version, ...write } of prior.writes)
+        facts.set(write.key, {
+          ...write,
+          version: expected_version + 1,
+          provenance: {
+            group_id: prior.group_id,
+            intent_id: prior.intent_id,
+            cause: prior.cause,
+            rule: prior.rule,
+          },
+        });
+    }
+    const state = { campaign_id: receipt.campaign_id, revision: receipt.revision - 1, facts };
+    expect(worldSceneGroupCheck(group, state)).toBeNull();
+    expect(worldSceneGroupCheck({ ...group, rule: forgedCitation }, state)).toMatchObject({
+      message: "a viewing record carries its own governing citation",
+    });
+    const forged = new Proxy(c.store, {
+      get: (target, key) =>
+        key === "listFacts"
+          ? () =>
+              target.listFacts().map((fact) =>
+                fact.key === viewing.key
+                  ? {
+                      ...fact,
+                      provenance: {
+                        ...fact.provenance,
+                        rule: forgedCitation,
+                      },
+                    }
+                  : fact,
+              )
+          : boundMember(target, key),
+    });
+    expect(verifySceneIntegrity(forged)).toContainEqual(
+      expect.objectContaining({
+        key: viewing.key,
+        message: "a scene fact carries its own governing citation",
+      }),
+    );
+    return { group, state, facts };
+  }
+
+  function boundMember<T extends object>(target: T, property: PropertyKey) {
+    const member: unknown = Reflect.get(target, property);
+    return typeof member === "function" ? member.bind(target) : member;
+  }
 });

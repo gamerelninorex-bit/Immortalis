@@ -1607,7 +1607,11 @@ it.each([false, true])(
         expect(sha256Bytes(expected)).toBe(
           "242842c7152a4151588f940af2c9f03350c2b31f25c187cbe23d24bb0f2d58b4",
         );
-        expect(actual).toBe(expected.toString("utf8"));
+        const fourthLock = readFileSync(
+          new URL("../fixtures/e-o1a-s1-c-fourth-lock.json", import.meta.url),
+          "utf8",
+        );
+        expect(actual).toBe(fourthLock);
         pause.mockRestore();
         vi.mocked(CanonicalCampaign.create).mockRestore();
         vi.mocked(CanonicalCampaign.open).mockRestore();
@@ -1617,17 +1621,15 @@ it.each([false, true])(
           expect(await prior.enrol().start(prior.request, { file: s1cFile(), terminal })).toEqual(
             blocksStrictly,
           );
-          const predecessor = JSON.parse(expected.toString("utf8")) as {
-            keep: string;
-            journal: string;
-          };
+          const predecessor = JSON.parse(expected.toString("utf8")) as { keep: string };
+          const currentJournal = (JSON.parse(fourthLock) as { journal: string }).journal;
           writeFileSync(keepPath(prior), predecessor.keep, { mode: 0o600, flag: "wx" });
           const finish = finishKeepOnly();
           expect(await prior.enrol().resume(withoutDraft(prior.request))).toEqual(blocksStrictly);
           expect(finish).toHaveBeenCalledTimes(1);
           expect(prior.adjudicate).not.toHaveBeenCalled();
           expect(readFileSync(keepPath(prior), "utf8")).toBe(predecessor.keep);
-          expect(prior.journal()).toBe(predecessor.journal);
+          expect(prior.journal()).toBe(currentJournal);
         } finally {
           await prior.host.stop();
         }

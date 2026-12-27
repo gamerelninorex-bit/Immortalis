@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 /**
  * E-O1b scope guard. Case 13 (the successor sunset table as literals; the V1 segment and the recorded history identity unmoved),
  * the slice's exact path list and production budget, and catalogue custody. The path list and budget are judged from E-O1b's
@@ -102,7 +103,8 @@ it("case 13: the checkpoint identity gains exactly one segment; the V1 segment a
       FORCE_2B_CHECKPOINT_SEGMENT +
       OFFICE_1_CHECKPOINT_SEGMENT +
       FORCE_2C_CHECKPOINT_SEGMENT +
-      OFFICE_2A_CHECKPOINT_SEGMENT,
+      OFFICE_2A_CHECKPOINT_SEGMENT +
+      ARRIVE_LOOK_1_CHECKPOINT_SUFFIX,
     "",
   );
   // the owner history's segment stands where E-O1b's draft was: exactly one setup segment, after FORCE-1a's, the rest main's

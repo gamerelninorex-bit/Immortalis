@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 /**
  * V2 landing scope guard: the landing's exact path list and what each side keeps, against both parents; catalogue custody; the
  * composed checkpoint identity; and the one sunset table over every kind registered then. FORCE-2a froze the path lists and the
@@ -125,7 +126,10 @@ it("case 2: FORCE-1a's segment comes first, then the owner history's final label
   ) as [string, string];
   // and OFFICE-1 its own after FORCE-2a's, and then FORCE-2c its own, last
   expect(rest).toBe(
-    OFFICE_1_CHECKPOINT_SEGMENT + FORCE_2C_CHECKPOINT_SEGMENT + OFFICE_2A_CHECKPOINT_SEGMENT,
+    OFFICE_1_CHECKPOINT_SEGMENT +
+      FORCE_2C_CHECKPOINT_SEGMENT +
+      OFFICE_2A_CHECKPOINT_SEGMENT +
+      ARRIVE_LOOK_1_CHECKPOINT_SUFFIX,
   );
   expect(
     identity.endsWith(

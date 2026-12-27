@@ -1707,6 +1707,28 @@ export const WORLD_PC_CURRENT_VIEWING_RULE: SourceRef = currentLookRule(
   [F016_LINEAGE, I002_VIEWING_LINEAGE, GM_FIRST_PLAY_LINEAGE, RUNTIME_TRANSLATION_LINEAGE],
 );
 
+const ARRIVED_LOOK_ARTIFACT = "https://app.notion.com/p/44220af901e08185bfebf9400ecf02d6";
+const ARRIVED_LOOK_PIN = "2026-12-26T02:48:29.169Z";
+const ARRIVED_LOOK_CLAUSE =
+  "§2 — Frozen executable lowering: World-State current-look premise after a settled arrival";
+
+export const WORLD_PC_ARRIVED_VIEWING_RULE: SourceRef = {
+  artifact: ARRIVED_LOOK_ARTIFACT,
+  native_pin: ARRIVED_LOOK_PIN,
+  clause: ARRIVED_LOOK_CLAUSE,
+  authority_lineage: [
+    `F-027 v1.0 additive executable lowering PC-ARRIVED-LOOK-WORLD-LOWERING, section '${ARRIVED_LOOK_CLAUSE}' (native pin ${ARRIVED_LOOK_PIN}, ${ARRIVED_LOOK_ARTIFACT}), COMPOSES_WITH F-027 v1.0 (native pin 2026-09-29T00:40:44.707Z, https://app.notion.com/p/3ea20af901e081bc9c55d2c5a49cf639); not a 2026-09-25 frozen-source quotation`,
+    `Ratified Active-PC Current-Look After a Settled Arrival — Additive Clauses 9 and 10 — 26 December 2026 (native pin ${ARRIVED_LOOK_PIN}, ${ARRIVED_LOOK_ARTIFACT}); F-027 PC-ARRIVED-LOOK-PREMISE-LINEAGE is non-executable, not a September frozen-source quote`,
+    ACTIVE_LOOK_RATIFIED_LINEAGE,
+    F016_LINEAGE,
+    I002_VIEWING_LINEAGE,
+    GM_FIRST_PLAY_LINEAGE,
+    RUNTIME_TRANSLATION_LINEAGE,
+  ],
+  effective_basis: "pinned-by-spec-lock",
+  supersedes: null,
+};
+
 /**
  * SEALED, create-only, sparse. The viewing circumstance is keyed by the BASIS it was ruled at (never by the wording of a request). It is
  * not a Role Registry binding, an I-002 intrinsic amendment, a Production result or a knowledge/receipt: a perceived appearance still needs
@@ -1723,6 +1745,13 @@ export const WORLD_SCENE_FACT_KINDS: readonly FactKind[] = [
     keyPattern: new RegExp(`^world-state/pc/${ID}/current-viewing/([0-9a-f]{32})$`),
     valueSchema: PcCurrentViewingSchema,
     rule: WORLD_PC_CURRENT_VIEWING_RULE,
+    alternateRules: [
+      {
+        rule: WORLD_PC_ARRIVED_VIEWING_RULE,
+        admits: (value) =>
+          PcCurrentViewingSchema.safeParse(value).data?.basis.pinned_versions.arrival !== undefined,
+      },
+    ],
   },
 ];
 

@@ -47,7 +47,7 @@ import {
 } from "../support/source-observation.ts";
 
 /** Nine `getFact` and one `committedGroup` of the gateway's own, plus the five fixed beyond-origin locus-custody reads (ACT-2 A3/T1), then the unchanged IM-13 guard's fixed seven and one. */
-const EXPECTED_READS = 13 + 1 + 5 + 7 + 1;
+const EXPECTED_READS = 13 + 1 + 5 + 5 + 7 + 1;
 /** The sixth premise slot: state, event, group, decision, then premise slots 0..5. */
 const SIXTH_PREMISE = 9;
 const SENTINEL = "-";

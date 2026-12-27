@@ -28,6 +28,7 @@ import {
   readPlayerViewConfig,
   readPlayerViewSecretFile,
 } from "../../../packages/operator/src/player-view-exchange.ts";
+import { sceneHostBound } from "../../../packages/operator/src/scene-resolution.ts";
 import { runPlayerViewBindCli } from "../../../packages/operator/src/player-view-mcp.ts";
 import {
   CHARACTER_COMMAND,
@@ -262,16 +263,30 @@ export interface RecoveryDeps {
 
 const BUILD = "immortalis-chat-recovery";
 
-function observationIdentity(
+async function observationIdentity(
+  config: PhoneConfig,
   campaign: CanonicalCampaign,
   pcId: string,
-): ObservationIdentity | null {
+): Promise<ObservationIdentity | null> {
   const adapter = new RefereeAdjudicationAdapter(campaign.store);
   const taskIds: string[] = [];
   let basis: CanonicalTime | null = null;
   for (let attempt = 0; attempt < OBSERVATION_ATTEMPTS; attempt++) {
     const built = adapter.observationTask({ pc_id: pcId, attempt });
     if (!built.ok) return null;
+    if (attempt === 0 && built.value.context.arrival) {
+      const operatorUid = process.getuid?.();
+      if (
+        operatorUid === undefined ||
+        !(await sceneHostBound(
+          config.campaignId,
+          { stateDir: config.operatorDir, operatorUid },
+          true,
+          config.refereeHostIds,
+        ))
+      )
+        return null;
+    }
     basis ??= built.value.context.observed_at;
     taskIds.push(built.value.task_id);
   }
@@ -298,7 +313,9 @@ export async function captureObservation(
   if (!opened.ok) return null;
   const c = opened.value;
   try {
-    return c.store.head().campaign_id === config.campaignId ? observationIdentity(c, pcId) : null;
+    return c.store.head().campaign_id === config.campaignId
+      ? await observationIdentity(config, c, pcId)
+      : null;
   } catch {
     return null;
   } finally {
@@ -416,10 +433,14 @@ async function readOriginalObservation(
     if (secret !== null) {
       const view = await authorizePlayerViewHost(params, uid, host, secret);
       if (view.ok)
-        return view.value.pc_id === keep.pc_id ? observationIdentity(campaign, keep.pc_id) : null;
+        return view.value.pc_id === keep.pc_id
+          ? await observationIdentity(config, campaign, keep.pc_id)
+          : null;
       if (view.error.code !== "NOT_CONFIGURED" && view.error.code !== "HOST_UNKNOWN") return null;
     }
-    return observationIdentity(campaign, keep.pc_id) === null ? null : "needs-binding";
+    return (await observationIdentity(config, campaign, keep.pc_id)) === null
+      ? null
+      : "needs-binding";
   } catch {
     return null;
   } finally {

@@ -10,23 +10,23 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
     "26357b48ff62b9301b28e22c295c19e0ef313062c69631b3653fba61f61eaa15",
   "packages/contracts/src/referee.ts":
-    "5b441d651fae83f0c19a4d1092ff7a04ee39863ae4ff5ccb3a1550dbc7641de3",
+    "1238eaa04db1baa47612fc03f85f47a6c206015783838bfda982a4db304b4fa3",
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
     "5650b18d6a8985cd6eff46244ab4a33bdd037887d0d97a44bb3d1ef0585ad6db",
   "packages/engine/src/owners/admission.ts":
-    "a60fe5870bbd127734a6ed872120a0026918a8e70adfd999b2ee05f8c70eddd8",
+    "6d42a9d326bde7e7c37c1d35c1ba2392fae416ec98196d5642711ab41f61b755",
   "packages/engine/src/referee/adapter.ts":
-    "3ebc0640f6cad202b506ecdc52382dc3c210dcb559ffa97f369ef71c6419b6a0",
+    "aa99209f858c90c59fc65a3ddbef19ff03d884d5bd311944b8f3ffb096b50343",
   "packages/engine/src/referee/admission.ts":
-    "90d81846126b715e860550709fa6aa9a2be710069f660e94ff95614452c5c5fa",
+    "dad1e7a8fa8fc37f69524f88709df5e96d9175277d24ebb2d2c82e30ff1fa410",
   "packages/engine/src/referee/derive.ts":
-    "682f59d0c34d912551c2987784415a806a6465de8af9af4717a7f059438c2cc4",
+    "7d9314f22f74632a2886b169ebc1cef941555326f5612dec7182da281f31940d",
   "packages/engine/src/referee/integrity.ts":
     "b38bdf168da9865c18ecde6de8e55fb2a72af85b523620dd0ea4048fad8ed9f3",
   "packages/engine/src/world/canonical-campaign.ts":
-    "e2f24ea789840b02fec357de84e6e5cb73f870dd322d5006b2b547497fe22b0f",
+    "f95d40a5ccb85519539e194f5ddf044dfc7089932938ce1d398572b075a64ca5",
   "packages/engine/src/world/fallback-custody.ts":
     "89a02e4ef44529557c7eb5564e5a3b29b33eb2b11f1aaac1149151c9ef8cf49f",
   "packages/engine/src/world/integrity.ts":
@@ -38,23 +38,23 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/index.ts":
     "617daf3ad87a6d39f11758bfcb13a678cab24a6dcfaba69dae372a4bb9296725",
   "packages/operator/src/observation.ts":
-    "57f526733f7b34d0081b421a194a2828df3b60dd2f4244b22d128b118b0cef01",
+    "9ffe9c471f63442666ab8f0e4e7636bcee21f0f070b6409eb105e923c8db4991",
   "packages/operator/src/original-pc.ts":
     "da7ae2c0e081acfe9b7953c5f07933fc396512ae882e0cb48eb4f0023370fe89",
   "packages/operator/src/referee-exchange.ts":
-    "60d1f6d8a2473ce5eccd9a2c43e48f4f6e02ed6ad9d55da8206b9ad8e718e28a",
+    "56e724e1ff52db6ca18a965a1938af0c5a85779c621e6dde0f86105185d4bb75",
   "packages/operator/src/referee-mcp.ts":
     "cf85741e97e076df8449c87673e89e98ce28fccf02eb4938063537b7e3fcdb5b",
   "packages/operator/src/referee-session.ts":
     "9bcaac5ba355405becb2563f3257f68a7e8b0c50525d6ed3107cd720b1ca973b",
   "packages/protocol/src/current-observation-glance.ts":
-    "3cf1c9fa43f111af1f29d35ca60baaebfd585069e95ee9b04258968d4d12f6e8",
+    "cc56d68a3eb18bc1e9b753b41c98ddea1ab7a221784ef58b9409606c0acc06cb",
   // directory trees (sorted `path\0sha256(bytes)\n`, the algorithm auditory-premises-conformance uses)
   "packages/engine/src/epistemic":
-    "cc307551593a63952c4d4304d4cd460efe131bb10f3631da9ad250be1ebdfbd7",
-  "packages/engine/src/referee": "f3437f65448d5841a60b1e64c54870c13f6be07c72fe097e80de0317c798ed16",
-  "packages/operator/src": "c03c00ac861f19759c85b48198c13b6923e8d91714f1ae43ee2144df33d2388e",
-  "packages/protocol/src": "4d3a712e1b8eeaabb562353af8b7deb4fca7abb7c7784ef15c83ab71fbb2cdad",
+    "12e6ae3b3d329f8efe99e032c6d1d6148825490e9a63e70b9f10e504918842a6",
+  "packages/engine/src/referee": "d68ed4d8e723142a7b9403d67c492f5980fa5dd32cb965996c86a776b6f0b7a5",
+  "packages/operator/src": "4492dca07e0c1fdc531ab56607d20d3db84626e8700a9065874782b0939cedaa",
+  "packages/protocol/src": "b109cea2622bbcd28ed2f3deaa06d612462a9a60f63c2ce350e3e51036f417fe",
 };
 
 const fileSha256 = (path: string): string =>

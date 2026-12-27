@@ -104,6 +104,8 @@ export function endowmentPolicy(itemClass: I002ItemClass = "ORIGIN_MEMORY"): Pol
 }
 
 export interface SetupOptions {
+  /** The character's own accepted embodiment statement. */
+  readonly embodiment?: string;
   /** author the additional destination between strict B2 and PLACE (the second strict setup variant) */
   readonly destination?: boolean;
   /** `null` keeps no optional statement */
@@ -228,7 +230,7 @@ export async function strictSetupAtCustody(options: SetupOptions = {}) {
       draft: {
         identity: WORDS.identityFinal,
         contact: { kind: "CONTACT_ANCHOR", surfaces: [WORDS.contact] },
-        embodiment: PC_WORDS.embodiment,
+        embodiment: options.embodiment ?? PC_WORDS.embodiment,
         continuity: WORDS.continuity,
         exceptions: [],
         open: [],

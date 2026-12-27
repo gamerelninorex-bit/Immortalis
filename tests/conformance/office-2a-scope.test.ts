@@ -1,3 +1,4 @@
+import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 /**
  * OFFICE-2a scope guard (issue #245: founding offices during play). The exact path list from the base it is built on, the
  * production-line and test-file stops, catalogue custody, and each exception it was given held to its use.
@@ -123,7 +124,7 @@ it("the new kind withholds under a sunset, and its historical verification is na
     expect(sunsetPolicyOf(kind)?.policy, kind).toBe("UNREVIEWED_BLOCK");
   expect(
     canonicalAdmission.checkpointVerifierId!.endsWith(
-      FORCE_2C_CHECKPOINT_SEGMENT + OFFICE_2A_CHECKPOINT_SEGMENT,
+      FORCE_2C_CHECKPOINT_SEGMENT + OFFICE_2A_CHECKPOINT_SEGMENT + ARRIVE_LOOK_1_CHECKPOINT_SUFFIX,
     ),
   ).toBe(true);
 });

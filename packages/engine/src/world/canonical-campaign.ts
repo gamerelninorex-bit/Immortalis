@@ -180,7 +180,11 @@ import {
   deriveOriginalPcPhysicalLocusCustody,
 } from "./pc-locus-custody.ts";
 import { verifyPcPhysicalLocusCustodyIntegrity } from "./pc-locus-custody-integrity.ts";
-import { derivePcCurrentViewing, verifySceneIntegrity } from "./scene-custody.ts";
+import {
+  currentViewingRule,
+  derivePcCurrentViewing,
+  verifySceneIntegrity,
+} from "./scene-custody.ts";
 import { verifyEntityTransitionIntegrity } from "./entity-transition-integrity.ts";
 import { verifyCanonicalIntegrity, type IntegrityViolation } from "./integrity.ts";
 
@@ -1290,6 +1294,7 @@ export class CanonicalCampaign {
     const { group_id, intent_id, cause, basis, secrecy, pc_id, ruling_task_id } = input;
     const derived = derivePcCurrentViewing(this.store, { pc_id, ruling_task_id });
     if (!derived.ok) return Promise.resolve(fail("PREREQUISITE_MISSING", derived.error.message));
+    const arrival = derived.value.basis.pinned_versions.arrival;
     return this.#publish(
       { group_id, intent_id, cause, basis, secrecy },
       "world_pc_current_viewing",
@@ -1300,7 +1305,9 @@ export class CanonicalCampaign {
         PLAYER_CHARACTER_BINDING_KEY,
         worldPcLocusCustodyKey(pc_id),
         derived.value.ruling.fact_key,
+        ...(arrival ? [arrival.fact_key] : []),
       ],
+      currentViewingRule(derived.value),
     );
   }
 
