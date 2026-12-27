@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests read raw facts and scripted tool answers */
 // ARRIVE-CHAT-1: the character finishes a journey from chat (issue #250, brief section 6). The cases are numbered as the brief's.
 // MECHANISM ONLY: the game master and the chat host are scripts; no live model read any sentence.
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -15,6 +16,7 @@ import {
   logisticsObjectId,
   logisticsTransferKey,
   pcMovementRequestId,
+  populationCloseKey,
   temporalObjectKey,
   worldEntityTransitionKey,
 } from "@immortalis/contracts";
@@ -34,6 +36,7 @@ import {
   finishJourney,
   goToKnownPlace,
   ledgerFileName,
+  pcTargetAdvance,
   pendingTasks,
   readTravelNote,
   reconcile,
@@ -53,7 +56,7 @@ import { nothingHidden } from "../../packages/operator/src/chat-wait.ts";
 import { judgeArrival } from "../../packages/operator/src/finish-journey.ts";
 import { bindOrdinaryAction } from "../../packages/operator/src/ordinary-action.ts";
 import { REFEREE, chatConfig } from "../support/chat-client.ts";
-import { follow, run, type Slot } from "../support/chat-setting.ts";
+import { run, type Slot } from "../support/chat-setting.ts";
 import {
   cloneSetup,
   openSetup,
@@ -74,7 +77,7 @@ import {
   WORLD_ID,
 } from "../support/e-o2-contexts.ts";
 import { SUNSET_LATER } from "../support/gip-sunset.ts";
-import { populationDoc, writePopulation } from "../support/initial-population.ts";
+import { LEDGER_ID, populationDoc, writePopulation } from "../support/initial-population.ts";
 import {
   RELOCATE_INPUT,
   copyCampaign,
@@ -481,6 +484,7 @@ async function service(
   left?: (config: PhoneConfig) => void,
   link?: Parameters<typeof run>[2],
   ledgerFs?: FsOps,
+  campaignFs?: FsOps,
 ) {
   const config = await chatConfig({
     campaignDir: s.dirs.campaignDir,
@@ -500,23 +504,53 @@ async function service(
     operatorDir: s.dirs.operatorDir,
     base: `http://127.0.0.1:${config.port}`,
   };
-  const deps = ledgerFs
-    ? {
-        runCli: (argv: readonly string[], env: CliEnvironment) =>
-          runCli(argv, { ...env, ledgerFs }),
-      }
-    : {};
+  const deps =
+    ledgerFs || campaignFs
+      ? {
+          runCli: (argv: readonly string[], env: CliEnvironment) =>
+            runCli(argv, {
+              ...env,
+              ...(ledgerFs ? { ledgerFs } : {}),
+              ...(campaignFs ? { campaignFs } : {}),
+            }),
+        }
+      : {};
   return { ...(await run(slot, deps, link)), config };
 }
 type Chat = Awaited<ReturnType<typeof service>>["chat"];
 const toolNames = async (chat: Chat) =>
   ((await chat.rpc("tools/list")).json.result.tools as { name: string }[]).map((t) => t.name);
-const report = (data: any) => (data.engine_report as string[]).join("\n");
+type ChatReport = {
+  run_id: string;
+  state: string;
+  next_after: number;
+  engine_report: string[];
+  exit_code: number | null;
+  outcome?: string;
+};
+const report = (data: ChatReport) => data.engine_report.join("\n");
+
+/** Read from the start of this run. Each response only reports lines after its cursor. */
+async function followReport(chat: Chat, runId: string): Promise<ChatReport> {
+  const lines: string[] = [];
+  let after = 0;
+  for (let i = 0; i < 12; i++) {
+    const response = await chat.call("await_action", { run_id: runId, after, wait_seconds: 10 });
+    expect(response.isError, response.text).toBe(false);
+    const batch = response.data as ChatReport;
+    expect(batch.run_id).toBe(runId);
+    lines.push(...batch.engine_report);
+    if (batch.state === "FINISHED") return { ...batch, engine_report: lines };
+    after = batch.next_after;
+  }
+  throw new Error(`Chat action ${runId} did not finish after 12 await_action calls`);
+}
+
 /** One chat tool, followed to the end of its run. */
 async function byChat(chat: Chat, tool: string, args: Record<string, unknown> = {}) {
   const started = await chat.call(tool, args);
   expect(started.isError, started.text).toBe(false);
-  return (await follow(chat, null)).data as any;
+  return followReport(chat, started.data.run_id);
 }
 /** The record the phone service writes before it starts a command: what a killed process leaves behind. */
 const leftByAKilledPhone =
@@ -540,6 +574,93 @@ const leftByAKilledPhone =
 
 // -- the cases ----------------------------------------------------------------------------------------------------------------
 
+describe("the phone can take back a writer lock it gave up", () => {
+  it.each(["remove LOCK", "create claim", "publish claim"] as const)(
+    "recovers a finished arrival when release fails to %s",
+    async (fault) => {
+      const s = cloneSetup(away);
+      const lock = join(s.dirs.campaignDir, "LOCK");
+      let failures = 0;
+      const fs: FsOps = {
+        ...nodeFs,
+        remove: async (path) => {
+          if (fault === "remove LOCK" && path === lock && failures < 2) {
+            failures++;
+            throw new Error("injected LOCK removal failure");
+          }
+          await nodeFs.remove(path);
+        },
+        createExclusive: async (path, text) => {
+          const fail = fault !== "remove LOCK" && path.startsWith(`${lock}.claim.`) && !failures;
+          if (fail) failures++;
+          if (fail && fault === "create claim") throw new Error("injected claim creation failure");
+          await nodeFs.createExclusive(path, text);
+          if (fail) throw new Error("injected loss of claim creation report");
+        },
+      };
+      const r = await service(s, { chatWait: true }, undefined, undefined, undefined, fs);
+      try {
+        const first = await byChat(r.chat, "finish_journey");
+        expect(first.outcome).toBe("UNCERTAIN");
+        expect(failures).toBe(1);
+        expect(existsSync(lock)).toBe(true);
+        if (fault === "remove LOCK") {
+          const early = await byChat(r.chat, "reconcile_last_action");
+          expect(report(early)).toContain("LOCKED");
+        }
+        const recovered = await byChat(r.chat, "reconcile_last_action");
+        expect(report(recovered)).toContain("STATUS ARRIVE_COMPLETED");
+        const waited = await byChat(r.chat, "wait", { amount: 2, unit: "seconds", clock: 7 });
+        expect(report(waited)).toContain("STATUS WAIT_COMPLETED");
+      } finally {
+        await r.app.close();
+      }
+      expect(await clockOf(s)).toBe(9);
+    },
+  );
+
+  it("recovers from a lost LOCK creation report and refuses other nonces", async () => {
+    const s = cloneSetup(earned);
+    const lock = join(s.dirs.campaignDir, "LOCK");
+    let loseReport = true;
+    const fs: FsOps = {
+      ...nodeFs,
+      createExclusive: async (path, text) => {
+        await nodeFs.createExclusive(path, text);
+        if (path === lock && loseReport) {
+          loseReport = false;
+          throw new Error("injected loss of LOCK creation report");
+        }
+      },
+    };
+    const r = await service(s, { chatWait: true }, undefined, undefined, undefined, fs);
+    const wait = { amount: 2, unit: "seconds", clock: 0 };
+    try {
+      expect(report(await byChat(r.chat, "wait", wait))).toContain("LOCKED");
+      expect(loseReport).toBe(false);
+      const abandoned = readFileSync(lock, "utf8");
+      const unknown = `${JSON.stringify({ ...JSON.parse(abandoned), nonce: randomUUID() })}\n`;
+      writeFileSync(lock, unknown);
+      expect((await r.chat.call("wait", wait)).isError).toBe(true);
+      expect(readFileSync(lock, "utf8")).toBe(unknown);
+      writeFileSync(lock, abandoned);
+      expect(report(await byChat(r.chat, "wait", wait))).toContain("STATUS WAIT_COMPLETED");
+
+      const open = await openSetup(s);
+      try {
+        const owned = readFileSync(lock, "utf8");
+        expect((await r.chat.call("wait", { ...wait, clock: 2 })).isError).toBe(true);
+        expect(readFileSync(lock, "utf8")).toBe(owned);
+      } finally {
+        await open.close();
+      }
+    } finally {
+      await r.app.close();
+    }
+    expect(await clockOf(s)).toBe(2);
+  });
+});
+
 describe("cases 1 and 2: set off, then finish: one arrival, as the console's advance makes it", () => {
   it("one chat request sets off and the next brings the character in, naming the place", async () => {
     const s = cloneSetup(earned);
@@ -553,7 +674,9 @@ describe("cases 1 and 2: set off, then finish: one arrival, as the console's adv
         timeout: 60_000,
         interval: 20,
       });
-      expect(report((await follow(r.chat, null)).data)).toContain("STATUS RELOCATION_COMMITTED");
+      expect(report(await followReport(r.chat, started.data.run_id))).toContain(
+        "STATUS RELOCATION_COMMITTED",
+      );
       const underWay = (await r.chat.call("play_status")).data as any;
       expect(underWay.next).toContain("finish_journey");
       expect(underWay.next).not.toMatch(/\d/);
@@ -902,6 +1025,37 @@ describe("case 8: interrupted anywhere, one arrival and never two", () => {
     whole = await world(s);
   });
 
+  it("recovers an arrival whose reply was lost beside a later console hold", async () => {
+    const s = cloneSetup(gone[10]!);
+    expect((await finish(s)).status).toBe("ARRIVE_COMPLETED");
+    const consoleSession = await sessionOf(s);
+    try {
+      refuseWriteOf(populationCloseKey(LEDGER_ID))(consoleSession);
+      const advanced = await pcTargetAdvance(ctxOf(consoleSession, scriptedTerminal("confirm")), {
+        target: { unit: "seconds", value: 12 },
+      });
+      expect(advanced.status).toBe("PC_TARGET_ADVANCE_COMMITTED");
+    } finally {
+      await consoleSession.close();
+    }
+    expect(await phase(s)).toBe("DESTINATION_COMMITTED");
+    const name = await placeName(s);
+    const r = await service(s, {}, leftByAKilledPhone("finish-journey", {}));
+    try {
+      const status = (await r.chat.call("play_status")).data;
+      expect(status.play).toMatchObject({ time: null, time_unfinished: true });
+      expect(status.play).not.toHaveProperty("journey");
+      const recovered = await byChat(r.chat, "reconcile_last_action");
+      expect(report(recovered)).toContain("STATUS ARRIVE_COMPLETED");
+      const message = recovered.engine_report.find((line) => line.includes("has arrived"));
+      expect(message).toContain(`the character has arrived at ${name}`);
+      expect(message).toContain("operator must finish");
+      expect(message).not.toMatch(/last step|journey took|\d/);
+    } finally {
+      await r.app.close();
+    }
+  });
+
   it.each(["before", "after"] as const)("at every journal write, %s it lands", async (when) => {
     let writes = 0;
     for (let n = 1; ; n++) {
@@ -971,8 +1125,7 @@ describe("case 8: interrupted anywhere, one arrival and never two", () => {
       expect(settled.outcome).not.toBe("UNCERTAIN");
       for (const id of [PC_ID, NEW_LOCUS_ID, JOURNEY]) expect(report(settled)).not.toContain(id);
       // on this route, the finish's own interrupted run, the next write is accepted (issue #255 is about another route)
-      expect((await r.chat.call("finish_journey", {})).isError).toBe(false);
-      await follow(r.chat, null);
+      await byChat(r.chat, "finish_journey");
     } finally {
       await r.app.close();
     }

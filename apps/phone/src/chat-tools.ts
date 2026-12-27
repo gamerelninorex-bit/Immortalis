@@ -797,6 +797,14 @@ async function accountOf(
   else if (goal?.outcome === "IN_PROGRESS")
     next =
       "The engine is carrying out this goal. If it is waiting for a GM reading, answer it with referee_list_tasks, referee_get_task and referee_submit_decision using your own reading, then read play_status again. Do not call collect, continue_collection or finish_collection yourself.";
+  else if (
+    !runs.unresolved() &&
+    play?.kind === "OPEN" &&
+    play.latest.phase === "COMPLETED" &&
+    play.latest.act_id === goal?.act_id
+  )
+    next =
+      "The gathering reached its earned end at the owners. Present only what the owners returned. What the character perceives is a separate request: observe_surroundings, then read_current_observation_glance. A new gathering needs the player's request.";
   else if (goal?.outcome === "RETURNED" && goal.returned) next = GOAL_RETURN_TEXT[goal.returned];
   else if (goal?.outcome === "DONE")
     next =

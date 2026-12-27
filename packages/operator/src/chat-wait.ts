@@ -144,17 +144,29 @@ export const clockReadsOtherwise = (now: CanonicalTime): CommandResult => ({
   message: `the clock does not read what this request says: it reads ${reading(now)}. If it has moved, that time has already passed, perhaps through an earlier request: wait again only if the player wants more`,
 });
 
-/**
- * The reply of a committed wait, the first time or by reconciliation: the number, the unit and the new clock, the number read from
- * the basis the kernel opened the transaction on. Where the kernel kept a remainder, no reading is told.
- */
+/** A held remainder can belong to the original wait or to any console resume of it. */
+function holdsWait(campaign: CanonicalCampaign, held: string | null, wait: string): boolean {
+  const seen = new Set<string>();
+  while (held !== null && !seen.has(held)) {
+    if (held === wait) return true;
+    seen.add(held);
+    const fact = campaign.store.getFact(temporalTransactionKey(held));
+    held = fact ? ResolutionTransactionSchema.parse(fact.value).continues : null;
+  }
+  return false;
+}
+
+/** The reply of a committed wait, including when read back after a later advance or resume. */
 export function waitPassed(
   campaign: CanonicalCampaign,
   intent: PcTargetAdvanceIntent,
 ): CommandResult {
-  const clock = waitClock(campaign);
-  const sealed = campaign.store.getFact(temporalTransactionKey(intent.transaction.transaction_id));
-  if (!clock || clock.held || !sealed)
+  const state = temporalState(campaign);
+  const held = state?.continuation?.from_transaction ?? null;
+  const wait = intent.transaction.transaction_id;
+  const sealed = campaign.store.getFact(temporalTransactionKey(wait));
+  const reached = state && compareTime(state.canonical_time, intent.target);
+  if (!state || reached == null || reached < 0 || !sealed || holdsWait(campaign, held, wait))
     return {
       status: "WAIT_TIME_UNFINISHED",
       message:
@@ -162,8 +174,11 @@ export function waitPassed(
     };
   const passed =
     intent.target.value - ResolutionTransactionSchema.parse(sealed.value).opening.basis_time.value;
+  const after = held
+    ? "While another passage of time is unfinished, the operator must finish it before a clock reading is given"
+    : `The clock now reads ${reading(state.canonical_time)}`;
   return {
     status: "WAIT_COMPLETED",
-    message: `${passed} ${intent.target.unit} passed while the character waited. The clock now reads ${reading(clock.now)}. This does not say that anything happened or what anyone perceived`,
+    message: `${passed} ${intent.target.unit} passed while the character waited. ${after}. This does not say that anything happened or what anyone perceived`,
   };
 }

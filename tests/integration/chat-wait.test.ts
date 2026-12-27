@@ -320,6 +320,44 @@ async function waitByChat(chat: Chat, args: object) {
   return (await follow(chat, null)).data as any;
 }
 
+/** Recover the wait whose reply was lost after the operator had recorded it. */
+async function recoverWait(s: StrictSetup, amount: number, request = lastRequest()) {
+  const r = await service(s, { chatWait: true }, (config) =>
+    expect(
+      writePending(config, {
+        format: "immortalis-chat-pending-operation",
+        format_version: 1,
+        campaign_id: config.campaignId,
+        run_id: request,
+        command: "wait",
+        options: { amount: String(amount), unit: "seconds", clock: "0" },
+        dispatched_at: 1,
+        state: "DISPATCHED",
+        blocker: null,
+        identity: null,
+        collection: null,
+        setup: null,
+      }),
+    ).toBe(true),
+  );
+  try {
+    const started = await r.chat.call("reconcile_last_action");
+    expect(started.isError, started.text).toBe(false);
+    for (let i = 0; i < 12; i++) {
+      const reply = await r.chat.call("await_action", {
+        run_id: started.data.run_id,
+        after: 0,
+        wait_seconds: 10,
+      });
+      expect(reply.isError, reply.text).toBe(false);
+      if (reply.data.state === "FINISHED") return report(reply.data);
+    }
+    throw new Error("the wait's recovery did not finish");
+  } finally {
+    await r.app.close();
+  }
+}
+
 // -- the cases ----------------------------------------------------------------------------------------------------------------
 
 describe("cases 1 and 2: the clock moves by exactly the number, and a count inside the wait runs as at the console", () => {
@@ -599,6 +637,36 @@ describe("cases 6 and 8: a held remainder", () => {
     return () => void (campaign.store = real);
   };
 
+  it("a completed wait with a lost reply stays completed beside a later console hold", async () => {
+    const s = cloneSetup(counted);
+    expect((await ask(s, 3)).status).toBe("WAIT_COMPLETED");
+    const consoleSession = await sessionOf(s);
+    try {
+      spoilCount(consoleSession);
+      expect(
+        (
+          await pcTargetAdvance(ctxOf(consoleSession, scriptedTerminal("confirm")), {
+            target: { unit: "seconds", value: 100 },
+          })
+        ).status,
+      ).toBe("PC_TARGET_ADVANCE_COMMITTED");
+    } finally {
+      await consoleSession.close();
+    }
+    expect(
+      await read(
+        s,
+        (c) => TemporalStateSchema.parse(c.store.getFact(TEMPORAL_STATE_KEY)!.value).continuation,
+      ),
+    ).not.toBeNull();
+    const recovered = await recoverWait(s, 3);
+    expect(recovered).toContain("STATUS WAIT_COMPLETED");
+    expect(recovered).toContain("3 seconds passed while the character waited");
+    expect(recovered).toContain("another passage of time is unfinished");
+    expect(recovered).toContain("operator must finish it");
+    expect(recovered).not.toMatch(/clock now reads|60 seconds/);
+  });
+
   it("a wait that the kernel cuts short gives no reading, and chat answers leave the clock out until it is finished", async () => {
     const s = cloneSetup(counted);
     const session = await sessionOf(s);
@@ -616,6 +684,10 @@ describe("cases 6 and 8: a held remainder", () => {
     await session.close();
     expect(out.status).toBe("WAIT_TIME_UNFINISHED");
     expect(out.message).not.toMatch(/\d/);
+    const request = lastRequest();
+    const interrupted = await recoverWait(s, 100, request);
+    expect(interrupted).toContain("STATUS WAIT_TIME_UNFINISHED");
+    expect(interrupted).not.toContain("clock now reads");
     const held = await clockOf(s);
     expect((await ask(s, 3)).status).toBe("WAIT_TIME_UNFINISHED");
     // no departure either, and nothing is written (the console's relocate is covered with A5-T's cases)
@@ -660,6 +732,42 @@ describe("cases 6 and 8: a held remainder", () => {
         await r.app.close();
       }
     }
+    const operator = await sessionOf(s);
+    try {
+      expect((await pcTargetResume(ctxOf(operator, scriptedTerminal("confirm")))).status).toBe(
+        "PC_TARGET_ADVANCE_COMMITTED",
+      );
+    } finally {
+      await operator.close();
+    }
+    const completed = await recoverWait(s, 100, request);
+    expect(completed).toContain("STATUS WAIT_COMPLETED");
+    expect(completed).toContain("100 seconds passed while the character waited");
+
+    // Reaching the target's clock reading does not clear the wait's own unresolved count.
+    const atTarget = cloneSetup(counted);
+    const initial = await sessionOf(atTarget);
+    try {
+      spoilCount(initial);
+      const input = { amount: T_COUNT.value, unit: "seconds", clock: 0 };
+      const ordinaryAction = capability(atTarget.campaignId, PC_ID, input);
+      expect(
+        (await chatWait({ session: initial, terminal: silent, ordinaryAction }, input)).status,
+      ).toBe("WAIT_TIME_UNFINISHED");
+    } finally {
+      await initial.close();
+    }
+    expect(await clockOf(atTarget)).toBe(T_COUNT.value);
+    const atTargetResume = await sessionOf(atTarget);
+    try {
+      spoilCount(atTargetResume);
+      expect(
+        (await pcTargetResume(ctxOf(atTargetResume, scriptedTerminal("confirm")))).status,
+      ).toBe("PC_TARGET_ADVANCE_COMMITTED");
+    } finally {
+      await atTargetResume.close();
+    }
+    expect(await recoverWait(atTarget, T_COUNT.value)).toContain("STATUS WAIT_TIME_UNFINISHED");
   });
 });
 

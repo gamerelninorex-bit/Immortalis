@@ -146,6 +146,11 @@ import {
   OFFICE_2A_CHANGED_SOURCE_PATHS,
   OFFICE_2A_NEW_SOURCE_PATHS,
 } from "../support/office-2a-scoped-deltas.ts";
+import {
+  AUDIT_FIX_2_CATALOGUE,
+  AUDIT_FIX_2_CHANGED_SOURCE_PATHS,
+  AUDIT_FIX_2_NEW_SOURCE_PATHS,
+} from "../support/audit-fix-2-scoped-deltas.ts";
 
 const directory = "packages/engine/gm-wait-catalogue/manifests";
 /**
@@ -192,6 +197,8 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...S1_C_NEW_SOURCE_PATHS,
       // E-O1b added these after S1's base, so E-O2's edits to them are still additions from here
       ...E_O1B_NEW_SOURCE_PATHS,
+      // ARRIVE-CHAT-1 added finish-journey.ts after S1's base.
+      ...ARRIVE_CHAT_1_NEW_SOURCE_PATHS,
     ]);
     const expected = [
       ...new Set(
@@ -258,6 +265,7 @@ describe("SET-1 strict setup S1 source custody", () => {
             ...ARRIVE_CHAT_1_CHANGED_SOURCE_PATHS,
             ...AUDIT_FIX_1_CHANGED_SOURCE_PATHS,
             ...OFFICE_2A_CHANGED_SOURCE_PATHS,
+            ...AUDIT_FIX_2_CHANGED_SOURCE_PATHS,
           ].filter(
             (path) =>
               !OFFICE_1_NEW_SOURCE_PATHS.includes(path) &&
@@ -315,6 +323,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...AUDIT_FIX_1_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...HOST_1A_SOURCE_PATHS.map((path) => `A\t${path}`),
       ...OFFICE_2A_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
+      ...AUDIT_FIX_2_NEW_SOURCE_PATHS.map((path) => `A\t${path}`),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
       [...new Set(expected)].sort(),
@@ -371,6 +380,7 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(ARRIVE_CHAT_1_CATALOGUE),
         manifestPath(AUDIT_FIX_1_CATALOGUE),
         manifestPath(OFFICE_2A_CATALOGUE),
+        manifestPath(AUDIT_FIX_2_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -381,7 +391,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
     // P5 Package B1 carries the current pointer, after P5 Package A, SET-1 strict setup S3 and P5 S6.
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_2A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(AUDIT_FIX_2_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });

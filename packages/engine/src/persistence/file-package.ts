@@ -310,6 +310,8 @@ export async function createFileCampaign(
 const LOCK_NAME = "LOCK";
 const CLAIM_PREFIX = "LOCK.claim.";
 const MAX_ATTEMPTS = 16;
+// Only instances this process gave up. A live handle's nonce is never added.
+const abandonedNonces = new Set<string>();
 
 /** `LOCK`, `LOCK.claim.*` and `LOCK.*.tmp`: the lock family, never canonical data or reported residue. */
 const isWriterLockArtifact = (name: string): boolean =>
@@ -331,7 +333,9 @@ interface Holder {
 
 const errCode = (e: unknown): string | undefined => (e as NodeJS.ErrnoException).code;
 
-const newBody = (extra: Record<string, unknown>): { nonce: string; text: string } => {
+type LockBody = { nonce: string; text: string };
+
+const newBody = (extra: Record<string, unknown>): LockBody => {
   const nonce = randomUUID();
   const text = `${JSON.stringify({ pid: process.pid, ...extra, nonce, host: hostname() })}\n`;
   return { nonce, text };
@@ -378,13 +382,22 @@ function liveness(h: Holder): Liveness {
   }
 }
 
-async function tryCreate(fs: FsOps, path: string, text: string): Promise<boolean> {
+async function tryCreate(fs: FsOps, path: string, body: LockBody): Promise<boolean> {
   try {
-    await fs.createExclusive(path, text);
+    await fs.createExclusive(path, body.text);
     return true;
   } catch (e) {
     if (errCode(e) === "EEXIST") return false;
+    abandonedNonces.add(body.nonce); // publication of the lock or claim may have landed
     throw e;
+  }
+}
+
+async function removeClaim(fs: FsOps, path: string, nonce: string): Promise<void> {
+  try {
+    await fs.remove(path);
+  } catch {
+    abandonedNonces.add(nonce);
   }
 }
 
@@ -398,26 +411,26 @@ type Refused = {
 };
 
 /**
- * Takes exclusive ownership of `path` with `text`. An existing instance whose holder is provably dead
- * is replaced only when `mayReclaim` allows it, and only under the claim named after that instance.
+ * Takes exclusive ownership of `path`. An instance this process gave up, or one whose holder is
+ * provably dead when `mayReclaim` allows it, is replaced only under its own claim.
  */
 async function acquireInstance(
   fs: FsOps,
   dir: string,
   path: string,
-  text: string,
+  body: LockBody,
   mayReclaim: boolean,
   arbiters: ReadonlySet<string>,
 ): Promise<Acquired | Refused> {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    if (await tryCreate(fs, path, text)) return { kind: "acquired" };
+    if (await tryCreate(fs, path, body)) return { kind: "acquired" };
     const holder = await observe(fs, path);
     if (holder === null) continue;
     const state = liveness(holder);
-    if (!mayReclaim || state !== "dead") {
+    if (!abandonedNonces.has(holder.id) && (!mayReclaim || state !== "dead")) {
       return { kind: "refused", holder, state, arbitrating: false };
     }
-    // Recovery of an abandoned arbiter recurses along the on-disk chain of dead claim owners. Every
+    // Recovery of an abandoned arbiter recurses along the on-disk chain of claim owners. Every
     // link is a distinct never-reused nonce, so the chain is finite and needs no depth cap; a
     // repeated id (only a corrupted directory can produce one) is refused rather than looped on.
     if (arbiters.has(holder.id)) return { kind: "refused", holder, state, arbitrating: true };
@@ -428,7 +441,7 @@ async function acquireInstance(
       fs,
       dir,
       claimPath,
-      claim.text,
+      claim,
       true,
       new Set([...arbiters, holder.id]),
     );
@@ -437,9 +450,10 @@ async function acquireInstance(
       const current = await observe(fs, path);
       if (current === null || current.id !== holder.id) continue; // moved on: judge the new state afresh
       await fs.remove(path); // only this claim holder may remove this instance
-      if (await tryCreate(fs, path, text)) return { kind: "acquired" };
+      abandonedNonces.delete(holder.id);
+      if (await tryCreate(fs, path, body)) return { kind: "acquired" };
     } finally {
-      await fs.remove(claimPath).catch(() => undefined); // an orphan here is inert: its instance is gone
+      await removeClaim(fs, claimPath, claim.nonce);
     }
   }
   return { kind: "refused", holder: null, state: "unknown", arbitrating: true };
@@ -474,15 +488,23 @@ class WriterLock {
   async release(): Promise<void> {
     const claimPath = join(this.#dir, `${CLAIM_PREFIX}${this.#id}`);
     const claim = newBody({ claims: this.#id });
-    const got = await acquireInstance(this.#fs, this.#dir, claimPath, claim.text, true, new Set());
-    if (got.kind !== "acquired") return;
     try {
-      const current = await observe(this.#fs, join(this.#dir, LOCK_NAME));
-      if (current !== null && current.id === this.#id) {
-        await this.#fs.remove(join(this.#dir, LOCK_NAME));
+      const got = await acquireInstance(this.#fs, this.#dir, claimPath, claim, true, new Set());
+      if (got.kind !== "acquired") {
+        abandonedNonces.add(this.#id);
+        return;
       }
-    } finally {
-      await this.#fs.remove(claimPath).catch(() => undefined);
+      try {
+        const current = await observe(this.#fs, join(this.#dir, LOCK_NAME));
+        if (current !== null && current.id === this.#id) {
+          await this.#fs.remove(join(this.#dir, LOCK_NAME));
+        }
+      } finally {
+        await removeClaim(this.#fs, claimPath, claim.nonce);
+      }
+    } catch (e) {
+      abandonedNonces.add(this.#id);
+      throw e;
     }
   }
 }
@@ -499,11 +521,12 @@ async function acquireWriterLock(
   dir: string,
   reclaimStale: boolean,
 ): Promise<{ ok: true; lock: WriterLock } | { ok: false; failure: LockRefusal }> {
-  const { nonce, text } = newBody({ campaign_id: "(pending)" });
+  const body = newBody({ campaign_id: "(pending)" });
   let outcome: Acquired | Refused;
   try {
-    outcome = await acquireInstance(fs, dir, join(dir, LOCK_NAME), text, reclaimStale, new Set());
+    outcome = await acquireInstance(fs, dir, join(dir, LOCK_NAME), body, reclaimStale, new Set());
   } catch (e) {
+    abandonedNonces.add(body.nonce);
     return {
       ok: false,
       failure: {
@@ -513,7 +536,7 @@ async function acquireWriterLock(
       },
     };
   }
-  if (outcome.kind === "acquired") return { ok: true, lock: new WriterLock(fs, dir, nonce) };
+  if (outcome.kind === "acquired") return { ok: true, lock: new WriterLock(fs, dir, body.nonce) };
   const alive = outcome.state === "unknown" ? null : outcome.state === "alive";
   const message = outcome.arbitrating
     ? "campaign lock is under arbitration by another process; refusing rather than guessing"
