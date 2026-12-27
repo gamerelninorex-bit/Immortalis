@@ -41,6 +41,8 @@ export const GATHER_DESTINATION_A_TEST_PATHS: readonly string[] = [
   "tests/integration/p5-s1-inert-release.test.ts",
   "tests/integration/p5-s2-inert-occupancy.test.ts",
   "tests/integration/strict-setup-s1.test.ts",
+  "tests/support/act-1a1-predecessor.ts",
   "tests/support/arrive-look-1-scoped-deltas.ts",
   "tests/support/gather-destination-a-scoped-deltas.ts",
+  "tests/support/present-day-identities.ts",
 ];

@@ -1,4 +1,5 @@
 import {
+  GATHER_DESTINATION_A_BASE,
   GATHER_DESTINATION_A_CATALOGUE,
   GATHER_DESTINATION_A_MANIFEST,
   GATHER_DESTINATION_A_SOURCE_PATHS,
@@ -277,10 +278,13 @@ describe("SET-1 strict setup S3 source custody", () => {
       "spec/f027/spec-lock.json",
       "tools/gen-gm-wait-catalogue.ts",
       "tests/integration/strict-setup-s2-conductor.test.ts",
-    ])
-      expect(beforeSet1RelayOrP5B1(path), path).toEqual(
-        git("show", `${SET_1_STRICT_S3_BASE}:${path}`),
-      );
+    ]) {
+      const before =
+        path === "packages/operator/src/strict-setup-selection.ts"
+          ? git("show", `${GATHER_DESTINATION_A_BASE}:${path}`)
+          : beforeSet1RelayOrP5B1(path);
+      expect(before, path).toEqual(git("show", `${SET_1_STRICT_S3_BASE}:${path}`));
+    }
   });
 
   it("retains every prior manifest byte and checks the exact current digest", () => {

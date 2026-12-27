@@ -225,6 +225,7 @@ describe("P5 S1 scoped source custody", () => {
         `${directory}/${OFFICE_2A_CATALOGUE}.json`,
         `${directory}/${AUDIT_FIX_2_CATALOGUE}.json`,
         `${directory}/${ARRIVE_LOOK_1_CATALOGUE}.json`,
+        `${directory}/${GATHER_DESTINATION_A_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S1_PREVIOUS_CATALOGUE}.json`);
