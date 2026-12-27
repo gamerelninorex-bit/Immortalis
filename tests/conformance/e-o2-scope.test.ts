@@ -43,6 +43,7 @@ import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.t
 import { FORCE_2B_CHECKPOINT_SEGMENT } from "../support/force-2b-scoped-deltas.ts";
 import { FORCE_2C_CHECKPOINT_SEGMENT } from "../support/force-2c-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
+import { OFFICE_2A_CHECKPOINT_SEGMENT } from "../support/office-2a-scoped-deltas.ts";
 import { V2_LANDING_E_O2_HEAD } from "../support/v2-landing-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
@@ -99,7 +100,8 @@ it("case 13: the setup segment follows FORCE-1a's; the V1 segment and the record
       FORCE_2A_CHECKPOINT_SEGMENT +
         FORCE_2B_CHECKPOINT_SEGMENT +
         OFFICE_1_CHECKPOINT_SEGMENT +
-        FORCE_2C_CHECKPOINT_SEGMENT,
+        FORCE_2C_CHECKPOINT_SEGMENT +
+        OFFICE_2A_CHECKPOINT_SEGMENT,
       "",
     )
     .split(LIVE_SEGMENT);

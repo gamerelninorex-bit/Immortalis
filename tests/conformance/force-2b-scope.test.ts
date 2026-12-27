@@ -30,6 +30,7 @@ import {
 } from "../support/force-2b-scoped-deltas.ts";
 import { FORCE_2C_CHECKPOINT_SEGMENT } from "../support/force-2c-scoped-deltas.ts";
 import { OFFICE_1_CHECKPOINT_SEGMENT } from "../support/office-1-scoped-deltas.ts";
+import { OFFICE_2A_CHECKPOINT_SEGMENT } from "../support/office-2a-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -108,7 +109,8 @@ describe("FORCE-2b scope", () => {
         FORCE_2A_CHECKPOINT_SEGMENT +
           FORCE_2B_CHECKPOINT_SEGMENT +
           OFFICE_1_CHECKPOINT_SEGMENT +
-          FORCE_2C_CHECKPOINT_SEGMENT,
+          FORCE_2C_CHECKPOINT_SEGMENT +
+          OFFICE_2A_CHECKPOINT_SEGMENT,
       ),
     ).toBe(true);
     expect(id.split(FORCE_2B_CHECKPOINT_SEGMENT)).toHaveLength(2);

@@ -3,6 +3,8 @@
  * tests/conformance/host-1a-scope.test.ts holds the live tree to them; the older scope guards admit them from here.
  */
 export const HOST_1A_BASE = "bff89be96a408b33cfeebb6bbf98cede1742e961";
+/** HOST-1a's merge into `main` (PR #257). Its guard compares these two commits: a later slice edits the live tree. */
+export const HOST_1A_MERGE = "d3a5b2af960630d4c6502bf6b3438ca5003059a8";
 export const HOST_1A_SOURCE_PATHS: readonly string[] = ["tools/campaign-backup.ts"];
 export const HOST_1A_DOCUMENT_PATHS: readonly string[] = ["docs/backup-restore.md"];
 export const HOST_1A_NEW_TEST_PATHS: readonly string[] = [

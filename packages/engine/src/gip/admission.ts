@@ -34,13 +34,14 @@ import {
   GIP_INSTRUMENT_RULE,
   GIP_OFFICE_CHANGE_RULE,
   GIP_OFFICE_RULE,
+  GIP_OFFICE_RULING_RULE,
   GIP_SCOPE_BINDING_RULE,
   resolveKey,
 } from "../owners/registry.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
 import { stageAuthorityViolation } from "../production/admission.ts";
 import { deriveSunsetExpiry } from "./derive.ts";
-import { officeChangeCheck } from "./office-change.ts";
+import { officeChangeCheck, officeFoundingCheck } from "./office-change.ts";
 import {
   gipObjectViolation,
   instrumentSourceKeys,
@@ -73,6 +74,8 @@ import {
  *     occupied slot is refused by the store's version chain. No sibling record, ledger or second authority is minted.
  *     OFFICE-1 adds the one change: a holder change as exactly one two-write group, the office at n+1 and its change record,
  *     judged by `officeChangeCheck`. Every other write to an established office is still refused.
+ *     OFFICE-2a adds the founding during play, the only way an office begins vacant: the office at version 1 and its founding
+ *     record in one two-write group, judged by `officeFoundingCheck`.
  *  3. AUTHORITY SCOPE BINDING: one authored applicability envelope of one already-committed office, at the one key its exact
  *     `institution_id`, `office_id` and `scope_binding_id` derive, created once. It rests on exactly one committed fact it
  *     pins — that office, read by exact key at its current version and depended on — whose own Institution Identity ancestry
@@ -120,6 +123,13 @@ export function gipGroupCheck(group: CommitGroup, state: CampaignState): Rejecti
       kindOf(record.key) === "gip_office_holder_change"
     ) {
       return officeChangeCheck(group, state);
+    }
+    if (
+      kindOf(office.key) === "gip_office_authority_locus" &&
+      office.expected_version === 0 &&
+      kindOf(record.key) === "gip_office_founding"
+    ) {
+      return officeFoundingCheck(group, state);
     }
     const [instrument, receipt] = group.writes as [Write, Write];
     if (
@@ -176,18 +186,19 @@ export function gipGroupCheck(group: CommitGroup, state: CampaignState): Rejecti
 type Write = CommitGroup["writes"][number];
 
 /**
- * What strict replay re-derives for OFFICE-1 at a recorded group's actual pre-state: a change, anything citing the change rule,
- * a vacant office, and a binding or rule made beneath one. Null for every group that could exist before; a bare office advance
+ * What strict replay re-derives for OFFICE-1 and OFFICE-2a at a recorded group's actual pre-state: a change or founding, anything
+ * citing their rules, a vacant office, and a binding or rule made beneath one. Null for every group that could exist before; a bare office advance
  * without its record is refused on open, as it always was.
  */
 export function officeReplayViolation(group: CommitGroup, state: CampaignState): Rejection | null {
   const kindOf = (key: string) => resolveKey(key)?.kind.id;
   const vacant = (value: unknown) => typeof value === "object" && !!value && "vacant" in value;
   const concerned =
-    canonicalEqual(group.rule, GIP_OFFICE_CHANGE_RULE) ||
+    [GIP_OFFICE_CHANGE_RULE, GIP_OFFICE_RULING_RULE].some((r) => canonicalEqual(group.rule, r)) ||
     group.writes.some(
       (w) =>
         kindOf(w.key) === "gip_office_holder_change" ||
+        kindOf(w.key) === "gip_office_founding" ||
         (kindOf(w.key) === "gip_office_authority_locus" && vacant(w.value)),
     ) ||
     (group.writes.some(
