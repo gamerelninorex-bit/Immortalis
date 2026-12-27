@@ -53,7 +53,7 @@ import { nothingHidden } from "../../packages/operator/src/chat-wait.ts";
 import { judgeArrival } from "../../packages/operator/src/finish-journey.ts";
 import { bindOrdinaryAction } from "../../packages/operator/src/ordinary-action.ts";
 import { REFEREE, chatConfig } from "../support/chat-client.ts";
-import { follow, run, type Slot } from "../support/chat-setting.ts";
+import { run, type Slot } from "../support/chat-setting.ts";
 import {
   cloneSetup,
   openSetup,
@@ -511,12 +511,37 @@ async function service(
 type Chat = Awaited<ReturnType<typeof service>>["chat"];
 const toolNames = async (chat: Chat) =>
   ((await chat.rpc("tools/list")).json.result.tools as { name: string }[]).map((t) => t.name);
-const report = (data: any) => (data.engine_report as string[]).join("\n");
+type ChatReport = {
+  run_id: string;
+  state: string;
+  next_after: number;
+  engine_report: string[];
+  exit_code: number | null;
+  outcome?: string;
+};
+const report = (data: ChatReport) => data.engine_report.join("\n");
+
+/** Read from the start of this run. Each response only reports lines after its cursor. */
+async function followReport(chat: Chat, runId: string): Promise<ChatReport> {
+  const lines: string[] = [];
+  let after = 0;
+  for (let i = 0; i < 12; i++) {
+    const response = await chat.call("await_action", { run_id: runId, after, wait_seconds: 10 });
+    expect(response.isError, response.text).toBe(false);
+    const batch = response.data as ChatReport;
+    expect(batch.run_id).toBe(runId);
+    lines.push(...batch.engine_report);
+    if (batch.state === "FINISHED") return { ...batch, engine_report: lines };
+    after = batch.next_after;
+  }
+  throw new Error(`Chat action ${runId} did not finish after 12 await_action calls`);
+}
+
 /** One chat tool, followed to the end of its run. */
 async function byChat(chat: Chat, tool: string, args: Record<string, unknown> = {}) {
   const started = await chat.call(tool, args);
   expect(started.isError, started.text).toBe(false);
-  return (await follow(chat, null)).data as any;
+  return followReport(chat, started.data.run_id);
 }
 /** The record the phone service writes before it starts a command: what a killed process leaves behind. */
 const leftByAKilledPhone =
@@ -553,7 +578,9 @@ describe("cases 1 and 2: set off, then finish: one arrival, as the console's adv
         timeout: 60_000,
         interval: 20,
       });
-      expect(report((await follow(r.chat, null)).data)).toContain("STATUS RELOCATION_COMMITTED");
+      expect(report(await followReport(r.chat, started.data.run_id))).toContain(
+        "STATUS RELOCATION_COMMITTED",
+      );
       const underWay = (await r.chat.call("play_status")).data as any;
       expect(underWay.next).toContain("finish_journey");
       expect(underWay.next).not.toMatch(/\d/);
@@ -971,8 +998,7 @@ describe("case 8: interrupted anywhere, one arrival and never two", () => {
       expect(settled.outcome).not.toBe("UNCERTAIN");
       for (const id of [PC_ID, NEW_LOCUS_ID, JOURNEY]) expect(report(settled)).not.toContain(id);
       // on this route, the finish's own interrupted run, the next write is accepted (issue #255 is about another route)
-      expect((await r.chat.call("finish_journey", {})).isError).toBe(false);
-      await follow(r.chat, null);
+      await byChat(r.chat, "finish_journey");
     } finally {
       await r.app.close();
     }
