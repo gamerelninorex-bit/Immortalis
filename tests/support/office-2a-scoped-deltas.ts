@@ -3,9 +3,10 @@ import { HOST_1A_MERGE } from "./host-1a-scoped-deltas.ts";
 
 /**
  * OFFICE-2a (issue #245: founding offices during play): the exact paths this package owns, over the main it stands on (HOST-1a's
- * merge, PR #257). tests/conformance/office-2a-scope.test.ts holds the live tree to them.
+ * merge, PR #257). tests/conformance/office-2a-scope.test.ts checks the scope at the OFFICE-2a merge.
  */
 export const OFFICE_2A_BASE = HOST_1A_MERGE;
+export const OFFICE_2A_MERGE = "341ae74bbedc058dd27cce26b6ade30a2b0015df";
 export const OFFICE_2A_PREVIOUS_CATALOGUE = AUDIT_FIX_1_CATALOGUE;
 export const OFFICE_2A_CATALOGUE =
   "77f7f07f9920db50439f98e65ca8a305346f77f27a93c384a3d9a20f71a3db23";

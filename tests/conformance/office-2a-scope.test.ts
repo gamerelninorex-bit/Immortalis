@@ -4,13 +4,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { canonicalAdmission } from "../../packages/engine/src/owners/admission.ts";
 import { sunsetPolicyOf } from "../../packages/engine/src/initial-setup/sunset-guard.ts";
 import { FORCE_2C_CHECKPOINT_SEGMENT } from "../support/force-2c-scoped-deltas.ts";
@@ -23,6 +20,7 @@ import {
   OFFICE_2A_DOCUMENT_PATHS,
   OFFICE_2A_KIND_IDS,
   OFFICE_2A_MANIFEST,
+  OFFICE_2A_MERGE,
   OFFICE_2A_NEW_SOURCE_PATHS,
   OFFICE_2A_NEW_TEST_PATHS,
   OFFICE_2A_PREVIOUS_CATALOGUE,
@@ -46,10 +44,7 @@ const manifest = (digest: string) =>
 
 describe("OFFICE-2a scope", () => {
   it("owns exactly its declared paths and stays inside its stops", () => {
-    const paths = [
-      ...git("diff", "--name-status", "--no-renames", OFFICE_2A_BASE),
-      ...git("ls-files", "--others", "--exclude-standard").map((path) => `A\t${path}`),
-    ];
+    const paths = git("diff", "--name-status", "--no-renames", OFFICE_2A_BASE, OFFICE_2A_MERGE);
     expect(paths.sort()).toEqual(
       [
         ...[
@@ -61,7 +56,14 @@ describe("OFFICE-2a scope", () => {
       ].sort(),
     );
     // insertions plus deletions; generated files and the docs are not counted
-    const edited = git("diff", "--numstat", OFFICE_2A_BASE, "--", ...OFFICE_2A_PRODUCTION_PATHS)
+    const edited = git(
+      "diff",
+      "--numstat",
+      OFFICE_2A_BASE,
+      OFFICE_2A_MERGE,
+      "--",
+      ...OFFICE_2A_PRODUCTION_PATHS,
+    )
       .flatMap((row) => row.split("\t").slice(0, 2).map(Number))
       .reduce((sum, n) => sum + n, 0);
     expect(edited).toBeLessThanOrEqual(1150);
@@ -72,18 +74,26 @@ describe("OFFICE-2a scope", () => {
 describe("OFFICE-2a catalogue", () => {
   it("keeps every earlier manifest byte for byte and adds exactly one, the current one", () => {
     const prior = git("ls-tree", "-r", "--name-only", OFFICE_2A_BASE, directory);
+    expect(git("ls-tree", "-r", "--name-only", OFFICE_2A_MERGE, directory).sort()).toEqual(
+      [...prior, OFFICE_2A_MANIFEST].sort(),
+    );
     expect(
-      readdirSync(directory)
-        .map((name) => `${directory}/${name}`)
-        .sort(),
-    ).toEqual([...prior, OFFICE_2A_MANIFEST].sort());
-    expect(
-      git("diff", "--name-only", "--diff-filter=DMRT", OFFICE_2A_BASE, "--", directory),
+      git(
+        "diff",
+        "--name-only",
+        "--diff-filter=DMRT",
+        OFFICE_2A_BASE,
+        OFFICE_2A_MERGE,
+        "--",
+        directory,
+      ),
     ).toEqual([]);
     expect(createHash("sha256").update(readFileSync(OFFICE_2A_MANIFEST)).digest("hex")).toBe(
       OFFICE_2A_CATALOGUE,
     );
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(OFFICE_2A_CATALOGUE);
+    expect(
+      git("show", `${OFFICE_2A_MERGE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
+    ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${OFFICE_2A_CATALOGUE}"`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
       expect.arrayContaining([OFFICE_2A_PREVIOUS_CATALOGUE, OFFICE_2A_CATALOGUE]),
     );

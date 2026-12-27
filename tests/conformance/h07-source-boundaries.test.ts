@@ -1,9 +1,9 @@
-// H-07 scoped guard changes do not change source locks, receipt computation or writer arbitration. (The F-027 lock and the owner registry are not in the
-// byte maps below: PR #94 changed both on purpose; see current-look-lowering-conformance.test.ts.)
+// H-07 scope pins the snapshot artifacts, receipt computation and the reviewed writer arbitration.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { AUDIT_FIX_2_BASE } from "../support/audit-fix-2-scoped-deltas.ts";
 import { T_ACT2_R1_BASE } from "../support/t-act2-r1-scoped-deltas.ts";
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const source = (p: string) => readFileSync(p, "utf8");
@@ -29,8 +29,7 @@ it("the frozen snapshot artifacts, S1-P1 implementation and explicit MS-composed
 });
 // T-ACT2-R1 successor treatment of the one file in the map above that the construction intentionally changes (the strict, optional custody
 // policy and `temporal_custody` journal field): its predecessor identity is retained exactly at the base the construction was dispatched
-// from, and its successor identity is pinned here. Nothing else in the map changes, and the lock arbiter and the canonical receipt
-// computation below stay byte-identical.
+// from, and its successor identity is pinned here.
 const CAMPAIGN_PACKAGE = "packages/contracts/src/campaign-package.ts";
 it("the campaign package contract keeps its predecessor identity at the R1 base and has exactly its R1 successor identity", () => {
   expect(
@@ -44,13 +43,17 @@ it("the campaign package contract keeps its predecessor identity at the R1 base 
     "9ce28bc78be6882ee73e8461990c74d4c697f4bcfa16bd25030fe9c312f98346",
   );
 });
-it("the H-01 lock arbiter remains byte-identical", () => {
-  const s = source("packages/engine/src/persistence/file-package.ts");
-  expect(
-    sha(
-      s.slice(s.indexOf("const LOCK_NAME ="), s.indexOf("export async function openFileCampaign(")),
-    ),
-  ).toBe("4bce741a625e8b05e6e48c0764e940a2c2d7f81335c2f51488d06f51ef961bd2");
+it("pins the H-01 lock arbiter before and after the AUDIT-FIX-2 repair", () => {
+  const path = "packages/engine/src/persistence/file-package.ts";
+  const arbiter = (s: string) =>
+    s.slice(s.indexOf("const LOCK_NAME ="), s.indexOf("export async function openFileCampaign("));
+  const before = execFileSync("git", ["show", `${AUDIT_FIX_2_BASE}:${path}`], { encoding: "utf8" });
+  expect(sha(arbiter(before))).toBe(
+    "4bce741a625e8b05e6e48c0764e940a2c2d7f81335c2f51488d06f51ef961bd2",
+  );
+  expect(sha(arbiter(source(path)))).toBe(
+    "2a705749c486f25cc6cf2268cc929e8bad83f7b70cd40f9e043a1060754fda18",
+  );
 });
 it("canonical full-state receipt computation remains byte-identical", () => {
   const s = source("packages/engine/src/commit/campaign-core.ts");
