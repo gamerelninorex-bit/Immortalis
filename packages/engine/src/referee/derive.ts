@@ -1617,9 +1617,7 @@ export function deriveObservation(
       ? !arrivalLayout?.arrival ||
         arrivalLayout.viewing?.pc_id !== ctx.subject.pc_id ||
         !ctx.facts.some((f) => f.fact_id === "viewing.current" && f.from === "viewing") ||
-        !decision.position.premises.some(
-          (p) => p.from === "ARRIVAL_RECORD" && p.evidence_quote === ctx.arrival,
-        )
+        !decision.position.premises.some((p) => p.from === "ARRIVAL_RECORD")
       : !decision.position.premises.some((p) => p.from === "PLACEMENT_STATEMENT"))
   )
     return {

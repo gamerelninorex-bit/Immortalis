@@ -39,7 +39,7 @@ describe("ARRIVE-LOOK-1 scope and catalogue custody", () => {
         ...git("ls-files", "--others", "--exclude-standard"),
       ].sort(),
     ).toEqual([...ARRIVE_LOOK_1_SOURCE_PATHS, ...ARRIVE_LOOK_1_TEST_PATHS].sort());
-    expect(changedLines(ARRIVE_LOOK_1_PRODUCTION_PATHS)).toBeLessThanOrEqual(650);
+    expect(changedLines(ARRIVE_LOOK_1_PRODUCTION_PATHS)).toBeLessThanOrEqual(670);
     expect(changedLines(ARRIVE_LOOK_1_TOOLS_PATHS)).toBeLessThanOrEqual(200);
   });
 

@@ -12,7 +12,6 @@ import {
   type JournalEntry,
   type OwnerFact,
   LOGISTICS_FREIGHT_DISPATCH_ENROLLMENT_KEY,
-  OBSERVATION_ARRIVAL_REF,
   OBSERVATION_PLACEMENT_REF,
   PLAYER_CHARACTER_BINDING_KEY,
   PcMovementCommitmentSchema,
@@ -1521,7 +1520,11 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
     ).toBe(0);
   }
 
-  function lookHosts(setup: StrictSetup, condition?: "blind" | "dark" | "blocked") {
+  function lookHosts(
+    setup: StrictSetup,
+    condition?: "blind" | "dark" | "blocked",
+    arrivalQuote?: string,
+  ) {
     const documents: Record<string, any>[] = [];
     const answers: Record<string, any>[] = [];
     const gm = startScene(setup.dirs.operatorDir, (doc) => {
@@ -1536,6 +1539,12 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
         documents.push(doc);
         const { context } = doc;
         if (!context.arrival) return observationAnswer(doc);
+        const arrivalRef =
+          doc.response_shape.position.premises.find(
+            (premise: { from?: string }) => premise.from === "ARRIVAL_RECORD",
+          )?.ref ?? /`(context\.arrival)`/.exec(doc.purpose)?.[1];
+        if (!arrivalRef)
+          throw new Error("The delivered question does not identify the arrival sentence.");
         const body = context.pc.find((fact: any) => /ordinary human body/i.test(fact.text));
         const pathText =
           condition === "dark" ? darkPath : condition === "blocked" ? blockedPath : path;
@@ -1573,8 +1582,8 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
             premises: [
               {
                 from: "ARRIVAL_RECORD",
-                ref: OBSERVATION_ARRIVAL_REF,
-                evidence_quote: context.arrival,
+                ref: arrivalRef,
+                evidence_quote: arrivalQuote ?? context.arrival,
               },
             ],
           },
@@ -1782,6 +1791,80 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
         refereePollMs: 5,
         refereePolls: 1000,
       });
+
+    it("review: the game master can cite the arrival ref from the delivered perception question", async () => {
+      const setup = cloneSetup(destination);
+      const hosts = lookHosts(setup);
+      try {
+        const result = await look(setup);
+        expect(result.status).toBe("OBSERVATION_RECEIVED");
+        const question = hosts.documents.find((doc) => doc.operation === REFEREE_OP_OBSERVATION);
+        expect(question?.response_shape.position.premises).toContainEqual(
+          expect.objectContaining({ from: "ARRIVAL_RECORD", ref: "arrival.record" }),
+        );
+        expect(hosts.answers[0]?.position.premises[0].ref).toBe(
+          question?.response_shape.position.premises[0].ref,
+        );
+      } finally {
+        await hosts.stop();
+      }
+    });
+
+    it("review: a look may quote an exact arrival excerpt, and invented words are refused", async () => {
+      const setup = cloneSetup(destination);
+      const excerpt = "is now at this place";
+      const hosts = lookHosts(setup, undefined, excerpt);
+      try {
+        expect((await look(setup)).status).toBe("OBSERVATION_RECEIVED");
+        await read(setup, (c) => {
+          const adapter = new RefereeAdjudicationAdapter(c.store);
+          const task = adapter.observationTask({ pc_id: PC_ID, attempt: 0 });
+          if (!task.ok) throw new Error(task.error.message);
+          const [answer] = hosts.answers;
+          const [premise] = answer!.position.premises;
+          expect(premise.evidence_quote).toBe(excerpt);
+          expect(
+            adapter.evaluateObservation(task.value.context, {
+              ...answer,
+              position: {
+                ...answer!.position,
+                premises: [{ ...premise, evidence_quote: "is standing on the ridge" }],
+              },
+            }),
+          ).toMatchObject({ ok: false, error: { code: "GROUNDS_UNSUPPORTED" } });
+        });
+      } finally {
+        await hosts.stop();
+      }
+    });
+
+    it("review: Glance withholds an arrived look when a cited version changes", async () => {
+      const setup = cloneSetup(destination);
+      const hosts = lookHosts(setup);
+      try {
+        expect((await look(setup)).status).toBe("OBSERVATION_RECEIVED");
+      } finally {
+        await hosts.stop();
+      }
+      await read(setup, (c) => {
+        const locus = c.store.getFact(worldLocusKey(WORLD_ID, NEW_LOCUS_ID))!;
+        const glance = (current: OwnerFact) =>
+          readCurrentObservationGlance(
+            bindTrustedCurrentPlayerContext({
+              recipient_id: PC_ID,
+              view: {
+                getFact: (key) => (key === locus.key ? current : c.store.getFact(key)),
+                committedGroup: c.store.committedGroup.bind(c.store),
+              },
+            }),
+            GLANCE_REQUEST(),
+          );
+        expect(glance(locus).ok).toBe(true);
+        expect(JSON.stringify(glance({ ...locus, version: locus.version + 1 }))).toBe(
+          PROTOCOL_REFUSAL,
+        );
+      });
+    });
 
     it("T4, T5, T10: only the two arrived premises establish position and only the matching citation verifies", async () => {
       const setup = cloneSetup(destination);

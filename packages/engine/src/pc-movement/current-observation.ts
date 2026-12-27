@@ -20,7 +20,14 @@ type Pin = { readonly fact_key: string; readonly version: number };
 type ObservationBasis =
   { kind: "HOME" } | { kind: "ARRIVED"; arrival: OwnerFact } | { kind: "REFUSED" };
 
-/** The live basis. Only a fully settled original journey can replace the lawful origin. */
+/**
+ * The live basis for a new observation, viewing ruling or earned event, evaluated against the operation's prestate.
+ * Original first-activation custody must resolve to its own stationary origin or the destination of a fully settled
+ * authored journey. Transit, pending retirement and an unreadable or rival position refuse.
+ *
+ * Other custody passes through to the caller's own checks. Replay uses the prestate of each publication, so a later
+ * move cannot invalidate a committed look. The common refusal message reveals no movement phase.
+ */
 export function currentObservationBasis(source: FactSource, pcId: string): ObservationBasis {
   try {
     const custody = PcPhysicalLocusCustodySchema.safeParse(
