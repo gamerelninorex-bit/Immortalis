@@ -80,6 +80,7 @@ export const ARRIVE_LOOK_1_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-a3-a2-scope.test.ts",
   "tests/conformance/t-act2-r1-scope.test.ts",
   "tests/conformance/v2-landing-scope.test.ts",
+  "tests/contract/observation-schemas.test.ts",
   "tests/fixtures/e-o1a-s1-c-fourth-lock.json",
   "tests/integration/collection-observation-glance.test.ts",
   "tests/integration/collection-observation-withheld.test.ts",
