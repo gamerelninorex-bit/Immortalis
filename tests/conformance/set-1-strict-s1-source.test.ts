@@ -197,6 +197,8 @@ describe("SET-1 strict setup S1 source custody", () => {
       ...S1_C_NEW_SOURCE_PATHS,
       // E-O1b added these after S1's base, so E-O2's edits to them are still additions from here
       ...E_O1B_NEW_SOURCE_PATHS,
+      // ARRIVE-CHAT-1 added finish-journey.ts after S1's base.
+      ...ARRIVE_CHAT_1_NEW_SOURCE_PATHS,
     ]);
     const expected = [
       ...new Set(
