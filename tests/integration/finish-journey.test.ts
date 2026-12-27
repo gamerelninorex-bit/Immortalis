@@ -508,7 +508,11 @@ async function service(
     ledgerFs || campaignFs
       ? {
           runCli: (argv: readonly string[], env: CliEnvironment) =>
-            runCli(argv, { ...env, ledgerFs, campaignFs }),
+            runCli(argv, {
+              ...env,
+              ...(ledgerFs ? { ledgerFs } : {}),
+              ...(campaignFs ? { campaignFs } : {}),
+            }),
         }
       : {};
   return { ...(await run(slot, deps, link)), config };
