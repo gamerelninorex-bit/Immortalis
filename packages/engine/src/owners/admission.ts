@@ -5,6 +5,7 @@ import {
 } from "../initial-setup/relay-receipt.ts";
 import { SET_1_RELAY_HISTORY_SEGMENT } from "../initial-setup/rules.ts";
 import {
+  ACT_1A1_ARRIVED_LOOK_LOCK_CHECKPOINT_SEGMENT,
   ACT_1A1_CIVIC_P0_LOCK_CHECKPOINT_SEGMENT,
   ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT,
   isAct1A1AdmissionSpecLock,
@@ -1130,6 +1131,7 @@ function buildCanonicalAdmission(
       OFFICE_1_CHECKPOINT_SEGMENT +
       FORCE_2C_CHECKPOINT_SEGMENT +
       OFFICE_2A_CHECKPOINT_SEGMENT +
+      ACT_1A1_ARRIVED_LOOK_LOCK_CHECKPOINT_SEGMENT +
       // P5 Package A: additive and ABSENT for every non-P5 composition, so no earlier identity changes and a checkpoint earned without the
       // original-publication verifier is never trusted by a P5-bound campaign (and the reverse).
       (p5 ? p5Q13CheckpointSegment(p5) : "") +

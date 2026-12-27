@@ -15,6 +15,12 @@ import {
   CIVIC_P0_LOWERING_ROW,
   checkCivicP0Lock,
 } from "./check-civic-p0-lock.ts";
+import {
+  ACT_CIVIC_P0_LOCK_PATH,
+  ARRIVED_LOOK_LINEAGE_ROW,
+  ARRIVED_LOOK_LOWERING_ROW,
+  checkArrivedLookLock,
+} from "./check-arrived-look-lock.ts";
 import { renderSpecIdentity } from "./gen-spec-identity.ts";
 
 const IDENTITY_MODULE = "packages/contracts/src/spec-identity.ts";
@@ -331,6 +337,13 @@ export const REQUIRED_DESIGN_LINEAGE: Readonly<
     sections: CIVIC_P0_LINEAGE_ROW.sections.length,
     titles: CIVIC_P0_LINEAGE_ROW.sections,
   },
+  [ARRIVED_LOOK_LINEAGE_ROW.id]: {
+    of: null,
+    url: ARRIVED_LOOK_LINEAGE_ROW.url,
+    pin: ARRIVED_LOOK_LINEAGE_ROW.native_pin,
+    sections: ARRIVED_LOOK_LINEAGE_ROW.sections.length,
+    titles: ARRIVED_LOOK_LINEAGE_ROW.sections,
+  },
 };
 
 /** The exclusions both current-look lowerings (31 October 2026) carry, as separate strings, in this order. */
@@ -502,6 +515,18 @@ export const REQUIRED_EXECUTABLE_LOWERINGS: Readonly<
     pin: CIVIC_P0_LOWERING_ROW.native_pin,
     kinds: CIVIC_P0_LOWERING_ROW.fact_kinds,
     lineage: CIVIC_P0_LOWERING_ROW.cites_design_lineage,
+  },
+  [ARRIVED_LOOK_LOWERING_ROW.id]: {
+    url: ARRIVED_LOOK_LOWERING_ROW.url,
+    pin: ARRIVED_LOOK_LOWERING_ROW.native_pin,
+    kinds: ARRIVED_LOOK_LOWERING_ROW.fact_kinds,
+    lineage: ARRIVED_LOOK_LOWERING_ROW.cites_design_lineage,
+    closed: {
+      im: ARRIVED_LOOK_LOWERING_ROW.primary_im,
+      section: ARRIVED_LOOK_LOWERING_ROW.section,
+      operation: null,
+      does_not: ARRIVED_LOOK_LOWERING_ROW.does_not,
+    },
   },
 };
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -1247,9 +1272,17 @@ export function checkSpec(root: string): string[] {
     errors.push(`SET-1-R1: retained lock unreadable: ${(e as Error).message}`);
   }
   try {
-    errors.push(...checkCivicP0Lock(read(ACT_SET_1_LOCK_PATH), read("spec/f027/spec-lock.json")));
+    errors.push(...checkCivicP0Lock(read(ACT_SET_1_LOCK_PATH), read(ACT_CIVIC_P0_LOCK_PATH)));
   } catch (e) {
     errors.push(`CIVIC-P0: retained lock unreadable: ${(e as Error).message}`);
+  }
+
+  try {
+    errors.push(
+      ...checkArrivedLookLock(read(ACT_CIVIC_P0_LOCK_PATH), read("spec/f027/spec-lock.json")),
+    );
+  } catch (e) {
+    errors.push(`ARRIVE-LOOK-1: retained lock unreadable: ${(e as Error).message}`);
   }
 
   const snapshot = lock.snapshot_files ?? {};
