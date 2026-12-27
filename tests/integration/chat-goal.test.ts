@@ -3,6 +3,7 @@
 // answering a task is plumbing, not a GM's reading: actual GM-host and named-client results remain UNRUN.
 import { readFileSync, writeFileSync } from "node:fs";
 import { beforeAll, expect, it } from "vitest";
+import { runCollectionOperation } from "../../apps/phone/src/collection-recovery.ts";
 import { goalRecordPath } from "../../apps/phone/src/goal-record.ts";
 import { Chat, REFEREE } from "../support/chat-client.ts";
 import {
@@ -12,6 +13,7 @@ import {
   follow,
   openOrdinary,
   resumed,
+  stage,
   template,
   type Slot,
 } from "../support/chat-route.ts";
@@ -56,6 +58,70 @@ async function until(chat: Chat, ok: (status: any) => boolean, rounds = 240) {
 const finished = (s: any) =>
   s.goal !== null && ["DONE", "RETURNED", "INTERRUPTED"].includes(s.goal.outcome);
 const noPrompt = (v: unknown) => expect(JSON.stringify(v)).not.toMatch(/\/confirm|type exactly/);
+
+it.each(["finish_collection", "reconcile_last_action"])(
+  "play_status gives the completed gathering's next step after %s and restart",
+  async (route) => {
+    const s = await cloneSlot(ready);
+    const recovery = route === "reconcile_last_action";
+    let r = await resumed(s, {
+      deps: {
+        recovery: {
+          runCollection: async (...args) => {
+            const code = await runCollectionOperation(...args);
+            if (recovery && !args[3] && args[1].command === "collect-finish" && code === 0)
+              throw new Error("injected loss of finish reply");
+            return code;
+          },
+        },
+      },
+    });
+    const noHuman = () => {
+      throw new Error("ordinary collection must not ask for another confirmation");
+    };
+    try {
+      await r.chat.init({});
+      expect((await r.chat.call("gather", { amount: 2, until: "start" })).isError).toBe(false);
+      const admitted = await until(r.chat, finished);
+      expect(admitted.play.latest.phase).toBe("IN_FLIGHT");
+      expect(admitted.next).toContain("admitted and no time has passed");
+      const act = admitted.play.latest.act_id;
+      if (recovery) {
+        expect((await r.chat.call("gather", { amount: 2, until: "complete" })).isError).toBe(false);
+        const lost = await until(r.chat, (x) => finished(x) && x.goal.until === "complete");
+        expect(lost.goal.returned).toBe("OUTCOME_UNCERTAIN");
+        expect(lost.play.latest).toMatchObject({ phase: "COMPLETED", act_id: act });
+        expect(lost.next).toContain("Call reconcile_last_action");
+      } else {
+        const done = await stage(r.chat, "finish_collection", {}, noHuman);
+        expect(done.finished.data.exit_code).toBe(0);
+      }
+      await r.stop();
+      r = await resumed(s);
+      await r.chat.init({});
+      if (recovery) {
+        const stillUnresolved = (await r.chat.call("play_status")).data;
+        expect(stillUnresolved.next).toContain("Call reconcile_last_action");
+        const settled = await stage(r.chat, "reconcile_last_action", {}, noHuman);
+        expect(settled.finished.data.exit_code).toBe(0);
+        await r.stop();
+        r = await resumed(s);
+        await r.chat.init({});
+      }
+      const status = (await r.chat.call("play_status")).data;
+      expect(status.play.latest).toMatchObject({ phase: "COMPLETED", act_id: act });
+      expect(status.goal).toMatchObject(
+        recovery ? { outcome: "RETURNED", returned: "OUTCOME_UNCERTAIN" } : admitted.goal,
+      );
+      expect(status.next).toContain("The gathering reached its earned end");
+      expect(status.next).toContain("A new gathering needs the player's request");
+      expect(status.next).not.toMatch(/reconcile_last_action|gather with until complete/);
+    } finally {
+      await r.stop();
+    }
+  },
+  240_000,
+);
 
 it("ONE natural request carries a gathering to its earned end: no sequencing, no prompt, owner-verified, replay-safe", async () => {
   const s = await cloneSlot(ready);
