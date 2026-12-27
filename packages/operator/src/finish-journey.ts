@@ -187,10 +187,15 @@ export function arrivalReply(campaign: CanonicalCampaign, pcId: string): Command
       message:
         "time has passed and the journey is not finished. No clock reading is given. It may be taken up again if the player still wants to carry on",
     };
-  if (clock.held)
+  if (clock.held && journeyStage(campaign, pcId) === "LAST_STEP_OPEN")
     return {
       status: "ARRIVE_LAST_STEP_OPEN",
       message: `the character has arrived at ${name}, and one last step of the journey is still open. No clock reading is given. It may be finished if the player still wants to carry on; no more time passes`,
+    };
+  if (clock.held)
+    return {
+      status: "ARRIVE_COMPLETED",
+      message: `the character has arrived at ${name}. Another passage of time is unfinished and the operator must finish it. No clock reading is given`,
     };
   // the journey's own length, also when it was finished in two goes
   const { commitment, transfer } = movement;

@@ -16,6 +16,7 @@ import {
   logisticsObjectId,
   logisticsTransferKey,
   pcMovementRequestId,
+  populationCloseKey,
   temporalObjectKey,
   worldEntityTransitionKey,
 } from "@immortalis/contracts";
@@ -35,6 +36,7 @@ import {
   finishJourney,
   goToKnownPlace,
   ledgerFileName,
+  pcTargetAdvance,
   pendingTasks,
   readTravelNote,
   reconcile,
@@ -75,7 +77,7 @@ import {
   WORLD_ID,
 } from "../support/e-o2-contexts.ts";
 import { SUNSET_LATER } from "../support/gip-sunset.ts";
-import { populationDoc, writePopulation } from "../support/initial-population.ts";
+import { LEDGER_ID, populationDoc, writePopulation } from "../support/initial-population.ts";
 import {
   RELOCATE_INPUT,
   copyCampaign,
@@ -1017,6 +1019,37 @@ describe("case 8: interrupted anywhere, one arrival and never two", () => {
     const s = cloneSetup(away);
     expect((await finish(s)).status).toBe("ARRIVE_COMPLETED");
     whole = await world(s);
+  });
+
+  it("recovers an arrival whose reply was lost beside a later console hold", async () => {
+    const s = cloneSetup(gone[10]!);
+    expect((await finish(s)).status).toBe("ARRIVE_COMPLETED");
+    const consoleSession = await sessionOf(s);
+    try {
+      refuseWriteOf(populationCloseKey(LEDGER_ID))(consoleSession);
+      const advanced = await pcTargetAdvance(ctxOf(consoleSession, scriptedTerminal("confirm")), {
+        target: { unit: "seconds", value: 12 },
+      });
+      expect(advanced.status).toBe("PC_TARGET_ADVANCE_COMMITTED");
+    } finally {
+      await consoleSession.close();
+    }
+    expect(await phase(s)).toBe("DESTINATION_COMMITTED");
+    const name = await placeName(s);
+    const r = await service(s, {}, leftByAKilledPhone("finish-journey", {}));
+    try {
+      const status = (await r.chat.call("play_status")).data;
+      expect(status.play).toMatchObject({ time: null, time_unfinished: true });
+      expect(status.play).not.toHaveProperty("journey");
+      const recovered = await byChat(r.chat, "reconcile_last_action");
+      expect(report(recovered)).toContain("STATUS ARRIVE_COMPLETED");
+      const message = recovered.engine_report.find((line) => line.includes("has arrived"));
+      expect(message).toContain(`the character has arrived at ${name}`);
+      expect(message).toContain("operator must finish");
+      expect(message).not.toMatch(/last step|journey took|\d/);
+    } finally {
+      await r.app.close();
+    }
   });
 
   it.each(["before", "after"] as const)("at every journal write, %s it lands", async (when) => {
