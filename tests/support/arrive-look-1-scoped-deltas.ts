@@ -1,7 +1,7 @@
 /** The ARRIVE-LOOK-1 scope, recorded independently of its live source and catalogue. */
 export const ARRIVE_LOOK_1_BASE = "5fe12127dfaf696bc6b55465289c12493550edbb";
 export const ARRIVE_LOOK_1_CATALOGUE =
-  "fdf9ff075744a161deed5484637771bfa7a2620ea0ff86de0c1835c0a4ffe034";
+  "19cf776271d6a0d38056a891a3d0ed25e342cbb37e926dc4d51de39a50fd4d17";
 export const ARRIVE_LOOK_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${ARRIVE_LOOK_1_CATALOGUE}.json`;
 export const ARRIVE_LOOK_1_LOCK_CHECKPOINT_SUFFIX = "+ACT-1A.1-CLOSED-LOCK-FOURTH-ARRIVED-LOOK-V1";
 export const ARRIVE_LOOK_1_CHECKPOINT_SUFFIX =

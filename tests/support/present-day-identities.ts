@@ -18,11 +18,11 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/owners/admission.ts":
     "6d42a9d326bde7e7c37c1d35c1ba2392fae416ec98196d5642711ab41f61b755",
   "packages/engine/src/referee/adapter.ts":
-    "584ac199a44b14cb0be088be30d581329e0a56389bbbadc4a5ccd2886e020319",
+    "aa99209f858c90c59fc65a3ddbef19ff03d884d5bd311944b8f3ffb096b50343",
   "packages/engine/src/referee/admission.ts":
     "dad1e7a8fa8fc37f69524f88709df5e96d9175277d24ebb2d2c82e30ff1fa410",
   "packages/engine/src/referee/derive.ts":
-    "1f3f4a136904c3b3f0b24a1773a5825aad100a303a5f88c9c5dc3f88ee28e4f9",
+    "9e24a70f258871eddaaed7065dbf3ba9acccf0906a7b729be2b69acd43e8552c",
   "packages/engine/src/referee/integrity.ts":
     "b38bdf168da9865c18ecde6de8e55fb2a72af85b523620dd0ea4048fad8ed9f3",
   "packages/engine/src/world/canonical-campaign.ts":
@@ -52,7 +52,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   // directory trees (sorted `path\0sha256(bytes)\n`, the algorithm auditory-premises-conformance uses)
   "packages/engine/src/epistemic":
     "12e6ae3b3d329f8efe99e032c6d1d6148825490e9a63e70b9f10e504918842a6",
-  "packages/engine/src/referee": "e773970ab17efb5b1c73336b914c91fb99cda69e3d692506457884e1f76b7633",
+  "packages/engine/src/referee": "2f6f2df7ffb85c7113d7ffb436c1d6f8c4bd8d28fa2019cd410738d44d927f51",
   "packages/operator/src": "d4345ff3dc9980186d4aa83c993c574d82455de08fe6bf2c19309eb7b6b3ecf4",
   "packages/protocol/src": "b109cea2622bbcd28ed2f3deaa06d612462a9a60f63c2ce350e3e51036f417fe",
 };

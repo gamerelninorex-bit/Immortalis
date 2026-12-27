@@ -365,6 +365,16 @@ export class RefereeAdjudicationAdapter {
       : fail(built.code, built.message);
   }
 
+  #currentLook(context: ObservationContext | SceneContext): boolean {
+    const get = (key: string) => this.#store.getFact(key);
+    return (
+      !currentObservationRefused(this.#store, context.subject.pc_id, context.refs) &&
+      (!context.arrival ||
+        (canonicalEqual(committedCanonicalTime(get), context.observed_at) &&
+          context.refs.every((ref) => get(ref.fact_key)?.version === ref.version)))
+    );
+  }
+
   /** Validates a direct-perception answer against the context rebuilt from committed facts and derives its verdict WITHOUT writing anything. */
   evaluateObservation(
     context: ObservationContext,
@@ -373,11 +383,7 @@ export class RefereeAdjudicationAdapter {
     const parsed = parseAnswer(ObservationHostDecisionSchema, answer);
     if (!parsed.ok) return parsed;
     // a direct evaluation is a new observation too: the same guard at the actual prestate, not only at task creation
-    if (
-      currentObservationRefused(this.#store, context.subject.pc_id, context.refs) ||
-      (context.arrival &&
-        context.refs.some((ref) => this.#store.getFact(ref.fact_key)?.version !== ref.version))
-    )
+    if (!this.#currentLook(context))
       return fail("CONTEXT_UNAVAILABLE", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE);
     // the values a source-scoped appearance may never carry are re-read from the committed Source Condition the question pins
     const withheld = observationWithheld((k) => this.#store.getFact(k), context);
@@ -470,11 +476,7 @@ export class RefereeAdjudicationAdapter {
   ): Result<{ verdict: RefereeVerdict; decision: SceneHostDecision }, RefereeErrorCode> {
     const parsed = parseAnswer(SceneHostDecisionSchema, answer);
     if (!parsed.ok) return parsed;
-    if (
-      currentObservationRefused(this.#store, context.subject.pc_id, context.refs) ||
-      (context.arrival &&
-        context.refs.some((ref) => this.#store.getFact(ref.fact_key)?.version !== ref.version))
-    )
+    if (!this.#currentLook(context))
       return fail("CONTEXT_UNAVAILABLE", CURRENT_OBSERVATION_UNAVAILABLE_MESSAGE);
     const derived = deriveScene(context, parsed.value);
     return derived.ok

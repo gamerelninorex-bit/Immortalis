@@ -71,6 +71,7 @@ import {
   type SessionParams,
 } from "@immortalis/operator";
 import { act2V1HistoricalCheck } from "../../packages/engine/src/owners/admission.ts";
+import { refereeTaskId } from "../../packages/engine/src/referee/derive.ts";
 import {
   WORLD_PC_ARRIVED_VIEWING_RULE,
   WORLD_PC_CURRENT_VIEWING_RULE,
@@ -1787,6 +1788,23 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
           const noViewing = bare.value;
           const [answer] = hosts.answers;
           expect(ref.evaluateObservation(at.context, answer).ok).toBe(true);
+          const forgedContext = { ...at.context, refs: noViewing.context.refs };
+          expect(
+            ref.evaluateObservation(forgedContext, {
+              ...answer,
+              task_id: refereeTaskId(forgedContext),
+            }).ok,
+          ).toBe(false);
+          const staleContext: typeof at.context = {
+            ...at.context,
+            observed_at: { unit: "seconds", value: 6 },
+          };
+          expect(
+            ref.evaluateObservation(staleContext, {
+              ...answer,
+              task_id: refereeTaskId(staleContext),
+            }).ok,
+          ).toBe(false);
           expect(
             ref.evaluateObservation(noViewing.context, {
               ...answer,

@@ -1605,10 +1605,18 @@ export function deriveObservation(
   if (missing) return { ok: false, refusal: missing };
   // The current context delivers no separately identified physical-owner record of this PC's sensory position.
   // Its generic world/locus/source facts can complement placement, but clear air or a shared locus cannot replace it.
+  const arrivalLayout = ctx.arrival
+    ? parseObservationRefLayout(
+        ctx.refs.map((ref) => ref.fact_key),
+        (key) => parseWorldSourceConditionKey(key) !== null,
+      )
+    : null;
   if (
     decision.position.state === "ESTABLISHED" &&
     (ctx.arrival
-      ? !ctx.facts.some((f) => f.fact_id === "viewing.current" && f.from === "viewing") ||
+      ? !arrivalLayout?.arrival ||
+        arrivalLayout.viewing?.pc_id !== ctx.subject.pc_id ||
+        !ctx.facts.some((f) => f.fact_id === "viewing.current" && f.from === "viewing") ||
         !decision.position.premises.some(
           (p) => p.from === "ARRIVAL_RECORD" && p.evidence_quote === ctx.arrival,
         )
