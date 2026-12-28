@@ -156,6 +156,14 @@ const BOOTSTRAP_C1C2 = {
   ] as const,
 } as const;
 
+// Digests of the two exact rows in their compact JSON encoding, in lock order.
+const GATHER_OTHERS_LINEAGE_ID = "GATHER-OTHERS-1-LINEAGE";
+const GATHER_OTHERS_LOWERING_ID = "GATHER-OTHERS-1-LOWERING";
+const gatherOthersRowDigest = (row: unknown): string =>
+  createHash("sha256")
+    .update(JSON.stringify(row ?? null))
+    .digest("hex");
+
 /**
  * F-014B A0 — CAL-TIME T-1 clock-origin mechanism (BLUE A0 scoped Hard Preflight PASS; S11 Q5 citation custody). The lowering row carries
  * exactly ONE native Notion `url`/`native_pin` pair — BLUE's A0 PASS brief — which the generic row check holds to exact equality, and its
@@ -993,6 +1001,7 @@ export function checkSpec(root: string): string[] {
   const at = (rel: string) => join(root, rel);
   const read = (rel: string) => readFileSync(at(rel), "utf8");
 
+  let lockText: string;
   let lock: {
     snapshot_files?: Record<string, string>;
     frozen_sources?: unknown[];
@@ -1012,7 +1021,8 @@ export function checkSpec(root: string): string[] {
     superseded_by?: unknown;
   };
   try {
-    lock = JSON.parse(read("spec/f027/spec-lock.json"));
+    lockText = read("spec/f027/spec-lock.json");
+    lock = JSON.parse(lockText);
   } catch (e) {
     return [`spec-lock.json unreadable: ${(e as Error).message}`];
   }
@@ -1132,7 +1142,8 @@ export function checkSpec(root: string): string[] {
   for (const e of lineage) {
     if (
       typeof e["id"] !== "string" ||
-      !(e["id"] in REQUIRED_DESIGN_LINEAGE || BOOTSTRAP_OPTIONAL_IDS.has(e["id"]))
+      (!(e["id"] in REQUIRED_DESIGN_LINEAGE || BOOTSTRAP_OPTIONAL_IDS.has(e["id"])) &&
+        e["id"] !== GATHER_OTHERS_LINEAGE_ID)
     )
       errors.push(`spec-lock.json: unexpected design lineage ${String(e["id"])}`);
   }
@@ -1198,7 +1209,8 @@ export function checkSpec(root: string): string[] {
   for (const e of lowerings) {
     if (
       typeof e["id"] !== "string" ||
-      !(e["id"] in REQUIRED_EXECUTABLE_LOWERINGS || BOOTSTRAP_OPTIONAL_IDS.has(e["id"]))
+      (!(e["id"] in REQUIRED_EXECUTABLE_LOWERINGS || BOOTSTRAP_OPTIONAL_IDS.has(e["id"])) &&
+        e["id"] !== GATHER_OTHERS_LOWERING_ID)
     )
       errors.push(`spec-lock.json: unexpected executable lowering ${String(e["id"])}`);
   }
@@ -1278,8 +1290,25 @@ export function checkSpec(root: string): string[] {
   }
 
   try {
+    if (
+      gatherOthersRowDigest(lineage.at(-1)) !==
+      "fa6d62e3b327036477f0dd1dbe61b7dab130319aef39c1d3da298edd0156bcdf"
+    )
+      errors.push("GATHER-OTHERS-1: append the exact ratified design lineage row");
+    if (
+      gatherOthersRowDigest(lowerings.at(-1)) !==
+      "c71fba3135e64896c735795b832675397ab42b30d37bfd1beec81426bd78bd6e"
+    )
+      errors.push("GATHER-OTHERS-1: append the exact executable lowering row");
+    if (lockText !== JSON.stringify(lock, null, 2) + "\n")
+      errors.push("GATHER-OTHERS-1: retain the lock's exact JSON formatting");
+    const fourth = {
+      ...lock,
+      design_lineage_successors: lineage.slice(0, -1),
+      executable_lowerings: lowerings.slice(0, -1),
+    };
     errors.push(
-      ...checkArrivedLookLock(read(ACT_CIVIC_P0_LOCK_PATH), read("spec/f027/spec-lock.json")),
+      ...checkArrivedLookLock(read(ACT_CIVIC_P0_LOCK_PATH), JSON.stringify(fourth, null, 2) + "\n"),
     );
   } catch (e) {
     errors.push(`ARRIVE-LOOK-1: retained lock unreadable: ${(e as Error).message}`);
