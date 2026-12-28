@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { ARRIVE_LOOK_1_MERGE } from "../support/arrive-look-1-scoped-deltas.ts";
 import {
   BUILD_SPEC_IDENTITY,
   CIVIC_INITIAL_FACT_KIND_IDS,
@@ -12,6 +13,7 @@ import { CIVIC_P0_HISTORY_SEGMENT, canonicalAdmission } from "@immortalis/engine
 import {
   ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
   ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256,
+  ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256,
   ACT_1A1_CIVIC_P0_LOCK_CHECKPOINT_SEGMENT,
   ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256,
   ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT,
@@ -34,7 +36,10 @@ const sha256 = (bytes: string) => createHash("sha256").update(bytes).digest("hex
 const original = readFileSync(ACT_ORIGINAL_LOCK_PATH, "utf8");
 const second = readFileSync(ACT_SET_1_LOCK_PATH, "utf8");
 const third = readFileSync("spec/f027/act-1a1-civic-p0-spec-lock.json.freeze", "utf8");
-const fourth = readFileSync("spec/f027/spec-lock.json", "utf8");
+const fourth = execFileSync("git", ["show", `${ARRIVE_LOOK_1_MERGE}:spec/f027/spec-lock.json`], {
+  encoding: "utf8",
+});
+const fifth = readFileSync("spec/f027/spec-lock.json", "utf8");
 
 type Lock = Record<string, unknown> & {
   design_lineage_successors: Record<string, unknown>[];
@@ -68,7 +73,7 @@ it("preserves the original and the SET-1-R1 lock bytes exactly, each under its r
 
 it("installs the third lock as the second plus exactly the two approved rows, under its recorded digest", () => {
   expect(sha256(third)).toBe(ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256);
-  expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256);
+  expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256);
   expect(checkCivicP0Lock(second, third)).toEqual([]);
   const prior: Lock = JSON.parse(second);
   const next: Lock = JSON.parse(third);
@@ -104,15 +109,18 @@ it("the appended lowering names exactly the two P0 kinds, their rules and the on
   );
 });
 
-it("admits exactly the four closed digests and no other", () => {
+it("admits exactly the five closed digests and no other", () => {
   for (const digest of [
     ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
     ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256,
     ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256,
     ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256,
+    ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256,
   ])
     expect(isAct1A1AdmissionSpecLock(digest)).toBe(true);
-  expect(new Set([original, second, third, fourth].map(sha256)).size).toBe(4);
+  expect(sha256(fourth)).toBe(ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256);
+  expect(sha256(fifth)).toBe(ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256);
+  expect(new Set([original, second, third, fourth, fifth].map(sha256)).size).toBe(5);
   for (const unknown of [
     undefined,
     "",

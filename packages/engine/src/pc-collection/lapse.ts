@@ -25,7 +25,7 @@ import {
   pcCollectionRequestId,
   pcCollectionReachKey,
   popPcRepresentationKey,
-  worldActorCouplingKey,
+  actorPhysicalPresenceKey,
   pcExistenceContractKey,
   productionExtractionKey,
   productionPcCollectionLapseKey,
@@ -47,7 +47,13 @@ import { parseAccount } from "../source-drawdown/derive.ts";
 import type { FactView } from "../world/pc-locus-custody.ts";
 import { collectionFacts, engagedExtractionObject } from "./cessation.ts";
 import { accessFactsDigest, pcCollectionPremiseViolation, pcStandingViolation } from "./derive.ts";
-import { liveSceneCoverage, type ScanFacts } from "./determinations.ts";
+import {
+  liveSceneCoverage,
+  physicalActorStatement,
+  sceneActorFactKey,
+  scenePhysicalActor,
+  type ScanFacts,
+} from "./determinations.ts";
 import { extractionCredited, pcOccupancyRecord } from "./state.ts";
 
 /**
@@ -433,7 +439,14 @@ export function changedPremiseKeys(w: ProductionPcCollectionWork, facts: ScanFac
       const known = new Set(closure.value.covered.population_ledgers.map((l) => l.fact_key));
       for (const l of live.population_ledgers) if (!known.has(l.fact_key)) out.add(l.fact_key);
       for (const a of live.actors)
-        if (!closure.value.covered.actors.includes(a)) out.add(worldActorCouplingKey(a));
+        if (!closure.value.covered.actors.includes(a))
+          out.add(sceneActorFactKey(facts, source.data.locality, a));
+      for (const person of scene.presence_here) {
+        const key = actorPhysicalPresenceKey(person.unit_id);
+        if (!facts.get(key)) continue;
+        const record = scenePhysicalActor(facts, source.data.locality, person.unit_id);
+        if (!record || physicalActorStatement(record) !== person.statement) out.add(key);
+      }
       for (const pc of live.pcs)
         if (!closure.value.covered.pcs.includes(pc)) out.add(worldPcLocusCustodyKey(pc));
     }

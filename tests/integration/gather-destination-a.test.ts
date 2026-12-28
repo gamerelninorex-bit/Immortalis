@@ -1,6 +1,10 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { TEMPORAL_STATE_KEY } from "@immortalis/contracts";
+import {
+  ActorPhysicalPresenceSchema,
+  ProductionReserveSchema,
+  TEMPORAL_STATE_KEY,
+} from "@immortalis/contracts";
 import { CanonicalCampaign, PcCollectionAdapter, ProductionAdapter } from "@immortalis/engine";
 import { runCli } from "@immortalis/operator";
 import { beforeAll, expect, it, vi } from "vitest";
@@ -15,11 +19,14 @@ import {
   MOMENT,
   SETUP_HOST,
   TRAVERSAL,
-  hosts,
+  startHosts,
   preparation,
+  routePolicy,
   stage,
   status,
 } from "../support/chat-route.ts";
+import { bind } from "../support/chat-character.ts";
+import { PLAY_OPERATIONS } from "../../apps/phone/src/route-finish.ts";
 import { run, type Slot } from "../support/chat-setting.ts";
 import {
   cloneSetup,
@@ -40,14 +47,15 @@ import {
   withheld,
 } from "../support/e-o2-contexts.ts";
 import { PC_WORDS } from "../support/observation.ts";
+import { hostAnswer } from "../support/pc-collection.ts";
+import type { Policy } from "../support/original-pc.ts";
 import { must } from "../support/temporal.ts";
 import { openingCharacter } from "../support/two-review-opening.ts";
 
 const NOT_FINISHED = "The start of this game isn't finished yet.";
 const START_UNAVAILABLE = "This setup action is not available.";
-const DECLARE_REFUSAL = "the closed setting could not be declared";
 const FINISH_REFUSAL =
-  "an earlier stage is not complete: declare_closed_setting comes first. Nothing was dispatched";
+  "Record the place for gathering before finishing gathering setup. Nothing was dispatched";
 const cycle = "one handful every 12 seconds";
 const embodiment = `One ordinary human body; ${ACTUATOR}; ${cycle}; ${TRAVERSAL}`;
 const gathering = [
@@ -110,9 +118,14 @@ async function withPhone(
   s: Game,
   check: (chat: Chat, slot: Slot, cli: ReturnType<typeof vi.fn<typeof runCli>>) => Promise<void>,
   collectionHost = false,
+  policy?: Policy,
 ) {
   const slot = await phoneSlot(s);
-  const scripted = collectionHost ? await hosts(slot, undefined, ["collection"]) : [];
+  if (collectionHost) {
+    await bind(slot, undefined, SETUP_HOST);
+    await bind(slot, PLAY_OPERATIONS, COLLECTION_HOST);
+  }
+  const scripted = collectionHost ? startHosts(slot, policy, ["collection"]) : [];
   const cli = vi.fn(runCli);
   const { app, chat } = await run(slot, { runCli: cli });
   try {
@@ -174,69 +187,130 @@ function damageSelection(s: StrictSetup) {
   return file;
 }
 
+async function gatheringFacts(s: StrictSetup) {
+  const campaign = await openSetup(s);
+  try {
+    const facts = campaign.store.listFacts();
+    const person = facts.find(
+      (fact) => fact.key.startsWith("world-state/actor/") && fact.key.endsWith("/presence"),
+    )!;
+    const reserve = facts.find((fact) => ProductionReserveSchema.safeParse(fact.value).success);
+    return { person, reserve: reserve ? ProductionReserveSchema.parse(reserve.value) : undefined };
+  } finally {
+    await campaign.close();
+  }
+}
+
 it.each(["intact", "damaged"] as const)(
-  "1: prepares with %s selection and reopens cleanly after the declaration refusal that #256 will change",
+  "1: prepares, records the place, and gathers through chat with %s retained selection",
   async (selectionState) => {
     const s = cloneSetup(placed);
     await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
     const selection = selectionState === "damaged" ? damageSelection(s) : undefined;
-    let configured: Slot | undefined;
+    const { person } = await gatheringFacts(s);
+    const presence = ActorPhysicalPresenceSchema.parse(person.value);
+    let questions = 0;
+    const fallback = routePolicy();
+    const policy: Policy = (document) => {
+      if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
+      questions++;
+      const task = document.context;
+      expect(task.scene.presence_here).toContainEqual({
+        unit_id: presence.actor_id,
+        statement: expect.stringContaining(
+          `${presence.effective_instant.value} ${presence.effective_instant.unit}`,
+        ),
+      });
+      expect(document.setup_actor_requests).toContainEqual({
+        person: presence.actor_id,
+        requested: expect.stringContaining("boatwright"),
+      });
+      return hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
+    };
     const beforePreparation = s.journal();
     const owner = vi.spyOn(PcCollectionAdapter.prototype, "establishSceneClosure");
+    let tally = 0;
     try {
       await withPhone(
         s,
         async (chat, slot, cli) => {
-          configured = slot;
           await preparesGathering(chat);
           const prepared = s.journal();
           expect(prepared).not.toBe(beforePreparation);
-          const { started, finished } = await stage(chat, ...gathering[1]);
-          expect(started.isError, started.text).toBe(false);
-          expect(owner).toHaveBeenCalledOnce();
-          expect(await owner.mock.results[0]!.value).toEqual({
-            ok: false,
-            error: {
-              code: "CLAIM_INCOMPATIBLE",
-              message: expect.any(String),
-              details: { reason: "ADVERSE_CONSTRAINT_STANDS" },
-            },
-          });
-          expect(finished.data?.result).toEqual({
-            status: "UNAVAILABLE",
-            message: DECLARE_REFUSAL,
-          });
-          expect(finished.text).not.toMatch(
-            /CLAIM_INCOMPATIBLE|ADVERSE_CONSTRAINT_STANDS|UNENCUMBERED/,
-          );
-          for (const hidden of [NEW_LOCUS_ID, NEW_SOURCE_KEY, "boatwright", s.pcId, s.worldId])
-            expect(finished.text).not.toContain(hidden);
-          expect(s.journal()).toBe(prepared);
-
+          await readsPreparation(chat);
           cli.mockClear();
           const beforeFinish = retained(slot);
-          const finish = await chat.call(...gathering[2]);
-          expect(finish.isError).toBe(true);
-          expect(finish.text).toBe(FINISH_REFUSAL);
-          expect(finish.elicited).toEqual([]);
+          const tooSoon = await chat.call(...gathering[2]);
+          expect(tooSoon.isError).toBe(true);
+          expect(tooSoon.text).toBe(FINISH_REFUSAL);
+          expect(tooSoon.elicited).toEqual([]);
           expect(cli).not.toHaveBeenCalled();
           expect(retained(slot)).toEqual(beforeFinish);
           expect(s.journal()).toBe(prepared);
-          await readsPreparation(chat);
+          tally = (await gatheringFacts(s)).reserve!.quantity.amount;
+
+          const declaration = {
+            ...DECLARATION,
+            domain_topology: "An open square with streets on every side",
+            closure_statement: "The square is open to the surrounding streets",
+          };
+          const { started, finished } = await stage(chat, gathering[1][0], declaration);
+          expect(started.isError, started.text).toBe(false);
+          expect(owner).toHaveBeenCalledOnce();
+          expect(await owner.mock.results[0]!.value).toMatchObject({ ok: true });
+          expect(finished.data?.result?.status, finished.text).toBe("SETTING_DECLARED");
+          const setup = await stage(chat, ...gathering[2]);
+          expect(setup.finished.isError, setup.finished.text).toBe(false);
+          const readiness = (await status(chat)).route;
+          expect(
+            readiness.readiness.prepared_to_request_collection,
+            JSON.stringify({ result: setup.finished.data, readiness }),
+          ).toBe(true);
+          const choice = await stage(chat, "collect", { amount: 2 });
+          expect(choice.finished.data?.exit_code, choice.finished.text).toBe(0);
+          const start = await stage(chat, "continue_collection");
+          expect(start.finished.data?.exit_code, start.finished.text).toBe(0);
+          for (const text of [
+            finished.text,
+            setup.finished.text,
+            choice.finished.text,
+            start.finished.text,
+          ]) {
+            expect(text).not.toMatch(
+              /CLAIM_INCOMPATIBLE|ADVERSE_CONSTRAINT_STANDS|UNENCUMBERED|declare_closed_setting/,
+            );
+            for (const hidden of [
+              NEW_LOCUS_ID,
+              NEW_SOURCE_KEY,
+              presence.actor_id,
+              "boatwright",
+              s.pcId,
+              s.worldId,
+            ])
+              expect(text).not.toContain(hidden);
+          }
+          expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(tally);
         },
         true,
+        policy,
       );
     } finally {
       owner.mockRestore();
     }
-    const after = s.journal();
-    const reopened = await run(configured!);
-    try {
-      await readsPreparation(reopened.chat);
-    } finally {
-      await reopened.app.close();
-    }
-    expect(s.journal()).toBe(after);
+    await withPhone(s, async (chat) => {
+      const finish = await stage(chat, "finish_collection");
+      expect(finish.finished.data?.exit_code, finish.finished.text).toBe(0);
+      const repeated = await stage(chat, "finish_collection");
+      expect(repeated.finished.text).not.toContain(presence.actor_id);
+    });
+    expect(questions).toBe(1);
+    expect(await gatheringFacts(s)).toMatchObject({
+      person,
+      reserve: {
+        quantity: { amount: tally + 2 },
+        inflows: [expect.objectContaining({ quantity: expect.objectContaining({ amount: 2 }) })],
+      },
+    });
     if (selection) expect(readFileSync(selection, "utf8")).toBe("{damaged");
     const c = await must(
       CanonicalCampaign.open(s.dirs.campaignDir, {
@@ -252,6 +326,116 @@ it.each(["intact", "damaged"] as const)(
   },
   120_000,
 );
+
+async function finishedPlace(chat: Chat) {
+  await preparesGathering(chat);
+  expect((await stage(chat, ...gathering[1])).finished.data?.result?.status).toBe(
+    "SETTING_DECLARED",
+  );
+  const connected = await stage(chat, ...gathering[2]);
+  expect(
+    (await status(chat)).route.readiness.prepared_to_request_collection,
+    connected.finished.text,
+  ).toBe(true);
+}
+
+it.each([
+  [
+    "ENGAGED",
+    "Someone here matters to the gathering, so it hasn't started. You can try again later.",
+  ],
+  [
+    "UNDETERMINED",
+    "The game master couldn't tell whether anyone here matters to the gathering, so it hasn't started. You can try again later.",
+  ],
+] as const)(
+  "withholds on %s and a later player request starts with a new ruling",
+  async (reading, refusal) => {
+    const s = cloneSetup(placed);
+    await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+    const { person } = await gatheringFacts(s);
+    let questions = 0;
+    const fallback = routePolicy();
+    const policy: Policy = (document) => {
+      if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
+      const task = document.context;
+      const answer = hostAnswer(task, "OPEN", "NOT_AT_ISSUE", questions++ ? "SOLITARY" : reading);
+      if (reading === "UNDETERMINED")
+        answer.scene = {
+          ...(answer.scene as object),
+          grounds: task.scene.presence_here.map((entry: { statement: string }) => entry.statement),
+        };
+      return answer;
+    };
+    await withPhone(
+      s,
+      async (chat) => {
+        await finishedPlace(chat);
+        const before = await gatheringFacts(s);
+        expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
+        const denied = await stage(chat, "continue_collection");
+        expect(JSON.stringify(denied.finished.result)).toContain(refusal);
+        expect(JSON.stringify(denied.finished.result)).not.toContain(
+          ActorPhysicalPresenceSchema.parse(person.value).actor_id,
+        );
+        expect(await gatheringFacts(s)).toEqual(before);
+        expect(s.journal()).not.toMatch(/production\/pc-collection-work\//);
+        expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
+        expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
+        expect((await stage(chat, "finish_collection")).finished.data?.exit_code).toBe(0);
+        expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(
+          before.reserve!.quantity.amount + 1,
+        );
+      },
+      true,
+      policy,
+    );
+    expect(questions).toBe(2);
+  },
+  120_000,
+);
+
+it("asks again with the omitted person's identity and keeps the private setup words out of grounds", async () => {
+  const s = cloneSetup(placed);
+  await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+  let questions = 0;
+  let privateWords = "";
+  const fallback = routePolicy();
+  const policy: Policy = (document) => {
+    if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
+    const task = document.context;
+    const [listed] = task.scene.presence_here;
+    expect(listed).toBeDefined();
+    const [request] = document.setup_actor_requests;
+    privateWords = request.requested;
+    switch (questions++) {
+      case 0:
+        return hostAnswer(task, "OPEN", "NOT_AT_ISSUE", "SOLITARY_UNACKNOWLEDGED");
+      case 1: {
+        expect(document.previous_reading_feedback).toContain(listed.unit_id);
+        const answer = hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
+        answer.scene = { ...(answer.scene as object), grounds: [listed.statement, privateWords] };
+        return answer;
+      }
+      default:
+        expect(document.previous_reading_feedback).toContain("The setup request is context only");
+        return hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
+    }
+  };
+  await withPhone(
+    s,
+    async (chat) => {
+      await finishedPlace(chat);
+      const before = s.journal();
+      expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
+      expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
+      expect(s.journal().slice(before.length)).not.toContain(privateWords);
+    },
+    true,
+    policy,
+  );
+  expect(questions).toBe(3);
+}, 120_000);
 
 it("2: refuses before binding", async () => {
   await strictSetupAtCustody({

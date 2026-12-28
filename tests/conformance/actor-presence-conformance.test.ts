@@ -201,7 +201,8 @@ describe("the F-027 lock: design lineage and executable lowering, apart from the
     // + the M-S v0.8 row and the ROADBED R3-T25 freight row, each appended after it
     // + the F-014B A0 CAL-TIME T-1 clock-origin row (CAL-TIME-T1-CLOCK-ORIGIN-LOWERING), appended last
     // + the ACT-1B / CIVIC-1A P0 row (ACT-1B-CIVIC-1A-P0-LOWERING), appended after the SET-1 relay row
-    expect(lock.executable_lowerings).toHaveLength(14);
+    expect(lock.executable_lowerings).toHaveLength(15);
+    expect(lock.executable_lowerings[14].id).toBe("GATHER-OTHERS-1-LOWERING");
     expect(lock.executable_lowerings[13].id).toBe("PC-ARRIVED-LOOK-WORLD-LOWERING");
     expect(lock.executable_lowerings[12].id).toBe("ACT-1B-CIVIC-1A-P0-LOWERING");
     expect(lock.executable_lowerings[11].id).toBe("SET-1-RELAY-LOWERING");

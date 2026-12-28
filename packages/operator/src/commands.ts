@@ -33,6 +33,7 @@ import {
   RELOCATION_OUTCOME_UNKNOWN,
   logisticsBoundaryId,
   logisticsObjectId,
+  namedActorExistenceBasisKey,
   pcCollectionCessationKey,
   pcCollectionCommitmentKey,
   pcMovementRequestId,
@@ -44,6 +45,7 @@ import {
   temporalTransactionAuthorityKey,
   temporalTransactionKey,
   type CanonicalTime,
+  type NamedActorExistenceBasis,
   type PcCollectionCommitInput,
   type PcCollectionCycleTask,
   type PcCollectionReachTask,
@@ -55,6 +57,7 @@ import {
   StageProviderRegistry,
   TemporalCoordinator,
   canonicalEqual,
+  completionOf,
   type CanonicalCampaign,
   type AdjudicatedDevelopment,
 } from "@immortalis/engine";
@@ -108,6 +111,7 @@ import {
 import { OOC_BANNER, OOC_BOUNDARY_NOTE, OOC_DEBUG_NOTE } from "./ooc.ts";
 import type { LocalOperatorSession } from "./session.ts";
 import type { OperatorTerminal } from "./terminal.ts";
+import type { GatheringSetupWords } from "./collection-referee.ts";
 
 /**
  * The operator's two player choices over ONE already-supported post-handover active-PC single-leg relocation, run through the
@@ -211,7 +215,7 @@ const MESSAGES: Record<CommandStatus, string> = {
   TIME_ESTABLISHED:
     "the campaign's starting chronology is established once; this is its origin only, not the passing of any time, an arrival or anything perceived",
   SETTING_DECLARED:
-    "the closed setting is declared by its author; the owners derived its coverage. It is not a player choice, a grant of any right beyond its stated grounds, or the passing of any time",
+    "the place has been recorded for gathering; the owners derived its coverage and no time passed",
   TRAVEL_REFUSED: "the character does not set off",
   TRAVEL_ALREADY_SET_OFF: "the character has already set off",
   TRAVEL_GATHERING_OPEN:
@@ -301,7 +305,10 @@ export interface CommandContext {
    * it returns its UNTRUSTED reading, which the engine validates and from which it derives the verdict. Absent: no reading is available
    * and the attempt stays held. Nothing here is the player's confirmation.
    */
-  readonly reachHost?: (task: PcCollectionReachTask) => Promise<unknown>;
+  readonly reachHost?: (
+    task: PcCollectionReachTask,
+    setupWords?: readonly GatheringSetupWords[],
+  ) => Promise<unknown>;
   /**
    * The I-002 compiler/adjudicator `role.gm` host that attests the PC's serial handling cycle (CPAA-C1 v0.3 F-2): given the bounded task it
    * returns its UNTRUSTED reading, which the engine validates; `role.archivist` then writes the owner's attestation. A referee act BEFORE any
@@ -1691,7 +1698,17 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
     if (!task.ok || !ctx.reachHost) return result("UNAVAILABLE");
     let answer: unknown;
     try {
-      answer = await ctx.reachHost(task.value.task);
+      const setupWords = task.value.task.scene.presence_here.flatMap(({ unit_id }) => {
+        const basis = campaign.store.getFact(namedActorExistenceBasisKey(unit_id))?.value as
+          NamedActorExistenceBasis | undefined;
+        if (!basis) return [];
+        const { completion, constraint_index } = basis.origin_licence;
+        const fact = campaign.store.getFact(completion.fact_key);
+        if (fact?.version !== completion.version) return [];
+        const requested = completionOf(fact)?.selection.actors.constraints[constraint_index];
+        return requested ? [{ person: unit_id, requested }] : [];
+      });
+      answer = await ctx.reachHost(task.value.task, setupWords);
     } catch {
       return result("UNAVAILABLE");
     }
@@ -1709,6 +1726,15 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
       return result("UNAVAILABLE");
     }
   }
+  const scene = adapter.reach(pcId, intent.choice.act_id)?.value.scene_verdict;
+  if (scene === "ENGAGED_NOT_SOLITARY" || scene === "WITHHELD")
+    return {
+      status: "UNAVAILABLE",
+      message:
+        scene === "ENGAGED_NOT_SOLITARY"
+          ? "Someone here matters to the gathering, so it hasn't started. You can try again later."
+          : "The game master couldn't tell whether anyone here matters to the gathering, so it hasn't started. You can try again later.",
+    };
   const started = await startConfirmedPcCollection(context, {
     operation: PROTOCOL_OP_START_CONFIRMED_PC_COLLECTION,
   });

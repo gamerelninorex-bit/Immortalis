@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { ARRIVE_LOOK_1_MERGE } from "../support/arrive-look-1-scoped-deltas.ts";
 import { expect, it } from "vitest";
 import { WORLD_PC_ARRIVED_VIEWING_RULE } from "../../packages/engine/src/owners/registry.ts";
 import {
@@ -10,7 +11,9 @@ import {
 } from "../../tools/check-arrived-look-lock.ts";
 
 const third = readFileSync(ACT_CIVIC_P0_LOCK_PATH, "utf8");
-const fourth = readFileSync("spec/f027/spec-lock.json", "utf8");
+const fourth = execFileSync("git", ["show", `${ARRIVE_LOOK_1_MERGE}:spec/f027/spec-lock.json`], {
+  encoding: "utf8",
+});
 
 it("retains the approved base's third lock and appends the exact fourth-lock rows", () => {
   expect(third).toBe(

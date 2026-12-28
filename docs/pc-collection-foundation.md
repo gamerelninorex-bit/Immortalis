@@ -8,6 +8,12 @@
 
 It is **one closed class** and **not an action framework**: one active, stationary Player Character directly collecting a finite amount of one loose same-form material from its own current locus into an already-existing local Production Reserve, with no transformation, travel, external labor, specialist work or unresolved rights prerequisite. The names `pc_existence` / `pc_voluntary_commitment` are non-normative technical lowering names and give no precedent for any other non-movement action: every other action needs its own ruling. There is no action bus, no universal action law, no generic duration or capability table.
 
+## Gathering with other people about
+
+[GATHER-OTHERS-1 source text](https://app.notion.com/p/44420af901e081568701fad49a291230) governs gathering at the pin `2026-12-28T02:55:21.373Z`. A place may be open or occupied. The place record identifies the place, covers the people held in the owners' records and records the grounds for having no established claim on the source. A required or unresolved source claim, an unresolved place or actor answer, or a required person without their own presence record still blocks the declaration.
+
+The game master sees each recorded person and the time of their last recorded presence. The question labels the start's words as a request, and those words supply no grounds for the ruling. The game master names each listed person and rules whether anyone there matters, including someone unrecorded. An omitted person is named in the follow-up question. Gathering begins only after the game master rules that nobody there matters. The owners check the scene again while the gathering runs.
+
 ## The chain (the minimum proof)
 
 player confirms one exact attempt → PC-side commitment-of-record + PC-owned Production request → `role.gm` physical-reach judgment → Population individual occupancy → Production's derived work record + extraction (cycles, causal duration and the earned boundary DERIVED) → the PC's own, separately confirmed time passage through the existing Temporal → Production Source Delta → World-State delivery → Production Reserve inflow chain → the source drops once, the Reserve rises once → a separately confirmed second attempt meets the real remaining source.
