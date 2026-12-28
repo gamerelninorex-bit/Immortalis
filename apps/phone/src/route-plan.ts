@@ -405,20 +405,20 @@ export function planStage(
     }
     case "DECLARE": {
       if (!locusDone(r))
-        return refuse("Establish where the character is before recording the place for gathering");
+        return refuse("The character's location is not established yet. Establish it first");
       if (!prepared(r)) return refuse("Prepare the gathering before recording the place");
       const done = declarationDone(r.declaration, id.document, config.campaignId);
       if (done?.closure && done.scope)
         return {
           kind: "DONE",
           step: "DECLARE",
-          message: "the place is already recorded for gathering",
+          message: "The place is already recorded for gathering and nobody was asked",
         };
       return { kind: "RUN", run };
     }
     case "FINISH": {
       const unmet = !locusDone(r)
-        ? "Establish where the character is"
+        ? "The character's location is not established yet. Establish it"
         : r.time === null
           ? "Establish the starting moment"
           : !prepared(r)
