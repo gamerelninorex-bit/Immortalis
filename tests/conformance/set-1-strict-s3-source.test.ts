@@ -1,6 +1,11 @@
 import {
+  GATHER_OTHERS_1_CATALOGUE,
+  GATHER_OTHERS_1_MANIFEST,
+  GATHER_OTHERS_1_SOURCE_PATHS,
+  GATHER_OTHERS_1_TEST_PATHS,
+} from "../support/gather-others-1-scoped-deltas.ts";
+import {
   GATHER_DESTINATION_A_BASE,
-  GATHER_DESTINATION_A_CATALOGUE,
   GATHER_DESTINATION_A_MANIFEST,
   GATHER_DESTINATION_A_SOURCE_PATHS,
   GATHER_DESTINATION_A_TEST_PATHS,
@@ -226,6 +231,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...AUDIT_FIX_2_SOURCE_PATHS,
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
           ...GATHER_DESTINATION_A_SOURCE_PATHS,
+          ...GATHER_OTHERS_1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -267,6 +273,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...AUDIT_FIX_2_TEST_PATHS,
           ...ARRIVE_LOOK_1_TEST_PATHS,
           ...GATHER_DESTINATION_A_TEST_PATHS,
+          ...GATHER_OTHERS_1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -326,6 +333,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         AUDIT_FIX_2_MANIFEST,
         ARRIVE_LOOK_1_MANIFEST,
         GATHER_DESTINATION_A_MANIFEST,
+        GATHER_OTHERS_1_MANIFEST,
       ].sort(),
     );
     for (const path of prior)
@@ -333,7 +341,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         true,
       );
     // SET-1 strict setup S3's catalogue stays retained and byte-exact below; the current pointer is P5 Package A's, the later slice
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_OTHERS_1_CATALOGUE);
     expect(createHash("sha256").update(readFileSync(SET_1_STRICT_S3_MANIFEST)).digest("hex")).toBe(
       SET_1_STRICT_S3_CATALOGUE,
     );

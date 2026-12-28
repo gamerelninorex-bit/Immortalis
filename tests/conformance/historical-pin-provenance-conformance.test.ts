@@ -1,4 +1,9 @@
 import {
+  GATHER_OTHERS_1_CATALOGUE,
+  GATHER_OTHERS_1_DOCUMENT_PATHS,
+  GATHER_OTHERS_1_SOURCE_PATHS,
+} from "../support/gather-others-1-scoped-deltas.ts";
+import {
   GATHER_DESTINATION_A_CATALOGUE,
   GATHER_DESTINATION_A_SOURCE_PATHS,
 } from "../support/gather-destination-a-scoped-deltas.ts";
@@ -845,6 +850,8 @@ describe("ACT-1A.1 source custody", () => {
         AUDIT_FIX_2_SOURCE_PATHS,
         ARRIVE_LOOK_1_SOURCE_PATHS,
         GATHER_DESTINATION_A_SOURCE_PATHS,
+        GATHER_OTHERS_1_SOURCE_PATHS,
+        GATHER_OTHERS_1_DOCUMENT_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
         FORCE_2A_DOCUMENT_PATHS,
         FORCE_2B_DOCUMENT_PATHS,
@@ -907,6 +914,8 @@ describe("ACT-1A.1 source custody", () => {
         AUDIT_FIX_2_SOURCE_PATHS,
         ARRIVE_LOOK_1_SOURCE_PATHS,
         GATHER_DESTINATION_A_SOURCE_PATHS,
+        GATHER_OTHERS_1_SOURCE_PATHS,
+        GATHER_OTHERS_1_DOCUMENT_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
         FORCE_2A_DOCUMENT_PATHS,
         FORCE_2B_DOCUMENT_PATHS,
@@ -1094,6 +1103,9 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       GATHER_DESTINATION_A_SOURCE_PATHS.filter((path) =>
         roots.some((root) => path.startsWith(`${root}/`)),
       ),
+      GATHER_OTHERS_1_SOURCE_PATHS.filter((path) =>
+        roots.some((root) => path.startsWith(`${root}/`)),
+      ),
     ),
   );
 
@@ -1194,6 +1206,9 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       GATHER_DESTINATION_A_SOURCE_PATHS.filter((path) =>
         roots.some((root) => path.startsWith(`${root}/`)),
       ),
+      GATHER_OTHERS_1_SOURCE_PATHS.filter((path) =>
+        roots.some((root) => path.startsWith(`${root}/`)),
+      ),
     ),
   );
 
@@ -1289,6 +1304,9 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       GATHER_DESTINATION_A_SOURCE_PATHS.filter((path) =>
         roots.some((root) => path.startsWith(`${root}/`)),
       ),
+      GATHER_OTHERS_1_SOURCE_PATHS.filter((path) =>
+        roots.some((root) => path.startsWith(`${root}/`)),
+      ),
     ),
   );
 
@@ -1346,6 +1364,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       AUDIT_FIX_2_CATALOGUE,
       ARRIVE_LOOK_1_CATALOGUE,
       GATHER_DESTINATION_A_CATALOGUE,
+      GATHER_OTHERS_1_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

@@ -1,4 +1,8 @@
 import {
+  GATHER_OTHERS_1_CATALOGUE,
+  GATHER_OTHERS_1_SOURCE_PATHS,
+} from "../support/gather-others-1-scoped-deltas.ts";
+import {
   GATHER_DESTINATION_A_CATALOGUE,
   GATHER_DESTINATION_A_SOURCE_PATHS,
 } from "../support/gather-destination-a-scoped-deltas.ts";
@@ -151,6 +155,7 @@ describe("R4-G3a scoped source custody", () => {
           ...AUDIT_FIX_2_SOURCE_PATHS,
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
           ...GATHER_DESTINATION_A_SOURCE_PATHS,
+          ...GATHER_OTHERS_1_SOURCE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),
@@ -222,10 +227,11 @@ describe("R4-G3a scoped source custody", () => {
         `${AUDIT_FIX_2_CATALOGUE}.json`,
         `${ARRIVE_LOOK_1_CATALOGUE}.json`,
         `${GATHER_DESTINATION_A_CATALOGUE}.json`,
+        `${GATHER_OTHERS_1_CATALOGUE}.json`,
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_OTHERS_1_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");

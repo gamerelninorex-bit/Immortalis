@@ -1,5 +1,10 @@
 import {
-  GATHER_DESTINATION_A_CATALOGUE,
+  GATHER_OTHERS_1_CATALOGUE,
+  GATHER_OTHERS_1_MANIFEST,
+  GATHER_OTHERS_1_SOURCE_PATHS,
+  GATHER_OTHERS_1_TEST_PATHS,
+} from "../support/gather-others-1-scoped-deltas.ts";
+import {
   GATHER_DESTINATION_A_MANIFEST,
   GATHER_DESTINATION_A_SOURCE_PATHS,
   GATHER_DESTINATION_A_TEST_PATHS,
@@ -233,6 +238,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...AUDIT_FIX_2_SOURCE_PATHS,
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
           ...GATHER_DESTINATION_A_SOURCE_PATHS,
+          ...GATHER_OTHERS_1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -310,6 +316,7 @@ describe("P5 Package B1 scoped source custody", () => {
           ...AUDIT_FIX_2_TEST_PATHS,
           ...ARRIVE_LOOK_1_TEST_PATHS,
           ...GATHER_DESTINATION_A_TEST_PATHS,
+          ...GATHER_OTHERS_1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -509,10 +516,11 @@ describe("P5 Package B1 catalogue chain", () => {
         AUDIT_FIX_2_MANIFEST,
         ARRIVE_LOOK_1_MANIFEST,
         GATHER_DESTINATION_A_MANIFEST,
+        GATHER_OTHERS_1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_OTHERS_1_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

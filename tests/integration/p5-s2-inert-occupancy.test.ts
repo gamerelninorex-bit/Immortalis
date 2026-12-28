@@ -1,4 +1,4 @@
-import { GATHER_DESTINATION_A_CATALOGUE } from "../support/gather-destination-a-scoped-deltas.ts";
+import { GATHER_OTHERS_1_CATALOGUE } from "../support/gather-others-1-scoped-deltas.ts";
 import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_CHECKPOINT_SEGMENT } from "../support/force-2a-scoped-deltas.ts";
@@ -871,7 +871,7 @@ describe("S2 catalogue rotation: histories recorded under every previous catalog
   it("keeps S2's catalogue and every predecessor while later rotations advance the current pointer (SET-1's, then S3's, then S4's, then S5's, then S6's, then SET-1 strict setup S2's)", () => {
     expect(P5_S2_PREVIOUS_CATALOGUE).not.toBe(P5_S2_CATALOGUE);
     // S2's and SET-1 strict setup S1's catalogues are retained and byte-identical; the latest slice's rotation (SET-1 strict setup S2's) is the current one
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_OTHERS_1_CATALOGUE);
     expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
       `${T_ACT2_A1_CATALOGUE}.json`,
     );

@@ -2,10 +2,24 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   ActorPhysicalPresenceSchema,
+  actorPhysicalPresenceKey,
+  fail,
+  PcCollectionReachDecisionSchema,
+  ProductionPcCollectionWorkSchema,
   ProductionReserveSchema,
   TEMPORAL_STATE_KEY,
 } from "@immortalis/contracts";
-import { CanonicalCampaign, PcCollectionAdapter, ProductionAdapter } from "@immortalis/engine";
+import {
+  adverseCompletionErasureViolation,
+  CanonicalCampaign,
+  changedPremiseKeys,
+  completionOf,
+  pcCollectionPremiseViolation,
+  pcCollectionReachViolation,
+  PcCollectionAdapter,
+  ProductionAdapter,
+  type CampaignState,
+} from "@immortalis/engine";
 import { runCli } from "@immortalis/operator";
 import { beforeAll, expect, it, vi } from "vitest";
 import { characterRecordPath } from "../../apps/phone/src/character-recovery.ts";
@@ -117,11 +131,11 @@ async function phoneSlot(s: Game): Promise<Slot> {
 async function withPhone(
   s: Game,
   check: (chat: Chat, slot: Slot, cli: ReturnType<typeof vi.fn<typeof runCli>>) => Promise<void>,
-  collectionHost = false,
+  collectionHost: boolean | "resume" = false,
   policy?: Policy,
 ) {
   const slot = await phoneSlot(s);
-  if (collectionHost) {
+  if (collectionHost === true) {
     await bind(slot, undefined, SETUP_HOST);
     await bind(slot, PLAY_OPERATIONS, COLLECTION_HOST);
   }
@@ -435,6 +449,229 @@ it("asks again with the omitted person's identity and keeps the private setup wo
     policy,
   );
   expect(questions).toBe(3);
+}, 120_000);
+
+it("keeps each unresolved or claimed setup branch blocked and requires the right person's presence", async () => {
+  const c = await openSetup(cloneSetup(placed));
+  try {
+    const facts = new Map(c.store.listFacts().map((f) => [f.key, f]));
+    const completion = [...facts.values()].find((fact) => completionOf(fact))!;
+    const initial = completionOf(completion)!;
+    const person = [...facts.values()].find(
+      (fact) => ActorPhysicalPresenceSchema.safeParse(fact.value).success,
+    )!;
+    const cases = [
+      ["unresolved place", { closure: { ...initial.selection.closure, kind: "UNRESOLVED" } }],
+      ["unresolved actors", { actors: { ...initial.selection.actors, kind: "UNRESOLVED" } }],
+      [
+        "required claim",
+        {
+          source_claims: [
+            { ...initial.selection.source_claims[0], kind: "CLAIM_REQUIRED", claimant: "someone" },
+          ],
+        },
+      ],
+      [
+        "unresolved claim",
+        {
+          source_claims: [
+            { ...initial.selection.source_claims[0], kind: "UNRESOLVED", claimant: null },
+          ],
+        },
+      ],
+    ] as const;
+    const state = {
+      campaign_id: c.store.head().campaign_id,
+      revision: c.store.head().revision,
+      facts,
+    } satisfies CampaignState;
+    expect(adverseCompletionErasureViolation(state)).toBeNull();
+    for (const [label, changes] of cases) {
+      const cut = new Map(facts).set(completion.key, {
+        ...completion,
+        value: { ...initial, selection: { ...initial.selection, ...changes } },
+      });
+      expect(
+        adverseCompletionErasureViolation({ ...state, facts: cut }),
+        String(label),
+      ).toMatchObject({ code: "CLAIM_INCOMPATIBLE" });
+    }
+    const unrelated = actorPhysicalPresenceKey("fixture-other-person");
+    const missing = new Map(facts).set(unrelated, {
+      ...person,
+      key: unrelated,
+      value: {
+        ...ActorPhysicalPresenceSchema.parse(person.value),
+        actor_id: "fixture-other-person",
+      },
+    });
+    missing.delete(person.key);
+    expect(adverseCompletionErasureViolation({ ...state, facts: missing })).toMatchObject({
+      code: "CLAIM_INCOMPATIBLE",
+    });
+  } finally {
+    await c.close();
+  }
+}, 120_000);
+
+it("a newly recorded person invalidates the earlier question and the running gathering", async () => {
+  const s = cloneSetup(placed);
+  await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+  await withPhone(
+    s,
+    async (chat) => {
+      await finishedPlace(chat);
+      expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
+      expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
+    },
+    true,
+  );
+  const c = await openSetup(s);
+  try {
+    const facts = new Map(c.store.listFacts().map((fact) => [fact.key, fact]));
+    const reach = [...facts.values()].find(
+      (fact) => PcCollectionReachDecisionSchema.safeParse(fact.value).success,
+    )!;
+    const work = [...facts.values()]
+      .map((fact) => ProductionPcCollectionWorkSchema.safeParse(fact.value))
+      .find((result) => result.success)!.data;
+    const person = [...facts.values()].find(
+      (fact) => ActorPhysicalPresenceSchema.safeParse(fact.value).success,
+    )!;
+    const ruling = PcCollectionReachDecisionSchema.parse(reach.value);
+    expect(pcCollectionReachViolation(reach.key, ruling, facts, true)).toBeNull();
+    expect(pcCollectionPremiseViolation(work, facts)).toBeNull();
+    // A synthetic owner prefix exercises a changed scene without adding actor arrivals to play.
+    const actor = "fixture-newly-recorded-person";
+    const key = actorPhysicalPresenceKey(actor);
+    facts.set(key, {
+      ...person,
+      key,
+      value: { ...ActorPhysicalPresenceSchema.parse(person.value), actor_id: actor },
+    });
+    expect(pcCollectionReachViolation(reach.key, ruling, facts, true)).toContain(
+      "what the closure covered",
+    );
+    expect(pcCollectionPremiseViolation(work, facts)).toContain("scene evidence changed");
+    expect(changedPremiseKeys(work, facts)).toContain(key);
+  } finally {
+    await c.close();
+  }
+}, 120_000);
+
+it.each(
+  (["establishSceneClosure", "adjudicateReach", "startWork"] as const).flatMap((operation) =>
+    (["before", "after"] as const).map((cut) => ({ operation, cut })),
+  ),
+)(
+  "reconciles a lost reply $cut $operation with one ruling and one credited gathering",
+  async ({ operation, cut }) => {
+    const s = cloneSetup(placed);
+    await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+    const fallback = routePolicy();
+    let questions = 0;
+    const policy: Policy = (document) => {
+      if (document.operation === "PC_COLLECTION_REACH") questions++;
+      return fallback(document);
+    };
+    let initial = 0;
+    await withPhone(
+      s,
+      async (chat) => {
+        if (operation === "establishSceneClosure") await preparesGathering(chat);
+        else {
+          await finishedPlace(chat);
+          expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
+        }
+        initial = (await gatheringFacts(s)).reserve!.quantity.amount;
+        const original = PcCollectionAdapter.prototype[operation];
+        const interrupted = vi
+          .spyOn(PcCollectionAdapter.prototype, operation)
+          .mockImplementationOnce(async function (this: PcCollectionAdapter, input: unknown) {
+            if (cut === "after")
+              expect(await Reflect.apply(original, this, [input])).toMatchObject({ ok: true });
+            return fail("UNKNOWN_OUTCOME", "fixture lost reply");
+          });
+        try {
+          if (operation === "establishSceneClosure") await stage(chat, ...gathering[1]);
+          else await stage(chat, "continue_collection");
+          expect(interrupted).toHaveBeenCalledOnce();
+        } finally {
+          interrupted.mockRestore();
+        }
+      },
+      true,
+      policy,
+    );
+    await withPhone(
+      s,
+      async (chat) => {
+        await stage(chat, "reconcile_last_action");
+        if (operation === "establishSceneClosure") {
+          const readiness = (await status(chat)).route;
+          if (
+            !readiness.stages.some(
+              (entry: { stage: string; state: string }) =>
+                entry.stage === "closed_setting" && entry.state === "DONE",
+            )
+          )
+            await stage(chat, "resume_collection_setup");
+          await stage(chat, ...gathering[2]);
+          expect((await status(chat)).route.readiness.prepared_to_request_collection).toBe(true);
+          expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
+        }
+        await stage(chat, "continue_collection");
+        expect((await stage(chat, "finish_collection")).finished.data?.exit_code).toBe(0);
+        const { reserve } = await gatheringFacts(s);
+        expect(reserve!.quantity.amount).toBe(initial + 1);
+        expect(reserve!.inflows).toHaveLength(1);
+      },
+      "resume",
+      policy,
+    );
+    expect(questions).toBe(1);
+  },
+  120_000,
+);
+
+it("shows the original presence time after the clock moves", async () => {
+  const s = cloneSetup(placed);
+  await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+  const { person } = await gatheringFacts(s);
+  const { effective_instant } = ActorPhysicalPresenceSchema.parse(person.value);
+  const fallback = routePolicy();
+  let questions = 0;
+  const policy: Policy = (document) => {
+    if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
+    questions++;
+    expect(document.context.scene.presence_here[0].statement).toContain(
+      `${effective_instant.value} ${effective_instant.unit}`,
+    );
+    return hostAnswer(document.context, "OPEN", "NOT_AT_ISSUE");
+  };
+  await withPhone(
+    s,
+    async (chat) => {
+      await finishedPlace(chat);
+      expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
+      expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
+      expect((await stage(chat, "finish_collection")).finished.data?.exit_code).toBe(0);
+      const c = await openSetup(s);
+      try {
+        const now = c.store.getFact(TEMPORAL_STATE_KEY)!.value as {
+          canonical_time: { value: number };
+        };
+        expect(now.canonical_time.value).toBeGreaterThan(effective_instant.value);
+      } finally {
+        await c.close();
+      }
+      expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
+      expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
+    },
+    true,
+    policy,
+  );
+  expect(questions).toBe(2);
 }, 120_000);
 
 it("2: refuses before binding", async () => {

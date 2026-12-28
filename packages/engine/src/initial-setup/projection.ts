@@ -198,15 +198,11 @@ export function adverseCompletionErasureViolation(state: CampaignState): Rejecti
     source_claims.every((claim) => claim.kind === "NONE_ESTABLISHED")
   ) {
     if (actors.kind === "NONE_IN_DOMAIN") return null;
-    const actor = msActorId(msCompletionDigest(descriptor(completion.fact)));
-    const presence = ActorPhysicalPresenceSchema.safeParse(
-      state.facts.get(actorPhysicalPresenceKey(actor))?.value,
+    const actorKey = actorPhysicalPresenceKey(
+      msActorId(msCompletionDigest(descriptor(completion.fact))),
     );
-    if (
-      actors.constraints.length === 1 &&
-      presence.success &&
-      presence.data.world.entity_id === completion.value.world_id
-    )
+    const presence = ActorPhysicalPresenceSchema.safeParse(state.facts.get(actorKey)?.value).data;
+    if (actors.constraints.length === 1 && presence?.world.entity_id === completion.value.world_id)
       return null;
   }
   return refuseWith(

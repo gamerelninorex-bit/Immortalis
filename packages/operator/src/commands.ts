@@ -215,7 +215,7 @@ const MESSAGES: Record<CommandStatus, string> = {
   TIME_ESTABLISHED:
     "the campaign's starting chronology is established once; this is its origin only, not the passing of any time, an arrival or anything perceived",
   SETTING_DECLARED:
-    "the place has been recorded for gathering; the owners derived its coverage and no time passed",
+    "the closed setting is declared by its author; the owners derived its coverage. It is not a player choice, a grant of any right beyond its stated grounds, or the passing of any time",
   TRAVEL_REFUSED: "the character does not set off",
   TRAVEL_ALREADY_SET_OFF: "the character has already set off",
   TRAVEL_GATHERING_OPEN:
