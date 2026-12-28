@@ -28,6 +28,7 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { characterRecordPath } from "../../apps/phone/src/character-recovery.ts";
 import { pendingPath } from "../../apps/phone/src/recovery.ts";
 import { routeRecordPath } from "../../apps/phone/src/route-record.ts";
+import { validateCollectionReading } from "../../packages/operator/src/collection-referee.ts";
 import { chatConfig, type Chat } from "../support/chat-client.ts";
 import {
   ACTUATOR,
@@ -420,6 +421,7 @@ it("asks again with the omitted person's identity and keeps the private setup wo
   let privateWords = "";
   let listedActor = "";
   const feedback: (string | undefined)[] = [];
+  const overlappingGrounds: (string | null)[] = [];
   const fallback = routePolicy();
   const policy: Policy = (document) => {
     if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
@@ -437,8 +439,15 @@ it("asks again with the omitted person's identity and keeps the private setup wo
         answer.scene = { ...(answer.scene as object), grounds: [listed.statement, privateWords] };
         return answer;
       }
-      default:
-        return hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
+      default: {
+        const answer = hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
+        overlappingGrounds.push(
+          validateCollectionReading(document.operation, task, answer, [
+            { person: listedActor, requested: "person" },
+          ]),
+        );
+        return answer;
+      }
     }
   };
   await withPhone(
@@ -456,6 +465,7 @@ it("asks again with the omitted person's identity and keeps the private setup wo
   expect(questions).toBe(3);
   expect(feedback[1]).toContain(listedActor);
   expect(feedback[2]).toContain("The setup request is context only");
+  expect(overlappingGrounds).toEqual([null]);
 }, 120_000);
 
 it("keeps each unresolved or claimed setup branch blocked and requires the right person's presence", async () => {
@@ -714,7 +724,7 @@ it("shows the original presence time after the clock moves", async () => {
   );
   expect(statements).toHaveLength(2);
   for (const statement of statements)
-    expect(statement).toContain(`${effective_instant.value} ${effective_instant.unit}`);
+    expect(statement).toContain(`here at ${effective_instant.value} ${effective_instant.unit} (`);
 }, 120_000);
 
 it("2: refuses before binding", async () => {

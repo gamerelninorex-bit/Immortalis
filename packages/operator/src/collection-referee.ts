@@ -74,7 +74,11 @@ export function validateCollectionReading(
   if (!task.success || !reading.success) return "invalid reach question or reading";
   const { path, mechanism, scene } = reading.data;
   const grounds = [...path.grounds, ...mechanism.grounds, ...scene.grounds];
-  if (setupWords.some(({ requested }) => grounds.some((ground) => ground.includes(requested))))
+  const interpreted = interpretPcCollectionReachAnswer(task.data, reading.data);
+  if (
+    !interpreted.ok &&
+    setupWords.some(({ requested }) => grounds.some((ground) => ground.includes(requested)))
+  )
     return "The setup request is context only. Quote the owners' evidence for your grounds.";
   const omitted = task.data.scene.presence_here.filter(
     (person) =>
@@ -84,7 +88,6 @@ export function validateCollectionReading(
   );
   if (omitted.length)
     return `Your ruling omitted ${omitted.map(({ unit_id }) => unit_id).join(", ")}. Name everyone listed in your scene grounds.`;
-  const interpreted = interpretPcCollectionReachAnswer(task.data, reading.data);
   return interpreted.ok ? null : interpreted.error.message;
 }
 
