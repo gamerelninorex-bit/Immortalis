@@ -1,3 +1,4 @@
+import { GATHER_OTHERS_1_DOCUMENT_PATHS } from "../support/gather-others-1-scoped-deltas.ts";
 import { FORCE_1A_DOCUMENT_PATHS } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_DOCUMENT_PATHS } from "../support/force-2a-scoped-deltas.ts";
 import { FORCE_2B_DOCUMENT_PATHS } from "../support/force-2b-scoped-deltas.ts";
@@ -266,6 +267,7 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
         ...WAIT_CHAT_1_DOCUMENT_PATHS,
         ...HOST_1A_DOCUMENT_PATHS,
         ...HOST_1A_SOURCE_PATHS,
+        ...GATHER_OTHERS_1_DOCUMENT_PATHS,
         ...s2s3,
       ]);
       expect(

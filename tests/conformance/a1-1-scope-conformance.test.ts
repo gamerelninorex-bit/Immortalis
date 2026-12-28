@@ -1,3 +1,4 @@
+import { beforeGatherOthersOver } from "../support/gather-others-1-scoped-deltas.ts";
 import {
   beforeSet1Relay,
   SET_1_RELAY_BASE,
@@ -284,7 +285,7 @@ describe("A1-T08 [mechanism only] the legacy controls and the version 1 direct r
         const bytes =
           p === "apps/phone/src/route-stages.ts"
             ? git("show", `${SET_1A_BASE}:${p}`)
-            : predecessorBytes(p);
+            : beforeGatherOthersOver(predecessorBytes)(p);
         expect(bytes, p).not.toBeNull();
         expect(base!.equals(bytes!), p).toBe(true);
       }

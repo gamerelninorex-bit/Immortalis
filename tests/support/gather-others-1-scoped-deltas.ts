@@ -36,9 +36,12 @@ export const GATHER_OTHERS_1_DOCUMENT_PATHS: readonly string[] = [
   "docs/pc-collection-foundation.md",
 ];
 export const GATHER_OTHERS_1_TEST_PATHS: readonly string[] = [
+  "tests/conformance/a1-1-scope-conformance.test.ts",
   "tests/conformance/actor-presence-conformance.test.ts",
   "tests/conformance/arrived-look-lock.test.ts",
   "tests/conformance/auditory-premises-conformance.test.ts",
+  "tests/conformance/b1-s1-scope-conformance.test.ts",
+  "tests/conformance/b1-s2s3-scope-conformance.test.ts",
   "tests/conformance/civic-p0-lock.test.ts",
   "tests/conformance/clock-origin-custody-conformance.test.ts",
   "tests/conformance/current-look-lowering-conformance.test.ts",
@@ -47,6 +50,7 @@ export const GATHER_OTHERS_1_TEST_PATHS: readonly string[] = [
   "tests/conformance/health-g-source.test.ts",
   "tests/conformance/historical-pin-provenance-conformance.test.ts",
   "tests/conformance/initial-locality-c1c2-registration.test.ts",
+  "tests/conformance/operator-conformance.test.ts",
   "tests/conformance/p5-a-source.test.ts",
   "tests/conformance/p5-b1-source.test.ts",
   "tests/conformance/p5-s0-source.test.ts",

@@ -1,3 +1,4 @@
+import { GATHER_OTHERS_1_DOCUMENT_PATHS } from "../support/gather-others-1-scoped-deltas.ts";
 import { FORCE_1A_DOCUMENT_PATHS } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_DOCUMENT_PATHS } from "../support/force-2a-scoped-deltas.ts";
 import { FORCE_2B_DOCUMENT_PATHS } from "../support/force-2b-scoped-deltas.ts";
@@ -137,6 +138,7 @@ describe("[scope] [mechanism only] B1 S2/S3 declared scope", () => {
         ...WAIT_CHAT_1_DOCUMENT_PATHS,
         ...HOST_1A_DOCUMENT_PATHS,
         ...HOST_1A_SOURCE_PATHS,
+        ...GATHER_OTHERS_1_DOCUMENT_PATHS,
       ]);
       const unexpected = outside.filter(
         (p) =>
