@@ -284,11 +284,8 @@ const isDerivedSlot = (world: FactRef, locus: FactRef) =>
 
 export function scenePhysicalActor(facts: FactView, locality: LocusRef, actor: string) {
   const record = parse(facts, actorPhysicalPresenceKey(actor), ActorPhysicalPresenceSchema);
-  return record &&
-    sameRef(record.value.world, locality.world) &&
-    sameRef(record.value.locus, locality.locus)
-    ? record
-    : undefined;
+  if (!record || !sameRef(record.value.world, locality.world)) return undefined;
+  return sameRef(record.value.locus, locality.locus) ? record : undefined;
 }
 
 export const sceneActorFactKey = (facts: FactView, locality: LocusRef, actor: string): string =>
@@ -375,14 +372,6 @@ export function liveSceneCoverage(facts: ScanFacts, locality: LocusRef) {
           c.data.coupling.locus.entity_id === locality.locus.entity_id
         )
           actors.push(c.data.actor_id);
-      } else if (fact.key.startsWith("world-state/actor/") && fact.key.endsWith("/presence")) {
-        const presence = ActorPhysicalPresenceSchema.safeParse(fact.value);
-        if (
-          presence.success &&
-          sameRef(presence.data.world, locality.world) &&
-          sameRef(presence.data.locus, locality.locus)
-        )
-          actors.push(presence.data.actor_id);
       } else if (CUSTODY_KEY.test(fact.key)) {
         const c = PcPhysicalLocusCustodySchema.safeParse(fact.value);
         if (!c.success) continue;
@@ -394,6 +383,9 @@ export function liveSceneCoverage(facts: ScanFacts, locality: LocusRef) {
           at.locus.locus.entity_id === locality.locus.entity_id
         )
           pcs.push(c.data.pc_id);
+      } else {
+        const actor = /^world-state\/actor\/([^/]+)\/presence$/.exec(fact.key)?.[1];
+        if (actor && scenePhysicalActor(facts, locality, actor)) actors.push(actor);
       }
     }
   }

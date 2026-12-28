@@ -48,7 +48,6 @@ import {
   type NamedActorExistenceBasis,
   type PcCollectionCommitInput,
   type PcCollectionCycleTask,
-  type PcCollectionReachTask,
   type PcMovementCommitInput,
 } from "@immortalis/contracts";
 import {
@@ -111,7 +110,7 @@ import {
 import { OOC_BANNER, OOC_BOUNDARY_NOTE, OOC_DEBUG_NOTE } from "./ooc.ts";
 import type { LocalOperatorSession } from "./session.ts";
 import type { OperatorTerminal } from "./terminal.ts";
-import type { GatheringSetupWords } from "./collection-referee.ts";
+import type { GatheringReachHost } from "./collection-referee.ts";
 
 /**
  * The operator's two player choices over ONE already-supported post-handover active-PC single-leg relocation, run through the
@@ -305,10 +304,7 @@ export interface CommandContext {
    * it returns its UNTRUSTED reading, which the engine validates and from which it derives the verdict. Absent: no reading is available
    * and the attempt stays held. Nothing here is the player's confirmation.
    */
-  readonly reachHost?: (
-    task: PcCollectionReachTask,
-    setupWords?: readonly GatheringSetupWords[],
-  ) => Promise<unknown>;
+  readonly reachHost?: GatheringReachHost;
   /**
    * The I-002 compiler/adjudicator `role.gm` host that attests the PC's serial handling cycle (CPAA-C1 v0.3 F-2): given the bounded task it
    * returns its UNTRUSTED reading, which the engine validates; `role.archivist` then writes the owner's attestation. A referee act BEFORE any

@@ -656,6 +656,11 @@ it.each(
           const place = readiness.stages.find(
             (entry: { stage: string }) => entry.stage === "closed_setting",
           );
+          if (cut === "after") {
+            const blocked = await chat.call(...gathering[2]);
+            expect(blocked.text).toContain("recording the place for gathering");
+            expect(blocked.text).not.toContain("declare-closed-setting");
+          }
           const declaration =
             place?.state === "DONE"
               ? null

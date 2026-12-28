@@ -329,15 +329,21 @@ export class RequestCommitments {
           // Internal realizations must prove the exact source-owned operation, never use the current tool call as standing consent.
           if ((context.internal || context.recover) && context.derived?.(request)) {
             const receipts = this.#read();
+            const resumedPlace = context.recover && request.verb === "declare-closed-setting";
             const parent = receipts.findLast(
               (r) =>
                 r.client === context.authority.client &&
                 r.grant === context.authority.grant &&
                 r.meaning &&
-                (request.verb === "place-character" || request.verb === "establish-character-locus"
-                  ? (r.verb === "keep-character" || r.verb === "place-character") &&
+                (resumedPlace
+                  ? r.run === context.originalRun &&
+                    r.verb === request.verb &&
                     r.actor === context.actor
-                  : r.verb === "establish-locality" || r.verb === "keep-character"),
+                  : request.verb === "place-character" ||
+                      request.verb === "establish-character-locus"
+                    ? (r.verb === "keep-character" || r.verb === "place-character") &&
+                      r.actor === context.actor
+                    : r.verb === "establish-locality" || r.verb === "keep-character"),
             );
             if (!parent && (context.internal || context.recover))
               throw new Error("original request unavailable");

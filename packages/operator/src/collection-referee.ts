@@ -32,7 +32,11 @@ import {
 } from "./referee-exchange.ts";
 
 type CollectionTask = PcCollectionCycleTask | PcCollectionReachTask | PcDelegatedSelectionTask;
-export type GatheringSetupWords = { readonly person: string; readonly requested: string };
+type GatheringSetupWords = { readonly person: string; readonly requested: string };
+export type GatheringReachHost = (
+  task: PcCollectionReachTask,
+  setupWords?: readonly GatheringSetupWords[],
+) => Promise<unknown>;
 
 /** The v0.3 tasks and the H1 delegated selection. This exchange establishes no scene, labor, right, capability or result. */
 export const collectionTaskId = (
@@ -265,10 +269,7 @@ export async function askCollection(
  */
 export function collectionRefereeHosts(p: CollectionExchange): {
   attestHost: (task: PcCollectionCycleTask) => Promise<unknown>;
-  reachHost: (
-    task: PcCollectionReachTask,
-    setupWords?: readonly GatheringSetupWords[],
-  ) => Promise<unknown>;
+  reachHost: GatheringReachHost;
   delegateHost: (task: PcDelegatedSelectionTask) => Promise<unknown>;
 } {
   const ask = async (

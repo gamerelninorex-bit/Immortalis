@@ -1350,7 +1350,7 @@ const DECLARATION_SCHEMA = {
     },
     closure_statement: {
       ...LONG,
-      description: "the author's description of what happens at the place",
+      description: "the author's statement of what else, if anything, acts in the domain",
     },
     source_ground: {
       ...LONG,

@@ -4,13 +4,15 @@ import { GATHER_DESTINATION_A_MERGE } from "./gather-destination-a-scoped-deltas
 
 export const GATHER_OTHERS_1_BASE = GATHER_DESTINATION_A_MERGE;
 export const GATHER_OTHERS_1_CATALOGUE =
-  "7a83390fef44bba5dbaf03063eebd66d9a86525c67060630078d46ee26afb2a6";
+  "42419af8d65eb42b3bad9235540a7b87210a7916be330b4725e128583955101a";
 export const GATHER_OTHERS_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${GATHER_OTHERS_1_CATALOGUE}.json`;
 export const GATHER_OTHERS_1_PRODUCTION_PATHS: readonly string[] = [
   "apps/phone/src/chat-tools.ts",
   "apps/phone/src/collection-recovery.ts",
+  "apps/phone/src/request-commitments.ts",
   "apps/phone/src/route-plan.ts",
   "apps/phone/src/route-status.ts",
+  "apps/phone/src/server.ts",
   "packages/contracts/src/spec-identity.ts",
   "packages/engine/src/initial-setup/projection.ts",
   "packages/engine/src/pc-collection/adapter.ts",
