@@ -684,13 +684,10 @@ it("shows the original presence time after the clock moves", async () => {
   const { person } = await gatheringFacts(s);
   const { effective_instant } = ActorPhysicalPresenceSchema.parse(person.value);
   const fallback = routePolicy();
-  let questions = 0;
+  const statements: string[] = [];
   const policy: Policy = (document) => {
     if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
-    questions++;
-    expect(document.context.scene.presence_here[0].statement).toContain(
-      `${effective_instant.value} ${effective_instant.unit}`,
-    );
+    statements.push(document.context.scene.presence_here[0].statement);
     return hostAnswer(document.context, "OPEN", "NOT_AT_ISSUE");
   };
   await withPhone(
@@ -715,7 +712,9 @@ it("shows the original presence time after the clock moves", async () => {
     true,
     policy,
   );
-  expect(questions).toBe(2);
+  expect(statements).toHaveLength(2);
+  for (const statement of statements)
+    expect(statement).toContain(`${effective_instant.value} ${effective_instant.unit}`);
 }, 120_000);
 
 it("2: refuses before binding", async () => {
