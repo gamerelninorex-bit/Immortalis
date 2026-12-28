@@ -26,6 +26,7 @@ import { readLocality, type LocalityReadback } from "./locality-evidence.ts";
 import {
   characterStateOf,
   openCharacterCampaign,
+  STRICT_GATHER_BLOCKER,
   STRICT_SETUP_BLOCKER,
   type CharacterState,
 } from "./character-evidence.ts";
@@ -153,7 +154,7 @@ export type RouteFactsRead = Omit<RouteFacts, "landed">;
 export async function readRoute(
   config: PhoneConfig,
   probe: RouteProbe | ((facts: RouteFactsRead) => RouteProbe) = {},
-  setupEntry = false,
+  setupEntry?: "START" | "GATHER",
 ): Promise<RouteRead> {
   const open = await openCharacterCampaign(config, BUILD_ID);
   if (!open.ok) {
@@ -165,8 +166,11 @@ export async function readRoute(
   }
   const { campaign, keep } = open;
   try {
-    if (setupEntry && (await ordinarySetupRefused(config.campaignDir, config.campaignId, campaign)))
-      return STRICT_SETUP_BLOCKER;
+    if (
+      setupEntry &&
+      (await ordinarySetupRefused(config.campaignDir, config.campaignId, campaign, setupEntry))
+    )
+      return setupEntry === "GATHER" ? STRICT_GATHER_BLOCKER : STRICT_SETUP_BLOCKER;
     const character = characterStateOf(campaign, config, open.pin, keep);
     if (character.kind === "NO_SETTING") return { kind: "NO_SETTING", detail: character.detail };
     if (character.kind === "BLOCKED" || character.kind === "UNAVAILABLE")

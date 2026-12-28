@@ -4,9 +4,14 @@ import { basename, dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import {
   canonicalJson,
+  ENDOWMENT_ITEM_ID,
   EntityId,
   InitialSetupInputSchema,
+  REFEREE_OP_I002,
+  RefereeDecisionRecordSchema,
   Sha256,
+  TEMPORAL_STATE_KEY,
+  TemporalStateSchema,
   type RunnerPin,
 } from "@immortalis/contracts";
 import {
@@ -19,6 +24,7 @@ import {
 import { ensureOperatorStateDirectory, verifyLocalOperator } from "./local-operator.ts";
 import { ProtectedStore } from "./protected-store.ts";
 import { defaultOperatorDir } from "./session.ts";
+import { readSetupChain } from "./setup-recognition.ts";
 
 const FORMAT = "immortalis-strict-setup-selection";
 const NAME = "selection";
@@ -274,30 +280,53 @@ export async function strictSetupRefuses(
   }
 }
 
-/** Ordinary phone routes check before retaining inputs or dispatching. Operator writers also check under their session lock. */
+/** The release classifies the character's own words, including whether an endowment was kept. */
+function strictStartFinished(campaign: CanonicalCampaign): boolean {
+  const pcId = campaign.binding()?.value.active_pc.entity_id;
+  if (!pcId || !campaign.pcPhysicalLocusCustody(pcId)) return false;
+  const { store } = campaign;
+  if (!TemporalStateSchema.safeParse(store.getFact(TEMPORAL_STATE_KEY)?.value).success)
+    return false;
+  const chain = readSetupChain(campaign, pcId);
+  if (chain.report || chain.closed) return true;
+  const character = campaign.playerCharacter(pcId);
+  const release = character && store.committedGroup(character.fact.provenance.intent_id);
+  const citation = release?.reads.find(({ key }) => key.startsWith("referee/"));
+  const classification = RefereeDecisionRecordSchema.safeParse(
+    citation && store.getFact(citation.key)?.value,
+  ).data;
+  return (
+    classification?.operation === REFEREE_OP_I002 &&
+    classification.input.candidate?.some(({ item_id }) => item_id === ENDOWMENT_ITEM_ID) === false
+  );
+}
+
+/** Ordinary phone routes check before retaining inputs or dispatching. */
 export async function ordinarySetupRefused(
   campaignDir: string,
   campaignId: string,
   verified?: CanonicalCampaign,
+  entry: "START" | "GATHER" = "START",
 ): Promise<boolean> {
   try {
     if (verified) {
-      return (
-        verified.store.head().campaign_id !== campaignId ||
-        (await strictSetupRefuses(verified, campaignDir))
-      );
+      if (verified.store.head().campaign_id !== campaignId) return true;
+      if (entry === "GATHER" && inspectMsFenceView(verified.store.canonicalState())?.hasMs)
+        return !strictStartFinished(verified);
+      return await strictSetupRefuses(verified, campaignDir);
     }
-    if (readSlot(selectionDirectory(campaignDir)) !== "MISSING") return true;
+    const selected = readSlot(selectionDirectory(campaignDir)) !== "MISSING";
+    if (entry === "START" && selected) return true;
     try {
       lstatSync(campaignDir);
     } catch (error) {
-      return !missing(error);
+      return selected || !missing(error);
     }
     if (!verifyLocalOperator(campaignDir, "campaign").ok) return true;
     const opened = await CanonicalCampaign.open(campaignDir);
     if (!opened.ok) return true;
     try {
-      return await ordinarySetupRefused(campaignDir, campaignId, opened.value);
+      return await ordinarySetupRefused(campaignDir, campaignId, opened.value, entry);
     } finally {
       await opened.value.close();
     }

@@ -1,4 +1,5 @@
 import { ARRIVE_LOOK_1_SOURCE_PATHS } from "./arrive-look-1-scoped-deltas.ts";
+import { GATHER_DESTINATION_A_SOURCE_PATHS } from "./gather-destination-a-scoped-deltas.ts";
 import { E_O1A_SOURCE_PATHS, beforeEO1aOver } from "./e-o1a-scoped-deltas.ts";
 import { S1_C_SOURCE_PATHS } from "./s1-c-scoped-deltas.ts";
 import {
@@ -218,6 +219,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...OFFICE_2A_SOURCE_PATHS,
     ...AUDIT_FIX_2_SOURCE_PATHS,
     ...ARRIVE_LOOK_1_SOURCE_PATHS,
+    ...GATHER_DESTINATION_A_SOURCE_PATHS,
     ...FORCE_1A_DOCUMENT_PATHS,
     ...V2_LANDING_SOURCE_PATHS,
     ...FORCE_2A_DOCUMENT_PATHS,

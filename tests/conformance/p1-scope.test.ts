@@ -84,10 +84,18 @@ it("case 13: only P1's own source fingerprints move; every other composed identi
 
 it("the strict conductor is the only caller of either recorder, and the operator index exports neither", () => {
   const source = "packages/operator/src";
+  const textOf = (name: string) => readFileSync(`${source}/${name}`, "utf8");
   const naming = (module: string) =>
-    readdirSync(source).filter((name) =>
-      readFileSync(`${source}/${name}`, "utf8").includes(`from "./${module}.ts"`),
-    );
-  for (const module of ["setup-acquisition", "setup-recognition"])
-    expect(naming(module), module).toEqual(["strict-setup-conductor.ts"]);
+    readdirSync(source)
+      .filter((name) => textOf(name).includes(`from "./${module}.ts"`))
+      .sort();
+  expect(naming("setup-acquisition")).toEqual(["strict-setup-conductor.ts"]);
+  expect(naming("setup-recognition")).toEqual([
+    "strict-setup-conductor.ts",
+    "strict-setup-selection.ts",
+  ]);
+  // Part A checks completion using the journal reader. Its import grants no recorder access.
+  const selection = textOf("strict-setup-selection.ts");
+  expect(selection.match(/["']\.\/setup-recognition\.ts["']/g)).toHaveLength(1);
+  expect(selection).toContain('import { readSetupChain } from "./setup-recognition.ts";');
 });

@@ -31,6 +31,7 @@ import {
   contractSha,
   readCharacter,
   readbackOf,
+  STRICT_GATHER_BLOCKER,
   STRICT_SETUP_BLOCKER,
   type CharacterIdentity,
   type CharacterOutcome,
@@ -558,13 +559,15 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   const FINISH_SETTLED = /STATUS ARRIVE_(NOT_POSSIBLE|TIME_UNFINISHED|NOT_SET_OFF|ALREADY)\b/;
 
   const refuse = (status: number, reason: string): Launch => ({ ok: false, status, reason });
-  const openingUnavailable = () => refuse(409, STRICT_SETUP_BLOCKER.detail);
-  const openingBlocked = () => ordinarySetupRefused(config.campaignDir, config.campaignId);
+  const openingUnavailable = (entry?: "START" | "GATHER") =>
+    refuse(409, (entry === "GATHER" ? STRICT_GATHER_BLOCKER : STRICT_SETUP_BLOCKER).detail);
+  const openingBlocked = (entry?: "START" | "GATHER") =>
+    ordinarySetupRefused(config.campaignDir, config.campaignId, undefined, entry);
   // A setup package can have canon before an ordinary setting pin exists. The normal
   // reader cannot open that case. It already refuses dispatch, but distinguish strict setup.
-  const strictReadRefused = async (read: RouteRead | CharacterState) =>
+  const strictReadRefused = async (read: RouteRead | CharacterState, entry?: "START" | "GATHER") =>
     (read.kind === "BLOCKED" && read.code === STRICT_SETUP_BLOCKER.code) ||
-    (read.kind === "NO_SETTING" && (await openingBlocked()));
+    (read.kind === "NO_SETTING" && (await openingBlocked(entry)));
   const openingCommands = new Set([
     CHARACTER_COMMAND,
     "establish-character-locus",
@@ -572,7 +575,12 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
     "prepare-collection",
     "declare-closed-setting",
   ]);
-  const openingStages = new Set(["LOCUS", "CHRONOLOGY", "PREPARE", "DECLARE", "FINISH"]);
+  const stageEntry = (kind: string) =>
+    kind === "LOCUS" || kind === "CHRONOLOGY"
+      ? "START"
+      : ["PREPARE", "DECLARE", "FINISH"].includes(kind)
+        ? "GATHER"
+        : undefined;
   const uncertainReason = (lane: "page" | "chat"): string =>
     `an earlier action${pending ? ` (${pending.command}, run ${pending.run_id})` : ""} ended with an UNCERTAIN outcome and is not yet resolved${blocker ? `: ${blocker}` : ""}. ${
       structuralBlock
@@ -2286,8 +2294,8 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             403,
             "the original setup request belongs to another authority or is unavailable",
           );
-        if (openingStages.has(cur.stage.kind) && (await openingBlocked()))
-          return openingUnavailable();
+        const entry = stageEntry(cur.stage.kind);
+        if (entry && (await openingBlocked(entry))) return openingUnavailable(entry);
         const ev = await rec.stageOutcome(config, cur.stage);
         if (closing) return refuse(503, "the server is closing; nothing was dispatched");
         if (ev.kind !== "PARTIAL" || cur.stage.kind === "FINISH") {
@@ -2345,7 +2353,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             );
           request = retained;
         } else request = req;
-        const setupEntry = openingStages.has(request.kind);
+        const setupEntry = stageEntry(request.kind);
         const coverage = await refereeCoverage(config);
         const read = await readRoute(
           config,
@@ -2353,7 +2361,8 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           setupEntry,
         );
         if (closing) return refuse(503, "the server is closing; nothing was dispatched");
-        if (setupEntry && (await strictReadRefused(read))) return openingUnavailable();
+        if (setupEntry && (await strictReadRefused(read, setupEntry)))
+          return openingUnavailable(setupEntry);
         if (read.kind !== "OPEN") return refuse(409, unreadable(read));
         if (read.route.character.kind === "BOUND") {
           const c = read.route.character;

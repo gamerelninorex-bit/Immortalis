@@ -1,5 +1,10 @@
 import {
-  ARRIVE_LOOK_1_CATALOGUE,
+  GATHER_DESTINATION_A_CATALOGUE,
+  GATHER_DESTINATION_A_MANIFEST,
+  GATHER_DESTINATION_A_SOURCE_PATHS,
+  GATHER_DESTINATION_A_TEST_PATHS,
+} from "../support/gather-destination-a-scoped-deltas.ts";
+import {
   ARRIVE_LOOK_1_MANIFEST,
   ARRIVE_LOOK_1_SOURCE_PATHS,
   ARRIVE_LOOK_1_TEST_PATHS,
@@ -442,6 +447,7 @@ describe("P5 S6 scoped source custody", () => {
           ...OFFICE_2A_SOURCE_PATHS,
           ...AUDIT_FIX_2_SOURCE_PATHS,
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
+          ...GATHER_DESTINATION_A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -493,6 +499,7 @@ describe("P5 S6 scoped source custody", () => {
           ...OFFICE_2A_TEST_PATHS,
           ...AUDIT_FIX_2_TEST_PATHS,
           ...ARRIVE_LOOK_1_TEST_PATHS,
+          ...GATHER_DESTINATION_A_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -601,10 +608,11 @@ describe("P5 S6 scoped source custody", () => {
         OFFICE_2A_MANIFEST,
         AUDIT_FIX_2_MANIFEST,
         ARRIVE_LOOK_1_MANIFEST,
+        GATHER_DESTINATION_A_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S6_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_LOOK_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
   });
 });
 

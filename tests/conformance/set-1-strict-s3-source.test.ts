@@ -1,5 +1,11 @@
 import {
-  ARRIVE_LOOK_1_CATALOGUE,
+  GATHER_DESTINATION_A_BASE,
+  GATHER_DESTINATION_A_CATALOGUE,
+  GATHER_DESTINATION_A_MANIFEST,
+  GATHER_DESTINATION_A_SOURCE_PATHS,
+  GATHER_DESTINATION_A_TEST_PATHS,
+} from "../support/gather-destination-a-scoped-deltas.ts";
+import {
   ARRIVE_LOOK_1_MANIFEST,
   ARRIVE_LOOK_1_SOURCE_PATHS,
   ARRIVE_LOOK_1_TEST_PATHS,
@@ -219,6 +225,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...OFFICE_2A_SOURCE_PATHS,
           ...AUDIT_FIX_2_SOURCE_PATHS,
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
+          ...GATHER_DESTINATION_A_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -259,6 +266,7 @@ describe("SET-1 strict setup S3 source custody", () => {
           ...OFFICE_2A_TEST_PATHS,
           ...AUDIT_FIX_2_TEST_PATHS,
           ...ARRIVE_LOOK_1_TEST_PATHS,
+          ...GATHER_DESTINATION_A_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -270,10 +278,13 @@ describe("SET-1 strict setup S3 source custody", () => {
       "spec/f027/spec-lock.json",
       "tools/gen-gm-wait-catalogue.ts",
       "tests/integration/strict-setup-s2-conductor.test.ts",
-    ])
-      expect(beforeSet1RelayOrP5B1(path), path).toEqual(
-        git("show", `${SET_1_STRICT_S3_BASE}:${path}`),
-      );
+    ]) {
+      const before =
+        path === "packages/operator/src/strict-setup-selection.ts"
+          ? git("show", `${GATHER_DESTINATION_A_BASE}:${path}`)
+          : beforeSet1RelayOrP5B1(path);
+      expect(before, path).toEqual(git("show", `${SET_1_STRICT_S3_BASE}:${path}`));
+    }
   });
 
   it("retains every prior manifest byte and checks the exact current digest", () => {
@@ -314,6 +325,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         OFFICE_2A_MANIFEST,
         AUDIT_FIX_2_MANIFEST,
         ARRIVE_LOOK_1_MANIFEST,
+        GATHER_DESTINATION_A_MANIFEST,
       ].sort(),
     );
     for (const path of prior)
@@ -321,7 +333,7 @@ describe("SET-1 strict setup S3 source custody", () => {
         true,
       );
     // SET-1 strict setup S3's catalogue stays retained and byte-exact below; the current pointer is P5 Package A's, the later slice
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_LOOK_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
     expect(createHash("sha256").update(readFileSync(SET_1_STRICT_S3_MANIFEST)).digest("hex")).toBe(
       SET_1_STRICT_S3_CATALOGUE,
     );

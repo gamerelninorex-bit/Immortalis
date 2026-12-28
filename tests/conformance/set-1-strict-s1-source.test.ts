@@ -1,4 +1,8 @@
 import {
+  GATHER_DESTINATION_A_CATALOGUE,
+  GATHER_DESTINATION_A_SOURCE_PATHS,
+} from "../support/gather-destination-a-scoped-deltas.ts";
+import {
   ARRIVE_LOOK_1_CATALOGUE,
   ARRIVE_LOOK_1_SOURCE_PATHS,
 } from "../support/arrive-look-1-scoped-deltas.ts";
@@ -336,6 +340,14 @@ describe("SET-1 strict setup S1 source custody", () => {
         (path) =>
           `${git("ls-tree", SET_1_STRICT_S1_BASE, "--", path).length > 0 ? "M" : "A"}\t${path}`,
       ),
+      ...GATHER_DESTINATION_A_SOURCE_PATHS.filter((path) =>
+        roots.some(
+          (root) => path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`),
+        ),
+      ).map(
+        (path) =>
+          `${git("ls-tree", SET_1_STRICT_S1_BASE, "--", path).length > 0 ? "M" : "A"}\t${path}`,
+      ),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
       [...new Set(expected)].sort(),
@@ -394,6 +406,7 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(OFFICE_2A_CATALOGUE),
         manifestPath(AUDIT_FIX_2_CATALOGUE),
         manifestPath(ARRIVE_LOOK_1_CATALOGUE),
+        manifestPath(GATHER_DESTINATION_A_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));
@@ -404,7 +417,7 @@ describe("SET-1 strict setup S1 source custody", () => {
       `${reviewed} must stay byte-identical to the manifest reviewed at ${SET_1_STRICT_S1_REVIEWED_HEAD} and accepted at ${SET_1_ACCEPTED_MAIN}`,
     ).toBe(true);
     // P5 Package B1 carries the current pointer, after P5 Package A, SET-1 strict setup S3 and P5 S6.
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(ARRIVE_LOOK_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
     for (const path of currentArchive)
       expect(sha256(readFileSync(path)), path).toBe(path.slice(directory.length + 1, -5));
   });
