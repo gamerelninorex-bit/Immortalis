@@ -1,4 +1,5 @@
 import { InitialSetupService } from "@immortalis/operator";
+import { fourthLockJournal } from "../support/gather-others-1-journals.ts";
 import { fixtureRelayEvidenceVerifier } from "../../packages/operator/src/relay-evidence.ts";
 import {
   CampaignCore,
@@ -1573,32 +1574,35 @@ it.each([false, true])(
           "utf8",
         );
         const journal = f.journal();
-        const entryWith = (key: string) =>
-          journal
-            .split("\n")
-            .find(
-              (line) =>
-                line !== "" &&
-                (JSON.parse(line) as JournalEntry).group.writes.some((w) => w.key === key),
-            );
-        const record = entryWith(`referee/${hostTaskId}/decision`);
-        const release = entryWith(pcExistenceContractKey(PC_ID));
-        expect(record).toBeDefined();
-        expect(release).toBeDefined();
-        const actual =
-          JSON.stringify(
-            {
-              keep,
-              subject: review!.subject,
-              hostTask,
-              record,
-              release,
-              journal,
-              review: JSON.stringify(review),
-            },
-            null,
-            2,
-          ) + "\n";
+        const snapshot = (journalBytes: string) => {
+          const entryWith = (key: string) =>
+            journalBytes
+              .split("\n")
+              .find(
+                (line) =>
+                  line !== "" &&
+                  (JSON.parse(line) as JournalEntry).group.writes.some((w) => w.key === key),
+              );
+          const record = entryWith(`referee/${hostTaskId}/decision`);
+          const release = entryWith(pcExistenceContractKey(PC_ID));
+          expect(record).toBeDefined();
+          expect(release).toBeDefined();
+          return (
+            JSON.stringify(
+              {
+                keep,
+                subject: review!.subject,
+                hostTask,
+                record,
+                release,
+                journal: journalBytes,
+                review: JSON.stringify(review),
+              },
+              null,
+              2,
+            ) + "\n"
+          );
+        };
         const fixture = new URL(
           `../fixtures/e-o1a-s1-c-${receipt ? "receipt" : "ordinary"}.json`,
           import.meta.url,
@@ -1611,7 +1615,10 @@ it.each([false, true])(
           new URL("../fixtures/e-o1a-s1-c-fourth-lock.json", import.meta.url),
           "utf8",
         );
-        expect(actual).toBe(fourthLock);
+        expect(sha256Bytes(Buffer.from(snapshot(journal)))).toBe(
+          "e2d58fa36f2e3190eb53057b1aa8122350b4cbf3b8180c01b40279d973098422",
+        );
+        expect(snapshot(fourthLockJournal(f.dirs.campaignDir).bytes)).toBe(fourthLock);
         pause.mockRestore();
         vi.mocked(CanonicalCampaign.create).mockRestore();
         vi.mocked(CanonicalCampaign.open).mockRestore();
@@ -1622,14 +1629,15 @@ it.each([false, true])(
             blocksStrictly,
           );
           const predecessor = JSON.parse(expected.toString("utf8")) as { keep: string };
-          const currentJournal = (JSON.parse(fourthLock) as { journal: string }).journal;
+          const historicalJournal = (JSON.parse(fourthLock) as { journal: string }).journal;
           writeFileSync(keepPath(prior), predecessor.keep, { mode: 0o600, flag: "wx" });
           const finish = finishKeepOnly();
           expect(await prior.enrol().resume(withoutDraft(prior.request))).toEqual(blocksStrictly);
           expect(finish).toHaveBeenCalledTimes(1);
           expect(prior.adjudicate).not.toHaveBeenCalled();
           expect(readFileSync(keepPath(prior), "utf8")).toBe(predecessor.keep);
-          expect(prior.journal()).toBe(currentJournal);
+          expect(prior.journal()).toBe(journal);
+          expect(fourthLockJournal(prior.dirs.campaignDir).bytes).toBe(historicalJournal);
         } finally {
           await prior.host.stop();
         }

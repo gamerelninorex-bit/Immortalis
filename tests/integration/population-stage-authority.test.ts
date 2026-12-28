@@ -1,6 +1,7 @@
 // A01: real owner-produced groups, canonical raw admission and verified reopening. No helper-only pass.
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync } from "node:fs";
+import { fourthLockJournal } from "../support/gather-others-1-journals.ts";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -679,9 +680,14 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
     };
   };
   /** the head of the chain of these groups and receipts under the predecessor (no policy, no field) or the R1 encoding */
-  const rechain = (dir: string, encoding: "predecessor" | "r1"): string => {
-    let prev = sha(genesisOf(dir, encoding === "r1"));
-    for (const e of entriesOf(dir))
+  const rechain = (
+    dir: string,
+    encoding: "predecessor" | "r1",
+    fourth?: ReturnType<typeof fourthLockJournal>,
+  ): string => {
+    const genesis = genesisOf(dir, encoding === "r1");
+    let prev = sha(fourth ? { ...genesis, spec_identity: fourth.spec_identity } : genesis);
+    for (const e of fourth?.entries ?? entriesOf(dir))
       prev = sha({
         revision: e.revision,
         prev_sha256: prev,
@@ -762,6 +768,16 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
     pcb: "23265abccf3ae8a60eb4980752af50b2c60ed0a7569889513e1439af9df085c6",
     interrupted: "81d2701725a753481c8669740cd3b3031334bcd8761de7e002aba5ca504f0194",
   };
+  const fifthLockHead = {
+    ordinary: "334536507ea09266ae4df1832cede0dc563af472c2f7d09bbb11417250848db1",
+    pcb: "b125d24c47e34ab6178535e2ccdf7f73ae9e61f1cc845e925a667aae47546fb5",
+    interrupted: "b46c404ac2840937a1ad0319a90408a1531660acd152775e2d7a2dc19641b157",
+  };
+  const fifthLockPredecessorEncodingHead = {
+    ordinary: "b132a262bb2c9a5aae447f1f2ceae0b98534bc4a7472b48c848f4f8f2b84fec1",
+    pcb: "0937529a15ed7cab102b6c8b4ac4bfc4dd4f57fc6d4a3573d100b2a1fb69de51",
+    interrupted: "89614096bf52919a2e6822076902b244a24226e7f4e694a13a66485c5bed0816",
+  };
   for (const mode of ["ordinary", "pcb", "interrupted"] as const) {
     it(`preserves the post-S-4 ${mode} canonical seed under the current lock`, async () => {
       const dir = tempDir(),
@@ -796,11 +812,15 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
       const head = s.campaign.store.head();
       expect([head.state_sha256, head.journal_head_sha256]).toEqual([
         r1Golden[mode][0],
-        fourthLockHead[mode],
+        fifthLockHead[mode],
       ]);
+      const fourthJournal = fourthLockJournal(dir);
+      expect(fourthJournal.entries.at(-1)?.entry_sha256).toBe(fourthLockHead[mode]);
       expect(head.journal_head_sha256).not.toBe(r1Golden[mode][1]);
-      // the same committed groups and receipts under the predecessor's encoding are exactly the P0 chain; under R1's, the pinned head
-      expect(rechain(dir, "predecessor")).toBe(fourthLockPredecessorEncodingHead[mode]);
+      expect(rechain(dir, "predecessor", fourthJournal)).toBe(
+        fourthLockPredecessorEncodingHead[mode],
+      );
+      expect(rechain(dir, "predecessor")).toBe(fifthLockPredecessorEncodingHead[mode]);
       expect(rechain(dir, "r1")).toBe(head.journal_head_sha256);
       expect(expectProjectionsProved(dir)).toBe(mode === "pcb" ? 3 : 1);
       expect(head.journal_head_sha256).not.toBe(currentGolden[mode][1]);
