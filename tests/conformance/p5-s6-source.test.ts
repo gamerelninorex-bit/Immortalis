@@ -1,5 +1,6 @@
 import {
   GATHER_OTHERS_1_CATALOGUE,
+  beforeGatherOthersOver,
   GATHER_OTHERS_1_MANIFEST,
   GATHER_OTHERS_1_SOURCE_PATHS,
   GATHER_OTHERS_1_TEST_PATHS,
@@ -568,9 +569,10 @@ describe("P5 S6 scoped source custody", () => {
       "packages/engine/src/owners/pickup-release.ts",
       "packages/engine/src/owners/pickup-occupancy.ts",
     ])
-      expect(beforeTActA3A2Over(beforeTActA1Over(beforeSet1RelayOrP5B1))(file), file).toEqual(
-        git("show", `${P5_S6_BASE}:${file}`),
-      );
+      expect(
+        beforeTActA3A2Over(beforeTActA1Over(beforeGatherOthersOver(beforeSet1RelayOrP5B1)))(file),
+        file,
+      ).toEqual(git("show", `${P5_S6_BASE}:${file}`));
   });
 
   it("rotates the census once: every manifest the base retained is byte-identical, and both declared rotations are retained", () => {

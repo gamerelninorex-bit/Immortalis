@@ -1,5 +1,6 @@
 import {
   GATHER_OTHERS_1_CATALOGUE,
+  beforeGatherOthersOver,
   GATHER_OTHERS_1_MANIFEST,
   GATHER_OTHERS_1_SOURCE_PATHS,
   GATHER_OTHERS_1_TEST_PATHS,
@@ -675,7 +676,8 @@ describe("P5 Package A scoped source custody", () => {
             !OFFICE_2A_SOURCE_PATHS.includes(p) &&
             !AUDIT_FIX_2_SOURCE_PATHS.includes(p) &&
             !ARRIVE_LOOK_1_SOURCE_PATHS.includes(p) &&
-            !GATHER_DESTINATION_A_SOURCE_PATHS.includes(p),
+            !GATHER_DESTINATION_A_SOURCE_PATHS.includes(p) &&
+            !GATHER_OTHERS_1_SOURCE_PATHS.includes(p),
         ),
     ).toEqual([]);
   });
@@ -834,9 +836,10 @@ describe("P5 Package A scoped source custody", () => {
       "packages/contracts/src/pc-collection.ts",
       "packages/contracts/src/temporal.ts",
     ])
-      expect(beforeTActA3A2Over(beforeTActA1Over(beforeSet1Relay))(file), file).toEqual(
-        git("show", `${P5_A_BASE}:${file}`),
-      );
+      expect(
+        beforeTActA3A2Over(beforeTActA1Over(beforeGatherOthersOver(beforeSet1Relay)))(file),
+        file,
+      ).toEqual(git("show", `${P5_A_BASE}:${file}`));
   });
 
   it("edits the shared files only at their declared seams: each is an additive, named insertion and no existing line is removed or reworded", () => {

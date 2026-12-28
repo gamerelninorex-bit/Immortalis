@@ -1,4 +1,7 @@
-import { GATHER_OTHERS_1_CATALOGUE } from "../support/gather-others-1-scoped-deltas.ts";
+import {
+  GATHER_OTHERS_1_CATALOGUE,
+  GATHER_OTHERS_1_SOURCE_PATHS,
+} from "../support/gather-others-1-scoped-deltas.ts";
 import {
   GATHER_DESTINATION_A_CATALOGUE,
   GATHER_DESTINATION_A_SOURCE_PATHS,
@@ -342,6 +345,14 @@ describe("SET-1 strict setup S1 source custody", () => {
           `${git("ls-tree", SET_1_STRICT_S1_BASE, "--", path).length > 0 ? "M" : "A"}\t${path}`,
       ),
       ...GATHER_DESTINATION_A_SOURCE_PATHS.filter((path) =>
+        roots.some(
+          (root) => path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`),
+        ),
+      ).map(
+        (path) =>
+          `${git("ls-tree", SET_1_STRICT_S1_BASE, "--", path).length > 0 ? "M" : "A"}\t${path}`,
+      ),
+      ...GATHER_OTHERS_1_SOURCE_PATHS.filter((path) =>
         roots.some(
           (root) => path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`),
         ),

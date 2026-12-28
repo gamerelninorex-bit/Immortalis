@@ -153,6 +153,7 @@ describe("the F-027 lock: design lineage and executable lowering, apart from the
         ...Object.keys(REQUIRED_DESIGN_LINEAGE),
         BOOTSTRAP_OPTION_A_LINEAGE_ID,
         BOOTSTRAP_C1C2_LINEAGE_ID,
+        "GATHER-OTHERS-1-LINEAGE",
       ].sort(),
     );
     for (const e of entries) {

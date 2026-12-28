@@ -14,6 +14,9 @@ import {
   CanonicalCampaign,
   changedPremiseKeys,
   completionOf,
+  descriptor,
+  msActorId,
+  msCompletionDigest,
   pcCollectionPremiseViolation,
   pcCollectionReachViolation,
   PcCollectionAdapter,
@@ -133,8 +136,9 @@ async function withPhone(
   check: (chat: Chat, slot: Slot, cli: ReturnType<typeof vi.fn<typeof runCli>>) => Promise<void>,
   collectionHost: boolean | "resume" = false,
   policy?: Policy,
+  existing?: Slot,
 ) {
-  const slot = await phoneSlot(s);
+  const slot = existing ?? (await phoneSlot(s));
   if (collectionHost === true) {
     await bind(slot, undefined, SETUP_HOST);
     await bind(slot, PLAY_OPERATIONS, COLLECTION_HOST);
@@ -414,25 +418,26 @@ it("asks again with the omitted person's identity and keeps the private setup wo
   await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
   let questions = 0;
   let privateWords = "";
+  let listedActor = "";
+  const feedback: (string | undefined)[] = [];
   const fallback = routePolicy();
   const policy: Policy = (document) => {
     if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
     const task = document.context;
     const [listed] = task.scene.presence_here;
-    expect(listed).toBeDefined();
+    listedActor = listed.unit_id;
+    feedback.push(document.previous_reading_feedback);
     const [request] = document.setup_actor_requests;
     privateWords = request.requested;
     switch (questions++) {
       case 0:
         return hostAnswer(task, "OPEN", "NOT_AT_ISSUE", "SOLITARY_UNACKNOWLEDGED");
       case 1: {
-        expect(document.previous_reading_feedback).toContain(listed.unit_id);
         const answer = hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
         answer.scene = { ...(answer.scene as object), grounds: [listed.statement, privateWords] };
         return answer;
       }
       default:
-        expect(document.previous_reading_feedback).toContain("The setup request is context only");
         return hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
     }
   };
@@ -449,6 +454,8 @@ it("asks again with the omitted person's identity and keeps the private setup wo
     policy,
   );
   expect(questions).toBe(3);
+  expect(feedback[1]).toContain(listedActor);
+  expect(feedback[2]).toContain("The setup request is context only");
 }, 120_000);
 
 it("keeps each unresolved or claimed setup branch blocked and requires the right person's presence", async () => {
@@ -487,9 +494,16 @@ it("keeps each unresolved or claimed setup branch blocked and requires the right
     } satisfies CampaignState;
     expect(adverseCompletionErasureViolation(state)).toBeNull();
     for (const [label, changes] of cases) {
-      const cut = new Map(facts).set(completion.key, {
+      const selected = {
         ...completion,
         value: { ...initial, selection: { ...initial.selection, ...changes } },
+      };
+      const actor = msActorId(msCompletionDigest(descriptor(selected)));
+      const location = actorPhysicalPresenceKey(actor);
+      const cut = new Map(facts).set(completion.key, selected).set(location, {
+        ...person,
+        key: location,
+        value: { ...ActorPhysicalPresenceSchema.parse(person.value), actor_id: actor },
       });
       expect(
         adverseCompletionErasureViolation({ ...state, facts: cut }),
@@ -554,6 +568,24 @@ it("a newly recorded person invalidates the earlier question and the running gat
     );
     expect(pcCollectionPremiseViolation(work, facts)).toContain("scene evidence changed");
     expect(changedPremiseKeys(work, facts)).toContain(key);
+    facts.delete(key);
+    const original = ActorPhysicalPresenceSchema.parse(person.value);
+    facts.set(person.key, {
+      ...person,
+      version: person.version + 1,
+      value: {
+        ...original,
+        effective_instant: {
+          ...original.effective_instant,
+          value: original.effective_instant.value + 1,
+        },
+      },
+    });
+    expect(pcCollectionReachViolation(reach.key, ruling, facts, true)).toContain(
+      "a changed scene is a different question",
+    );
+    expect(pcCollectionPremiseViolation(work, facts)).toContain("scene evidence changed");
+    expect(changedPremiseKeys(work, facts)).toContain(person.key);
   } finally {
     await c.close();
   }
@@ -574,10 +606,12 @@ it.each(
       if (document.operation === "PC_COLLECTION_REACH") questions++;
       return fallback(document);
     };
+    let originalSlot: Slot | undefined;
     let initial = 0;
     await withPhone(
       s,
-      async (chat) => {
+      async (chat, slot) => {
+        originalSlot = slot;
         if (operation === "establishSceneClosure") await preparesGathering(chat);
         else {
           await finishedPlace(chat);
@@ -606,18 +640,27 @@ it.each(
     await withPhone(
       s,
       async (chat) => {
-        await stage(chat, "reconcile_last_action");
+        const reconciled = await stage(chat, "reconcile_last_action");
         if (operation === "establishSceneClosure") {
           const readiness = (await status(chat)).route;
-          if (
-            !readiness.stages.some(
-              (entry: { stage: string; state: string }) =>
-                entry.stage === "closed_setting" && entry.state === "DONE",
-            )
-          )
-            await stage(chat, "resume_collection_setup");
-          await stage(chat, ...gathering[2]);
-          expect((await status(chat)).route.readiness.prepared_to_request_collection).toBe(true);
+          const place = readiness.stages.find(
+            (entry: { stage: string }) => entry.stage === "closed_setting",
+          );
+          const declaration =
+            place?.state === "DONE"
+              ? null
+              : await (cut === "before" && place?.state === "NEXT"
+                  ? stage(chat, ...gathering[1])
+                  : stage(chat, "resume_collection_setup"));
+          const finish = await stage(chat, ...gathering[2]);
+          expect(
+            (await status(chat)).route.readiness.prepared_to_request_collection,
+            JSON.stringify({
+              reconciled: reconciled.finished.text,
+              declaration: declaration?.finished.text,
+              finish: finish.finished.text,
+            }),
+          ).toBe(true);
           expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
         }
         await stage(chat, "continue_collection");
@@ -628,6 +671,7 @@ it.each(
       },
       "resume",
       policy,
+      originalSlot,
     );
     expect(questions).toBe(1);
   },

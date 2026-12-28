@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { GATHER_DESTINATION_A_MERGE } from "./gather-destination-a-scoped-deltas.ts";
 
 export const GATHER_OTHERS_1_BASE = GATHER_DESTINATION_A_MERGE;
@@ -70,3 +71,13 @@ export const GATHER_OTHERS_1_TEST_PATHS: readonly string[] = [
   "tests/support/gather-others-1-scoped-deltas.ts",
   "tests/support/present-day-identities.ts",
 ];
+
+/** Give earlier source-scope witnesses the exact predecessor bytes for this package's later changes. */
+export const beforeGatherOthersOver =
+  (read: (path: string) => Buffer) =>
+  (path: string): Buffer =>
+    GATHER_OTHERS_1_PRODUCTION_PATHS.includes(path)
+      ? execFileSync("git", ["show", `${GATHER_OTHERS_1_BASE}:${path}`], {
+          maxBuffer: 16 * 1024 * 1024,
+        })
+      : read(path);

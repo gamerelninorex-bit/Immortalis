@@ -2,6 +2,7 @@ import {
   GATHER_OTHERS_1_CATALOGUE,
   GATHER_OTHERS_1_DOCUMENT_PATHS,
   GATHER_OTHERS_1_SOURCE_PATHS,
+  beforeGatherOthersOver,
 } from "../support/gather-others-1-scoped-deltas.ts";
 import {
   GATHER_DESTINATION_A_CATALOGUE,
@@ -467,7 +468,11 @@ describe("A26-CB1 preserves the historical identities and pins the current admis
         expect(sha256(gitB3BaseFile(path)), path).toBe(b2Identity);
         expect(predecessorIdentity(path), path).toBe(successor.head);
       } else {
-        expect(predecessorIdentity(path), path).toBe(if6bSuccessorIdentity(path, b2Identity));
+        const earlier =
+          path === "packages/engine/src/pc-collection/lapse.ts"
+            ? sha256(beforeGatherOthersOver(predecessorBytes)(path))
+            : predecessorIdentity(path);
+        expect(earlier, path).toBe(if6bSuccessorIdentity(path, b2Identity));
       }
     }
   });

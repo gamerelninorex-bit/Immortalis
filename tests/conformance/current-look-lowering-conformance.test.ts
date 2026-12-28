@@ -288,7 +288,6 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "SET-1-RELAY-LINEAGE",
       "ACT-1B-CIVIC-1A-LINEAGE",
       "PC-ARRIVED-LOOK-PREMISE-LINEAGE",
-      "GATHER-OTHERS-1-LINEAGE",
     ]);
     expect(sha(rows()[0])).toBe("1ddfb7f3773145f81ef3c2f43759682c444e636c430d428302e2440937ef51f8");
     expect(sha(rows()[1])).toBe("c9b62fd9505a5699c7a763c3b9383396be16212dc831bc96bf035326f49cad1e");
