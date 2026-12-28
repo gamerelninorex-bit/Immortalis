@@ -182,6 +182,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "SET-1-RELAY-LINEAGE",
       "ACT-1B-CIVIC-1A-LINEAGE",
       "PC-ARRIVED-LOOK-PREMISE-LINEAGE",
+      "GATHER-OTHERS-1-LINEAGE",
     ]);
     expect(sha(lock["design_lineage_successors"].slice(0, 4))).toBe(
       "194d76ee5c8c50d1475fd0de4d25b54f3e827b16bb1c21ee10a579e05a17fd9d",
@@ -263,6 +264,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "SET-1-RELAY-LOWERING",
       "ACT-1B-CIVIC-1A-P0-LOWERING",
       "PC-ARRIVED-LOOK-WORLD-LOWERING",
+      "GATHER-OTHERS-1-LOWERING",
     ]);
     // the required table lists the unconditional rows; the OPTION_A_V9 rows are checked conditionally on option_a_status
     expect(Object.keys(REQUIRED_EXECUTABLE_LOWERINGS)).toEqual([
@@ -879,6 +881,8 @@ function lockWithoutV08Rows(): string {
     "ACT-1B-CIVIC-1A-P0-LOWERING",
     "PC-ARRIVED-LOOK-PREMISE-LINEAGE",
     "PC-ARRIVED-LOOK-WORLD-LOWERING",
+    "GATHER-OTHERS-1-LINEAGE",
+    "GATHER-OTHERS-1-LOWERING",
   ]);
   copy["design_lineage_successors"] = copy["design_lineage_successors"].filter(
     (r: any) => r.id !== LINEAGE_ID && !v09.has(r.id),

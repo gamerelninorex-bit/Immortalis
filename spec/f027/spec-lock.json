@@ -530,6 +530,34 @@
       "supersedes": null,
       "superseded_by": null,
       "note": "Section-scoped, ratified design lineage only. It adds clauses 9 and 10 to the 31 October 2026 current-look section for a settled arrival. It is not executable authority and re-pins no page."
+    },
+    {
+      "id": "GATHER-OTHERS-1-LINEAGE",
+      "of_frozen_source": null,
+      "url": "https://app.notion.com/p/44420af901e081568701fad49a291230",
+      "native_pin": "2026-12-28T02:55:21.373Z",
+      "sections": [
+        "§1 — Gathering With Others About — Eight Amended Passages — 26 December 2026"
+      ],
+      "status": "DESIGN_RATIFIED",
+      "executable": false,
+      "narrows_frozen_pin": false,
+      "supersedes": null,
+      "superseded_by": null,
+      "adoption_decision": {
+        "url": "https://github.com/gamerelninorex-bit/Immortalis/issues/256",
+        "ratified_at": "2026-12-26T09:36:54Z"
+      },
+      "amended_passages": [
+        "Passages 1–2: Bootstrap v0.9 source — https://app.notion.com/p/40b20af901e081069bb7ce5118a047b1 @ 2026-11-01T12:13:42.692Z, Initial Setup and Scene Premises",
+        "Passage 3: Bootstrap v0.9 executable contract — https://app.notion.com/p/40b20af901e08198abdacb340e3507df @ 2026-11-01T12:13:53.634Z, verification item 7",
+        "Passages 4–5: M-S Setup Composition v0.8 — https://app.notion.com/p/41120af901e081eca8d7f16a5c5d51d8 @ 2026-11-07T02:37:17.218Z, section 1",
+        "Passage 6: CPAA-C1 v0.3 — https://app.notion.com/p/3fb20af901e08115b141f5e2e55ca37e @ 2026-10-16T07:19:16.351Z, section 2 (F-1)",
+        "Passage 7: F-014B — https://app.notion.com/p/3e020af901e081fb88e9f691748db990, R1 Sovereign-Ratified Interface Amendment and R1 Stage-One v1.1. Frozen pin 2026-09-25T23:42:29.547Z, R1 lineage pin 2026-10-23T06:19:22.288Z, version quoted by passage 7 2026-10-23T09:37:46.817Z.",
+        "Passage 7: F-014D — https://app.notion.com/p/3e020af901e08103b81aec5f7119318e @ 2026-10-23T12:28:14.041Z (quoted version), R1 Stage-One v1.1 Ratified Prerequisite for Non-PC Direct Perception. Frozen pin 2026-09-24T16:25:17.059Z, R1 lineage pin 2026-10-23T06:20:01.146Z.",
+        "Passage 8: M-S Executable Companion v0.3 — https://app.notion.com/p/41320af901e081d885d5f047b4e0b8bb @ 2026-11-09T00:43:08.394Z, scope and regression item 10"
+      ],
+      "note": "The eight passages govern gathering only. The cited pages and earlier pins retain their text and authority elsewhere."
     }
   ],
   "executable_lowerings": [
@@ -1218,6 +1246,32 @@
         "does not settle historical L5/F014D-6-MAIN, Health S1, H3/D-2, H-07, or live host, named-client and retained-storage acceptance",
         "does not change, narrow or restate PC-CURRENT-LOOK-WORLD-LOWERING or GM-CURRENT-LOOK-SCENE-LOWERING, or the five-version identity of any look that is not an arrived look",
         "does not permit an arrived look before the journey is settled or on the original placement statement, and does not establish faculty, exact spot, distance, sightline, light, open path, hidden things or appearance"
+      ]
+    },
+    {
+      "id": "GATHER-OTHERS-1-LOWERING",
+      "title": "IMMORTALIS — Gathering With Others About — Source Text v0.1 — Eight Amended Passages — 2026-12-28",
+      "url": "https://app.notion.com/p/44420af901e081568701fad49a291230",
+      "native_pin": "2026-12-28T02:55:21.373Z",
+      "section": "§1, passages 1–8, subject to §2",
+      "scope": "Gathering can be requested in an open or occupied place once the place, people and source claims are resolved, no claim is required and each required entry has its own person recorded as present. The game master sees the people and the times they were recorded and names each person in the ruling. Gathering starts only if the game master rules that nobody present matters to it. The place record preserves the admitted constraints.",
+      "status": "FROZEN_EXECUTABLE_LOWERING",
+      "executable": true,
+      "relation": "AMENDS_ADDITIVELY",
+      "amends": {
+        "id": "GM-INITIAL-BOOTSTRAP-V9-LOWERING",
+        "native_pin": "2026-11-01T12:13:53.634Z"
+      },
+      "cites_design_lineage": [
+        "GATHER-OTHERS-1-LINEAGE"
+      ],
+      "supersedes": null,
+      "superseded_by": null,
+      "primary_im": "IM-03",
+      "does_not": [
+        "add an owner, role, permission, source claim, Health result or kind of record",
+        "change the requirement for exactly one other person in strict setup or affect presence outside gathering",
+        "authorize activation or deployment"
       ]
     }
   ],

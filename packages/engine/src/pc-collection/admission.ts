@@ -39,7 +39,6 @@ import {
   PopulationWorkforceScopeSchema,
   TEMPORAL_STATE_KEY,
   WorldSceneClosureSchema,
-  worldActorCouplingKey,
   compareTime,
   pcCollectionCommitmentKey,
   pcCollectionMechanismKey,
@@ -99,9 +98,11 @@ import { initialCompletionWorkViolation } from "../initial-setup/projection.ts";
 import { isRejection, reject, requirePrerequisite, type Rejection } from "../owners/rejection.ts";
 import {
   foreignEngagementViolation,
+  locusRefOf,
   pcCycleAttestationViolation,
   pcRepresentationViolation,
   sceneClosureViolation,
+  sceneActorFactKey,
   workforceScopeViolation,
 } from "./determinations.ts";
 import {
@@ -628,6 +629,7 @@ export function sceneClosureGroupCheck(group: CommitGroup, state: CampaignState)
     return reject("VALUE_INVALID", "one declaration establishes exactly one scene closure");
   const w = group.writes[0]!;
   const c = WorldSceneClosureSchema.parse(w.value);
+  const locality = locusRefOf(c.locality.world_id, c.locality.locus_id);
   const missing = need(group, state, [
     [TEMPORAL_STATE_KEY, "the canonical temporal state"],
     [c.world.fact_key, "the committed world"],
@@ -636,7 +638,8 @@ export function sceneClosureGroupCheck(group: CommitGroup, state: CampaignState)
       (l) => [l.fact_key, "a covered Population ledger"] as const,
     ),
     ...c.covered.actors.map(
-      (a) => [worldActorCouplingKey(a), "a covered actor's coupling"] as const,
+      (a) =>
+        [sceneActorFactKey(state.facts, locality, a), "a covered actor's location record"] as const,
     ),
     ...c.covered.pcs.map((p) => [worldPcLocusCustodyKey(p), "a covered PC's custody"] as const),
     ...c.source_rights.map((r) => [r.source_fact_key, "the source of a stated right"] as const),

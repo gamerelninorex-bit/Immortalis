@@ -551,8 +551,8 @@ function nextStep(
         ask_the_player: rec?.declaration
           ? []
           : [
-              "the place as a closed domain: its designation and its topology",
-              "the closure statement: what else, if anything, acts there",
+              "the name, shape and boundaries of the place",
+              "what happens at the place",
               "the ground on which no claim on the source is established",
               "the statement of the workforce the place has",
             ],

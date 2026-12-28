@@ -51,7 +51,7 @@ export async function declareClosedSetting(
   if (!parsed.success)
     return {
       status: "INVALID_INPUT",
-      message: "the declaration file is not a valid owned closed-setting declaration",
+      message: "the declaration file does not describe a valid place for gathering",
     };
   const d = parsed.data;
   const campaign = session.campaign;
@@ -88,7 +88,7 @@ export async function declareClosedSetting(
   if (closureDone && scopeDone)
     return {
       status: "SETTING_DECLARED",
-      message: "this closed setting is already declared and current",
+      message: "the place is already recorded for gathering",
     };
 
   const subject = subjectOf({
@@ -102,10 +102,10 @@ export async function declareClosedSetting(
     "declare-closed-setting",
     subject,
     [
-      "CLOSED-SETTING DECLARATION — OUT OF CHARACTER; the setting author's own canon, derived coverage added by the owners.",
-      JSON.stringify(d, null, 2),
-      "You state the domain, its closure, and that no claim on each named source is established. You do NOT state who or what is present: World-State",
-      "and Population derive that from the owners' own facts and will treat this declaration as STALE the moment any of them changes.",
+      "GATHERING PLACE DECLARATION — OUT OF CHARACTER",
+      `Place: ${d.domain.designation}. ${d.domain.topology}\nWhat happens there: ${d.closure.statement}\nWorkforce: ${d.workforce_scope.statement}`,
+      ...d.source_rights.map(({ ground }) => `Source claim grounds: ${ground}`),
+      "The owners derive who and what is present. If that changes, the place must be recorded again.",
       "It is not the player's choice, grants no right beyond the grounds you state, suppresses no independent cause and advances no time.",
       "NEWLY AUTHORIZED under the bounded semantic delegation (independent BLUE review pending).",
     ],
@@ -147,7 +147,7 @@ export async function declareClosedSetting(
             status: "COLLECTION_OUTCOME_UNKNOWN",
             message: "reopen and present the identical declaration to reconcile it",
           }
-        : unavailable("the closed setting could not be declared");
+        : unavailable("the place could not be recorded for gathering");
   }
   if (!scopeDone) {
     const written = await adapter.establishWorkforceScope({
@@ -167,6 +167,6 @@ export async function declareClosedSetting(
   return {
     status: "SETTING_DECLARED",
     message:
-      "the closed setting is declared; the owners derived its coverage, and any later change to what they hold makes it stale",
+      "the place is recorded for gathering. Changes to who or what is there may require a new declaration",
   };
 }

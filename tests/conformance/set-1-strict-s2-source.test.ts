@@ -1,5 +1,10 @@
 import {
-  GATHER_DESTINATION_A_CATALOGUE,
+  GATHER_OTHERS_1_CATALOGUE,
+  GATHER_OTHERS_1_MANIFEST,
+  GATHER_OTHERS_1_SOURCE_PATHS,
+  GATHER_OTHERS_1_TEST_PATHS,
+} from "../support/gather-others-1-scoped-deltas.ts";
+import {
   GATHER_DESTINATION_A_MANIFEST,
   GATHER_DESTINATION_A_SOURCE_PATHS,
   GATHER_DESTINATION_A_TEST_PATHS,
@@ -235,6 +240,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...AUDIT_FIX_2_SOURCE_PATHS,
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
           ...GATHER_DESTINATION_A_SOURCE_PATHS,
+          ...GATHER_OTHERS_1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -276,6 +282,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...AUDIT_FIX_2_TEST_PATHS,
           ...ARRIVE_LOOK_1_TEST_PATHS,
           ...GATHER_DESTINATION_A_TEST_PATHS,
+          ...GATHER_OTHERS_1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -331,13 +338,14 @@ describe("SET-1 strict setup S2 source custody", () => {
         AUDIT_FIX_2_MANIFEST,
         ARRIVE_LOOK_1_MANIFEST,
         GATHER_DESTINATION_A_MANIFEST,
+        GATHER_OTHERS_1_MANIFEST,
       ].sort(),
     );
     for (const path of prior) {
       const predecessor = git("show", `${SET_1_STRICT_S2_BASE}:${path}`);
       expect(readFileSync(path).equals(predecessor), path).toBe(true);
     }
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_OTHERS_1_CATALOGUE);
     expect(sha256(readFileSync(SET_1_STRICT_S2_MANIFEST))).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
 

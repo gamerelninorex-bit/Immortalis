@@ -405,33 +405,28 @@ export function planStage(
     }
     case "DECLARE": {
       if (!locusDone(r))
-        return refuse(
-          "the character's physical location is not established yet: a declaration made before it would be stale at once (establish_character_location)",
-        );
-      if (!prepared(r))
-        return refuse(
-          "the collection preparation is not committed yet (propose_collection_preparation)",
-        );
+        return refuse("The character's location is not established yet. Establish it first");
+      if (!prepared(r)) return refuse("Prepare the gathering before recording the place");
       const done = declarationDone(r.declaration, id.document, config.campaignId);
       if (done?.closure && done.scope)
         return {
           kind: "DONE",
           step: "DECLARE",
-          message: "this closed setting is already declared and current; nobody was asked",
+          message: "The place is already recorded for gathering and nobody was asked",
         };
       return { kind: "RUN", run };
     }
     case "FINISH": {
       const unmet = !locusDone(r)
-        ? "establish_character_location"
+        ? "The character's location is not established yet. Establish it"
         : r.time === null
-          ? "state_starting_moment"
+          ? "Establish the starting moment"
           : !prepared(r)
-            ? "propose_collection_preparation"
+            ? "Prepare the gathering"
             : !(r.declaration.closure?.current === true && r.declaration.scope?.current === true)
-              ? "declare_closed_setting"
+              ? "Record the place for gathering"
               : null;
-      if (unmet !== null) return refuse(`an earlier stage is not complete: ${unmet} comes first`);
+      if (unmet !== null) return refuse(`${unmet} before finishing gathering setup`);
       const pendingAttestation =
         id.attest && install?.kind === "BLOCKED" && install.code === "CAMPAIGN_NOT_RECONCILED";
       if ((install?.kind === "BLOCKED" && !pendingAttestation) || install?.kind === "UNAVAILABLE")

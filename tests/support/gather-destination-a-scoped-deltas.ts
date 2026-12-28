@@ -1,6 +1,7 @@
 import { ARRIVE_LOOK_1_MERGE } from "./arrive-look-1-scoped-deltas.ts";
 
 export const GATHER_DESTINATION_A_BASE = ARRIVE_LOOK_1_MERGE;
+export const GATHER_DESTINATION_A_MERGE = "70cf5191c870baf1363b9faadca3a7e13cba7bcf";
 export const GATHER_DESTINATION_A_CATALOGUE =
   "6941e7cf06942beb13176539998c107b967269b42119f9cc3ee69c9df0649e51";
 export const GATHER_DESTINATION_A_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${GATHER_DESTINATION_A_CATALOGUE}.json`;

@@ -1,4 +1,5 @@
 import {
+  ActorPhysicalPresenceSchema,
   BoundaryIndexSchema,
   EXISTING_ACTOR_HANDOVER,
   ExistenceContractSchema,
@@ -28,6 +29,7 @@ import {
   TemporalStateSchema,
   WorldLocusSchema,
   WorldProfileSchema,
+  actorPhysicalPresenceKey,
   fail,
   ok,
   pcCollectionAttestationId,
@@ -247,7 +249,7 @@ const CUSTODY_KEY = /^world-state\/pc\/[^/]+\/locus-custody$/;
 const sortedPins = (pins: readonly { fact_key: string; version: number }[]) =>
   [...pins].sort((a, b) => (a.fact_key < b.fact_key ? -1 : a.fact_key > b.fact_key ? 1 : 0));
 
-const locusRefOf = (worldId: string, locusId: string): LocusRef => ({
+export const locusRefOf = (worldId: string, locusId: string): LocusRef => ({
   world: { fact_key: worldProfileKey(worldId), entity_id: worldId },
   locus: { fact_key: worldLocusKey(worldId, locusId), entity_id: locusId },
 });
@@ -279,6 +281,20 @@ const sameRef = (a: FactRef, b: FactRef) =>
 const isDerivedSlot = (world: FactRef, locus: FactRef) =>
   world.fact_key === worldProfileKey(world.entity_id) &&
   locus.fact_key === worldLocusKey(world.entity_id, locus.entity_id);
+
+export function scenePhysicalActor(facts: FactView, locality: LocusRef, actor: string) {
+  const record = parse(facts, actorPhysicalPresenceKey(actor), ActorPhysicalPresenceSchema);
+  if (!record || !sameRef(record.value.world, locality.world)) return undefined;
+  return sameRef(record.value.locus, locality.locus) ? record : undefined;
+}
+
+export const sceneActorFactKey = (facts: FactView, locality: LocusRef, actor: string): string =>
+  scenePhysicalActor(facts, locality, actor)?.fact.key ?? worldActorCouplingKey(actor);
+
+export function physicalActorStatement(record: NonNullable<ReturnType<typeof scenePhysicalActor>>) {
+  const { actor_id, effective_instant } = record.value;
+  return `World-State last recorded person ${actor_id} here at ${effective_instant.value} ${effective_instant.unit} (presence record version ${record.fact.version}).`;
+}
 
 /**
  * Is this coupled actor the ONE continuing Player Character of an OPERATIVE Existing-Actor → PC handover? Only then is its retained,
@@ -367,6 +383,9 @@ export function liveSceneCoverage(facts: ScanFacts, locality: LocusRef) {
           at.locus.locus.entity_id === locality.locus.entity_id
         )
           pcs.push(c.data.pc_id);
+      } else {
+        const actor = /^world-state\/actor\/([^/]+)\/presence$/.exec(fact.key)?.[1];
+        if (actor && scenePhysicalActor(facts, locality, actor)) actors.push(actor);
       }
     }
   }
@@ -581,15 +600,25 @@ export function buildSceneEvidence(
         "the scene closure establishes no unencumbered access to this source: reach alone grants no right",
     };
   const here = populationLedgers(facts).filter((l) => atLocus(l.value, locality));
+  const physical = closure.value.covered.actors.flatMap((actor) => {
+    const record = scenePhysicalActor(facts, locality, actor);
+    return record ? [{ unit_id: actor, statement: physicalActorStatement(record) }] : [];
+  });
   const presence = here
     .flatMap((l) =>
       l.value.units
-        .filter((u) => u.presence === locality.locus.entity_id && u.unit_id !== pcId)
+        .filter(
+          (u) =>
+            u.presence === locality.locus.entity_id &&
+            u.unit_id !== pcId &&
+            !physical.some((p) => p.unit_id === u.unit_id),
+        )
         .map((u) => ({
           unit_id: u.unit_id,
           statement: `Population records unit ${u.unit_id} of ledger ${l.value.ledger_id} as present at ${u.presence}`,
         })),
     )
+    .concat(physical)
     .sort((a, b) => (a.unit_id < b.unit_id ? -1 : a.unit_id > b.unit_id ? 1 : 0));
   const body = {
     world: pin(world.fact),

@@ -582,7 +582,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         ? "GATHER"
         : undefined;
   const uncertainReason = (lane: "page" | "chat"): string =>
-    `an earlier action${pending ? ` (${pending.command}, run ${pending.run_id})` : ""} ended with an UNCERTAIN outcome and is not yet resolved${blocker ? `: ${blocker}` : ""}. ${
+    `an earlier action${pending ? ` (${pending.command === "declare-closed-setting" ? "recording the place for gathering" : pending.command}, run ${pending.run_id})` : ""} ended with an UNCERTAIN outcome and is not yet resolved${blocker ? `: ${blocker}` : ""}. ${
       structuralBlock
         ? "Engineering must inspect it; do not retry the action."
         : resumableBlock

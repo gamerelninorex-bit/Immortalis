@@ -291,7 +291,10 @@ function evidence(session: Session, p: PendingOperation, intents: readonly Inten
     if (reach && (!id.reach_digest || reach.value.task.digest !== id.reach_digest))
       return "UNAVAILABLE";
     const occupancy = a.occupancyState(pc);
-    if (reach?.value.verdict === "NOT_REACHABLE" && !a.extraction(pc, act)) return "COMPLETE";
+    const refused =
+      reach?.value.verdict === "NOT_REACHABLE" ||
+      (reach && reach.value.scene_verdict !== "SOLITARY_CLASS_ESTABLISHED");
+    if (refused && !a.extraction(pc, act)) return "COMPLETE";
     if (
       a.extraction(pc, act) &&
       a.work(pc, act) &&

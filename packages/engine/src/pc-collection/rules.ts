@@ -23,11 +23,15 @@ export const ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256 =
 export const ACT_1A1_ARRIVED_LOOK_LOCK_CHECKPOINT_SEGMENT =
   "+ACT-1A.1-CLOSED-LOCK-FOURTH-ARRIVED-LOOK-V1";
 
+export const ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256 =
+  "bd93fc6ca418c796ed9e3f01ebba4d61fef72fce01e43c032f98166bb3f79641";
+
 export const isAct1A1AdmissionSpecLock = (hash: string | undefined): boolean =>
   hash === ACT_1A1_ADMISSION_SPEC_LOCK_SHA256 ||
   hash === ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256 ||
   hash === ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256 ||
-  hash === ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256;
+  hash === ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256 ||
+  hash === ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256;
 
 export const PC_COLLECTION_EXECUTION_OBSERVATION_RULE: SourceRef = {
   artifact: "https://app.notion.com/p/42720af901e08193ba4aedc3acc73986",

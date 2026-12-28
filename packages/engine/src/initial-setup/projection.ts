@@ -1,8 +1,10 @@
 import {
+  ActorPhysicalPresenceSchema,
   CANON_WRITE_AUTHORITY,
   PopulationWorkforceScopeSchema,
   TEMPORAL_STATE_KEY,
   WorldSceneClosureSchema,
+  actorPhysicalPresenceKey,
   compareTime,
   fail,
   popWorkforceScopeKey,
@@ -22,6 +24,7 @@ import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { factKind } from "../owners/registry.ts";
 import { reject, requirePrerequisite, isRejection, type Rejection } from "../owners/rejection.ts";
 import { deriveWorkforceAccounting, liveSceneCoverage } from "../pc-collection/determinations.ts";
+import { descriptor, msActorId, msCompletionDigest } from "../ms-setup/protocol.ts";
 import type { CampaignStore, CommitOutcome, StoreCommitErrorCode } from "../persistence/store.ts";
 import { scanInitialSetup } from "./admission.ts";
 import {
@@ -181,12 +184,27 @@ export function initialCompletionWorkViolation(
 }
 
 /**
- * Refusal of an author-only closure that would erase an admitted adverse constraint: CLAIM_REQUIRED, ACTOR_PRODUCER_REQUIRED, OPEN or
- * UNRESOLVED stay initial constraints and cannot be re-encoded as a successful legacy UNENCUMBERED output.
+ * An author-only declaration preserves unresolved setup and source claims. The strict route
+ * gives its one required entry a derived identity, whose own presence must already be committed.
  */
 export function adverseCompletionErasureViolation(state: CampaignState): Rejection | null {
   const completion = completionIn(state.facts);
-  if (!completion || isProjectableSelection(completion.value.selection)) return null;
+  if (!completion) return null;
+  const { actors, closure, source_claims } = completion.value.selection;
+  if (
+    closure.kind !== "UNRESOLVED" &&
+    actors.kind !== "UNRESOLVED" &&
+    source_claims.length > 0 &&
+    source_claims.every((claim) => claim.kind === "NONE_ESTABLISHED")
+  ) {
+    if (actors.kind === "NONE_IN_DOMAIN") return null;
+    const actorKey = actorPhysicalPresenceKey(
+      msActorId(msCompletionDigest(descriptor(completion.fact))),
+    );
+    const presence = ActorPhysicalPresenceSchema.safeParse(state.facts.get(actorKey)?.value).data;
+    if (actors.constraints.length === 1 && presence?.world.entity_id === completion.value.world_id)
+      return null;
+  }
   return refuseWith(
     "an admitted adverse actor/claim constraint cannot be re-encoded as a successful UNENCUMBERED closure",
     "ADVERSE_CONSTRAINT_STANDS",

@@ -1343,7 +1343,7 @@ const PREPARATION_SCHEMA = {
 const DECLARATION_SCHEMA = {
   type: "object",
   properties: {
-    domain_designation: { ...LONG, description: "what the author calls the closed domain" },
+    domain_designation: { ...LONG, description: "what the author calls the place" },
     domain_topology: {
       ...LONG,
       description: "the author's account of the domain's shape and boundaries",
@@ -2428,8 +2428,8 @@ export function buildChatTools(d: ChatToolDeps): McpTool[] {
     },
     {
       name: "declare_closed_setting",
-      title: "Declare the place a closed domain and its workforce",
-      description: `Offer the declaration the PLAYER, as the setting's AUTHOR (not the character), makes: the place as a closed domain (its designation and topology), the closure statement, the ground on which no claim on the source is established, and the statement of the workforce the place has. They are the author's own words, never the character's or yours; you assert no actor, absence, right or completeness. The owners derive who and what is present themselves and treat the declaration as stale if any of it changes, in which case it is declared again with a new confirmation. The player reads ALL of it and confirms it themselves. Then follow it with await_action. ${PLAYER_RULES}`,
+      title: "Record the place for gathering",
+      description: `Offer the player's own description of the place and its workforce, with the grounds that no claim on the source is established. The owners derive who and what is present. The player reviews and confirms the declaration. Then use await_action. ${PLAYER_RULES}`,
       inputSchema: DECLARATION_SCHEMA,
       annotations: {
         readOnlyHint: false,
@@ -2911,7 +2911,7 @@ export function buildChatTools(d: ChatToolDeps): McpTool[] {
     propose_collection_preparation:
       "Project the actual accepted handling claims and independently sourced reserve condition through the existing preparation owners. This adds no material, rights, workforce or elapsed time. The exact request needs no second approval.",
     declare_closed_setting:
-      "Attempt the explicitly authored complete scene, closure, rights and workforce grounds through the existing owners. Silence supplies no missing fact. The exact request needs no second approval.",
+      "Record the place using the author's description, workforce statement and grounds that no claim is established. The exact request needs no second approval.",
     resume_collection_setup:
       "Resume the original interrupted setup operation from its exact retained input and original request evidence, verified against current owners. Changed substantive input cannot be recovered as the old operation. No additional approval is requested.",
   };

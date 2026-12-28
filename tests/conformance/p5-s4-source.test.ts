@@ -1,5 +1,11 @@
 import {
-  GATHER_DESTINATION_A_CATALOGUE,
+  GATHER_OTHERS_1_CATALOGUE,
+  beforeGatherOthersOver,
+  GATHER_OTHERS_1_MANIFEST,
+  GATHER_OTHERS_1_SOURCE_PATHS,
+  GATHER_OTHERS_1_TEST_PATHS,
+} from "../support/gather-others-1-scoped-deltas.ts";
+import {
   GATHER_DESTINATION_A_MANIFEST,
   GATHER_DESTINATION_A_SOURCE_PATHS,
   GATHER_DESTINATION_A_TEST_PATHS,
@@ -357,6 +363,7 @@ describe("P5 S4 scoped source custody", () => {
           ...AUDIT_FIX_2_SOURCE_PATHS,
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
           ...GATHER_DESTINATION_A_SOURCE_PATHS,
+          ...GATHER_OTHERS_1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -413,6 +420,7 @@ describe("P5 S4 scoped source custody", () => {
           ...AUDIT_FIX_2_TEST_PATHS,
           ...ARRIVE_LOOK_1_TEST_PATHS,
           ...GATHER_DESTINATION_A_TEST_PATHS,
+          ...GATHER_OTHERS_1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -469,9 +477,10 @@ describe("P5 S4 scoped source custody", () => {
       "packages/engine/src/owners/pickup-release.ts",
       "packages/engine/src/owners/pickup-occupancy.ts",
     ])
-      expect(beforeTActA3A2Over(beforeTActA1Over(beforeSet1RelayOrP5B1))(file), file).toEqual(
-        git("show", `${P5_S4_BASE}:${file}`),
-      );
+      expect(
+        beforeTActA3A2Over(beforeTActA1Over(beforeGatherOthersOver(beforeSet1RelayOrP5B1)))(file),
+        file,
+      ).toEqual(git("show", `${P5_S4_BASE}:${file}`));
   });
 
   it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added (then P5 S5's and S6's later ones)", () => {
@@ -519,11 +528,12 @@ describe("P5 S4 scoped source custody", () => {
         AUDIT_FIX_2_MANIFEST,
         ARRIVE_LOOK_1_MANIFEST,
         GATHER_DESTINATION_A_MANIFEST,
+        GATHER_OTHERS_1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S4_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S4_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_OTHERS_1_CATALOGUE);
   });
 });
 

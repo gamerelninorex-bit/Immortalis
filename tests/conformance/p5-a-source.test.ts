@@ -1,5 +1,11 @@
 import {
-  GATHER_DESTINATION_A_CATALOGUE,
+  GATHER_OTHERS_1_CATALOGUE,
+  beforeGatherOthersOver,
+  GATHER_OTHERS_1_MANIFEST,
+  GATHER_OTHERS_1_SOURCE_PATHS,
+  GATHER_OTHERS_1_TEST_PATHS,
+} from "../support/gather-others-1-scoped-deltas.ts";
+import {
   GATHER_DESTINATION_A_MANIFEST,
   GATHER_DESTINATION_A_SOURCE_PATHS,
   GATHER_DESTINATION_A_TEST_PATHS,
@@ -618,6 +624,7 @@ describe("P5 Package A scoped source custody", () => {
           ...AUDIT_FIX_2_SOURCE_PATHS,
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
           ...GATHER_DESTINATION_A_SOURCE_PATHS,
+          ...GATHER_OTHERS_1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -669,7 +676,8 @@ describe("P5 Package A scoped source custody", () => {
             !OFFICE_2A_SOURCE_PATHS.includes(p) &&
             !AUDIT_FIX_2_SOURCE_PATHS.includes(p) &&
             !ARRIVE_LOOK_1_SOURCE_PATHS.includes(p) &&
-            !GATHER_DESTINATION_A_SOURCE_PATHS.includes(p),
+            !GATHER_DESTINATION_A_SOURCE_PATHS.includes(p) &&
+            !GATHER_OTHERS_1_SOURCE_PATHS.includes(p),
         ),
     ).toEqual([]);
   });
@@ -715,6 +723,7 @@ describe("P5 Package A scoped source custody", () => {
           ...AUDIT_FIX_2_TEST_PATHS,
           ...ARRIVE_LOOK_1_TEST_PATHS,
           ...GATHER_DESTINATION_A_TEST_PATHS,
+          ...GATHER_OTHERS_1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -827,9 +836,10 @@ describe("P5 Package A scoped source custody", () => {
       "packages/contracts/src/pc-collection.ts",
       "packages/contracts/src/temporal.ts",
     ])
-      expect(beforeTActA3A2Over(beforeTActA1Over(beforeSet1Relay))(file), file).toEqual(
-        git("show", `${P5_A_BASE}:${file}`),
-      );
+      expect(
+        beforeTActA3A2Over(beforeTActA1Over(beforeGatherOthersOver(beforeSet1Relay)))(file),
+        file,
+      ).toEqual(git("show", `${P5_A_BASE}:${file}`));
   });
 
   it("edits the shared files only at their declared seams: each is an additive, named insertion and no existing line is removed or reworded", () => {
@@ -908,11 +918,12 @@ describe("P5 Package A scoped source custody", () => {
         AUDIT_FIX_2_MANIFEST,
         ARRIVE_LOOK_1_MANIFEST,
         GATHER_DESTINATION_A_MANIFEST,
+        GATHER_OTHERS_1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_A_PREVIOUS_CATALOGUE}.json`);
     // Package A's rotation is current here until the later Package B1's (tests/support/p5-b1-scoped-deltas.ts), which retains it
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_OTHERS_1_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_A_CATALOGUE);
   });
 });

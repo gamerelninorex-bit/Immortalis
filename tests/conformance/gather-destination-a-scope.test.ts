@@ -1,15 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import {
-  GM_WAIT_CATALOGUE_CURRENT_SHA256,
-  GM_WAIT_CATALOGUE_RETAINED_SHA256,
-} from "../../packages/engine/src/gm-wait-catalogue-current.ts";
+import { GM_WAIT_CATALOGUE_RETAINED_SHA256 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import { GmWaitCatalogueManifestV2Schema } from "../../packages/engine/src/gm-wait-catalogue.ts";
 import { ARRIVE_LOOK_1_MANIFEST } from "../support/arrive-look-1-scoped-deltas.ts";
 import {
   GATHER_DESTINATION_A_BASE,
+  GATHER_DESTINATION_A_MERGE,
   GATHER_DESTINATION_A_CATALOGUE,
   GATHER_DESTINATION_A_MANIFEST,
   GATHER_DESTINATION_A_PRODUCTION_PATHS,
@@ -24,10 +22,7 @@ const git = (...args: string[]) =>
     .filter(Boolean);
 
 it("GATHER-DESTINATION-1 Part A changes only its approved paths and stays below the caps", () => {
-  const paths = [
-    ...git("diff", "--name-only", GATHER_DESTINATION_A_BASE),
-    ...git("ls-files", "--others", "--exclude-standard"),
-  ];
+  const paths = git("diff", "--name-only", GATHER_DESTINATION_A_BASE, GATHER_DESTINATION_A_MERGE);
   expect(paths.sort()).toEqual(
     [
       ...GATHER_DESTINATION_A_SOURCE_PATHS,
@@ -39,6 +34,7 @@ it("GATHER-DESTINATION-1 Part A changes only its approved paths and stays below 
     "diff",
     "--numstat",
     GATHER_DESTINATION_A_BASE,
+    GATHER_DESTINATION_A_MERGE,
     "--",
     ...GATHER_DESTINATION_A_PRODUCTION_PATHS,
   ).flatMap((row) => row.split("\t").slice(0, 2).map(Number));
@@ -51,17 +47,29 @@ it("GATHER-DESTINATION-1 Part A changes only its approved paths and stays below 
 
 it("retains every earlier catalogue and updates only the four Part A fingerprints", () => {
   const earlier = git("ls-tree", "-r", "--name-only", GATHER_DESTINATION_A_BASE, directory);
-  const paths = readdirSync(directory)
-    .sort()
-    .map((name) => `${directory}/${name}`);
+  const paths = git("ls-tree", "-r", "--name-only", GATHER_DESTINATION_A_MERGE, directory).sort();
   expect(paths).toEqual([...earlier, GATHER_DESTINATION_A_MANIFEST].sort());
   expect(
-    git("diff", "--name-only", "--diff-filter=DMRT", GATHER_DESTINATION_A_BASE, "--", directory),
+    git(
+      "diff",
+      "--name-only",
+      "--diff-filter=DMRT",
+      GATHER_DESTINATION_A_BASE,
+      GATHER_DESTINATION_A_MERGE,
+      "--",
+      directory,
+    ),
   ).toEqual([]);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_DESTINATION_A_CATALOGUE);
-  expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
-    paths.map((path) => path.slice(directory.length + 1, -5)),
+  const retained = paths.map((path) => path.slice(directory.length + 1, -5));
+  const index = git(
+    "show",
+    `${GATHER_DESTINATION_A_MERGE}:packages/engine/src/gm-wait-catalogue-current.ts`,
   );
+  expect(index.join("\n").match(/[0-9a-f]{64}/g)).toEqual([
+    GATHER_DESTINATION_A_CATALOGUE,
+    ...retained,
+  ]);
+  expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(expect.arrayContaining(retained));
   const bytes = readFileSync(GATHER_DESTINATION_A_MANIFEST);
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(GATHER_DESTINATION_A_CATALOGUE);
   const before = GmWaitCatalogueManifestV2Schema.parse(
