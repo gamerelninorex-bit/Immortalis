@@ -87,6 +87,7 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-a3-a2-scope.test.ts",
   "tests/conformance/t-act2-r1-scope.test.ts",
   "tests/conformance/trust-gm-1-scope.test.ts",
+  "tests/contract/source-drawdown-schemas.test.ts",
   "tests/integration/chat-adapter.test.ts",
   "tests/integration/chat-independent-consequence.test.ts",
   "tests/integration/chat-original-character.test.ts",
