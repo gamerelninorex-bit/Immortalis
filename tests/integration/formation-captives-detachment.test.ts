@@ -2,7 +2,7 @@
 // FORCE-2c — a captive stays on the company's record after their detachment has rejoined it (brief 44120af9, T1 to T5 and acceptance cases
 // 1 to 8). The campaign is built by the shipped owners and no fixture owner; every ruling, statement and person is a labelled fixture.
 import { createHash } from "node:crypto";
-import { fourthLockJournal } from "../support/gather-others-1-journals.ts";
+import { fifthLockJournal, fourthLockJournal } from "../support/gather-others-1-journals.ts";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -288,6 +288,7 @@ describe("case 6: a capture in the formation itself", () => {
     base: "01096e43c3b0a02720bdc7bec7cd94c1618ed75dfec71542a909e8d4ae5b778d",
     fourthLock: "be749e8bcbb30b91e8b1af98fff13960ad3a4eb811686cd316ff5e8ac63f17eb",
     fifthLock: "08e4fe38074ce85066c383ef230422a788377fe243ebd14dbfd5b5ca78a22484",
+    sixthLock: "a01e81498e719c2282ed2992ed8b2de9477e98c1d5bdee2fb4a84990b6211812",
   };
   it("leads to the bytes it led to before, for a company and for a detachment", async () => {
     const { dir, campaign, store } = await company();
@@ -300,7 +301,10 @@ describe("case 6: a capture in the formation itself", () => {
     await must(lose(store, "pox", "picket", [C]));
     await campaign.close();
     const bytes = readFileSync(join(dir, "journal.jsonl"));
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe(journalSha256.fifthLock);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(journalSha256.sixthLock);
+    expect(createHash("sha256").update(fifthLockJournal(dir).bytes).digest("hex")).toBe(
+      journalSha256.fifthLock,
+    );
     expect(createHash("sha256").update(fourthLockJournal(dir).bytes).digest("hex")).toBe(
       journalSha256.fourthLock,
     );

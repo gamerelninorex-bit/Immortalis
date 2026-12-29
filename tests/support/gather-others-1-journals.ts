@@ -5,12 +5,18 @@ import { sha256Canonical } from "@immortalis/engine";
 import { CheckpointManifestSchema } from "../../packages/engine/src/persistence/checkpoint-package.ts";
 import {
   ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256,
+  ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256,
   ACT_1A1_TRUST_GM_SPEC_LOCK_SHA256,
 } from "../../packages/engine/src/pc-collection/rules.ts";
 import { expect } from "vitest";
 
 /** Recompute the historical byte comparison in memory. The actual journal must use the approved sixth lock. */
-export function fourthLockJournal(dir: string) {
+export const fourthLockJournal = (dir: string) =>
+  historicalJournal(dir, ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256);
+export const fifthLockJournal = (dir: string) =>
+  historicalJournal(dir, ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256);
+
+function historicalJournal(dir: string, stamp: string) {
   const manifest = CheckpointManifestSchema.parse(
     JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")),
   );
@@ -28,7 +34,7 @@ export function fourthLockJournal(dir: string) {
   );
   const spec_identity = {
     ...manifest.spec_identity,
-    spec_lock_sha256: ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256,
+    spec_lock_sha256: stamp,
   };
   let previous = sha256Canonical({
     format,
@@ -52,7 +58,7 @@ export function fourthLockJournal(dir: string) {
         group,
         receipt: {
           ...receipt,
-          basis: { ...receipt.basis, spec_lock_sha256: ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256 },
+          basis: { ...receipt.basis, spec_lock_sha256: stamp },
         },
         ...(temporal_custody !== undefined ? { temporal_custody } : {}),
       };

@@ -316,7 +316,7 @@ describe("no unconfirmed or invented attempt reaches the owners", () => {
       },
     ]) {
       expect((await collectContinue({ ...ctxOf(s, scriptedTerminal()), reachHost })).status).toBe(
-        "UNAVAILABLE",
+        "REFEREE_PENDING",
       );
       expect(s.campaign.store.head().state_sha256).toBe(held);
     }

@@ -1,5 +1,5 @@
 import { InitialSetupService } from "@immortalis/operator";
-import { fourthLockJournal } from "../support/gather-others-1-journals.ts";
+import { fifthLockJournal, fourthLockJournal } from "../support/gather-others-1-journals.ts";
 import { fixtureRelayEvidenceVerifier } from "../../packages/operator/src/relay-evidence.ts";
 import {
   CampaignCore,
@@ -1616,6 +1616,9 @@ it.each([false, true])(
           "utf8",
         );
         expect(sha256Bytes(Buffer.from(snapshot(journal)))).toBe(
+          "3927de802277dd2a0208ea101889d188f08d97ee32c8ff6a66ca0cbf8bb00fda",
+        );
+        expect(sha256Bytes(Buffer.from(snapshot(fifthLockJournal(f.dirs.campaignDir).bytes)))).toBe(
           "e2d58fa36f2e3190eb53057b1aa8122350b4cbf3b8180c01b40279d973098422",
         );
         expect(snapshot(fourthLockJournal(f.dirs.campaignDir).bytes)).toBe(fourthLock);

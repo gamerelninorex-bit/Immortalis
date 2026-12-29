@@ -5,7 +5,7 @@ export const TRUST_GM_1_SEAL = "25ad597725215d1c50861315cba624b3a5cd55d7";
 export const TRUST_GM_1_FINGERPRINT =
   "3ef0c2e54d0b08743175a5b390c93a2f00a5fecca7a84f288d217943cfe601cf";
 export const TRUST_GM_1_CATALOGUE =
-  "58b619d9b9f84d43a6caf7747b144d1af7478fc6bc85ebffd678336a717cd664";
+  "42f519d6e88de8b7b1cc7f7e71035ea44c9e64ff83390c5244783111ee5f0544";
 export const TRUST_GM_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${TRUST_GM_1_CATALOGUE}.json`;
 export const TRUST_GM_1_PRODUCTION_PATHS: readonly string[] = [
   "apps/phone/src/chat-tools.ts",
@@ -79,12 +79,22 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/conformance/trust-gm-1-scope.test.ts",
   "tests/integration/chat-independent-consequence.test.ts",
   "tests/integration/current-look-premise.test.ts",
+  "tests/integration/formation-captives-detachment.test.ts",
+  "tests/integration/formation-cost.test.ts",
   "tests/integration/gather-destination-a.test.ts",
+  "tests/integration/initial-population-first-close.test.ts",
+  "tests/integration/office-found.test.ts",
+  "tests/integration/operator-pc-collection.test.ts",
+  "tests/integration/p5-s0-inert-possession.test.ts",
+  "tests/integration/p5-s1-inert-release.test.ts",
+  "tests/integration/p5-s2-inert-occupancy.test.ts",
   "tests/integration/pc-collection-bootstrap-loop.test.ts",
   "tests/integration/pc-collection-v03-integrity.test.ts",
   "tests/integration/pc-collection-v03.test.ts",
+  "tests/integration/population-stage-authority.test.ts",
   "tests/integration/recovery-repair.test.ts",
   "tests/integration/set-1a-authored-cycle.test.ts",
+  "tests/integration/strict-setup-s3-opening.test.ts",
   "tests/support/act-1a1-predecessor.ts",
   "tests/support/chat-setting.ts",
   "tests/support/gather-others-1-journals.ts",

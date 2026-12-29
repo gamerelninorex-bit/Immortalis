@@ -111,7 +111,7 @@ import {
 import { OOC_BANNER, OOC_BOUNDARY_NOTE, OOC_DEBUG_NOTE } from "./ooc.ts";
 import type { LocalOperatorSession } from "./session.ts";
 import type { OperatorTerminal } from "./terminal.ts";
-import type { GatheringReachHost } from "./collection-referee.ts";
+import { validateCollectionReading, type GatheringReachHost } from "./collection-referee.ts";
 
 /**
  * The operator's two player choices over ONE already-supported post-handover active-PC single-leg relocation, run through the
@@ -1712,7 +1712,12 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
     } catch {
       return result("REFEREE_PENDING");
     }
-    if (typeof answer !== "object" || answer === null || Array.isArray(answer))
+    if (
+      typeof answer !== "object" ||
+      answer === null ||
+      Array.isArray(answer) ||
+      validateCollectionReading("PC_COLLECTION_REACH", task.value.task, answer) !== null
+    )
       return result("REFEREE_PENDING");
     const submitted = await submitPcCollectionReach(context, {
       operation: PROTOCOL_OP_SUBMIT_PC_COLLECTION_REACH,

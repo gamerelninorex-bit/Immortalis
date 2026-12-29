@@ -1,7 +1,7 @@
 // A01: real owner-produced groups, canonical raw admission and verified reopening. No helper-only pass.
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync } from "node:fs";
-import { fourthLockJournal } from "../support/gather-others-1-journals.ts";
+import { fifthLockJournal, fourthLockJournal } from "../support/gather-others-1-journals.ts";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -773,6 +773,11 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
     pcb: "b125d24c47e34ab6178535e2ccdf7f73ae9e61f1cc845e925a667aae47546fb5",
     interrupted: "b46c404ac2840937a1ad0319a90408a1531660acd152775e2d7a2dc19641b157",
   };
+  const sixthLockHead = {
+    ordinary: "c555b8c9a2c06b85e40926fb6ea3e8b15e09844245feb21e75d81fc6ee0c1aaa",
+    pcb: "7fc3a86448f1fe9a1205ffdc37b9c534df34027cf0ec6c303687c3c6b3e7e66a",
+    interrupted: "87a5164be4f4c33294afa32bb6a97c99e90e6b7df896b27d84d6d029a84d6653",
+  };
   const fifthLockPredecessorEncodingHead = {
     ordinary: "b132a262bb2c9a5aae447f1f2ceae0b98534bc4a7472b48c848f4f8f2b84fec1",
     pcb: "0937529a15ed7cab102b6c8b4ac4bfc4dd4f57fc6d4a3573d100b2a1fb69de51",
@@ -812,15 +817,19 @@ describe("A01 preserves pre-S-4 records and post-S-4 seeds independently", () =>
       const head = s.campaign.store.head();
       expect([head.state_sha256, head.journal_head_sha256]).toEqual([
         r1Golden[mode][0],
-        fifthLockHead[mode],
+        sixthLockHead[mode],
       ]);
+      const fifthJournal = fifthLockJournal(dir);
+      expect(fifthJournal.entries.at(-1)?.entry_sha256).toBe(fifthLockHead[mode]);
       const fourthJournal = fourthLockJournal(dir);
       expect(fourthJournal.entries.at(-1)?.entry_sha256).toBe(fourthLockHead[mode]);
       expect(head.journal_head_sha256).not.toBe(r1Golden[mode][1]);
       expect(rechain(dir, "predecessor", fourthJournal)).toBe(
         fourthLockPredecessorEncodingHead[mode],
       );
-      expect(rechain(dir, "predecessor")).toBe(fifthLockPredecessorEncodingHead[mode]);
+      expect(rechain(dir, "predecessor", fifthJournal)).toBe(
+        fifthLockPredecessorEncodingHead[mode],
+      );
       expect(rechain(dir, "r1")).toBe(head.journal_head_sha256);
       expect(expectProjectionsProved(dir)).toBe(mode === "pcb" ? 3 : 1);
       expect(head.journal_head_sha256).not.toBe(currentGolden[mode][1]);
