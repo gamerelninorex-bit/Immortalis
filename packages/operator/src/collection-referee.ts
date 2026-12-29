@@ -225,10 +225,9 @@ export async function askCollection(
     const reading = interpretPcCollectionReachAnswer(task, answer, terms, currentTime);
     const ruling = reading.ok ? reading.value.answer.ruling : undefined;
     if (!ruling || ruling.failed || /^(as usual|it fails)[.!]?$/i.test(ruling.words)) return;
-    const missing = [
-      ruling.duration === undefined && "how long it takes",
-      ruling.yield === undefined && "how much comes loose",
-    ].filter(Boolean);
+    const time = ruling.duration === undefined && "how long it takes";
+    const amount = ruling.yield === undefined && "how much comes loose";
+    const missing = [time, amount].filter(Boolean);
     if (missing.length && reading.ok) {
       initial = reading.value.answer;
       return `Please say ${missing.join(" and ")}. ${ordinaryResult(terms)} Reply “as usual”, “it fails”, or supply the missing figures.`;
@@ -278,13 +277,9 @@ export async function askCollection(
       if (fields && (initial || /^it fails[.!]?$/i.test(fields.words ?? ""))) {
         const failed = fields.failed ?? /^it fails[.!]?$/i.test(fields.words ?? "");
         const base = failed ? { duration: initial?.ruling?.duration } : initial?.ruling;
-        const ruling = {
-          ...base,
-          ...fields,
-          failed,
-          words: initial?.ruling?.words ?? fields.words,
-        };
-        answer = { ...initial, ...(answer as object), ruling };
+        const words = initial?.ruling?.words ?? fields.words;
+        const ruling = { ...base, ...fields, failed, words };
+        answer = Object.assign({}, initial, answer, { ruling });
       }
     }
     const invalid =

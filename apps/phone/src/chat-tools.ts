@@ -812,6 +812,7 @@ async function accountOf(
   )
     next =
       "The gathering reached its earned end at the owners. Present only what the owners returned. What the character perceives is a separate request: observe_surroundings, then read_current_observation_glance. A new gathering needs the player's request.";
+  else if (phase === "STOPPED") next = "The gathering stopped. You received nothing.";
   else if (goal?.outcome === "RETURNED" && goal.returned) next = GOAL_RETURN_TEXT[goal.returned];
   else if (goal?.outcome === "DONE")
     next =
@@ -828,7 +829,7 @@ async function accountOf(
     goal: goal
       ? {
           goal_id: goal.id,
-          amount: goal.amount,
+          ...(phase === "STOPPED" ? {} : { amount: goal.amount }),
           until: goal.until,
           outcome: interrupted ? "INTERRUPTED" : goal.outcome,
           step: goal.step,

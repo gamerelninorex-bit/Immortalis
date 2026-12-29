@@ -604,10 +604,18 @@ it("reports zero received after stopping a two-sack gathering", async () => {
     async (chat) => {
       await finishedPlace(chat);
       const before = (await gatheringFacts(s)).reserve?.quantity.amount;
-      expect((await stage(chat, "collect", { amount: 2 })).finished.data?.exit_code).toBe(0);
-      expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
+      expect((await chat.call("gather", { amount: 2, until: "start" })).isError).toBe(false);
+      for (let i = 0; i < 120; i++) {
+        const reading = (await chat.call("play_status")).data;
+        if (reading.goal?.outcome === "DONE") break;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      expect((await chat.call("play_status")).data.play.latest.phase).toBe("IN_FLIGHT");
       expect((await stage(chat, "cease_collection")).finished.data?.exit_code).toBe(0);
-      const stopped = (await chat.call("play_status")).data.play.latest;
+      const read = (await chat.call("play_status")).data;
+      const stopped = read.play.latest;
+      expect(read.goal).not.toHaveProperty("amount");
+      expect(read.next).toBe("The gathering stopped. You received nothing.");
       expect(stopped).toMatchObject({ phase: "STOPPED", quantity: { amount: 0, unit: "sack" } });
       expect(stopped).not.toHaveProperty("requested_quantity");
       expect((await gatheringFacts(s)).reserve?.quantity.amount).toBe(before);
