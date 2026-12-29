@@ -1751,16 +1751,20 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
     status: "COLLECTION_COMMITTED",
     message: "The game master ruled that the gathering failed.",
   };
-  if (ruling?.failed) {
-    if (!ruling.duration) return failed;
-    const transaction = failedGatheringTransaction(act);
-    const settled = campaign.store.getFact(temporalTransactionKey(transaction.transaction_id));
-    if (settled && adapter.closed(pcId, act)) return failed;
-    const started = await startConfirmedPcCollection(context, {
-      operation: PROTOCOL_OP_START_CONFIRMED_PC_COLLECTION,
-    });
+  const transaction = failedGatheringTransaction(act);
+  if (
+    ruling?.failed &&
+    (!ruling.duration ||
+      (adapter.closed(pcId, act) &&
+        campaign.store.getFact(temporalTransactionKey(transaction.transaction_id))))
+  )
+    return failed;
+  const started = await startConfirmedPcCollection(context, {
+    operation: PROTOCOL_OP_START_CONFIRMED_PC_COLLECTION,
+  });
+  if (started.ok && ruling?.failed) {
     const work = adapter.work(pcId, act);
-    if (started.ok && work) {
+    if (work) {
       const advanced = await advanceActivePcToTarget(
         bindTrustedActivePcTargetAdvanceContext({
           campaign,
@@ -1778,9 +1782,6 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
     session.markAmbiguous();
     return result(COLLECTION_OUTCOME_UNKNOWN);
   }
-  const started = await startConfirmedPcCollection(context, {
-    operation: PROTOCOL_OP_START_CONFIRMED_PC_COLLECTION,
-  });
   if (started.ok) return result(PC_COLLECTION_COMMITTED);
   if (started.error.code === COLLECTION_OUTCOME_UNKNOWN) {
     session.markAmbiguous();
@@ -1965,10 +1966,11 @@ export async function collectFinish(ctx: CommandContext): Promise<CommandResult>
   if (outcome.status !== PC_TARGET_ADVANCE_COMMITTED || !adapter.closed(pcId, hold.act_id))
     return outcome;
   const credit = extractionReserveCredit(extraction);
-  const elapsed = extraction.timing.boundary.at.value - extraction.timing.started_at.value;
+  const elapsed = adapter.work(pcId, hold.act_id)?.value.derivation.causal_duration;
+  if (!elapsed) return outcome;
   return {
     ...outcome,
-    message: `You gathered ${credit.amount} ${credit.unit} in ${elapsed} ${extraction.timing.boundary.at.unit}.`,
+    message: `You gathered ${credit.amount} ${credit.unit} in ${elapsed.value} ${elapsed.unit}.`,
   };
 }
 

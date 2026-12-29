@@ -1608,10 +1608,12 @@ export function deriveObservation(
     needs(decision.path.state, "OPEN", decision.path.premises, "an open path") ??
     needs(decision.path.state, "BLOCKED", decision.path.premises, "a blocked path");
   if (missing) return { ok: false, refusal: missing };
+  const viewingKey = worldPcCurrentViewingKey(ctx.subject.pc_id, "");
   if (
-    !ruledPosition &&
-    decision.position.state === "ESTABLISHED" &&
-    (ctx.arrival || !decision.position.premises.some((p) => p.from === "PLACEMENT_STATEMENT"))
+    ruledPosition
+      ? !ctx.refs.some((r) => r.fact_key.startsWith(viewingKey))
+      : decision.position.state === "ESTABLISHED" &&
+        (ctx.arrival || !decision.position.premises.some((p) => p.from === "PLACEMENT_STATEMENT"))
   )
     return {
       ok: false,

@@ -105,6 +105,8 @@ export function deriveSourceDelivery(p: DeliveryPrior): Result<DeliveryResult, "
     return refuse("the Source Delta and the Source Condition are not in the same unit");
   if (s.delivered.some((x) => x.delivery_id === d.delta_id))
     return refuse("this Source Delta was already delivered: a delivery is recorded once");
+  if (s.exhaustion !== null && d.magnitude.amount > 0)
+    return refuse("limit 2: the Source Condition is physically exhausted");
   if (s.recoverable.amount < d.magnitude.amount)
     return refuse("the recoverable amount does not support the delivered drawdown");
 

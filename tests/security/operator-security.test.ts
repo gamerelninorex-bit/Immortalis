@@ -253,7 +253,7 @@ describe("the mechanism cannot reach authority it was not given", () => {
       );
   });
 
-  it("uses exactly the five existing host operations (two stop-at-delivery, two NULL-PC, one active-PC target) and the five PROVISIONAL CPAA-C1 collection operations (commit, reach task, reach reading, start, and the unadopted D-1 cessation), and A5-T's one corridor journey, each once, and no other protocol entry", () => {
+  it("uses exactly the five existing host operations (two stop-at-delivery, two NULL-PC, one active-PC target) and the five PROVISIONAL CPAA-C1 collection operations (commit, reach task, reach reading, start, and the unadopted D-1 cessation), and A5-T's one corridor journey, with one additional existing target call for a failed gathering", () => {
     const all = files.map((f) => identifiers(f)).join("\n");
     expect(all.match(/commitConfirmedPcRelocation\(/g)).toHaveLength(1);
     // A5-T: the shipped corridor gateway, presented from one place, for the one journey to a known place
@@ -264,8 +264,8 @@ describe("the mechanism cannot reach authority it was not given", () => {
     expect(all.match(/resumeNullPcOocHeldAdvance\(/g)).toHaveLength(1);
     expect(all.match(/bindTrustedNullPcOocTargetAdvanceContext\(/g)).toHaveLength(1);
     expect(all.match(/bindTrustedNullPcOocHeldContinuationContext\(/g)).toHaveLength(1);
-    expect(all.match(/advanceActivePcToTarget\(/g)).toHaveLength(1);
-    expect(all.match(/bindTrustedActivePcTargetAdvanceContext\(/g)).toHaveLength(1);
+    expect(all.match(/advanceActivePcToTarget\(/g)).toHaveLength(2);
+    expect(all.match(/bindTrustedActivePcTargetAdvanceContext\(/g)).toHaveLength(2);
     expect(all.match(/bindTrustedActivePcHeldTargetAdvanceContext\(/g)).toHaveLength(1);
     // CPAA-C1 (v0.3 design ratified; implementation acceptance pending): the confirmed collection path, each operation once, bound only from what the operator's own console confirmed
     expect(all.match(/commitConfirmedPcCollection\(/g)).toHaveLength(1);
@@ -297,6 +297,7 @@ describe("the mechanism cannot reach authority it was not given", () => {
       .map((f) => code(f))
       .join("\n");
     expect(src.match(/PROTOCOL_OP_[A-Z_]+/g)?.sort()).toEqual([
+      "PROTOCOL_OP_ADVANCE_ACTIVE_PC_TO_TARGET",
       "PROTOCOL_OP_ADVANCE_ACTIVE_PC_TO_TARGET",
       "PROTOCOL_OP_ADVANCE_ACTIVE_PC_TO_TARGET",
       "PROTOCOL_OP_ADVANCE_CONFIRMED_PC_TRANSFER",
@@ -344,11 +345,14 @@ describe("the mechanism cannot reach authority it was not given", () => {
       );
       expect(src, f).not.toMatch(/\bDate\.now\b|new Date\(|performance\.now|Math\.random/);
     }
-    // no module of the package states a duration, speed, distance or route
-    for (const f of files)
-      expect(identifiers(f), f).not.toMatch(
+    // The gathering command reads the retained ruling's duration. No module invents travel timing or routes.
+    for (const f of files) {
+      const src = identifiers(f);
+      const travelSource = f.endsWith("/commands.ts") ? src.replace(/ruling\.duration/g, "") : src;
+      expect(travelSource, f).not.toMatch(
         /\b(duration|speed|distance|pathfind|routeFind|travelTime)\b/i,
       );
+    }
   });
 
   it("offers no flag, field or word that can pre-confirm, skip or script a confirmation", () => {

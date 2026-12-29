@@ -222,7 +222,7 @@ describe("physical reach (C5): the verdict is derived from the owners' stated fa
       { ...good, task_digest: "0".repeat(64) },
       {
         ...good,
-        path: { reading: "OPEN", grounds: ["the path is wide open and clear of everything"] },
+        path: { reading: "CLOSED", grounds: ["the path is wide open and clear of everything"] },
       },
       { ...good, path: { reading: "CLOSED", grounds: [] } },
       {

@@ -1856,7 +1856,7 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
       });
     });
 
-    it("T4, T5, T10: only the two arrived premises establish position and only the matching citation verifies", async () => {
+    it("T4, T5, T10: only the pinned viewing ruling establishes an arrived position", async () => {
       const setup = cloneSetup(destination);
       const hosts = lookHosts(setup);
       try {
@@ -1907,7 +1907,11 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
               ref: OBSERVATION_PLACEMENT_REF,
               evidence_quote: original.basis.statement,
             },
-            { from: "CURRENT_VIEWING", ref: "viewing.current", evidence_quote: "SUPPORTED" },
+            {
+              from: "CURRENT_VIEWING",
+              ref: "viewing.current",
+              evidence_quote: "I am facing away on the ridge",
+            },
           ])
             expect(
               ref.evaluateObservation(at.context, {

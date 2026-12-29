@@ -1600,6 +1600,7 @@ export const EXPECTED_ADAPTER_SURFACES: Readonly<Record<string, ExpectedAdapterS
       "establishSceneClosure",
       "establishWorkforceScope",
       "extraction",
+      "gatheringTerms",
       "hold",
       "lapse",
       "lapseRecord",

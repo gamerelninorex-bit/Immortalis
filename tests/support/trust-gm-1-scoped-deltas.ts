@@ -5,7 +5,7 @@ export const TRUST_GM_1_SEAL = "25ad597725215d1c50861315cba624b3a5cd55d7";
 export const TRUST_GM_1_FINGERPRINT =
   "3ef0c2e54d0b08743175a5b390c93a2f00a5fecca7a84f288d217943cfe601cf";
 export const TRUST_GM_1_CATALOGUE =
-  "e94025dfa3989ba968cff3c1bae51a62bf78acb95525e4d3be2e45d1f4334ad2";
+  "87c63ce36208bf671c86d950bafb6ef0ddc1e87350d9fd5a8714a17388a1c6e9";
 export const TRUST_GM_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${TRUST_GM_1_CATALOGUE}.json`;
 export const TRUST_GM_1_PRODUCTION_PATHS: readonly string[] = [
   "apps/phone/src/chat-tools.ts",
@@ -93,6 +93,7 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/integration/chat-original-character.test.ts",
   "tests/integration/chat-original-setting.test.ts",
   "tests/integration/current-look-premise.test.ts",
+  "tests/integration/delayed-continuation.test.ts",
   "tests/integration/finish-journey.test.ts",
   "tests/integration/formation-captives-detachment.test.ts",
   "tests/integration/formation-cost.test.ts",
@@ -105,14 +106,20 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/integration/p5-s2-inert-occupancy.test.ts",
   "tests/integration/pc-collection-bootstrap-loop.test.ts",
   "tests/integration/pc-collection-cessation.test.ts",
+  "tests/integration/pc-collection-enforcement.test.ts",
   "tests/integration/pc-collection-v03-integrity.test.ts",
   "tests/integration/pc-collection-v03.test.ts",
   "tests/integration/population-stage-authority.test.ts",
   "tests/integration/recovery-repair.test.ts",
   "tests/integration/set-1a-authored-cycle.test.ts",
   "tests/integration/strict-setup-s3-opening.test.ts",
+  "tests/integration/table-1a-continuation.test.ts",
+  "tests/security/advance-request-security.test.ts",
+  "tests/security/operator-pc-target-security.test.ts",
+  "tests/security/operator-security.test.ts",
   "tests/support/act-1a1-predecessor.ts",
   "tests/support/chat-setting.ts",
+  "tests/support/expected-surface.ts",
   "tests/support/gather-others-1-journals.ts",
   "tests/support/gather-others-1-scoped-deltas.ts",
   "tests/support/lock.ts",
