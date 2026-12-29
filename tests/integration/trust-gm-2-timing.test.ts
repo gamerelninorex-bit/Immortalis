@@ -198,7 +198,12 @@ async function atPlacement() {
 }
 
 async function withChat(slot: Slot, exchange: (chat: Chat) => Promise<void>) {
-  const phone = await resumed(slot, { deps: wait, which: ["setup", "delegate"] });
+  const ordinary = routePolicy();
+  const phone = await resumed(slot, {
+    deps: wait,
+    which: ["setup", "delegate"],
+    policy: (doc) => (doc.operation === "SETUP_PLACE_RECOGNITION" ? null : ordinary(doc)),
+  });
   try {
     await exchange(phone.chat);
   } finally {
