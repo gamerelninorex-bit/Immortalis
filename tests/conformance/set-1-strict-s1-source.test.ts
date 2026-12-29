@@ -1,3 +1,4 @@
+import { TRUST_GM_1_SOURCE_PATHS } from "../support/trust-gm-1-scoped-deltas.ts";
 import { TRUST_GM_1_CATALOGUE } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
   GATHER_OTHERS_1_CATALOGUE,
@@ -361,6 +362,14 @@ describe("SET-1 strict setup S1 source custody", () => {
         (path) =>
           `${git("ls-tree", SET_1_STRICT_S1_BASE, "--", path).length > 0 ? "M" : "A"}\t${path}`,
       ),
+      ...TRUST_GM_1_SOURCE_PATHS.filter((path) =>
+        roots.some(
+          (root) => path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`),
+        ),
+      ).map(
+        (path) =>
+          `${git("ls-tree", SET_1_STRICT_S1_BASE, "--", path).length > 0 ? "M" : "A"}\t${path}`,
+      ),
     ];
     expect([...changed, ...untracked.map((path) => `A\t${path}`)].sort()).toEqual(
       [...new Set(expected)].sort(),
@@ -421,6 +430,7 @@ describe("SET-1 strict setup S1 source custody", () => {
         manifestPath(ARRIVE_LOOK_1_CATALOGUE),
         manifestPath(GATHER_DESTINATION_A_CATALOGUE),
         manifestPath(GATHER_OTHERS_1_CATALOGUE),
+        manifestPath(TRUST_GM_1_CATALOGUE),
       ].sort(),
     );
     expect(currentArchive).toContain(manifestPath(SET_1_STRICT_S1_CATALOGUE));

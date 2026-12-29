@@ -1,3 +1,4 @@
+import { TRUST_GM_1_MANIFEST } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
   TRUST_GM_1_CATALOGUE,
   TRUST_GM_1_SOURCE_PATHS,
@@ -237,6 +238,7 @@ describe("P5 S1 scoped source custody", () => {
         `${directory}/${ARRIVE_LOOK_1_CATALOGUE}.json`,
         `${directory}/${GATHER_DESTINATION_A_CATALOGUE}.json`,
         `${directory}/${GATHER_OTHERS_1_CATALOGUE}.json`,
+        TRUST_GM_1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S1_PREVIOUS_CATALOGUE}.json`);

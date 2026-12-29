@@ -1039,8 +1039,8 @@ export function checkSpec(root: string): string[] {
     errors.push("TRUST-GM-1: both approved entries must follow the fifth seal");
   lock = {
     ...lock,
-    design_lineage_successors: design.slice(0, -1),
-    executable_lowerings: executable.slice(0, -1),
+    design_lineage_successors: design.filter((row) => row["id"] !== "TRUST-GM-1-LINEAGE"),
+    executable_lowerings: executable.filter((row) => row["id"] !== "TRUST-GM-1-LOWERING"),
   };
   lockText = JSON.stringify(lock, null, 2) + "\n";
   if (

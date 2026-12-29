@@ -861,9 +861,9 @@ describe("ACT-1A.1 source custody", () => {
         ARRIVE_LOOK_1_SOURCE_PATHS,
         GATHER_DESTINATION_A_SOURCE_PATHS,
         GATHER_OTHERS_1_SOURCE_PATHS,
-        NoneTRUST_GM_1_SOURCE_PATHS,
+        TRUST_GM_1_SOURCE_PATHS,
         GATHER_OTHERS_1_DOCUMENT_PATHS,
-        NoneTRUST_GM_1_DOCUMENT_PATHS,
+        TRUST_GM_1_DOCUMENT_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
         FORCE_2A_DOCUMENT_PATHS,
         FORCE_2B_DOCUMENT_PATHS,
@@ -927,9 +927,9 @@ describe("ACT-1A.1 source custody", () => {
         ARRIVE_LOOK_1_SOURCE_PATHS,
         GATHER_DESTINATION_A_SOURCE_PATHS,
         GATHER_OTHERS_1_SOURCE_PATHS,
-        NoneTRUST_GM_1_SOURCE_PATHS,
+        TRUST_GM_1_SOURCE_PATHS,
         GATHER_OTHERS_1_DOCUMENT_PATHS,
-        NoneTRUST_GM_1_DOCUMENT_PATHS,
+        TRUST_GM_1_DOCUMENT_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
         FORCE_2A_DOCUMENT_PATHS,
         FORCE_2B_DOCUMENT_PATHS,
@@ -1120,6 +1120,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       GATHER_OTHERS_1_SOURCE_PATHS.filter((path) =>
         roots.some((root) => path.startsWith(`${root}/`)),
       ),
+      TRUST_GM_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1223,6 +1224,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       GATHER_OTHERS_1_SOURCE_PATHS.filter((path) =>
         roots.some((root) => path.startsWith(`${root}/`)),
       ),
+      TRUST_GM_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1321,6 +1323,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       GATHER_OTHERS_1_SOURCE_PATHS.filter((path) =>
         roots.some((root) => path.startsWith(`${root}/`)),
       ),
+      TRUST_GM_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1379,7 +1382,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       ARRIVE_LOOK_1_CATALOGUE,
       GATHER_DESTINATION_A_CATALOGUE,
       GATHER_OTHERS_1_CATALOGUE,
-      NoneTRUST_GM_1_CATALOGUE,
+      TRUST_GM_1_CATALOGUE,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

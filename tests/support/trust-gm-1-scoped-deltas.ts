@@ -5,7 +5,7 @@ export const TRUST_GM_1_SEAL = "25ad597725215d1c50861315cba624b3a5cd55d7";
 export const TRUST_GM_1_FINGERPRINT =
   "3ef0c2e54d0b08743175a5b390c93a2f00a5fecca7a84f288d217943cfe601cf";
 export const TRUST_GM_1_CATALOGUE =
-  "ec8d44e28027dbe307ca3c0601d9df8b6368dccbde95d4d7958c878031857a95";
+  "63840a010e5de4318c9a6b405c93291b45abe1dd366b603acdec38f2302a8c29";
 export const TRUST_GM_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${TRUST_GM_1_CATALOGUE}.json`;
 export const TRUST_GM_1_PRODUCTION_PATHS: readonly string[] = [
   "apps/phone/src/chat-tools.ts",
@@ -55,6 +55,7 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/conformance/health-g-source.test.ts",
   "tests/conformance/historical-pin-provenance-conformance.test.ts",
   "tests/conformance/initial-locality-c1c2-registration.test.ts",
+  "tests/conformance/original-pc-locus-conformance.test.ts",
   "tests/conformance/p5-a-source.test.ts",
   "tests/conformance/p5-b1-source.test.ts",
   "tests/conformance/p5-s0-source.test.ts",
@@ -64,7 +65,9 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/conformance/p5-s4-source.test.ts",
   "tests/conformance/p5-s5-source.test.ts",
   "tests/conformance/p5-s6-source.test.ts",
+  "tests/conformance/pc-collection-conformance.test.ts",
   "tests/conformance/s1-b-scope.test.ts",
+  "tests/conformance/set-1-relay-lock.test.ts",
   "tests/conformance/set-1-strict-s1-source.test.ts",
   "tests/conformance/set-1-strict-s2-source.test.ts",
   "tests/conformance/set-1-strict-s3-source.test.ts",
@@ -82,6 +85,8 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/support/chat-setting.ts",
   "tests/support/gather-others-1-journals.ts",
   "tests/support/gather-others-1-scoped-deltas.ts",
+  "tests/support/lock.ts",
+  "tests/support/present-day-identities.ts",
   "tests/support/trust-gm-1-scoped-deltas.ts",
 ];
 

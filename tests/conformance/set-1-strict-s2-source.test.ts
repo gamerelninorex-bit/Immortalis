@@ -5,7 +5,6 @@ import {
   TRUST_GM_1_TEST_PATHS,
 } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
-  GATHER_OTHERS_1_CATALOGUE,
   GATHER_OTHERS_1_MANIFEST,
   GATHER_OTHERS_1_SOURCE_PATHS,
   GATHER_OTHERS_1_TEST_PATHS,
@@ -347,7 +346,7 @@ describe("SET-1 strict setup S2 source custody", () => {
         ARRIVE_LOOK_1_MANIFEST,
         GATHER_DESTINATION_A_MANIFEST,
         GATHER_OTHERS_1_MANIFEST,
-        NoneTRUST_GM_1_MANIFEST,
+        TRUST_GM_1_MANIFEST,
       ].sort(),
     );
     for (const path of prior) {

@@ -362,7 +362,7 @@ it.each([
   [
     "The neighbour keeps getting in the way, but everyone else leaves you to work.",
     35,
-    2,
+    1,
     undefined,
   ],
   ["Everyone watches except the neighbour, who helps and takes half.", 13, 1, 1],
@@ -375,9 +375,13 @@ it.each([
     const actor = ActorPhysicalPresenceSchema.parse(person.value);
     const fallback = routePolicy();
     let questions = 0;
+    const asksAgain = duration === 5;
     const policy: Policy = (document) => {
       if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
       questions++;
+      if (asksAgain && questions === 1) return { words };
+      if (asksAgain)
+        expect(document.previous_reading_feedback).toContain("in your own words what happens");
       expect(document.sightings).toContainEqual({
         recorded: expect.stringContaining(`here at ${actor.effective_instant.value} `),
         now: expect.objectContaining({ unit: actor.effective_instant.unit }),
@@ -387,7 +391,12 @@ it.each([
         task_digest: answer.task_digest,
         path: { reading: "OPEN", grounds: [] },
         mechanism: { reading: "NOT_AT_ISSUE", grounds: [] },
-        ruling: { words, duration, yield: 2, participant_share: share },
+        ruling: {
+          words,
+          duration,
+          yield: earned + (share ?? 0),
+          ...(share === undefined ? {} : { participant_share: share }),
+        },
       };
     };
     const clock = async () => {
@@ -424,7 +433,7 @@ it.each([
       expect(finished.finished.data?.exit_code, finished.finished.text).toBe(0);
       await stage(chat, "finish_collection");
     });
-    expect(questions).toBe(1);
+    expect(questions).toBe(asksAgain ? 2 : 1);
     expect(await clock()).toBe(from + duration);
     expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(before + earned);
     expect(s.journal()).toContain(words);

@@ -1,3 +1,4 @@
+import { lockPinText } from "../support/lock.ts";
 import { predecessorHash } from "../support/act-1a1-predecessor.ts";
 // Referee restart repair composition: trusted wait cancellation only; exchange wire formats, authentication and all owner/spec pins remain unchanged.
 // Zero-confirmation request-evidence composition: interface digests only; owner/spec pins remain unchanged.
@@ -56,8 +57,8 @@ describe("IA-01 source/version fidelity: the composed authority is cited at the 
       artifact: `https://app.notion.com/p/${BRIEF_ID}`,
       native_pin: BRIEF_PIN,
     });
-    expect(JSON.stringify(lock)).not.toContain(BRIEF_ID);
-    expect(JSON.stringify(lock)).not.toContain(BRIEF_PIN);
+    expect(lockPinText(lock)).not.toContain(BRIEF_ID);
+    expect(lockPinText(lock)).not.toContain(BRIEF_PIN);
     expect(WORLD_PC_LOCUS_ORIGINAL_ACTIVATION_RULE.authority_lineage.join("\n")).toContain(
       "NOT a spec-lock pin",
     );

@@ -10,7 +10,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
     "26357b48ff62b9301b28e22c295c19e0ef313062c69631b3653fba61f61eaa15",
   "packages/contracts/src/referee.ts":
-    "1238eaa04db1baa47612fc03f85f47a6c206015783838bfda982a4db304b4fa3",
+    "374a3341ad0be8d1e883be3c972f5dcd176d46da47d3f475de23961bf06053a2",
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
@@ -22,7 +22,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/referee/admission.ts":
     "dad1e7a8fa8fc37f69524f88709df5e96d9175277d24ebb2d2c82e30ff1fa410",
   "packages/engine/src/referee/derive.ts":
-    "7d9314f22f74632a2886b169ebc1cef941555326f5612dec7182da281f31940d",
+    "3a32584a6057933a0bdae8fb09811a88840450b3de9ed24827cb44f996a9fdea",
   "packages/engine/src/referee/integrity.ts":
     "b38bdf168da9865c18ecde6de8e55fb2a72af85b523620dd0ea4048fad8ed9f3",
   "packages/engine/src/world/canonical-campaign.ts":
@@ -42,9 +42,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/original-pc.ts":
     "da7ae2c0e081acfe9b7953c5f07933fc396512ae882e0cb48eb4f0023370fe89",
   "packages/operator/src/referee-exchange.ts":
-    "56e724e1ff52db6ca18a965a1938af0c5a85779c621e6dde0f86105185d4bb75",
+    "9fb3f5f3e2008eb9e615507b43c0cffe97be0fae2e034bc122476bee183a074a",
   "packages/operator/src/referee-mcp.ts":
-    "cf85741e97e076df8449c87673e89e98ce28fccf02eb4938063537b7e3fcdb5b",
+    "c6413af01bbca9ba034541babb766d383551c52ebaa8a554009348985429c130",
   "packages/operator/src/referee-session.ts":
     "9bcaac5ba355405becb2563f3257f68a7e8b0c50525d6ed3107cd720b1ca973b",
   "packages/protocol/src/current-observation-glance.ts":
@@ -52,8 +52,8 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   // directory trees (sorted `path\0sha256(bytes)\n`, the algorithm auditory-premises-conformance uses)
   "packages/engine/src/epistemic":
     "12e6ae3b3d329f8efe99e032c6d1d6148825490e9a63e70b9f10e504918842a6",
-  "packages/engine/src/referee": "d68ed4d8e723142a7b9403d67c492f5980fa5dd32cb965996c86a776b6f0b7a5",
-  "packages/operator/src": "8fb260640c190cf1c836c2261ec0dfb1e54dcc9f3b4721befeec08b3481422a5",
+  "packages/engine/src/referee": "948fa7e0407e17976b5a9c004421ee924627460950dfd2d73c69f5131e61a21d",
+  "packages/operator/src": "99fdddb9f2e116412d828722ac3e6bff0228c9babe77cee97f8f787952734d99",
   "packages/protocol/src": "b109cea2622bbcd28ed2f3deaa06d612462a9a60f63c2ce350e3e51036f417fe",
 };
 

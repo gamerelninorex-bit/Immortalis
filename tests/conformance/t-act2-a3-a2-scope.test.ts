@@ -1,5 +1,4 @@
 import { TRUST_GM_1_CATALOGUE } from "../support/trust-gm-1-scoped-deltas.ts";
-import { GATHER_OTHERS_1_CATALOGUE } from "../support/gather-others-1-scoped-deltas.ts";
 import { S1_B_BASE } from "../support/s1-b-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";

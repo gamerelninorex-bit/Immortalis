@@ -4,7 +4,6 @@ import {
   TRUST_GM_1_TEST_PATHS,
 } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
-  GATHER_OTHERS_1_CATALOGUE,
   GATHER_OTHERS_1_SOURCE_PATHS,
   GATHER_OTHERS_1_TEST_PATHS,
 } from "../support/gather-others-1-scoped-deltas.ts";

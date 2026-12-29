@@ -11,6 +11,10 @@ export const withoutR1Blocks = (lock: unknown): Record<string, unknown> => {
   return rest;
 };
 
+/** Cited prior words in the approved precedence row are quotations rather than source pins. */
+export const lockPinText = (lock: unknown): string =>
+  JSON.stringify(lock, (key, value) => (key === "amended_passages" ? undefined : value));
+
 /**
  * "The frozen contract is not a lock pin", stated exactly. The contract's page id may appear in the lock ONLY as a non-executable
  * design-lineage row (R1 Stage-One v1.1, BLUE ruling on PR #84): it is in no frozen source, no implementation-authority addendum, no
@@ -22,14 +26,14 @@ export const expectNotALockPin = (
   id: string,
   pins: readonly string[] = [],
 ): void => {
-  const whole = JSON.stringify(lock);
+  const whole = lockPinText(lock);
   expect(JSON.stringify(withoutR1Blocks(lock)), `${id} outside the R1 blocks`).not.toContain(id);
   const l = lock as {
     design_lineage_successors?: { url: string; executable: boolean; status: string }[];
     executable_lowerings?: unknown[];
   };
   expect(
-    JSON.stringify(l.executable_lowerings ?? []),
+    lockPinText(l.executable_lowerings ?? []),
     `${id} in an executable lowering`,
   ).not.toContain(id);
   for (const row of l.design_lineage_successors ?? []) {

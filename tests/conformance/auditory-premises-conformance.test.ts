@@ -313,7 +313,8 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
     // + the ROADBED R3-T25 freight lineage row, appended after it
     // + the F-014B A0 CAL-TIME T-1 lineage row (CAL-TIME-T1-CLOCK-ORIGIN-LINEAGE), appended last
     // + the ACT-1B / CIVIC-1A lineage row (ACT-1B-CIVIC-1A-LINEAGE), appended after the SET-1 relay row
-    expect(lock["design_lineage_successors"]).toHaveLength(16);
+    expect(lock["design_lineage_successors"]).toHaveLength(17);
+    expect(lock["design_lineage_successors"][16].id).toBe("TRUST-GM-1-LINEAGE");
     expect(lock["design_lineage_successors"][15].id).toBe("GATHER-OTHERS-1-LINEAGE");
     expect(lock["design_lineage_successors"][14].id).toBe("PC-ARRIVED-LOOK-PREMISE-LINEAGE");
     expect(lock["design_lineage_successors"][13].id).toBe("ACT-1B-CIVIC-1A-LINEAGE");

@@ -1,4 +1,8 @@
-import { TRUST_GM_1_DOCUMENT_PATHS, TRUST_GM_1_SOURCE_PATHS } from "./trust-gm-1-scoped-deltas.ts";
+import {
+  TRUST_GM_1_DOCUMENT_PATHS,
+  TRUST_GM_1_SOURCE_PATHS,
+  trustGmBaseBytes,
+} from "./trust-gm-1-scoped-deltas.ts";
 import {
   GATHER_OTHERS_1_DOCUMENT_PATHS,
   GATHER_OTHERS_1_SOURCE_PATHS,
@@ -32,6 +36,7 @@ import { T_ACT2_R1_DOCUMENT_PATHS, T_ACT2_R1_SOURCE_PATHS } from "./t-act2-r1-sc
 import { T_ACT2_A1_SOURCE_PATHS } from "./t-act2-a1-scoped-deltas.ts";
 import { T_ACT2_A3_A2_SOURCE_PATHS, beforeTActA3A2Over } from "./t-act2-a3-a2-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { PEOPLE_1B_PRODUCTION_PATHS } from "./people-1b-scoped-delta.ts";
 import { SOC_1A_PRODUCTION_PATHS } from "./soc-1a-scoped-delta.ts";
@@ -261,30 +266,34 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
           : path === "packages/operator/src/additional-locality.ts"
             ? S1_W_BASE
             : null;
-  return commit === null
-    ? SET_1_STRICT_S1_PACKAGE_PATHS.includes(path)
-      ? beforeStrictSetupS1(path)
-      : (beforeStrictSetupS2(path) ??
-        // P5 Package A: a shared file it edits is read as it was before Package A (the base it was dispatched from)
-        (P5_A_CHANGED_SOURCE_PATHS.includes(path)
-          ? beforeP5A(path)
-          : // P5 Package B1: a shared file it edits (and Package A did not) is read as it was before Package B1
-            P5_B1_CHANGED_SOURCE_PATHS.includes(path)
-            ? beforeP5B1(path)
-            : beforeOffice1Over(
-                beforeP1Over(
-                  beforeForce2aOver(
-                    beforeEO2Over(
-                      beforeEO1bOver(
-                        beforeEO1aOver(
-                          beforeForce1aOver(beforeS1BOver(beforeTActA3A2Over(beforeSet1Relay))),
+  const bytes =
+    commit === null
+      ? SET_1_STRICT_S1_PACKAGE_PATHS.includes(path)
+        ? beforeStrictSetupS1(path)
+        : (beforeStrictSetupS2(path) ??
+          // P5 Package A: a shared file it edits is read as it was before Package A (the base it was dispatched from)
+          (P5_A_CHANGED_SOURCE_PATHS.includes(path)
+            ? beforeP5A(path)
+            : // P5 Package B1: a shared file it edits (and Package A did not) is read as it was before Package B1
+              P5_B1_CHANGED_SOURCE_PATHS.includes(path)
+              ? beforeP5B1(path)
+              : beforeOffice1Over(
+                  beforeP1Over(
+                    beforeForce2aOver(
+                      beforeEO2Over(
+                        beforeEO1bOver(
+                          beforeEO1aOver(
+                            beforeForce1aOver(beforeS1BOver(beforeTActA3A2Over(beforeSet1Relay))),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              )(path)))
-    : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
+                )(path)))
+      : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
+  if (TRUST_GM_1_SOURCE_PATHS.includes(path) && bytes.equals(readFileSync(path)))
+    return trustGmBaseBytes(path);
+  return bytes;
 }
 
 export function predecessorHash(path: string): string {

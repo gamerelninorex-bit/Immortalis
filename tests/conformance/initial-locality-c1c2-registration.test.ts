@@ -36,23 +36,23 @@ describe("the C-1/C-2 clarification is registered additively and bound to the co
   it("appends exactly one lineage row and one lowering row after the four v0.9 rows, leaving those rows' ids and order intact", () => {
     const ids = (k: string) => lock[k].map((r: any) => r.id);
     // The exact fifth-lock rows move this historical three-row window back one position.
-    expect(ids("design_lineage_successors").slice(-11, -8)).toEqual([
+    expect(ids("design_lineage_successors").slice(-12, -9)).toEqual([
       "GM-INITIAL-BOOTSTRAP-V9-LINEAGE",
       "CPAA-C1-F1-INITIAL-COMPLETION-V9-LINEAGE",
       BOOTSTRAP_C1C2_LINEAGE_ID,
     ]);
-    expect(ids("executable_lowerings").slice(-11, -8)).toEqual([
+    expect(ids("executable_lowerings").slice(-12, -9)).toEqual([
       "GM-INITIAL-BOOTSTRAP-V9-LOWERING",
       "CPAA-C1-F1-INITIAL-COMPLETION-V9-LOWERING",
       BOOTSTRAP_C1C2_LOWERING_ID,
     ]);
     // the ratified core lowering still states the companion's literal parser; the amendment is a separate, citing row
-    expect(ids("design_lineage_successors").at(-4)).toBe("SET-1-RELAY-LINEAGE");
-    expect(ids("executable_lowerings").at(-4)).toBe("SET-1-RELAY-LOWERING");
-    expect(ids("design_lineage_successors").at(-3)).toBe("ACT-1B-CIVIC-1A-LINEAGE");
-    expect(ids("executable_lowerings").at(-3)).toBe("ACT-1B-CIVIC-1A-P0-LOWERING");
-    expect(ids("design_lineage_successors").at(-2)).toBe("PC-ARRIVED-LOOK-PREMISE-LINEAGE");
-    expect(ids("executable_lowerings").at(-2)).toBe("PC-ARRIVED-LOOK-WORLD-LOWERING");
+    expect(ids("design_lineage_successors").at(-5)).toBe("SET-1-RELAY-LINEAGE");
+    expect(ids("executable_lowerings").at(-5)).toBe("SET-1-RELAY-LOWERING");
+    expect(ids("design_lineage_successors").at(-4)).toBe("ACT-1B-CIVIC-1A-LINEAGE");
+    expect(ids("executable_lowerings").at(-4)).toBe("ACT-1B-CIVIC-1A-P0-LOWERING");
+    expect(ids("design_lineage_successors").at(-3)).toBe("PC-ARRIVED-LOOK-PREMISE-LINEAGE");
+    expect(ids("executable_lowerings").at(-3)).toBe("PC-ARRIVED-LOOK-WORLD-LOWERING");
     expect(ids("design_lineage_successors").at(-2)).toBe("GATHER-OTHERS-1-LINEAGE");
     expect(ids("executable_lowerings").at(-2)).toBe("GATHER-OTHERS-1-LOWERING");
     expect(row("executable_lowerings", BOOTSTRAP_CORE_LOWERING_ID).parser).toBe(

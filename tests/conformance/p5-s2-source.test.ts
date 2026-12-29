@@ -1,3 +1,5 @@
+import { beforeGatherOthersOver } from "../support/gather-others-1-scoped-deltas.ts";
+import { TRUST_GM_1_MANIFEST } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
   TRUST_GM_1_CATALOGUE,
   TRUST_GM_1_SOURCE_PATHS,
@@ -172,7 +174,9 @@ describe("P5 S2 scoped source custody", () => {
       "tools/gen-gm-wait-catalogue.ts",
       "tools/check-spec.ts",
     ])
-      expect(beforeSet1RelayOrP5B1(file), file).toEqual(git("show", `${P5_S2_BASE}:${file}`));
+      expect(beforeGatherOthersOver(beforeSet1RelayOrP5B1)(file), file).toEqual(
+        git("show", `${P5_S2_BASE}:${file}`),
+      );
     // the lock gains no entry, no hash and no byte: its git blob is the base's own (no value is restated here, so no second copy of today's identity exists)
     expect(
       git("rev-parse", `${SET_1_RELAY_BASE}:spec/f027/spec-lock.json`).toString("utf8").trim(),
@@ -190,7 +194,9 @@ describe("P5 S2 scoped source custody", () => {
       "packages/engine/src/owners/pickup-possession.ts",
       "packages/engine/src/owners/pickup-release.ts",
     ])
-      expect(beforeSet1RelayOrP5B1(file), file).toEqual(git("show", `${P5_S2_BASE}:${file}`));
+      expect(beforeGatherOthersOver(beforeSet1RelayOrP5B1)(file), file).toEqual(
+        git("show", `${P5_S2_BASE}:${file}`),
+      );
   });
 
   it("rotates the census once: every manifest the base retained is byte-identical, and exactly one is added per declared rotation", () => {
@@ -245,6 +251,7 @@ describe("P5 S2 scoped source custody", () => {
         `${directory}/${ARRIVE_LOOK_1_CATALOGUE}.json`,
         `${directory}/${GATHER_DESTINATION_A_CATALOGUE}.json`,
         `${directory}/${GATHER_OTHERS_1_CATALOGUE}.json`,
+        TRUST_GM_1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S2_PREVIOUS_CATALOGUE}.json`);

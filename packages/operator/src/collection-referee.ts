@@ -54,7 +54,6 @@ export function validateCollectionReading(
   operation: CollectionRefereeOperation,
   context: unknown,
   answer: unknown,
-  _setupWords: readonly GatheringSetupWords[] = [],
 ): string | null {
   if (operation === "PC_COLLECTION_DELEGATE") {
     const task = PcDelegatedSelectionTaskSchema.safeParse(context);
@@ -212,9 +211,7 @@ export async function askCollection(
         const prior = await readTask(p, id);
         const answer = prior.ok && (await vouchedDecision(p, prior.value));
         if (answer && answer.ok && answer.value)
-          feedback =
-            validateCollectionReading(operation, task, answer.value.answer, setupWords) ??
-            undefined;
+          feedback = validateCollectionReading(operation, task, answer.value.answer) ?? undefined;
       }
       continue;
     }
@@ -231,7 +228,7 @@ export async function askCollection(
     if (!got.ok)
       return { kind: "UNAVAILABLE", message: "the referee has not supplied a valid reading" };
     if (got.value === null) return { kind: "PENDING", task_id: id };
-    const invalid = validateCollectionReading(operation, task, got.value.answer, setupWords);
+    const invalid = validateCollectionReading(operation, task, got.value.answer);
     if (invalid === null) {
       const answeringHost = binding.value.hosts.find((h) => h.host_id === got.value?.host_id);
       const cycle =

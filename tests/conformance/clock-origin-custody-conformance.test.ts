@@ -45,7 +45,7 @@ const lowering = () => row("executable_lowerings", CLOCK_ORIGIN.lowering_id);
 describe("the lowering row carries one native citation and a checked authority lineage", () => {
   it("is appended after the ROADBED rows (lineage and lowering), exactly once each, never executable as lineage", () => {
     const ids = (k: string) => lock[k].map((r: any) => r.id);
-    expect(ids("design_lineage_successors").slice(-7)).toEqual([
+    expect(ids("design_lineage_successors").slice(-8)).toEqual([
       "ROADBED-FREIGHT-FI-LINEAGE",
       CLOCK_ORIGIN.lineage_id,
       ACT_1A1_LINEAGE,
@@ -55,7 +55,7 @@ describe("the lowering row carries one native citation and a checked authority l
       "GATHER-OTHERS-1-LINEAGE",
       "TRUST-GM-1-LINEAGE",
     ]);
-    expect(ids("executable_lowerings").slice(-7)).toEqual([
+    expect(ids("executable_lowerings").slice(-8)).toEqual([
       "ROADBED-FREIGHT-FI-LOWERING",
       CLOCK_ORIGIN.lowering_id,
       ACT_1A1_LOWERING,
