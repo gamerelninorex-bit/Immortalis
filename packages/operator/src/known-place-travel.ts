@@ -31,6 +31,7 @@ import {
   PcCollectionAdapter,
   canonicalEqual,
   sha256Canonical,
+  setupFactIsCurrent,
   type CanonicalCampaign,
 } from "@immortalis/engine";
 import {
@@ -133,7 +134,7 @@ function ownStatement(campaign: CanonicalCampaign, pcId: string) {
     : undefined;
 }
 
-/** Whether the earned-place chain could still be completed: its last committed step is still the campaign's last commit. */
+/** Whether the earned-place chain could still be completed: only handling timing may follow its last committed step. */
 function chainStillOpen(campaign: CanonicalCampaign, pcId: string): boolean {
   const { store } = campaign;
   const world = campaign.pcPhysicalLocusCustody(pcId)?.value.stationary_locus.world.entity_id;
@@ -145,10 +146,7 @@ function chainStillOpen(campaign: CanonicalCampaign, pcId: string): boolean {
     ...(question.ok ? [refereeDecisionKey(question.value.task_id)] : []),
   ].some((key) => {
     const fact = store.getFact(key);
-    return (
-      fact !== undefined &&
-      store.lookupReceipt(fact.provenance.intent_id)?.revision === store.head().revision
-    );
+    return fact !== undefined && setupFactIsCurrent(store, pcId, fact);
   });
 }
 

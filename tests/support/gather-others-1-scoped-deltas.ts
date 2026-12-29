@@ -1,4 +1,4 @@
-import { TRUST_GM_1_PRODUCTION_PATHS, trustGmBaseBytes } from "./trust-gm-1-scoped-deltas.ts";
+import { TRUST_GM_PRODUCTION_PATHS, trustGmBaseBytes } from "./trust-gm-1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { GATHER_DESTINATION_A_MERGE } from "./gather-destination-a-scoped-deltas.ts";
@@ -93,7 +93,7 @@ export const beforeGatherOthersOver =
   (path: string): Buffer => {
     const readBytes = read(path);
     const live = readFileSync(path);
-    const successor = TRUST_GM_1_PRODUCTION_PATHS.includes(path) ? trustGmBaseBytes(path) : live;
+    const successor = TRUST_GM_PRODUCTION_PATHS.includes(path) ? trustGmBaseBytes(path) : live;
     const earlier = readBytes.equals(live) ? successor : readBytes;
     return GATHER_OTHERS_1_PRODUCTION_PATHS.includes(path) && earlier.equals(successor)
       ? execFileSync("git", ["show", `${GATHER_OTHERS_1_BASE}:${path}`], {

@@ -35,6 +35,7 @@ import {
   unreferenced,
   type AddressedGroup,
   type CommittedGroupLookup,
+  setupStepIsCurrent,
 } from "./setup-acquisition.ts";
 
 /** The identity the author link names: the leading hex characters over exactly the authored locus and source (brief D7). */
@@ -228,7 +229,7 @@ export function correspondenceViolation(
   const factOf = (k: string) => state.facts.get(k);
   const acquired = committedAcquisition(state.campaign_id, record.pc_id, factOf, groupOf);
   if ("code" in acquired) return acquired;
-  if (acquired.commit.receipt.revision !== state.revision)
+  if (!setupStepIsCurrent(state, record.pc_id, acquired.commit.receipt.revision, groupOf))
     return unreferenced(
       "the setup cut has closed: something was committed after the acquisition",
       w.key,

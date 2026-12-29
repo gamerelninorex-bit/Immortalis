@@ -13,6 +13,7 @@ import {
   compareTime,
   pcExistenceContractKey,
   pcIntrinsicClarificationKey,
+  type CanonicalTime,
   type ClarifiedClaimRef,
   type I002ClarificationContext,
   type OwnerFact,
@@ -257,6 +258,7 @@ export interface ClarifiedClaim {
   readonly statement: string;
   /** present only for a claim the player DELEGATED to role.gm (H1); the player's own R-5 words carry none */
   readonly provenance?: "PLAYER-DELEGATED";
+  readonly delegatedDuration?: CanonicalTime;
 }
 
 /**

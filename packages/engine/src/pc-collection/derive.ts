@@ -406,6 +406,7 @@ export function pcCollectionMechanismViolation(
   const clarified = resolveClarifiedClaims(m.pc_id, m.authored_from.clarified, facts);
   if (!clarified.ok) return clarified.message;
   const citedForCycle = [...cited, ...clarified.claims.map((c) => c.statement)];
+  const delegated = clarified.claims.find((claim) => claim.delegatedDuration !== undefined);
   const grounded = (quote: string) =>
     quote.length >= MIN_QUOTE_LENGTH && cited.some((statement) => statement.includes(quote));
   const groundedCycle = (quote: string) =>
@@ -415,6 +416,13 @@ export function pcCollectionMechanismViolation(
     return "the actuator statement is a verbatim quotation of a cited accepted claim: wording the PC's content does not state is not a mechanism";
   if (!grounded(m.traversal.statement))
     return "the traversal statement is a verbatim quotation of a cited accepted claim: wording the PC's content does not state is not a mechanism";
+  if (delegated?.delegatedDuration) {
+    if (!delegated.statement.includes(m.cycle.authored_quote))
+      return "the cycle refers to the cited delegated handling statement";
+    return compareTime(delegated.delegatedDuration, m.cycle.duration) === 0
+      ? null
+      : "the cycle uses the duration selected in the cited delegation";
+  }
   if (!groundedCycle(m.cycle.authored_quote))
     return "the cycle is stated by a verbatim quotation of a cited accepted claim: a cycle the PC's authored content does not state cannot be established";
   if (

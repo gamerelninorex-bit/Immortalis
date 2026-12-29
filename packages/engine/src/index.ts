@@ -118,6 +118,7 @@ export * from "./epistemic/direct-observation.ts";
 export * from "./epistemic/observation.ts";
 export * from "./epistemic/integrity.ts";
 export * from "./epistemic/provider.ts";
+export { setupFactIsCurrent } from "./epistemic/setup-recognition.ts";
 export * from "./gip/adapter.ts";
 export * from "./gip/admission.ts";
 export * from "./gip/office-change.ts";
