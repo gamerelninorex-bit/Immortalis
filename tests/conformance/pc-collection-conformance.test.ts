@@ -546,6 +546,7 @@ describe("IA-03 owner exclusivity: eight kinds (six C1 + two D-1), two new facet
       "establishSceneClosure",
       "establishWorkforceScope",
       "extraction",
+      "gatheringTerms",
       "hold",
       "lapse",
       "lapseRecord",
