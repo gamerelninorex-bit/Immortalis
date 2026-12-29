@@ -109,6 +109,7 @@ import {
   pcStandingViolation,
   pcRepresentationHolds,
   deriveOccupancyInterval,
+  collectionYield,
   pcCollectionCommitmentViolation,
   pcCollectionMechanismViolation,
   pcCollectionPremiseViolation,
@@ -918,18 +919,15 @@ export function pcCollectionStartViolation(
   if (
     !commitment.success ||
     commitment.data.intent.source.fact_key !== e.source.fact_key ||
-    commitment.data.intent.destination.fact_key !== e.reserve.fact_key ||
-    e.quantity.amount > commitment.data.intent.quantity.amount
+    commitment.data.intent.destination.fact_key !== e.reserve.fact_key
   )
-    return ref(
-      "limit 3: the extraction respects the player's source, destination and requested amount",
-    );
+    return ref("limit 3: the extraction respects the player's source and destination");
   const reach = PcCollectionReachDecisionSchema.parse(
     state.facts.get(w.pins.reach.fact_key)?.value,
   );
   const ruling = reach.answer.ruling;
   if (
-    e.quantity.amount !== (ruling?.yield ?? commitment.data.intent.quantity.amount) ||
+    e.quantity.amount !== collectionYield(commitment.data, ruling) ||
     e.participant_share !== ruling?.participant_share
   )
     return ref("save check: the extraction amount and share match the committed ruling");

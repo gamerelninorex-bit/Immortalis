@@ -6,7 +6,8 @@
 // Positive: confirmed attempt → commitment/request → role.gm reading → Production's start → the player's SEPARATE time choice → source
 // 5→2, Reserve 0→3. Negatives: every unconfirmed or invented attempt writes nothing. A scripted reading host proves transport only.
 // Local success is NOT provider/recovery acceptance (IA-07 BLOCKED).
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { PcCollectionAdapter } from "@immortalis/engine";
 import {
   collect,
   collectContinue,
@@ -24,7 +25,13 @@ import {
 } from "../support/operator.ts";
 import { SRC_BASIS_ID, SRC_RESERVE, SRC_SOURCE_KEY, SRC_UNIT } from "@immortalis/testkit";
 import { readLedger } from "../support/operator-pc-target.ts";
-import { pcCollectionCommitmentKey, pcCollectionRequestKey } from "@immortalis/contracts";
+import {
+  fail,
+  pcCollectionCommitmentKey,
+  pcCollectionRequestKey,
+  TEMPORAL_STATE_KEY,
+  TemporalStateSchema,
+} from "@immortalis/contracts";
 
 /** A CLOSED campaign directory: the active PC, its authored contract and mechanism, a source of five, an empty Reserve, the basis. */
 async function template(o: Parameters<typeof collectionCampaign>[0] = {}): Promise<string> {
@@ -194,6 +201,52 @@ describe("the operator's confirmation is the only ingress: positive over the who
   }, 120_000);
 });
 
+it("a failed ruling survives an interrupted start and spends its time once on the same attempt", async () => {
+  const dirs = copyCampaign(await template());
+  const s = await openSession(dirs);
+  const words =
+    "The crowd gets between you and the supply. Forty seconds pass, and the attempt fails.";
+  const gmAnswer = vi.fn(async () => ({ ruling: { words, failed: true, duration: 40 } }));
+  try {
+    expect(
+      (await collect(ctxOf(s, scriptedTerminal("confirm"), fixedIds("failed-cut")), INPUT()))
+        .status,
+    ).toBe("COLLECTION_COMMITTED");
+    const cut = vi
+      .spyOn(PcCollectionAdapter.prototype, "startWork")
+      .mockResolvedValueOnce(fail("UNKNOWN_OUTCOME", "the start reply was lost"));
+    try {
+      expect(
+        (await collectContinue({ ...ctxOf(s, scriptedTerminal()), reachHost: gmAnswer })).status,
+      ).toBe("COLLECTION_OUTCOME_UNKNOWN");
+    } finally {
+      cut.mockRestore();
+    }
+  } finally {
+    await s.close();
+  }
+  const r = await openSession(dirs);
+  try {
+    const ctx = { ...ctxOf(r, scriptedTerminal()), reachHost: gmAnswer };
+    const clock = () =>
+      TemporalStateSchema.parse(r.campaign.store.getFact(TEMPORAL_STATE_KEY)!.value).canonical_time
+        .value;
+    for (let i = 0; i < 2; i++) {
+      expect(await collectContinue(ctx)).toMatchObject({
+        status: "COLLECTION_COMMITTED",
+        message: expect.stringContaining("the gathering failed"),
+      });
+      expect(clock()).toBe(T0.value + 40);
+    }
+    expect(gmAnswer).toHaveBeenCalledOnce();
+    expect(sourceAmount(r)).toBe(5);
+    expect(reserveAmount(r)).toBe(0);
+    expect(r.campaign.verify()).toEqual([]);
+  } finally {
+    await r.close();
+  }
+}, 120_000);
+
 describe("no unconfirmed or invented attempt reaches the owners", () => {
   const untouched = async (
     attempt: (
@@ -301,13 +354,16 @@ describe("no unconfirmed or invented attempt reaches the owners", () => {
       (await collect(ctxOf(s, scriptedTerminal("confirm"), fixedIds("h1")), INPUT())).status,
     ).toBe("COLLECTION_COMMITTED");
     const held = s.campaign.store.head().state_sha256;
-    expect((await collectContinue(ctxOf(s, scriptedTerminal()))).status).toBe("UNAVAILABLE");
-    // a reading that states a verdict, an unquoted ground, or is not an object is set aside
+    expect(await collectContinue(ctxOf(s, scriptedTerminal()))).toMatchObject({
+      status: "NO_GATHERING_GM",
+      message: expect.stringContaining("No game master is connected"),
+    });
+    // An authored verdict or a bad closed-path quotation is still set aside.
     for (const reachHost of [
       async (task: any) => ({ ...hostAnswer(task, "OPEN", "NOT_AT_ISSUE"), verdict: "REACHABLE" }),
       async (task: any) => ({
         ...hostAnswer(task, "OPEN", "NOT_AT_ISSUE"),
-        path: { reading: "OPEN", grounds: ["the way is wide open and clear"] },
+        path: { reading: "CLOSED", grounds: ["the way is wide open and clear"] },
       }),
       async () => "REACHABLE",
       async () => null,

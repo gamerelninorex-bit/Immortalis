@@ -22,7 +22,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/referee/admission.ts":
     "dad1e7a8fa8fc37f69524f88709df5e96d9175277d24ebb2d2c82e30ff1fa410",
   "packages/engine/src/referee/derive.ts":
-    "3a32584a6057933a0bdae8fb09811a88840450b3de9ed24827cb44f996a9fdea",
+    "a3414dee3cf47d1740305fd0947cf625b4956bf0d61a304480d03e1674fc26c5",
   "packages/engine/src/referee/integrity.ts":
     "b38bdf168da9865c18ecde6de8e55fb2a72af85b523620dd0ea4048fad8ed9f3",
   "packages/engine/src/world/canonical-campaign.ts":
@@ -42,9 +42,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/original-pc.ts":
     "da7ae2c0e081acfe9b7953c5f07933fc396512ae882e0cb48eb4f0023370fe89",
   "packages/operator/src/referee-exchange.ts":
-    "9fb3f5f3e2008eb9e615507b43c0cffe97be0fae2e034bc122476bee183a074a",
+    "321dd4423c8a5c44a6e66ab6245ae81e855ffc3dda5d90692a1ec44e2f5c4c43",
   "packages/operator/src/referee-mcp.ts":
-    "f3e6a2706eb9021c15691c9e7898ade41f8a024491c76aaf41548607d7066d8b",
+    "908caff31ba88393cd8cad6d8ce592b05c1edbbb3906d4b4dfe72a1f95be1856",
   "packages/operator/src/referee-session.ts":
     "904f41ece5f2eb875eeda33515d01c558f4e295d4bd7749e77b5415bacf17c8d",
   "packages/protocol/src/current-observation-glance.ts":
@@ -52,9 +52,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   // directory trees (sorted `path\0sha256(bytes)\n`, the algorithm auditory-premises-conformance uses)
   "packages/engine/src/epistemic":
     "12e6ae3b3d329f8efe99e032c6d1d6148825490e9a63e70b9f10e504918842a6",
-  "packages/engine/src/referee": "948fa7e0407e17976b5a9c004421ee924627460950dfd2d73c69f5131e61a21d",
-  "packages/operator/src": "98969c12256ea7f403a2249e79a353d334c3bb2127b79d60ab68139ce394c788",
-  "packages/protocol/src": "b109cea2622bbcd28ed2f3deaa06d612462a9a60f63c2ce350e3e51036f417fe",
+  "packages/engine/src/referee": "b3a191889e17d0a464070ca750a6fbb64b4f374c1dabf278a7968d1def16262a",
+  "packages/operator/src": "014c8ad80f9c24710620c724a40fa056d170bd1985f6eaea688468fbed514fc3",
+  "packages/protocol/src": "d95783e39a83cf32370084e03e547de272b473284de7e45abb58f93799ee694e",
 };
 
 const fileSha256 = (path: string): string =>

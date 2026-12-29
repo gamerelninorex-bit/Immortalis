@@ -66,6 +66,7 @@ import {
   REFEREE_SECRECY,
   SourceAccountSchema,
   TEMPORAL_STATE_KEY,
+  TemporalStateSchema,
   WorldSourceConditionSchema,
   fail,
   pcCollectionCommitmentKey,
@@ -143,10 +144,12 @@ import {
   derivePcCollectionCommitment,
   derivePcCollectionRequest,
   deriveOccupancyInterval,
+  collectionYield,
   interpretPcCollectionReachAnswer,
   pcCollectionHold,
   pcCollectionPreconditions,
   type PcCollectionHold,
+  type GatheringTerms,
 } from "./derive.ts";
 import {
   extractionCredited,
@@ -805,6 +808,20 @@ export class PcCollectionAdapter {
     );
   }
 
+  gatheringTerms(task: PcCollectionReachTask): GatheringTerms | undefined {
+    const asked = this.commitment(task.pc_id, task.act_id)?.value.intent.quantity;
+    const duration = this.#typed(task.mechanism.fact_key, PcCollectionMechanismSchema)?.value.cycle
+      .duration;
+    const fact = this.#store.getFact(task.source.fact_key);
+    const supply = fact && this.#sourceValue(fact)?.recoverable;
+    if (!asked || !duration || !supply) return undefined;
+    return {
+      requested: asked,
+      ordinary_time: { unit: duration.unit, value: asked.amount * duration.value },
+      supply,
+    };
+  }
+
   /**
    * C5: validates a host's UNTRUSTED answer against the task and retains the judgment under `role.gm` + `permission.rule.adjudicate`
    * applied by this trusted operation (never read from the answer). The verdict is DERIVED. An answer that does not validate is set
@@ -819,7 +836,13 @@ export class PcCollectionAdapter {
     const task = this.reachTask(input.pc_id, input.act_id, input.mechanism_id);
     if (!task)
       return fail("PREREQUISITE_MISSING", "the premises of the judgment are not committed");
-    const interpreted = interpretPcCollectionReachAnswer(task, input.answer);
+    const clock = TemporalStateSchema.safeParse(this.#store.getFact(TEMPORAL_STATE_KEY)?.value);
+    const interpreted = interpretPcCollectionReachAnswer(
+      task,
+      input.answer,
+      this.gatheringTerms(task),
+      clock.data?.canonical_time,
+    );
     if (!interpreted.ok) return fail("ANSWER_INVALID", interpreted.error.message);
     const commitment = this.commitment(input.pc_id, input.act_id)!;
     const mech = this.mechanism(input.pc_id, input.mechanism_id)!;
@@ -1002,7 +1025,7 @@ export class PcCollectionAdapter {
     const account = accountFact ? parseAccount(accountFact) : undefined;
     if (accountFact && !account)
       return fail("VALUE_INVALID", "the key's account is malformed", { key: accountKey });
-    const quantity = { ...c.intent.quantity, amount: ruling?.yield ?? c.intent.quantity.amount };
+    const quantity = { ...c.intent.quantity, amount: collectionYield(c, ruling) };
     const entry = { extraction_id: id, quantity };
     const extraction = ProductionExtractionSchema.safeParse({
       extraction_id: id,

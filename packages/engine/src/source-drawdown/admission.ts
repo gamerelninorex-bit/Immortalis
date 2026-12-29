@@ -294,8 +294,8 @@ function checkStart(
         extraction_id: id,
       },
     );
-  if (s.exhaustion !== null)
-    return reject("CLAIM_INCOMPATIBLE", "the Source Condition is physically exhausted", {
+  if (s.exhaustion !== null && e.quantity.amount > 0)
+    return reject("CLAIM_INCOMPATIBLE", "limit 2: the Source Condition is physically exhausted", {
       key: srcPin.fact.key,
     });
   if (e.material_class !== s.material_class || e.quantity.unit !== s.recoverable.unit)
@@ -509,10 +509,14 @@ function checkDelta(group: CommitGroup, state: CampaignState, w: Write): Rejecti
     return ref(
       "the Source Delta's source-resolution key is a committed World-State Source Condition with its account",
     );
-  if (src.value.exhaustion !== null || src.value.recoverable.amount < e.data.quantity.amount)
-    return reject("CLAIM_INCOMPATIBLE", "the Source Condition no longer supports the extraction", {
-      reason: "INSUFFICIENT_RECOVERABLE",
-    });
+  if (src.value.recoverable.amount < e.data.quantity.amount)
+    return reject(
+      "CLAIM_INCOMPATIBLE",
+      "limit 2: the Source Condition no longer supports the extraction",
+      {
+        reason: "INSUFFICIENT_RECOVERABLE",
+      },
+    );
   const entry = account.open.find((o) => o.extraction_id === id);
   if (!entry || !canonicalEqual(entry.quantity, e.data.quantity))
     return ref("the key's account holds this extraction's commitment");

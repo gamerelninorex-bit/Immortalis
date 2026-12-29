@@ -1539,12 +1539,7 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
         documents.push(doc);
         const { context } = doc;
         if (!context.arrival) return observationAnswer(doc);
-        const arrivalRef =
-          doc.response_shape.position.premises.find(
-            (premise: { from?: string }) => premise.from === "ARRIVAL_RECORD",
-          )?.ref ?? /`(context\.arrival)`/.exec(doc.purpose)?.[1];
-        if (!arrivalRef)
-          throw new Error("The delivered question does not identify the arrival sentence.");
+        const arrivalRef = "arrival.record";
         const body = context.pc.find((fact: any) => /ordinary human body/i.test(fact.text));
         const pathText =
           condition === "dark" ? darkPath : condition === "blocked" ? blockedPath : path;
@@ -1578,14 +1573,10 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
           },
           position: {
             ...grounds,
-            state: "ESTABLISHED",
-            premises: [
-              {
-                from: "ARRIVAL_RECORD",
-                ref: arrivalRef,
-                evidence_quote: arrivalQuote ?? context.arrival,
-              },
-            ],
+            state: arrivalQuote ? "ESTABLISHED" : "NOT_ESTABLISHED",
+            premises: arrivalQuote
+              ? [{ from: "ARRIVAL_RECORD", ref: arrivalRef, evidence_quote: arrivalQuote }]
+              : [],
           },
           path: {
             ...grounds,
@@ -1792,19 +1783,18 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
         refereePolls: 1000,
       });
 
-    it("review: the game master can cite the arrival ref from the delivered perception question", async () => {
+    it("the settled arrived look succeeds without a quotation or a second judgment of position", async () => {
       const setup = cloneSetup(destination);
       const hosts = lookHosts(setup);
       try {
         const result = await look(setup);
         expect(result.status).toBe("OBSERVATION_RECEIVED");
         const question = hosts.documents.find((doc) => doc.operation === REFEREE_OP_OBSERVATION);
-        expect(question?.response_shape.position.premises).toContainEqual(
-          expect.objectContaining({ from: "ARRIVAL_RECORD", ref: "arrival.record" }),
-        );
-        expect(hosts.answers[0]?.position.premises[0].ref).toBe(
-          question?.response_shape.position.premises[0].ref,
-        );
+        expect(question?.response_shape.position.premises).toEqual([]);
+        expect(hosts.answers[0]?.position).toMatchObject({
+          state: "NOT_ESTABLISHED",
+          premises: [],
+        });
       } finally {
         await hosts.stop();
       }

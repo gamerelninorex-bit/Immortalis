@@ -51,7 +51,7 @@ export async function declareClosedSetting(
   if (!parsed.success)
     return {
       status: "INVALID_INPUT",
-      message: "Save check: the game could not record those details about the gathering place.",
+      message: "The game could not verify and save those details about the gathering place.",
     };
   const d = parsed.data;
   const campaign = session.campaign;

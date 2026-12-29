@@ -501,15 +501,18 @@ export function buildPcCollectionReachTask(
 export const accessFactsDigest = (source: WorldSourceCondition): string =>
   sha256Canonical(source.access_facts);
 
-/**
- * Validates a host's UNTRUSTED answer against the delivered task and DERIVES the verdict. The answer carries no verdict, role or
- * permission. Every ground must be a verbatim quotation of the wording the task delivered (path grounds from the source's stated
- * access facts; mechanism grounds from the PC's stated mechanism); a closed path requires a decided mechanism reading. REACHABLE
- * iff the path is open, or closed and the mechanism is able to pass; NOT_REACHABLE iff closed and unable.
- */
+export interface GatheringTerms {
+  requested: ProductionQuantity;
+  ordinary_time: CanonicalTime;
+  supply: ProductionQuantity;
+}
+
+/** Ordinary rulings enter by words; exact grounds still apply to getting through a closed path. */
 export function interpretPcCollectionReachAnswer(
   task: PcCollectionReachTask,
   answer: unknown,
+  terms?: GatheringTerms,
+  now?: CanonicalTime,
 ): Result<
   {
     answer: ReturnType<typeof PcCollectionReachAnswerSchema.parse>;
@@ -519,25 +522,68 @@ export function interpretPcCollectionReachAnswer(
   "ANSWER_INVALID"
 > {
   const bad = (m: string) => fail("ANSWER_INVALID", m);
-  const parsed = PcCollectionReachAnswerSchema.safeParse(answer);
-  if (!parsed.success) return bad("the answer is not a well-formed reach reading");
-  const a = parsed.data;
-  if (a.task_digest !== task.digest) return bad("the answer is for another task");
+  const wordsQuestion = "What happens when the character tries to gather? Use your own words.";
+  if (!answer || typeof answer !== "object" || Array.isArray(answer)) return bad(wordsQuestion);
+  const {
+    words,
+    duration,
+    yield: yieldAmount,
+    participant_share,
+    failed,
+    ...reply
+  } = answer as Record<string, unknown>;
+  const parsed = PcCollectionReachAnswerSchema.safeParse({
+    task_digest: task.digest,
+    path: { reading: "OPEN", grounds: [] },
+    mechanism: { reading: "NOT_AT_ISSUE", grounds: [] },
+    ruling:
+      words === undefined
+        ? undefined
+        : { words, duration, yield: yieldAmount, participant_share, failed },
+    ...reply,
+  });
+  if (!parsed.success) {
+    const questions: Record<string, string> = {
+      duration:
+        "How long does the attempt take? Give a positive whole number in the campaign’s time unit.",
+      yield: "How much comes loose? Give a whole number, including zero.",
+      participant_share: "How much does the helper take? Give a positive whole number.",
+      failed: "Does the attempt fail?",
+    };
+    return bad(questions[String(parsed.error.issues[0]?.path.at(-1))] ?? wordsQuestion);
+  }
+  const a: typeof parsed.data = JSON.parse(JSON.stringify(parsed.data));
+  if (a.task_digest !== task.digest)
+    return bad(
+      "Can you answer this gathering question? Your reply addressed another one (save check).",
+    );
+  const result = a.ruling;
+  const amount = result?.failed ? 0 : (result?.yield ?? terms?.requested.amount);
+  if ((result?.participant_share ?? 0) > (amount ?? Infinity))
+    return bad(
+      "How much does the helper take? Their share can’t exceed what comes loose (limit 2).",
+    );
+  if (result?.yield !== undefined && result.failed && result.yield !== 0)
+    return bad("Does the attempt fail, or does something come loose? Please settle which happens.");
+  if (terms && amount !== undefined && result && amount > terms.supply.amount)
+    return bad(
+      `How much comes loose? The supply holds ${terms.supply.amount} ${terms.supply.unit} (limit 2).`,
+    );
+  if (now && result?.duration !== undefined && !Number.isSafeInteger(now.value + result.duration))
+    return bad(
+      "How long does the attempt take? That duration puts the clock outside its supported range (save check).",
+    );
   const pathText = task.source.access_facts.map((f) => f.statement);
   const mechText = [task.mechanism.traversal, task.mechanism.actuator];
   const quoted = (grounds: readonly string[], texts: readonly string[]) =>
     grounds.every((g) => g.length >= MIN_GROUND_LENGTH && texts.some((t) => t.includes(g)));
-  if (!(a.ruling && a.path.reading === "OPEN")) {
+  if (a.path.reading === "CLOSED" && !a.ruling?.failed) {
     if (a.path.grounds.length === 0 || !quoted(a.path.grounds, pathText))
-      return bad("every path ground is a verbatim quotation of a stated source access fact");
-    if (!quoted(a.mechanism.grounds, mechText))
-      return bad("every mechanism ground is a verbatim quotation of the PC's stated mechanism");
-  }
-  if (a.path.reading === "CLOSED") {
+      return bad("For a closed path, please quote the source’s access words.");
     if (a.mechanism.reading === "NOT_AT_ISSUE")
-      return bad("a closed path requires the mechanism's ability to pass to be decided");
-    if (a.mechanism.grounds.length === 0)
-      return bad("a decided mechanism reading is anchored to the mechanism's own wording");
+      return bad("Can the character pass the closed path with their mechanism?");
+    if (!a.mechanism.grounds.length || !quoted(a.mechanism.grounds, mechText))
+      return bad("For a closed path, please quote the character’s mechanism words.");
   }
   const verdict =
     !a.ruling?.failed && (a.path.reading === "OPEN" || a.mechanism.reading === "ABLE_TO_PASS")
@@ -691,6 +737,11 @@ export function pcCollectionPreconditions(
  * proposal → Population registration/feasibility → consuming-owner read). Production re-derives the same interval and requires the
  * registration to equal it.
  */
+export const collectionYield = (
+  commitment: PcCollectionCommitment,
+  ruling?: PcCollectionReachDecision["answer"]["ruling"],
+) => (ruling?.failed ? 0 : (ruling?.yield ?? commitment.intent.quantity.amount));
+
 export function deriveOccupancyInterval(
   commitment: PcCollectionCommitment,
   mechanism: PcCollectionMechanism,
@@ -753,8 +804,11 @@ export function pcCollectionWorkViolation(
   if (!reach) return "the physical-reach judgment is committed";
   const dv = pcCollectionReachViolation(reachKey, reach.value, facts, false);
   if (dv) return dv;
-  if (reach.value.verdict !== "REACHABLE")
-    return "save check: work must follow the retained ruling, which says this attempt fails";
+  if (
+    reach.value.verdict !== "REACHABLE" &&
+    !(reach.value.answer.ruling?.failed && reach.value.answer.ruling.duration)
+  )
+    return "save check: the work follows the retained ruling on reach and time";
   const occ = pcOccupancyRecord(facts, w.pc_id);
   // the occupancy slot ADVANCES (a later act replaces it once this work closes): only at the start is it required to be this act's
   if (atStart && (!occ || occ.value.act_id !== w.act_id))

@@ -31,6 +31,7 @@ import {
   PROTOCOL_OP_RESUME_NULL_PC_OOC_HELD_ADVANCE,
   PC_TRANSFER_ADVANCE_OUTCOME_UNKNOWN,
   RELOCATION_OUTCOME_UNKNOWN,
+  extractionReserveCredit,
   logisticsBoundaryId,
   logisticsObjectId,
   namedActorExistenceBasisKey,
@@ -50,6 +51,7 @@ import {
   type PcCollectionCommitInput,
   type PcCollectionCycleTask,
   type PcMovementCommitInput,
+  type ProductionExtraction,
 } from "@immortalis/contracts";
 import {
   LogisticsAdapter,
@@ -58,6 +60,7 @@ import {
   TemporalCoordinator,
   canonicalEqual,
   completionOf,
+  interpretPcCollectionReachAnswer,
   type CanonicalCampaign,
   type AdjudicatedDevelopment,
 } from "@immortalis/engine";
@@ -111,7 +114,7 @@ import {
 import { OOC_BANNER, OOC_BOUNDARY_NOTE, OOC_DEBUG_NOTE } from "./ooc.ts";
 import type { LocalOperatorSession } from "./session.ts";
 import type { OperatorTerminal } from "./terminal.ts";
-import { validateCollectionReading, type GatheringReachHost } from "./collection-referee.ts";
+import { NO_GATHERING_GM, type GatheringReachHost } from "./collection-referee.ts";
 
 /**
  * The operator's two player choices over ONE already-supported post-handover active-PC single-leg relocation, run through the
@@ -156,6 +159,7 @@ export type CommandStatus =
   | "WAIT_CLOCK_MOVED"
   | "WAIT_WRONG_UNIT"
   | WaitBar
+  | "NO_GATHERING_GM"
   | "REFEREE_PENDING"
   | "REFEREE_UNAVAILABLE"
   | "DECLINED"
@@ -231,6 +235,7 @@ const MESSAGES: Record<CommandStatus, string> = {
   WAIT_GATHERING_OPEN:
     "a gathering is open; continue it, then finish or stop it before any waiting; if it has lapsed, settle the lapse",
   WAIT_NOT_POSSIBLE: "the character cannot wait now",
+  NO_GATHERING_GM,
   REFEREE_PENDING:
     "the Game Master has not answered yet; nothing was changed, and the same words find the same question",
   REFEREE_UNAVAILABLE: "the Game Master question is unavailable; nothing was changed",
@@ -1692,7 +1697,14 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
     const task = getPcCollectionReachTask(context, {
       operation: PROTOCOL_OP_GET_PC_COLLECTION_REACH_TASK,
     });
-    if (!task.ok || !ctx.reachHost) return result("UNAVAILABLE");
+    if (!task.ok)
+      return {
+        status: "UNAVAILABLE",
+        message: "Save check: the gathering’s place and source could not be verified.",
+      };
+    if (!ctx.reachHost) return result("NO_GATHERING_GM");
+    const terms = adapter.gatheringTerms(task.value.task);
+    let now: CanonicalTime | undefined;
     let answer: unknown;
     try {
       const setupWords = task.value.task.scene.presence_here.flatMap(({ unit_id }) => {
@@ -1708,20 +1720,20 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
       const clock = TemporalStateSchema.safeParse(
         campaign.store.getFact(TEMPORAL_STATE_KEY)?.value,
       );
-      answer = await ctx.reachHost(task.value.task, setupWords, clock.data?.canonical_time);
-    } catch {
-      return result("REFEREE_PENDING");
+      now = clock.data?.canonical_time;
+      answer = await ctx.reachHost(task.value.task, setupWords, now, terms);
+    } catch (error) {
+      return result(
+        error instanceof Error && error.message === NO_GATHERING_GM
+          ? "NO_GATHERING_GM"
+          : "REFEREE_PENDING",
+      );
     }
-    if (
-      typeof answer !== "object" ||
-      answer === null ||
-      Array.isArray(answer) ||
-      validateCollectionReading("PC_COLLECTION_REACH", task.value.task, answer) !== null
-    )
-      return result("REFEREE_PENDING");
+    const reading = interpretPcCollectionReachAnswer(task.value.task, answer, terms, now);
+    if (!reading.ok) return result("REFEREE_PENDING");
     const submitted = await submitPcCollectionReach(context, {
       operation: PROTOCOL_OP_SUBMIT_PC_COLLECTION_REACH,
-      answer: answer as Record<string, unknown>,
+      answer: reading.value.answer,
     });
     if (!submitted.ok) {
       if (submitted.error.code === COLLECTION_OUTCOME_UNKNOWN) {
@@ -1731,13 +1743,23 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
       return result("UNAVAILABLE");
     }
   }
-  const reach = adapter.reach(pcId, intent.choice.act_id);
-  if (reach?.value.answer.ruling?.failed)
-    return { status: "UNAVAILABLE", message: "The game master ruled that the gathering failed." };
+  const act = intent.choice.act_id;
+  const ruling = adapter.reach(pcId, act)?.value.answer.ruling;
+  const failed: CommandResult = {
+    status: "COLLECTION_COMMITTED",
+    message: "The game master ruled that the gathering failed.",
+  };
+  if (ruling?.failed && (!ruling.duration || adapter.closed(pcId, act))) return failed;
   const started = await startConfirmedPcCollection(context, {
     operation: PROTOCOL_OP_START_CONFIRMED_PC_COLLECTION,
   });
-  if (started.ok) return result(PC_COLLECTION_COMMITTED);
+  if (started.ok) {
+    if (!ruling?.failed) return result(PC_COLLECTION_COMMITTED);
+    const extraction = adapter.extraction(pcId, act)?.value;
+    if (!extraction) return result(COLLECTION_OUTCOME_UNKNOWN);
+    const finished = await finishCollection(ctx, pcId, act, extraction, `gm-failure-${act}`);
+    return finished.status === PC_TARGET_ADVANCE_COMMITTED ? failed : finished;
+  }
   if (started.error.code === COLLECTION_OUTCOME_UNKNOWN) {
     session.markAmbiguous();
     return result(COLLECTION_OUTCOME_UNKNOWN);
@@ -1895,12 +1917,22 @@ export async function collectFinish(ctx: CommandContext): Promise<CommandResult>
   if (!confirmation) return result("DECLINED");
   if (!consumeConfirmation(confirmation, "collect-finish", subject)) return result("UNAVAILABLE");
 
-  const uid = (ctx.newId ?? randomUUID)();
+  return finishCollection(ctx, pcId, hold.act_id, extraction, (ctx.newId ?? randomUUID)());
+}
+
+async function finishCollection(
+  ctx: CommandContext,
+  pcId: string,
+  act: string,
+  extraction: ProductionExtraction,
+  uid: string,
+): Promise<CommandResult> {
+  const { session } = ctx;
   const retained = await session.ledger.record({
     kind: "PC_TARGET_ADVANCE",
     intent_id: `operator-intent:${uid}`,
     pc_id: pcId,
-    target,
+    target: extraction.timing.boundary.at,
     transaction: {
       ...pcTargetTransaction("advance", uid),
       trigger: {
@@ -1913,11 +1945,22 @@ export async function collectFinish(ctx: CommandContext): Promise<CommandResult>
     session.markAmbiguous();
     return result("UNAVAILABLE");
   }
-  return presentPcTargetChoice(
+  const outcome = await presentPcTargetChoice(
     ctx,
     retained.value as PcTargetAdvanceIntent,
     ctx.nativeCollectionFinished,
   );
+  if (
+    outcome.status !== PC_TARGET_ADVANCE_COMMITTED ||
+    !new PcCollectionAdapter(session.campaign.store).closed(pcId, act)
+  )
+    return outcome;
+  const credit = extractionReserveCredit(extraction);
+  const elapsed = extraction.timing.boundary.at.value - extraction.timing.started_at.value;
+  return {
+    ...outcome,
+    message: `You gathered ${credit.amount} ${credit.unit} in ${elapsed} ${extraction.timing.boundary.at.unit}.`,
+  };
 }
 
 /**

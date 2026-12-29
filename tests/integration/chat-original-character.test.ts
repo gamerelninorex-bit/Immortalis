@@ -465,7 +465,7 @@ describe("MECHANISM: preconditions are checked before the player is asked anythi
         const out = await r.chat.call("propose_original_character", draft());
         expect(out.isError).toBe(true);
         expect(out.text).toMatch(why);
-        expect(out.text).toContain("nothing was dispatched");
+        expect(out.text).toContain("The character step did not start");
         expect(wordsFile(s)).toBeNull();
         expect(existsSync(pendingPath(s.config))).toBe(false);
         expect((await held(s)).revision).toBe(head);
@@ -492,7 +492,7 @@ describe("MECHANISM: preconditions are checked before the player is asked anythi
       const out = await r.chat.call("place_original_character", { statement: WORDS.presence });
       expect(out.isError).toBe(true);
       expect(out.text).toContain("originally present");
-      expect(out.text).toContain("nothing was dispatched");
+      expect(out.text).toContain("The character step did not start");
       expect(existsSync(pendingPath(r.s.config))).toBe(false);
     } finally {
       await host.stop();

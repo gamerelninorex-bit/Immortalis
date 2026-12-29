@@ -1530,13 +1530,12 @@ export function deriveObservation(
   if (invalid) return { ok: false, refusal: invalid };
   if (decision.task_id !== refereeTaskId(ctx))
     return { ok: false, refusal: refuse("TASK_MISMATCH", "the answer is for another task") };
-  const elements = [
-    ["faculty", decision.faculty],
-    ["position", decision.position],
-    ["path", decision.path],
-  ] as const;
+  const ruledPosition = ctx.facts.some(
+    (f) => f.fact_id === "viewing.current" && f.from === "viewing",
+  );
+  const elements = [decision.faculty, decision.position, decision.path];
   const cited: ObservationPremise[] = [
-    ...elements.flatMap(([, e]) => e.premises),
+    ...elements.flatMap((e) => e.premises),
     ...(decision.payload?.basis ?? []),
   ];
   for (const p of cited) {
@@ -1560,9 +1559,6 @@ export function deriveObservation(
   }
   const only = (list: readonly ObservationPremise[], kinds: readonly string[]) =>
     list.every((p) => kinds.includes(p.from));
-  const ruledPosition = ctx.facts.some(
-    (f) => f.fact_id === "viewing.current" && f.from === "viewing",
-  );
   if (!only(decision.faculty.premises, ["PC_STATEMENT"]))
     return {
       ok: false,
@@ -1612,21 +1608,10 @@ export function deriveObservation(
     needs(decision.path.state, "OPEN", decision.path.premises, "an open path") ??
     needs(decision.path.state, "BLOCKED", decision.path.premises, "a blocked path");
   if (missing) return { ok: false, refusal: missing };
-  // Limit 2: an arrived look must still refer to the settled arrival and this character.
-  const arrivalLayout = ctx.arrival
-    ? parseObservationRefLayout(
-        ctx.refs.map((ref) => ref.fact_key),
-        (key) => parseWorldSourceConditionKey(key) !== null,
-      )
-    : null;
   if (
+    !ruledPosition &&
     decision.position.state === "ESTABLISHED" &&
-    (ctx.arrival
-      ? !arrivalLayout?.arrival ||
-        arrivalLayout.viewing?.pc_id !== ctx.subject.pc_id ||
-        !ctx.facts.some((f) => f.fact_id === "viewing.current" && f.from === "viewing") ||
-        !decision.position.premises.some((p) => p.from === "ARRIVAL_RECORD")
-      : !ruledPosition && !decision.position.premises.some((p) => p.from === "PLACEMENT_STATEMENT"))
+    (ctx.arrival || !decision.position.premises.some((p) => p.from === "PLACEMENT_STATEMENT"))
   )
     return {
       ok: false,
@@ -1639,7 +1624,7 @@ export function deriveObservation(
     };
   const checked = checkAssessments(ctx.facts, decision.assessments);
   if (!checked.ok) return checked;
-  const verdict = observationVerdictOf(decision);
+  const verdict = observationVerdictOf(decision, ruledPosition);
   const payload = decision.payload;
   if (payload !== null) {
     if (verdict !== "OBSERVATION_ESTABLISHED")
@@ -1717,14 +1702,17 @@ export function deriveObservation(
  * affirmatively answered — a missing faculty, unestablished circumstances, an unestablished path, an unclear fact, no appearance — is
  * UNRESOLVED, never an obstruction; only the remainder is a receipt.
  */
-export function observationVerdictOf(decision: ObservationHostDecision): ObservationVerdict {
+export function observationVerdictOf(
+  decision: ObservationHostDecision,
+  ruledPosition = false,
+): ObservationVerdict {
+  const positioned = ruledPosition || decision.position.state === "ESTABLISHED";
   if (decision.assessments.some((a) => a.relation === "CONTRADICTS"))
     return "OBSERVATION_WORLD_CONFLICT";
-  if (decision.path.state === "BLOCKED" && decision.position.state === "ESTABLISHED")
-    return "OBSERVATION_OBSTRUCTED";
+  if (decision.path.state === "BLOCKED" && positioned) return "OBSERVATION_OBSTRUCTED";
   if (
     decision.faculty.state !== "ESTABLISHED" ||
-    decision.position.state !== "ESTABLISHED" ||
+    !positioned ||
     decision.path.state !== "OPEN" ||
     decision.assessments.some((a) => a.relation === "UNCLEAR") ||
     decision.payload === null
@@ -2344,7 +2332,7 @@ function observationRecordViolation(
       r.decision.payload !== null
     )
       return incoherent("a source-scoped reading states the appearance of its source, and only it");
-    return observationVerdictOf(r.decision) === r.verdict
+    return observationVerdictOf(r.decision, layout.viewing !== null) === r.verdict
       ? null
       : incoherent("the record's verdict is not the one its answer derives");
   }

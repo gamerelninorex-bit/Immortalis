@@ -749,6 +749,7 @@ const GOAL_RETURN_TEXT: Record<GoalReturn, string> = {
     "The player's willingness could not be recorded (it was refused or not accepted), so nothing was started. Do not retry blindly; read play_status.",
   NOT_ADMITTED:
     "The owners did not admit the work. Nothing was gathered and no time passed. This says nothing about why; do not guess a cause.",
+  NO_GATHERING_GM: "No game master is connected to answer this gathering.",
   ADMISSION_UNSETTLED:
     "The owners have not settled whether the work is admitted. Read play_status; if it stays unsettled, call reconcile_last_action. Do not start another attempt.",
   FINISH_REFUSED:
@@ -797,6 +798,13 @@ async function accountOf(
   else if (goal?.outcome === "IN_PROGRESS")
     next =
       "The engine is carrying out this goal. If it is waiting for a GM reading, answer it with referee_list_tasks, referee_get_task and referee_submit_decision using your own reading, then read play_status again. Do not call collect, continue_collection or finish_collection yourself.";
+  else if (
+    phase === "FAILED" &&
+    (goal === null ||
+      (play?.kind === "OPEN" && "act_id" in play.latest && goal.act_id === play.latest.act_id))
+  )
+    next =
+      "The game master ruled that the gathering failed. Use the recorded duration and amount received.";
   else if (
     !runs.unresolved() &&
     play?.kind === "OPEN" &&

@@ -6,6 +6,7 @@ import {
   PcCollectionCessationSchema,
   PcCollectionCommitmentSchema,
   ProductionExtractionSchema,
+  PC_COLLECTION_RULED_DURATION,
   ProductionPcCollectionTerminationSchema,
   ProductionPcCollectionWorkSchema,
   TEMPORAL_BOUNDARY_INDEX_KEY,
@@ -269,7 +270,11 @@ export function pcCollectionCessationViolation(
 // Production's terminal disposition.
 // ---------------------------------------------------------------------------------------------
 
-const floorDiv = (n: number, d: number): number => Math.floor(n / d);
+// Progress in ruled work earns no partial credit. The whole duration is the only ruled boundary.
+const elapsedCycles = (elapsed: number, work: ProductionPcCollectionWork["derivation"]) =>
+  work.interaction_floor === PC_COLLECTION_RULED_DURATION
+    ? 0
+    : Math.floor(elapsed / work.per_cycle.value);
 
 /**
  * Production's terminal disposition of the withdrawn collection, DERIVED from the committed cessation, the work record and the
@@ -336,7 +341,7 @@ export function deriveTermination(
       stopped_at: now,
       elapsed: { unit: now.unit, value: elapsed },
       per_cycle: w.per_cycle,
-      cycles_fully_elapsed: floorDiv(elapsed, w.per_cycle.value),
+      cycles_fully_elapsed: elapsedCycles(elapsed, w),
       units_credited: 0,
       source_effect: "NONE",
       reserve_effect: "NONE",
@@ -404,7 +409,7 @@ export function pcCollectionTerminationViolation(
     !canonicalEqual(d.per_cycle, w.per_cycle) ||
     d.elapsed.unit !== d.stopped_at.unit ||
     d.elapsed.value !== elapsed ||
-    d.cycles_fully_elapsed !== floorDiv(elapsed, w.per_cycle.value) ||
+    d.cycles_fully_elapsed !== elapsedCycles(elapsed, w) ||
     d.cycles_fully_elapsed >= w.cycles
   )
     return "the retained progress is exactly what the elapsed time and the cycle derive: evidence, never a credit";

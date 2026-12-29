@@ -8,6 +8,7 @@ import {
   ProductionPcCollectionWorkSchema,
   ProductionReserveSchema,
   TEMPORAL_STATE_KEY,
+  WorldSourceConditionSchema,
 } from "@immortalis/contracts";
 import {
   adverseCompletionErasureViolation,
@@ -24,6 +25,7 @@ import {
   type CampaignState,
 } from "@immortalis/engine";
 import { runCli } from "@immortalis/operator";
+import { refereeDir } from "../../packages/operator/src/referee-exchange.ts";
 import { beforeAll, expect, it, vi } from "vitest";
 import { characterRecordPath } from "../../apps/phone/src/character-recovery.ts";
 import { pendingPath } from "../../apps/phone/src/recovery.ts";
@@ -72,7 +74,7 @@ import { openingCharacter } from "../support/two-review-opening.ts";
 const NOT_FINISHED = "The start of this game isn't finished yet.";
 const START_UNAVAILABLE = "This setup action is not available.";
 const FINISH_REFUSAL =
-  "Record the place for gathering before finishing gathering setup. The requested gathering setup step did not start";
+  "Record the place for gathering before finishing gathering setup. That step did not start";
 const cycle = "one handful every 12 seconds";
 const embodiment = `One ordinary human body; ${ACTUATOR}; ${cycle}; ${TRAVERSAL}`;
 const gathering = [
@@ -366,6 +368,10 @@ it.each([
     undefined,
   ],
   ["Everyone watches except the neighbour, who helps and takes half.", 13, 1, 1],
+  ["An extra handful comes loose.", 5, 3, undefined],
+  ["The supply gives up everything.", 12, 120, undefined],
+  ["Nothing comes loose.", 6, 0, undefined],
+  ["The helper takes it all.", 5, 0, 2],
 ] as const)(
   "carries one ruling through the player chat: %s",
   async (words, duration, earned, share) => {
@@ -375,26 +381,32 @@ it.each([
     const actor = ActorPhysicalPresenceSchema.parse(person.value);
     const fallback = routePolicy();
     let questions = 0;
-    const asksAgain = duration === 5;
+    let supplyKey: string | undefined;
+    let terms: unknown;
+    const feedback: unknown[] = [];
+    const asksAgain = earned === 2 || earned === 120 || share === 2;
     const policy: Policy = (document) => {
       if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
       questions++;
-      if (asksAgain && questions === 1) return { words };
-      if (asksAgain)
-        expect(document.previous_reading_feedback).toContain("in your own words what happens");
+      supplyKey = document.context.source.fact_key;
+      if (asksAgain && questions === 1) {
+        if (earned === 120) return { ruling: { words, yield: 121 } };
+        if (share === 2) return { ruling: { words, yield: 2, participant_share: 3 } };
+        return { ruling: { words, duration: "a few seconds" } };
+      }
+      feedback.push(document.previous_reading_feedback);
+      terms = document.gathering;
       expect(document.sightings).toContainEqual({
         recorded: expect.stringContaining(`here at ${actor.effective_instant.value} `),
         now: expect.objectContaining({ unit: actor.effective_instant.unit }),
       });
-      const answer = hostAnswer(document.context, "OPEN", "NOT_AT_ISSUE", "ENGAGED");
       return {
-        task_digest: answer.task_digest,
-        path: { reading: "OPEN", grounds: [] },
-        mechanism: { reading: "NOT_AT_ISSUE", grounds: [] },
+        ...(earned === 3 ? hostAnswer(document.context, "OPEN", "NOT_AT_ISSUE", "ENGAGED") : {}),
         ruling: {
           words,
           duration,
           yield: earned + (share ?? 0),
+          ...(earned === 2 ? { failed: false } : {}),
           ...(share === undefined ? {} : { participant_share: share }),
         },
       };
@@ -431,15 +443,159 @@ it.each([
     await withPhone(s, async (chat) => {
       const finished = await stage(chat, "finish_collection");
       expect(finished.finished.data?.exit_code, finished.finished.text).toBe(0);
+      expect(finished.finished.text).toContain(`You gathered ${earned}`);
+      const read = await chat.call("play_status");
+      expect(read.data?.play.latest).toMatchObject({
+        phase: "COMPLETED",
+        quantity: { amount: earned },
+        requested_quantity: { amount: 2 },
+        duration: { value: duration },
+      });
       await stage(chat, "finish_collection");
     });
     expect(questions).toBe(asksAgain ? 2 : 1);
+    expect(terms).toMatchObject({
+      requested: { amount: 2 },
+      ordinary_time: { value: 24 },
+      supply: { amount: 120 },
+    });
+    if (asksAgain)
+      expect(feedback[0]).toEqual(
+        expect.stringContaining(
+          earned === 120 ? "supply holds 120" : share === 2 ? "can’t exceed" : "How long",
+        ),
+      );
     expect(await clock()).toBe(from + duration);
     expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(before + earned);
+    const c = await openSetup(s);
+    try {
+      expect(
+        WorldSourceConditionSchema.parse(c.store.getFact(supplyKey!)!.value).recoverable.amount,
+      ).toBe(120 - earned - (share ?? 0));
+      expect(c.verify()).toEqual([]);
+    } finally {
+      await c.close();
+    }
     expect(s.journal()).toContain(words);
   },
   120_000,
 );
+
+it.each(["words alone", "open scene", "failed closed path"] as const)(
+  "accepts %s through gather and reads the actual result after reopening",
+  async (kind) => {
+    const s = cloneSetup(placed);
+    await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+    const fallback = routePolicy();
+    const words = "The crowd watches in silence; one neighbour steps aside.";
+    const failed = kind === "failed closed path";
+    let questions = 0;
+    let slot: Slot | undefined;
+    const policy: Policy = (doc) => {
+      if (doc.operation !== "PC_COLLECTION_REACH") return fallback(doc);
+      questions++;
+      if (failed)
+        return {
+          path: { reading: "CLOSED", grounds: [] },
+          ruling: { words, failed: true, duration: 20 },
+        };
+      return kind === "words alone"
+        ? { words }
+        : {
+            path: { reading: "OPEN", grounds: [] },
+            scene: { reading: "CO_PRESENT_CONSEQUENTIAL_INTERACTION", grounds: [words] },
+          };
+    };
+    await withPhone(
+      s,
+      async (chat, running) => {
+        slot = running;
+        await finishedPlace(chat);
+        const before = (await chat.call("play_status")).data.play.time.value;
+        expect((await chat.call("gather", { amount: 2, until: "complete" })).isError).toBe(false);
+        for (let i = 0; i < 240; i++) {
+          const read = (await chat.call("play_status")).data;
+          if (read.goal?.outcome === "IN_PROGRESS" || !read.goal) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            continue;
+          }
+          expect(read.goal.outcome).toBe("DONE");
+          expect(read.play.latest).toMatchObject({
+            phase: failed ? "FAILED" : "COMPLETED",
+            quantity: { amount: failed ? 0 : 2 },
+            duration: { value: failed ? 20 : 24 },
+          });
+          expect(read.play.time.value).toBe(before + (failed ? 20 : 24));
+          if (failed) {
+            expect(read.next).toContain("the gathering failed");
+            const repeated = await stage(chat, "continue_collection");
+            expect(repeated.finished.text).toContain("the gathering failed");
+            expect((await chat.call("play_status")).data.play.time.value).toBe(before + 20);
+          }
+          expect(JSON.stringify(read)).not.toContain(words);
+          return;
+        }
+        throw new Error("gather did not settle");
+      },
+      true,
+      policy,
+    );
+    await withPhone(
+      s,
+      async (chat) => {
+        const recovered = (await chat.call("play_status")).data;
+        expect(recovered.play.latest).toMatchObject({ phase: failed ? "FAILED" : "COMPLETED" });
+        const campaign = await openSetup(s);
+        try {
+          expect(campaign.verify()).toEqual([]);
+        } finally {
+          await campaign.close();
+        }
+      },
+      false,
+      undefined,
+      slot,
+    );
+    expect(questions).toBe(1);
+  },
+  120_000,
+);
+
+it("gather tells the player when no game master is connected for reach", async () => {
+  const s = cloneSetup(placed);
+  await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+  await withPhone(
+    s,
+    async (chat) => {
+      await finishedPlace(chat);
+      const path = join(
+        refereeDir({ stateDir: s.dirs.operatorDir, campaignId: s.campaignId }),
+        "config.json",
+      );
+      const binding = JSON.parse(readFileSync(path, "utf8")) as {
+        hosts: { operations: string[] }[];
+      };
+      for (const host of binding.hosts)
+        host.operations = host.operations.filter(
+          (operation) => operation !== "PC_COLLECTION_REACH",
+        );
+      writeFileSync(path, JSON.stringify(binding));
+      expect((await chat.call("gather", { amount: 2, until: "complete" })).isError).toBe(false);
+      for (let i = 0; i < 100; i++) {
+        const read = (await chat.call("play_status")).data;
+        if (read.goal?.outcome === "RETURNED") {
+          expect(read.goal.returned).toBe("NO_GATHERING_GM");
+          expect(read.next).toContain("No game master is connected");
+          expect(read.play.latest.phase).toBe("COMMITTED");
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      throw new Error("gather did not report the absent game master");
+    },
+    true,
+  );
+}, 120_000);
 
 it("keeps the GM's failure and prospective correction as distinct rulings", async () => {
   const s = cloneSetup(placed);

@@ -302,7 +302,7 @@ describe("continue_pending_goal: only a NEW live authenticated request of the sa
     }
     const unknown = await continuePendingGoal(r.deps, { request_id: "request-404" }, ctx());
     expect(unknown.content[0]?.text).toBe(
-      "there is no such pending request for this authorization; nothing was dispatched",
+      "there is no such pending request for this authorization. The pending action did not start",
     );
     expect(r.w.begun).toEqual([]);
     expect((await stateOf(r)).grant.state).toBe("ISSUED");

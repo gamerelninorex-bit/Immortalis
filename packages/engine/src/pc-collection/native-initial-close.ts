@@ -117,6 +117,7 @@ function timberCollectionPremises(facts: Facts, carrier: NativeCarrier) {
     commitment.data.intent.material_class !== "timber" ||
     extraction.data.material_class !== "timber" ||
     extraction.data.source.fact_key !== commitment.data.intent.source.fact_key ||
+    extraction.data.quantity.amount === 0 ||
     !reach.success ||
     reach.data.verdict !== "REACHABLE"
   )

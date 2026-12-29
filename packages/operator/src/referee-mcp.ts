@@ -113,7 +113,7 @@ const TOOLS = [
   {
     name: "referee_submit_decision",
     description:
-      "Submit your answer to ONE referee question. It is checked against the question (coverage, verbatim quotations, coherence) and, if it passes, written once; the engine then derives the verdict itself.",
+      "Submit your answer to ONE referee question. Give your ruling in ordinary words and follow any particular instructions in the question. The engine records it once.",
     inputSchema: {
       type: "object",
       properties: {

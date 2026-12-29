@@ -583,35 +583,40 @@ export const PcCollectionReachTaskSchema = z.strictObject({
 });
 export type PcCollectionReachTask = z.infer<typeof PcCollectionReachTaskSchema>;
 
-/** A host's UNTRUSTED answer. It carries no canon, no role, no permission and no verdict: only readings anchored to verbatim quotations. */
-export const PcCollectionReachAnswerSchema = z
-  .strictObject({
-    task_digest: Sha256,
-    path: z.strictObject({
-      reading: z.enum(PC_REACH_PATH_READINGS),
+/** The retained ruling and any readings that still require source or mechanism evidence. */
+const ReachAnswerFields = z.strictObject({
+  task_digest: Sha256,
+  path: z.strictObject({
+    reading: z.enum(PC_REACH_PATH_READINGS),
+    grounds: z.array(Text),
+  }),
+  mechanism: z.strictObject({
+    reading: z.enum(PC_REACH_MECHANISM_READINGS),
+    grounds: z.array(Text),
+  }),
+  scene: z
+    .strictObject({
+      reading: z.enum(PC_SCENE_READINGS),
       grounds: z.array(Text),
-    }),
-    mechanism: z.strictObject({
-      reading: z.enum(PC_REACH_MECHANISM_READINGS),
-      grounds: z.array(Text),
-    }),
-    scene: z
-      .strictObject({
-        reading: z.enum(PC_SCENE_READINGS),
-        grounds: z.array(Text),
-      })
-      .optional(),
-    ruling: z
-      .strictObject({
-        words: Text,
-        duration: z.number().int().positive().optional(),
-        yield: z.number().int().positive().optional(),
-        participant_share: z.number().int().positive().optional(),
-        failed: z.literal(true).optional(),
-      })
-      .optional(),
-  })
-  .refine(({ scene, ruling }) => !!scene || !!ruling, "include the game master’s ruling");
+    })
+    .optional(),
+  ruling: z
+    .strictObject({
+      words: Text,
+      duration: z.number().int().positive().optional(),
+      yield: z.number().int().nonnegative().optional(),
+      participant_share: z.number().int().positive().optional(),
+      failed: z.boolean().optional(),
+    })
+    .optional(),
+});
+export const PcCollectionReachAnswerSchema = ReachAnswerFields.refine(
+  ({ scene, ruling }) => !!scene || !!ruling,
+  "include the game master’s ruling",
+);
+export const GatheringReplySchema = ReachAnswerFields.partial().extend({
+  ...ReachAnswerFields.shape.ruling.unwrap().partial().shape,
+});
 export type PcCollectionReachAnswer = z.infer<typeof PcCollectionReachAnswerSchema>;
 
 export const PcCollectionReachDecisionSchema = z.strictObject({

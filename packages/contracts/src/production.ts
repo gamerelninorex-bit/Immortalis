@@ -138,7 +138,7 @@ export const ProductionReserveSchema = z
      * established + Σ inflows = held + Σ consumed.
      */
     inflows: z
-      .array(z.strictObject({ inflow_id: EntityId, quantity: PositiveQuantitySchema }))
+      .array(z.strictObject({ inflow_id: EntityId, quantity: ProductionQuantitySchema }))
       .optional(),
     /** qualitative condition label while held by Production */
     condition: Id,

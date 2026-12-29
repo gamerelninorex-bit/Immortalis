@@ -1,4 +1,5 @@
 import {
+  TRUST_GM_1_BASE,
   TRUST_GM_1_CATALOGUE,
   TRUST_GM_1_DOCUMENT_PATHS,
   TRUST_GM_1_SOURCE_PATHS,
@@ -571,7 +572,10 @@ describe("RP-1 Stage 2 pins the request binding and retained-file delta", () => 
       expect(fileAt(RP1_STAGE2_BASE_TREE, path), path).toBe(delta.base);
       expect(fileAt(RP2_BASE_TREE, path), path).toBe(delta.head);
       const later = SET_1B_CATALOGUE_SOURCE_PATHS.includes(path);
-      expect(later ? fileAt(SET_1B_BASE, path) : identityOf(path), path).toBe(delta.head);
+      const beforeTrust = TRUST_GM_1_SOURCE_PATHS.includes(path)
+        ? fileAt(TRUST_GM_1_BASE, path)
+        : identityOf(path);
+      expect(later ? fileAt(SET_1B_BASE, path) : beforeTrust, path).toBe(delta.head);
     }
     const output = git(
       "diff",

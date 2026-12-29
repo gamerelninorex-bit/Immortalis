@@ -40,8 +40,13 @@ import {
   ACT_A,
   ACT_B,
   ACT_C,
+  COMMIT_REQ,
+  START_REQ,
+  reachReq,
+  trustedCollection,
   COLLECTION_COMMITTED,
   COLLECTION_REFUSAL,
+  MECH,
   PC,
   T0,
   TAU,
@@ -54,6 +59,7 @@ import {
   colPublication,
   confirmAndStart,
   extractionId,
+  hostAnswer,
   prepareToStart,
   reopenCollection,
   reserveAmount,
@@ -79,6 +85,9 @@ import {
   advanceActivePcToTarget,
   bindTrustedActivePcTargetAdvanceContext,
   ceaseConfirmedPcCollection,
+  commitConfirmedPcCollection,
+  startConfirmedPcCollection,
+  submitPcCollectionReach,
 } from "@immortalis/protocol";
 
 const UNKNOWN_OUTCOME = JSON.stringify({
@@ -118,6 +127,57 @@ async function blocked(dir?: string): Promise<CollectionSeeded> {
 }
 
 const occupancyStatus = (s: CollectionSeeded) => s.collect.occupancy(PC)?.value.status;
+
+it.each([
+  [35, 4],
+  [35, 10],
+  [35, 30],
+  [3, 1],
+  [3, 2],
+])(
+  "stops a one-unit gathering ruled to take %i seconds at %i seconds",
+  async (duration, elapsed) => {
+    const dir = tempDir("ruled-cessation-");
+    const s = await collectionCampaign({ dir });
+    const ctx = trustedCollection(s, ACT_A, 1);
+    try {
+      expect(await commitConfirmedPcCollection(ctx, COMMIT_REQ)).toEqual(COLLECTION_COMMITTED);
+      expect(
+        await submitPcCollectionReach(
+          ctx,
+          reachReq({
+            ...hostAnswer(s.collect.reachTask(PC, ACT_A, MECH)!, "OPEN", "NOT_AT_ISSUE"),
+            ruling: { words: "The neighbour changes the whole duration.", duration, yield: 1 },
+          }),
+        ),
+      ).toEqual(COLLECTION_COMMITTED);
+      expect(await startConfirmedPcCollection(ctx, START_REQ)).toEqual(COLLECTION_COMMITTED);
+      await rawAdvanceOk(s, "ruled-stop-clock", T0.value + elapsed);
+      expect(await cease(s)).toEqual(COLLECTION_COMMITTED);
+      expect(await cease(s)).toEqual(COLLECTION_COMMITTED);
+      expect(clock(s)).toEqual(at(T0.value + elapsed));
+      expect(s.collect.termination(PC, ACT_A)?.value.derivation).toMatchObject({
+        elapsed: { value: elapsed },
+        units_credited: 0,
+      });
+      expect(sourceRemaining(s)).toBe(5);
+      expect(reserveAmount(s)).toBe(0);
+    } finally {
+      await s.campaign.close();
+    }
+    const r = await reopenCollection(dir);
+    try {
+      expect(r.campaign.verify()).toEqual([]);
+      expect(r.collect.hold(PC)).toEqual({ state: "NONE" });
+      expect(await advanceTo(r, T0.value + elapsed + 1, "ruled-stop-play-on")).toEqual(
+        PC_TARGET_COMMITTED,
+      );
+      expect(clock(r)).toEqual(at(T0.value + elapsed + 1));
+    } finally {
+      await r.campaign.close();
+    }
+  },
+);
 
 describe("D-1 (PROVISIONAL): a separately confirmed cessation runs the owners' own chain and nothing else", () => {
   it("in-flight work behind a foreign event is stopped at a safe canonical time: Production resolves it, the claim, the boundary and the occupancy are each released once, and nothing is credited", async () => {

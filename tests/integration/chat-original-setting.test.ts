@@ -840,7 +840,7 @@ describe("MECHANISM: one setup at a time, and a shutdown leaves a consistent rec
       const refused = await r.chat.call("propose_original_setting", courtyard());
       expect(refused.isError).toBe(true);
       expect(refused.text).toMatch(
-        /recovery record could not be maintained; nothing was dispatched|unreadable/,
+        /The action could not start because its recovery record could not be saved|unreadable/,
       );
       expect(existsSync(s.campaignDir)).toBe(false);
       expect(pinFiles(s)).toEqual([]);
@@ -921,7 +921,7 @@ describe("MECHANISM: the phone page keeps its setup behaviour, now with the reta
       });
       expect(refused.status).toBe(400);
       expect(refused.json.error).toMatch(/not a complete, valid ORIGINAL locality setup/);
-      expect(refused.json.error).toMatch(/nothing was dispatched/);
+      expect(refused.json.error).toMatch(/Your action did not start/);
       expect(readdirSync(s.config.setupDir)).toEqual([]);
       untouched(s);
     } finally {

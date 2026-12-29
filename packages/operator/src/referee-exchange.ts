@@ -516,9 +516,7 @@ export function taskDocument(
       purpose:
         `Direct perception at ONE canonical basis (F-014D §6). \`context.subject\` is a character who is a stationary physical body at the locus described in \`context.facts\`; ${context.arrival ? "`context.arrival` is the engine's own sentence that the character has finished its journey and is now at this place; no placement statement is delivered" : "`context.statement` is the player's confirmed statement of where the character is"}, and \`context.pc\` is the character's own accepted statements. Decide, ONLY from this delivered text and by quoting it: (1) \`faculty\` — is the character's SIGHT established by the character's OWN statements? (the faculty is established only by \`context.pc\`; nothing in the world or the ${context.arrival ? "arrival" : "placement"} can give a character a sense, and a missing statement is NOT_ESTABLISHED, never assumed). (2) \`position\` — ${
           publishedViewing
-            ? context.arrival
-              ? "Use the game master's viewing ruling and the settled arrival. Mark position ESTABLISHED and cite the arrival sentence as ARRIVAL_RECORD."
-              : "Use your already recorded viewing ruling. Mark position ESTABLISHED. No quotation or additional placement statement is needed."
+            ? "Position is already settled by the game master's viewing ruling. No quotation or additional placement statement is needed."
             : "Use the character's confirmed placement if it establishes the viewing circumstances."
         } (3) \`path\` — is the path from the physical feature to the character, under the world's own laws as committed (light, air, distance, any obstruction), OPEN, BLOCKED (a quoted world fact that blocks it from the viewing position), or NOT_ESTABLISHED? (4) \`payload\` — ONLY if all three are affirmatively established, the minimal raw appearance that follows: what the eye directly receives - colour, shape, size, position, illumination - in plain descriptive words, anchored to quotations of the world facts it comes from. It does not say what anything is made of, what it is called, what it is for, what caused it or what it means (a seen surface is described by how it looks, not by its material or its maker's intent), and it names no place and carries no fact_id or key. Otherwise \`payload\` is null. A missing faculty, a missing circumstance or an unsettled fact is NOT_ESTABLISHED / UNCLEAR and is NEVER reported as an obstruction: BLOCKED needs an established blocking fact. Apply this world's laws as committed, not outside defaults. Invent no world fact, light, posture, threshold or chance. Perception grants no recognition, comprehension, belief, memory, action or time.` +
         sourceScopeNote +
@@ -579,15 +577,7 @@ export function taskDocument(
         },
         position: {
           state: `<one of ${OBSERVATION_POSITION_STATES.join(" | ")}>`,
-          premises: context.arrival
-            ? [
-                {
-                  from: "ARRIVAL_RECORD",
-                  ref: OBSERVATION_ARRIVAL_REF,
-                  evidence_quote: "<verbatim excerpt of context.arrival>",
-                },
-              ]
-            : ["<as above>"],
+          premises: publishedViewing ? [] : ["<as above>"],
           rule_ids: ["<rule_id>"],
           grounds: "<why>",
         },

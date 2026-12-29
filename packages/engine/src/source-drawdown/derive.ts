@@ -105,19 +105,18 @@ export function deriveSourceDelivery(p: DeliveryPrior): Result<DeliveryResult, "
     return refuse("the Source Delta and the Source Condition are not in the same unit");
   if (s.delivered.some((x) => x.delivery_id === d.delta_id))
     return refuse("this Source Delta was already delivered: a delivery is recorded once");
-  if (s.exhaustion !== null) return refuse("the Source Condition is physically exhausted");
   if (s.recoverable.amount < d.magnitude.amount)
     return refuse("the recoverable amount does not support the delivered drawdown");
 
   const after = { amount: s.recoverable.amount - d.magnitude.amount, unit: s.recoverable.unit };
-  const exhausted = after.amount === 0;
+  const exhausted = s.recoverable.amount > 0 && after.amount === 0;
   const source: WorldSourceCondition = {
     ...s,
     recoverable: after,
     delivered: [...s.delivered, { delivery_id: d.delta_id, quantity: d.magnitude }].sort((a, b) =>
       a.delivery_id < b.delivery_id ? -1 : a.delivery_id > b.delivery_id ? 1 : 0,
     ),
-    exhaustion: exhausted ? { kind: "PHYSICAL", delivery_id: d.delta_id } : null,
+    exhaustion: exhausted ? { kind: "PHYSICAL", delivery_id: d.delta_id } : s.exhaustion,
   };
   const delivery: WorldSourceDelivery = {
     delivery_id: d.delta_id,

@@ -27,7 +27,7 @@ const scene = {
 const arrival = { statement: "", arrival: OBSERVATION_ARRIVAL_SENTENCE } as const;
 
 const position =
-  "Use the game master's viewing ruling and the settled arrival. Mark position ESTABLISHED and cite the arrival sentence as ARRIVAL_RECORD.";
+  "Position is already settled by the game master's viewing ruling. No quotation or additional placement statement is needed.";
 const viewing =
   "The game master's recorded ruling settles the character's position, facing and open eyes for this look. Do not ask for proof or repeat that judgment. This premise can be used only for position.";
 
@@ -54,6 +54,7 @@ describe("T7: the delivered referee documents", () => {
       "nonce",
     );
     expect(doc.purpose).toContain(position);
+    expect(doc.response_shape).toMatchObject({ position: { premises: [] } });
     expect(doc.purpose).toContain(viewing);
     expect(doc.purpose).not.toMatch(
       /context\.statement|confirmed placement|shared locus is insufficient/i,

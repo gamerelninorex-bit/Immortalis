@@ -5,17 +5,23 @@ export const TRUST_GM_1_SEAL = "25ad597725215d1c50861315cba624b3a5cd55d7";
 export const TRUST_GM_1_FINGERPRINT =
   "3ef0c2e54d0b08743175a5b390c93a2f00a5fecca7a84f288d217943cfe601cf";
 export const TRUST_GM_1_CATALOGUE =
-  "42f519d6e88de8b7b1cc7f7e71035ea44c9e64ff83390c5244783111ee5f0544";
+  "7670a7baa755d601c0038da989c26e6393054cb5374bcec38d21f11e8fea09bc";
 export const TRUST_GM_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${TRUST_GM_1_CATALOGUE}.json`;
 export const TRUST_GM_1_PRODUCTION_PATHS: readonly string[] = [
   "apps/phone/src/chat-tools.ts",
   "apps/phone/src/collection-recovery.ts",
+  "apps/phone/src/delayed-continuation.ts",
+  "apps/phone/src/goal-record.ts",
+  "apps/phone/src/goal.ts",
+  "apps/phone/src/play-evidence.ts",
   "apps/phone/src/server.ts",
   "packages/contracts/src/pc-collection.ts",
+  "packages/contracts/src/production.ts",
   "packages/contracts/src/referee.ts",
   "packages/contracts/src/source-drawdown.ts",
   "packages/engine/src/pc-collection/adapter.ts",
   "packages/engine/src/pc-collection/admission.ts",
+  "packages/engine/src/pc-collection/cessation.ts",
   "packages/engine/src/pc-collection/derive.ts",
   "packages/engine/src/pc-collection/determinations.ts",
   "packages/engine/src/pc-collection/integrity.ts",
@@ -33,6 +39,7 @@ export const TRUST_GM_1_PRODUCTION_PATHS: readonly string[] = [
   "packages/operator/src/referee-exchange.ts",
   "packages/operator/src/referee-mcp.ts",
   "packages/operator/src/referee-session.ts",
+  "packages/protocol/src/pc-collection.ts",
   "tools/check-spec.ts",
 ];
 export const TRUST_GM_1_SOURCE_PATHS: readonly string[] = [
@@ -42,7 +49,10 @@ export const TRUST_GM_1_SOURCE_PATHS: readonly string[] = [
   "spec/f027/spec-lock.json",
   TRUST_GM_1_MANIFEST,
 ];
-export const TRUST_GM_1_DOCUMENT_PATHS: readonly string[] = ["docs/chat-adapter.md"];
+export const TRUST_GM_1_DOCUMENT_PATHS: readonly string[] = [
+  "docs/chat-adapter.md",
+  "docs/gm-led-first-play.md",
+];
 
 export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/conformance/actor-presence-conformance.test.ts",
@@ -77,8 +87,12 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-a3-a2-scope.test.ts",
   "tests/conformance/t-act2-r1-scope.test.ts",
   "tests/conformance/trust-gm-1-scope.test.ts",
+  "tests/integration/chat-adapter.test.ts",
   "tests/integration/chat-independent-consequence.test.ts",
+  "tests/integration/chat-original-character.test.ts",
+  "tests/integration/chat-original-setting.test.ts",
   "tests/integration/current-look-premise.test.ts",
+  "tests/integration/finish-journey.test.ts",
   "tests/integration/formation-captives-detachment.test.ts",
   "tests/integration/formation-cost.test.ts",
   "tests/integration/gather-destination-a.test.ts",
@@ -89,6 +103,7 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/integration/p5-s1-inert-release.test.ts",
   "tests/integration/p5-s2-inert-occupancy.test.ts",
   "tests/integration/pc-collection-bootstrap-loop.test.ts",
+  "tests/integration/pc-collection-cessation.test.ts",
   "tests/integration/pc-collection-v03-integrity.test.ts",
   "tests/integration/pc-collection-v03.test.ts",
   "tests/integration/population-stage-authority.test.ts",
@@ -103,6 +118,7 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/support/present-day-identities.ts",
   "tests/support/trust-gm-1-scoped-deltas.ts",
   "tests/unit/arrive-look-documents.test.ts",
+  "tests/unit/delayed-continuation.test.ts",
   "tests/unit/e-o1a-referee.test.ts",
 ];
 

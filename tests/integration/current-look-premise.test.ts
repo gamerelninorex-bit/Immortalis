@@ -42,7 +42,13 @@ it("the GM settles the first viewing position at home and the private ruling sta
     return answer;
   });
   try {
-    const policy = perceptionPolicy(plainPolicy, { useViewingAsPosition: true });
+    const report = perceptionPolicy(plainPolicy, { useViewingAsPosition: true });
+    const policy: typeof report = (doc) => {
+      const answer = report(doc);
+      if (doc.operation === "F014D_DIRECT_PERCEPTION" && answer?.position)
+        answer.position = { ...answer.position, state: "NOT_ESTABLISHED", premises: [] };
+      return answer;
+    };
     const first = await observe(
       dirs,
       verbConsole("observe-surroundings"),
@@ -88,6 +94,12 @@ it("the GM settles the first viewing position at home and the private ruling sta
       });
       const hostile = perceptionAnswer(doc, { useViewingAsPosition: true });
       expect(adapter.evaluateObservation(context, hostile)).toMatchObject({
+        ok: true,
+        value: { verdict: "OBSERVATION_ESTABLISHED" },
+      });
+      expect(
+        adapter.evaluateObservation(context, { ...hostile, position: honest.position }),
+      ).toMatchObject({
         ok: true,
         value: { verdict: "OBSERVATION_ESTABLISHED" },
       });
