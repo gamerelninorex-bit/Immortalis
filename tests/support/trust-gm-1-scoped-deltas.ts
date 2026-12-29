@@ -5,7 +5,7 @@ export const TRUST_GM_1_SEAL = "25ad597725215d1c50861315cba624b3a5cd55d7";
 export const TRUST_GM_1_FINGERPRINT =
   "3ef0c2e54d0b08743175a5b390c93a2f00a5fecca7a84f288d217943cfe601cf";
 export const TRUST_GM_1_CATALOGUE =
-  "63840a010e5de4318c9a6b405c93291b45abe1dd366b603acdec38f2302a8c29";
+  "58b619d9b9f84d43a6caf7747b144d1af7478fc6bc85ebffd678336a717cd664";
 export const TRUST_GM_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${TRUST_GM_1_CATALOGUE}.json`;
 export const TRUST_GM_1_PRODUCTION_PATHS: readonly string[] = [
   "apps/phone/src/chat-tools.ts",
@@ -32,6 +32,7 @@ export const TRUST_GM_1_PRODUCTION_PATHS: readonly string[] = [
   "packages/operator/src/commands.ts",
   "packages/operator/src/referee-exchange.ts",
   "packages/operator/src/referee-mcp.ts",
+  "packages/operator/src/referee-session.ts",
   "tools/check-spec.ts",
 ];
 export const TRUST_GM_1_SOURCE_PATHS: readonly string[] = [

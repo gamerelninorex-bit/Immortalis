@@ -29,7 +29,18 @@ it("the GM settles the first viewing position at home and the private ruling sta
     presence: PC_WORDS.presenceBare,
   });
   await bindScene(dirs.operatorDir);
-  const gm = startScene(dirs.operatorDir, scenePolicy({ statement: explanation }));
+  const answerScene = scenePolicy({ statement: explanation });
+  let askedToClarify = false;
+  const gm = startScene(dirs.operatorDir, (doc) => {
+    const answer = answerScene(doc);
+    if (!answer || doc.context.request.statement !== null) return answer;
+    if (!askedToClarify) {
+      askedToClarify = true;
+      return { words: explanation };
+    }
+    expect(doc.previous_reading_feedback).toContain("in your own words what happens");
+    return answer;
+  });
   try {
     const policy = perceptionPolicy(plainPolicy, { useViewingAsPosition: true });
     const first = await observe(
@@ -39,6 +50,7 @@ it("the GM settles the first viewing position at home and the private ruling sta
       policy,
     );
     expect(first.result.status).toBe("OBSERVATION_RECEIVED");
+    expect(askedToClarify).toBe(true);
     let c = await openOrdinary(dirs.campaignDir);
     let held: readonly any[];
     try {

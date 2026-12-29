@@ -44,16 +44,16 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/referee-exchange.ts":
     "9fb3f5f3e2008eb9e615507b43c0cffe97be0fae2e034bc122476bee183a074a",
   "packages/operator/src/referee-mcp.ts":
-    "c6413af01bbca9ba034541babb766d383551c52ebaa8a554009348985429c130",
+    "f3e6a2706eb9021c15691c9e7898ade41f8a024491c76aaf41548607d7066d8b",
   "packages/operator/src/referee-session.ts":
-    "9bcaac5ba355405becb2563f3257f68a7e8b0c50525d6ed3107cd720b1ca973b",
+    "904f41ece5f2eb875eeda33515d01c558f4e295d4bd7749e77b5415bacf17c8d",
   "packages/protocol/src/current-observation-glance.ts":
     "cc56d68a3eb18bc1e9b753b41c98ddea1ab7a221784ef58b9409606c0acc06cb",
   // directory trees (sorted `path\0sha256(bytes)\n`, the algorithm auditory-premises-conformance uses)
   "packages/engine/src/epistemic":
     "12e6ae3b3d329f8efe99e032c6d1d6148825490e9a63e70b9f10e504918842a6",
   "packages/engine/src/referee": "948fa7e0407e17976b5a9c004421ee924627460950dfd2d73c69f5131e61a21d",
-  "packages/operator/src": "126043913431f556282577543993e128ef2b55e3af9b29eadf8a1fddae765fd3",
+  "packages/operator/src": "7b69e34fecb6d181c3b26dc55b1e772f907e4edf90f26af085bd2ccc21848032",
   "packages/protocol/src": "b109cea2622bbcd28ed2f3deaa06d612462a9a60f63c2ce350e3e51036f417fe",
 };
 

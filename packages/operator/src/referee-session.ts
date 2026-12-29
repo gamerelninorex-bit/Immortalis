@@ -22,6 +22,8 @@ import {
   awaitDecision,
   isSetAside,
   publishTask,
+  publishRefereeDocument,
+  taskDocument,
   readConfig,
   setAsideDecision,
   type ExchangeParams,
@@ -299,25 +301,48 @@ export async function askScene(
   const configured = await refereeConfigured(input.campaign_id, rt);
   if (!configured.ok) return { kind: "UNAVAILABLE", ...configured };
   const p = exchange(input.campaign_id, rt);
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+  let retries = 0;
+  let clarify = false;
+  for (let attempt = 0; ; attempt++) {
     const built = adapter.viewingTask({ pc_id: input.pc_id, attempt, request: input.request });
     if (!built.ok)
       return { kind: "UNAVAILABLE", code: built.error.code, message: built.error.message };
     const { context, task_id } = built.value;
-    if (await isSetAside(p, task_id)) continue;
-    const task = await publishTask(p, { task_id, operation: "GM_SCENE_RESOLUTION", context });
+    if (await isSetAside(p, task_id)) {
+      clarify = true;
+      continue;
+    }
+    const task = await publishRefereeDocument(p, {
+      task_id,
+      operation: "GM_SCENE_RESOLUTION",
+      document: (nonce) => ({
+        ...taskDocument(task_id, context, nonce),
+        ...(clarify
+          ? {
+              previous_reading_feedback:
+                "Can you tell me in your own words what happens when the character looks?",
+            }
+          : {}),
+      }),
+    });
     if (!task.ok)
       return { kind: "UNAVAILABLE", code: task.error.code, message: task.error.message };
+    if (retries >= MAX_ATTEMPTS)
+      return { kind: "PENDING", task_id, message: "The game master is still settling this look." };
     const got = await awaitDecision(p, task.value, rt.polls, rt.pollMs);
     if (!got.ok) {
       await setAsideDecision(p, task_id, got.error.code);
+      retries++;
+      clarify = true;
       continue;
     }
     if (got.value === null)
-      return { kind: "PENDING", task_id, message: "the AI referee host has not answered yet" };
+      return { kind: "PENDING", task_id, message: "The game master is still settling this look." };
     const evaluated = adapter.evaluateScene(context, got.value.answer);
     if (!evaluated.ok) {
       await setAsideDecision(p, task_id, `${evaluated.error.code}: ${evaluated.error.message}`);
+      retries++;
+      clarify = true;
       continue;
     }
     return {
@@ -330,5 +355,4 @@ export async function askScene(
       host: { host_id: got.value.host_id, claimed_model: got.value.claimed_model },
     };
   }
-  return { kind: "REFUSED", message: "the host's answers were not valid; none was used" };
 }
