@@ -595,6 +595,163 @@ it.each([
   120_000,
 );
 
+it("waits for No when two answers give only the game master's words", async () => {
+  const s = cloneSetup(placed);
+  await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+  const fallback = routePolicy();
+  const words = ["The attempt fails. The guard throws you out.", "The attempt fails."];
+  const questions = new Set<string>();
+  await withPhone(
+    s,
+    async (chat) => {
+      await finishedPlace(chat);
+      const before = (await chat.call("play_status")).data.play.time.value;
+      expect((await chat.call("gather", { amount: 2, until: "complete" })).isError).toBe(false);
+      for (let i = 0; i < 240; i++) {
+        const read = (await chat.call("play_status")).data;
+        if (read.goal?.outcome === "DONE") {
+          expect.soft(read.play.latest).toMatchObject({ phase: "FAILED", quantity: { amount: 0 } });
+          expect.soft(read.play.time.value).toBe(before);
+          expect(JSON.stringify(read)).not.toContain(words[0]);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      throw new Error("gather did not settle");
+    },
+    true,
+    (doc) => {
+      if (doc.operation !== "PC_COLLECTION_REACH") return fallback(doc);
+      questions.add(doc.task_id);
+      return { words: words[[...questions].indexOf(doc.task_id)] ?? "No" };
+    },
+  );
+  expect.soft(questions.size).toBe(3);
+  expect(s.journal()).toContain(words.join("\\n"));
+}, 120_000);
+
+it.each(["success", "timed failure"] as const)(
+  "keeps the same gathering questions across restarts before a %s",
+  async (outcome) => {
+    const failed = outcome === "timed failure";
+    const s = cloneSetup(placed);
+    await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+    const words = ["The keeper joins the work.", "The keeper gives another instruction."];
+    const unreadable = "The keeper is waiting for an explanation.";
+    if (failed) words.push(unreadable);
+    const replies = [
+      { words: words[0], ...(failed ? { duration: 9 } : {}) },
+      ...words.slice(1),
+      failed ? "No" : "Yes",
+    ];
+    const questions = new Map<string, string>();
+    const fallback = routePolicy();
+    let slot: Slot | undefined;
+    let before: { time: number; reserve: number } | undefined;
+    let goalId: string | undefined;
+    const request = { amount: 2, until: "complete" };
+    for (const [index, reply] of replies.entries()) {
+      const last = index === replies.length - 1;
+      let answeredTask: string | undefined;
+      const priorQuestion = [...questions.keys()][index];
+      await withPhone(
+        s,
+        async (chat, running) => {
+          slot = running;
+          if (!before) {
+            await finishedPlace(chat);
+            before = {
+              time: (await chat.call("play_status")).data.play.time.value,
+              reserve: (await gatheringFacts(s)).reserve!.quantity.amount,
+            };
+          }
+          expect((await chat.call("gather", request)).isError).toBe(false);
+          for (let i = 0; i < 240; i++) {
+            const read = (await chat.call("play_status")).data;
+            if (!read.goal) continue;
+            goalId ??= read.goal.goal_id;
+            expect(read.goal.goal_id).toBe(goalId);
+            for (const line of words) expect(JSON.stringify(read)).not.toContain(line);
+            if (last && read.goal.outcome === "DONE") {
+              expect(read.play.latest).toMatchObject({
+                phase: failed ? "FAILED" : "COMPLETED",
+                quantity: { amount: failed ? 0 : 2 },
+                duration: { value: failed ? 9 : 24 },
+              });
+              expect(read.play.time.value).toBe(before.time + (failed ? 9 : 24));
+              if (failed) {
+                expect((await stage(chat, "continue_collection")).finished.text).toContain(
+                  "the gathering failed",
+                );
+                expect((await chat.call("play_status")).data.play.time.value).toBe(before.time + 9);
+              }
+              return;
+            }
+            if (
+              !last &&
+              questions.size === index + 2 &&
+              (reply !== unreadable || read.goal.outcome === "RETURNED")
+            ) {
+              if (reply === unreadable) {
+                expect(read.next).toBe("The game master is still settling the gathering.");
+                expect(read.goal.returned).toBe("GATHERING_RULING_PENDING");
+              }
+              return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 250));
+          }
+          throw new Error("gather did not reach its expected ruling step");
+        },
+        index === 0 ? true : "resume",
+        (doc) => {
+          if (doc.operation !== "PC_COLLECTION_REACH") return fallback(doc);
+          if (!questions.has(doc.task_id))
+            questions.set(doc.task_id, doc.previous_reading_feedback);
+          if ([...questions.keys()][index] !== doc.task_id) return null;
+          answeredTask = doc.task_id;
+          return reply;
+        },
+        slot,
+      );
+      if (priorQuestion) expect(answeredTask).toBe(priorQuestion);
+      if (!last) {
+        const saved = await openSetup(s);
+        try {
+          expect(saved.store.getFact(TEMPORAL_STATE_KEY)?.value).toMatchObject({
+            canonical_time: { value: before!.time },
+          });
+          expect(s.journal()).not.toContain(words[0]!);
+        } finally {
+          await saved.close();
+        }
+        expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(before!.reserve);
+      }
+    }
+    expect(questions.size).toBe(replies.length);
+    const prompts = [...questions.values()];
+    expect(prompts[1]).toContain(
+      failed ? "how much comes loose" : "how long it takes and how much comes loose",
+    );
+    expect(prompts.slice(2)).toEqual(replies.slice(2).map(() => "Did it work? Yes or no."));
+    expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(
+      before!.reserve + (failed ? 0 : 2),
+    );
+    const c = await openSetup(s);
+    try {
+      const decisions = c.store.listFacts().flatMap((fact) => {
+        const parsed = PcCollectionReachDecisionSchema.safeParse(fact.value);
+        return parsed.success ? [parsed.data.answer.ruling] : [];
+      });
+      expect(decisions).toHaveLength(1);
+      expect(decisions[0]?.words).toBe(words.join("\n"));
+      expect(c.verify()).toEqual([]);
+    } finally {
+      await c.close();
+    }
+  },
+  180_000,
+);
+
 it("reports zero received after stopping a two-sack gathering", async () => {
   const s = cloneSetup(placed);
   await answerRecognition(s, await askRecognition(s), "RECOGNIZED");

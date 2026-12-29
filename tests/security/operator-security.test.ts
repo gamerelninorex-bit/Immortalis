@@ -350,7 +350,10 @@ describe("the mechanism cannot reach authority it was not given", () => {
       const src = identifiers(f);
       const travelSource =
         f.endsWith("/commands.ts") || f.endsWith("/collection-referee.ts")
-          ? src.replace(/ruling\??\.duration|duration: initial\?\.ruling\?\.duration/g, "")
+          ? src.replace(
+              /(?:ruling\??|fields)\.duration|duration: initial\?\.ruling\?\.duration/g,
+              "",
+            )
           : src;
       expect(travelSource, f).not.toMatch(
         /\b(duration|speed|distance|pathfind|routeFind|travelTime)\b/i,

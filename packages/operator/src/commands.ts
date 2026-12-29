@@ -159,6 +159,7 @@ export type CommandStatus =
   | "WAIT_WRONG_UNIT"
   | WaitBar
   | "NO_GATHERING_GM"
+  | "GATHERING_RULING_PENDING"
   | "REFEREE_PENDING"
   | "REFEREE_UNAVAILABLE"
   | "DECLINED"
@@ -235,6 +236,7 @@ const MESSAGES: Record<CommandStatus, string> = {
     "a gathering is open; continue it, then finish or stop it before any waiting; if it has lapsed, settle the lapse",
   WAIT_NOT_POSSIBLE: "the character cannot wait now",
   NO_GATHERING_GM,
+  GATHERING_RULING_PENDING: "The game master is still settling the gathering.",
   REFEREE_PENDING:
     "the Game Master has not answered yet; nothing was changed, and the same words find the same question",
   REFEREE_UNAVAILABLE: "the Game Master question is unavailable; nothing was changed",
@@ -1725,6 +1727,8 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
       now = clock.data?.canonical_time;
       answer = await ctx.reachHost(task.value.task, setupWords, now, terms);
     } catch (error) {
+      if (error instanceof Error && error.message === "GATHERING_RULING_PENDING")
+        return result("GATHERING_RULING_PENDING");
       return result(
         error instanceof Error && error.message === NO_GATHERING_GM
           ? "NO_GATHERING_GM"

@@ -126,10 +126,9 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
     // a run that ended because the service is closing was interrupted, not refused: the goal stays resumable
     if (d.closing()) return "SERVICE_CLOSING";
     if (launched.run.uncertain) return "OUTCOME_UNCERTAIN";
-    if (
-      launched.run.terminal.snapshot(0).lines.some((line) => line.text === "STATUS NO_GATHERING_GM")
-    )
-      return "NO_GATHERING_GM";
+    const lines = launched.run.terminal.snapshot(0).lines;
+    for (const status of ["NO_GATHERING_GM", "GATHERING_RULING_PENDING"] as const)
+      if (lines.some((line) => line.text === `STATUS ${status}`)) return status;
     const code = d.exitCode(launched.run);
     return code === 0 ? null : code === 4 ? "OUTCOME_UNCERTAIN" : "REFUSED";
   };
@@ -227,7 +226,8 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
       if (
         admitted === "SERVICE_CLOSING" ||
         admitted === "OUTCOME_UNCERTAIN" ||
-        admitted === "NO_GATHERING_GM"
+        admitted === "NO_GATHERING_GM" ||
+        admitted === "GATHERING_RULING_PENDING"
       )
         return stop(admitted);
       seen = await d.read();
@@ -299,7 +299,7 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
       // a delayed goal resumes only its OWN dispatch (the same dispatch_ref); an ordinary goal only an ordinary one
       const resumes =
         prior !== null &&
-        prior.outcome === "IN_PROGRESS" &&
+        (prior.outcome === "IN_PROGRESS" || prior.returned === "GATHERING_RULING_PENDING") &&
         prior.amount === request.amount &&
         prior.until === request.until &&
         prior.dispatch_ref === delayed?.dispatchRef;

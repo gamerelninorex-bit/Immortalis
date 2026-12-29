@@ -6,6 +6,7 @@ import {
   GatheringReplySchema,
   PcCollectionReachTaskSchema,
   PcDelegatedSelectionAnswerSchema,
+  Text,
   PcDelegatedSelectionTaskSchema,
   canonicalJson,
   type CanonicalTime,
@@ -179,7 +180,7 @@ export type CollectionAsked =
       readonly host: { readonly host_id: string; readonly claimed_model: string | null };
       readonly vouched_cycle?: object;
     }
-  | { readonly kind: "PENDING"; readonly task_id: string }
+  | { readonly kind: "PENDING"; readonly task_id: string; readonly settling?: boolean }
   | { readonly kind: "UNAVAILABLE"; readonly message: string }
   | { readonly kind: "REFUSED"; readonly message: string };
 
@@ -196,6 +197,11 @@ type CollectionExchange = ExchangeParams & {
  * answer is preserved before a fresh bounded attempt. A missing or negative answer never supplies an attestation.
  */
 export const NO_GATHERING_GM = "No game master is connected to answer this gathering.";
+const CONFIRM_GATHERING = "Did it work? Yes or no.";
+const GatheringWords = z.object({
+  words: Text.optional(),
+  ruling: z.object({ words: Text.optional() }).optional(),
+});
 
 const ordinaryResult = ({ requested, ordinary_time }: GatheringTerms) =>
   `For a successful attempt, if you leave out the amount or time, the ordinary result is ${requested.amount} ${requested.unit} in ${ordinary_time.value} ${ordinary_time.unit}.`;
@@ -219,6 +225,9 @@ export async function askCollection(
     };
   let feedback: string | undefined;
   let initial: PcCollectionReachAnswer | undefined;
+  const spoken: string[] = [];
+  let confirming = false;
+  let leaveOpen = false;
   let revisions = 0;
   const clarification = (answer: unknown) => {
     if (initial || !terms || !("scene" in task)) return;
@@ -233,6 +242,45 @@ export async function askCollection(
       return `Please say ${missing.join(" and ")}. ${ordinaryResult(terms)} Reply “as usual”, “it fails”, or supply the missing figures.`;
     }
   };
+  const readAnswer = (raw: unknown) => {
+    let answer =
+      operation === "PC_COLLECTION_REACH" && typeof raw === "string" ? { words: raw } : raw;
+    let question = confirming ? CONFIRM_GATHERING : undefined;
+    if (operation === "PC_COLLECTION_REACH") {
+      const reply = GatheringReplySchema.safeParse(answer);
+      const fields = reply.data?.ruling ?? reply.data;
+      const retained = reply.success ? undefined : GatheringWords.safeParse(answer).data;
+      const words = fields?.words ?? retained?.ruling?.words ?? retained?.words;
+      const token = words?.toLowerCase().replace(/[.!]$/, "");
+      if (words && !["yes", "no", "as usual", "it fails"].includes(token ?? "")) spoken.push(words);
+      const success = token === "as usual" || (confirming && token === "yes");
+      const failure = token === "it fails" || (confirming && token === "no");
+      const failed = fields?.failed ?? (failure ? true : success ? false : undefined);
+      if (
+        fields &&
+        (initial || failure) &&
+        (failed !== undefined ||
+          [fields.duration, fields.yield, fields.participant_share].some((v) => v !== undefined))
+      ) {
+        const base = failed ? { duration: initial?.ruling?.duration } : initial?.ruling;
+        const ruling = {
+          ...base,
+          ...fields,
+          failed: failed ?? false,
+          words: spoken.join("\n") || words,
+        };
+        answer = Object.assign({}, initial, answer, { ruling });
+        question = undefined;
+      } else if (initial) {
+        confirming = true;
+        question = CONFIRM_GATHERING;
+      } else question = clarification(answer);
+    }
+    return {
+      answer,
+      invalid: question ?? validateCollectionReading(operation, task, answer, terms, currentTime),
+    };
+  };
   for (let attempt = 0; operation === "PC_COLLECTION_REACH" || attempt < 5; attempt++) {
     const id = collectionTaskId(operation, task, attempt);
     if (await isSetAside(p, id)) {
@@ -240,10 +288,7 @@ export async function askCollection(
         const prior = await readTask(p, id);
         const answer = prior.ok && (await vouchedDecision(p, prior.value));
         if (answer && answer.ok && answer.value)
-          feedback =
-            clarification(answer.value.answer) ??
-            validateCollectionReading(operation, task, answer.value.answer, terms, currentTime) ??
-            feedback;
+          feedback = readAnswer(answer.value.answer).invalid ?? feedback;
       }
       continue;
     }
@@ -264,26 +309,12 @@ export async function askCollection(
     });
     if (!published.ok)
       return { kind: "UNAVAILABLE", message: "the referee question is unavailable" };
-    if (revisions >= 5) return { kind: "PENDING", task_id: id };
+    if (leaveOpen || revisions >= 5) return { kind: "PENDING", task_id: id, settling: confirming };
     const got = await awaitDecision(p, published.value, p.polls, p.pollMs);
     if (!got.ok)
       return { kind: "UNAVAILABLE", message: "the referee has not supplied a valid reading" };
-    if (got.value === null) return { kind: "PENDING", task_id: id };
-    let answer = got.value.answer;
-    const missing = clarification(answer);
-    if (operation === "PC_COLLECTION_REACH" && !missing) {
-      const reply = GatheringReplySchema.safeParse(answer);
-      const fields = reply.data?.ruling ?? reply.data;
-      if (fields && (initial || /^it fails[.!]?$/i.test(fields.words ?? ""))) {
-        const failed = fields.failed ?? /^it fails[.!]?$/i.test(fields.words ?? "");
-        const base = failed ? { duration: initial?.ruling?.duration } : initial?.ruling;
-        const words = initial?.ruling?.words ?? fields.words;
-        const ruling = { ...base, ...fields, failed, words };
-        answer = Object.assign({}, initial, answer, { ruling });
-      }
-    }
-    const invalid =
-      missing ?? validateCollectionReading(operation, task, answer, terms, currentTime);
+    if (got.value === null) return { kind: "PENDING", task_id: id, settling: confirming };
+    const { answer, invalid } = readAnswer(got.value.answer);
     if (invalid === null) {
       const answeringHost = binding.value.hosts.find((h) => h.host_id === got.value?.host_id);
       const cycle =
@@ -312,6 +343,7 @@ export async function askCollection(
       };
     }
     await setAsideDecision(p, id, invalid);
+    leaveOpen = feedback === CONFIRM_GATHERING && invalid === CONFIRM_GATHERING;
     revisions++;
     if (operation === "PC_COLLECTION_REACH") feedback = invalid;
   }
@@ -336,7 +368,10 @@ export function collectionRefereeHosts(p: CollectionExchange): {
   ): Promise<unknown> => {
     const got = await askCollection(p, operation, task, setupWords, currentTime, terms);
     if (got.kind === "ANSWERED") return got.vouched_cycle ?? got.answer;
-    if (got.kind === "PENDING") throw new Error("the referee has not supplied a valid reading");
+    if (got.kind === "PENDING")
+      throw new Error(
+        got.settling ? "GATHERING_RULING_PENDING" : "the referee has not supplied a valid reading",
+      );
     throw new Error(got.message);
   };
   return {

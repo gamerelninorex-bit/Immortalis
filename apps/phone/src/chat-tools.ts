@@ -749,6 +749,7 @@ const GOAL_RETURN_TEXT: Record<GoalReturn, string> = {
     "The player's willingness could not be recorded (it was refused or not accepted), so nothing was started. Do not retry blindly; read play_status.",
   NOT_ADMITTED: "Your gathering did not start. Nothing was gathered and no time passed.",
   NO_GATHERING_GM: "No game master is connected to answer this gathering.",
+  GATHERING_RULING_PENDING: "The game master is still settling the gathering.",
   ADMISSION_UNSETTLED:
     "The owners have not settled whether the work is admitted. Read play_status; if it stays unsettled, call reconcile_last_action. Do not start another attempt.",
   FINISH_REFUSED:
