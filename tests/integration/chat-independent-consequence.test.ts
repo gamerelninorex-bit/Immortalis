@@ -199,7 +199,7 @@ describe("an independent consequence composed with the chat tools", () => {
       });
       expect(other.finished.isError).toBe(true);
       expect(JSON.stringify(other.finished.text ?? other.finished.data)).toMatch(
-        /already has an origin: it is established once and is never reset or replaced\. Nothing was dispatched/,
+        /already has an origin: it is established once and is never reset or replaced\. The requested gathering setup step did not start/,
       );
       const after = await owners(s);
       expect(after.head).toBe(before.head);
