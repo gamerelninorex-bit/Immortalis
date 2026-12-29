@@ -92,11 +92,10 @@ export const beforeGatherOthersOver =
   (read: (path: string) => Buffer) =>
   (path: string): Buffer => {
     const readBytes = read(path);
-    const earlier =
-      TRUST_GM_1_PRODUCTION_PATHS.includes(path) && readBytes.equals(readFileSync(path))
-        ? trustGmBaseBytes(path)
-        : readBytes;
-    return GATHER_OTHERS_1_PRODUCTION_PATHS.includes(path) && readBytes.equals(readFileSync(path))
+    const live = readFileSync(path);
+    const successor = TRUST_GM_1_PRODUCTION_PATHS.includes(path) ? trustGmBaseBytes(path) : live;
+    const earlier = readBytes.equals(live) ? successor : readBytes;
+    return GATHER_OTHERS_1_PRODUCTION_PATHS.includes(path) && earlier.equals(successor)
       ? execFileSync("git", ["show", `${GATHER_OTHERS_1_BASE}:${path}`], {
           maxBuffer: 16 * 1024 * 1024,
         })
