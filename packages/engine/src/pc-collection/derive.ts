@@ -9,6 +9,7 @@ import {
   PcCollectionCommitmentSchema,
   PcCollectionMechanismSchema,
   PcCollectionReachAnswerSchema,
+  GatheringReplySchema,
   PcCollectionReachDecisionSchema,
   PcCollectionReachTaskSchema,
   PC_REPRESENTATION_OUTSIDE,
@@ -524,14 +525,19 @@ export function interpretPcCollectionReachAnswer(
   const bad = (m: string) => fail("ANSWER_INVALID", m);
   const wordsQuestion = "What happens when the character tries to gather? Use your own words.";
   if (!answer || typeof answer !== "object" || Array.isArray(answer)) return bad(wordsQuestion);
-  const {
-    words,
-    duration,
-    yield: yieldAmount,
-    participant_share,
-    failed,
-    ...reply
-  } = answer as Record<string, unknown>;
+  if (["verdict", "role", "permission"].some((field) => Object.hasOwn(answer, field)))
+    return bad("Save check: the answer cannot assign authority or supply an engine verdict.");
+  const reply = GatheringReplySchema.safeParse(answer);
+  if (!reply.success) {
+    const questions: Record<string, string> = {
+      duration: "How many whole units of time does the attempt take?",
+      yield: "How much comes loose? Give a whole number, including zero.",
+      participant_share: "How much does the helper take? Give a whole number, including zero.",
+      failed: "Does the attempt fail?",
+    };
+    return bad(questions[String(reply.error.issues[0]?.path.at(-1))] ?? wordsQuestion);
+  }
+  const { words, duration, yield: amountGiven, participant_share, failed, ...fields } = reply.data;
   const parsed = PcCollectionReachAnswerSchema.safeParse({
     task_digest: task.digest,
     path: { reading: "OPEN", grounds: [] },
@@ -539,22 +545,15 @@ export function interpretPcCollectionReachAnswer(
     ruling:
       words === undefined
         ? undefined
-        : { words, duration, yield: yieldAmount, participant_share, failed },
-    ...reply,
+        : { words, duration, yield: amountGiven, participant_share, failed },
+    ...fields,
   });
-  if (!parsed.success) {
-    const questions: Record<string, string> = {
-      duration: "How many whole units of time does the attempt take?",
-      yield: "How much comes loose? Give a whole number, including zero.",
-      participant_share: "How much does the helper take? Give a positive whole number.",
-      failed: "Does the attempt fail?",
-    };
-    return bad(questions[String(parsed.error.issues[0]?.path.at(-1))] ?? wordsQuestion);
-  }
+  if (!parsed.success) return bad(wordsQuestion);
   const a: typeof parsed.data = JSON.parse(JSON.stringify(parsed.data));
   if (a.task_digest !== task.digest)
     return bad("This reply is for another question. Can you answer this one (save check)?");
   const result = a.ruling;
+  if (result?.participant_share === 0) delete result.participant_share;
   const amount = result?.failed ? 0 : (result?.yield ?? terms?.requested.amount);
   if ((result?.participant_share ?? 0) > (amount ?? Infinity))
     return bad("How much does the helper take? It can’t exceed the yield (limit 2).");

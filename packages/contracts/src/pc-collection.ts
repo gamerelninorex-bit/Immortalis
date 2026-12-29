@@ -605,7 +605,7 @@ const ReachAnswerFields = z.strictObject({
       words: Text,
       duration: z.number().int().positive().optional(),
       yield: z.number().int().nonnegative().optional(),
-      participant_share: z.number().int().positive().optional(),
+      participant_share: z.number().int().nonnegative().optional(),
       failed: z.boolean().optional(),
     })
     .optional(),
@@ -614,9 +614,13 @@ export const PcCollectionReachAnswerSchema = ReachAnswerFields.refine(
   ({ scene, ruling }) => !!scene || !!ruling,
   "include the game master’s ruling",
 );
-export const GatheringReplySchema = ReachAnswerFields.partial().extend({
-  ...ReachAnswerFields.shape.ruling.unwrap().partial().shape,
-});
+const ReplyRuling = ReachAnswerFields.shape.ruling.unwrap();
+export const GatheringReplySchema = ReachAnswerFields.partial()
+  .strip()
+  .extend({
+    ...ReplyRuling.partial().shape,
+    ruling: ReplyRuling.strip().optional(),
+  });
 export type PcCollectionReachAnswer = z.infer<typeof PcCollectionReachAnswerSchema>;
 
 export const PcCollectionReachDecisionSchema = z.strictObject({

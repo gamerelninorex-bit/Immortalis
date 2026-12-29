@@ -52,7 +52,7 @@ export type PlayPhase =
       readonly requested_quantity: AttemptQuantity;
       readonly duration: CanonicalTime | null;
     }
-  /** the work ended without completion (a separately chosen cessation, or a lapse the owners settled) */
+  /** the work stopped and credited no goods (cessation or settled lapse) */
   | { readonly phase: "STOPPED"; readonly act_id: string; readonly quantity: AttemptQuantity }
   /** the work is held and needs the operator or an owner-backed reconcile; nothing this account can settle */
   | { readonly phase: "HELD"; readonly act_id: string; readonly quantity: AttemptQuantity };
@@ -159,7 +159,7 @@ export function playOf(
     latest =
       occ.why === "DENIED"
         ? { phase: "NOT_ADMITTED", act_id: act, quantity }
-        : { phase: "STOPPED", act_id: act, quantity };
+        : { phase: "STOPPED", act_id: act, quantity: { amount: 0, unit: quantity.unit } };
   else if (
     reach !== undefined &&
     reach.value.verdict === "NOT_REACHABLE" &&

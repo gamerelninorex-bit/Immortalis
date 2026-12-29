@@ -747,8 +747,7 @@ const GOAL_RETURN_TEXT: Record<GoalReturn, string> = {
     "A different gathering attempt is still open at the owners, so this goal did not touch it. Say so to the player; an open attempt is carried on or stopped by its own tools, never replaced.",
   COMMIT_NOT_MADE:
     "The player's willingness could not be recorded (it was refused or not accepted), so nothing was started. Do not retry blindly; read play_status.",
-  NOT_ADMITTED:
-    "The owners did not admit the work. Nothing was gathered and no time passed. This says nothing about why; do not guess a cause.",
+  NOT_ADMITTED: "Your gathering did not start. Nothing was gathered and no time passed.",
   NO_GATHERING_GM: "No game master is connected to answer this gathering.",
   ADMISSION_UNSETTLED:
     "The owners have not settled whether the work is admitted. Read play_status; if it stays unsettled, call reconcile_last_action. Do not start another attempt.",

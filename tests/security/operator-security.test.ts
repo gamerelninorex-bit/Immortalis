@@ -348,7 +348,10 @@ describe("the mechanism cannot reach authority it was not given", () => {
     // The gathering command reads the retained ruling's duration. No module invents travel timing or routes.
     for (const f of files) {
       const src = identifiers(f);
-      const travelSource = f.endsWith("/commands.ts") ? src.replace(/ruling\.duration/g, "") : src;
+      const travelSource =
+        f.endsWith("/commands.ts") || f.endsWith("/collection-referee.ts")
+          ? src.replace(/ruling\??\.duration|duration: initial\?\.ruling\?\.duration/g, "")
+          : src;
       expect(travelSource, f).not.toMatch(
         /\b(duration|speed|distance|pathfind|routeFind|travelTime)\b/i,
       );

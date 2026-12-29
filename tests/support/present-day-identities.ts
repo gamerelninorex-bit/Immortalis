@@ -10,7 +10,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.ts":
     "26357b48ff62b9301b28e22c295c19e0ef313062c69631b3653fba61f61eaa15",
   "packages/contracts/src/referee.ts":
-    "374a3341ad0be8d1e883be3c972f5dcd176d46da47d3f475de23961bf06053a2",
+    "7af353ece710e3ad23d4abdaa0c5e723ffb137c2a7f00952717209ef9eb32e07",
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
@@ -22,7 +22,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/referee/admission.ts":
     "dad1e7a8fa8fc37f69524f88709df5e96d9175277d24ebb2d2c82e30ff1fa410",
   "packages/engine/src/referee/derive.ts":
-    "aef17e4c2e8faf49d8bbfb043d67f39260dbee7a560ec3a1315dde45a52de9e8",
+    "85fcb75eda95201b7ca83a136c0a577d1aa68b62c7922914707441bb2ab1a3a5",
   "packages/engine/src/referee/integrity.ts":
     "b38bdf168da9865c18ecde6de8e55fb2a72af85b523620dd0ea4048fad8ed9f3",
   "packages/engine/src/world/canonical-campaign.ts":
@@ -42,18 +42,18 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/operator/src/original-pc.ts":
     "da7ae2c0e081acfe9b7953c5f07933fc396512ae882e0cb48eb4f0023370fe89",
   "packages/operator/src/referee-exchange.ts":
-    "321dd4423c8a5c44a6e66ab6245ae81e855ffc3dda5d90692a1ec44e2f5c4c43",
+    "c5730c12e19ec58329c6fb742f7a76afe05aa4da7c6036e1fc98298d0503e11f",
   "packages/operator/src/referee-mcp.ts":
     "908caff31ba88393cd8cad6d8ce592b05c1edbbb3906d4b4dfe72a1f95be1856",
   "packages/operator/src/referee-session.ts":
-    "904f41ece5f2eb875eeda33515d01c558f4e295d4bd7749e77b5415bacf17c8d",
+    "106a98ad1843b2f67665194e4e9496abc18a063eb23f119b1a83721bc134917c",
   "packages/protocol/src/current-observation-glance.ts":
     "cc56d68a3eb18bc1e9b753b41c98ddea1ab7a221784ef58b9409606c0acc06cb",
   // directory trees (sorted `path\0sha256(bytes)\n`, the algorithm auditory-premises-conformance uses)
   "packages/engine/src/epistemic":
     "12e6ae3b3d329f8efe99e032c6d1d6148825490e9a63e70b9f10e504918842a6",
-  "packages/engine/src/referee": "1421e580767ea3db2d222cd0d71b6a6220f652233792c0f1ffd3f80778566ad6",
-  "packages/operator/src": "800b17cd10c3ca79c11aaee8faa132dbb70a31fe2b2f41ee4ac68f52af1ae43d",
+  "packages/engine/src/referee": "61c34e6eb656315d39c11d3044a82dfab9405d8e4fe5734c1af672543947b530",
+  "packages/operator/src": "0052bf821de08c29eee97fc7954dd167f1b659947c1d711725270f21592626fa",
   "packages/protocol/src": "d95783e39a83cf32370084e03e547de272b473284de7e45abb58f93799ee694e",
 };
 

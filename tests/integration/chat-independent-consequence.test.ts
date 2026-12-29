@@ -43,6 +43,7 @@ import {
   openOrdinary,
   preparation,
   resumed,
+  routePolicy,
   stage,
   started,
   type Slot,
@@ -177,6 +178,68 @@ async function owners(s: Slot) {
 const SUNSET = MOMENT.value + 2 * TAU;
 
 describe("an independent consequence composed with the chat tools", () => {
+  it.each([10, 40])(
+    "a timed failed attempt with an independent event due at +%i leaves chat usable after restart",
+    async (offset) => {
+      const s = await readyWithSunset(MOMENT.value + offset);
+      const policy = routePolicy();
+      const before = await owners(s);
+      const first = await resumed(s, {
+        policy: (doc) =>
+          doc.operation === "PC_COLLECTION_REACH"
+            ? {
+                ruling: {
+                  words: "The attempt fails after forty seconds.",
+                  failed: true,
+                  duration: 40,
+                },
+              }
+            : policy(doc),
+      });
+      try {
+        await first.chat.init({});
+        expect((await first.chat.call("gather", { amount: 2, until: "complete" })).isError).toBe(
+          false,
+        );
+        const refused = await until(first.chat, finished);
+        expect(refused.goal.returned, JSON.stringify(refused)).toBe("NOT_ADMITTED");
+        expect(refused.next).toMatch(/did not start.*no time passed/);
+        expect(JSON.stringify(engineSays(refused))).not.toMatch(NEUTRAL);
+        expect(await owners(s)).toMatchObject({
+          time: before.time,
+          reserve: before.reserve,
+          instrument: before.instrument,
+          verify: [],
+        });
+      } finally {
+        await first.stop();
+      }
+      const next = await resumed(s, {
+        policy: (doc) =>
+          doc.operation === "PC_COLLECTION_REACH"
+            ? { ruling: { words: "One comes loose in five seconds.", duration: 5, yield: 1 } }
+            : policy(doc),
+      });
+      try {
+        await next.chat.init({});
+        expect((await next.chat.call("gather", { amount: 1, until: "complete" })).isError).toBe(
+          false,
+        );
+        const worked = await until(next.chat, (view) => finished(view) && view.goal.amount === 1);
+        expect(worked.goal.outcome).toBe("DONE");
+        expect(await owners(s)).toMatchObject({
+          time: before.time + 5,
+          reserve: before.reserve + 1,
+          instrument: before.instrument,
+          verify: [],
+        });
+      } finally {
+        await next.stop();
+      }
+    },
+    120_000,
+  );
+
   it("one origin: the chat route consumes the opening's chronology and never writes a second; a redundant restatement replays, an inconsistent one is refused and changes nothing", async () => {
     const s = await readyWithSunset(SUNSET);
     const before = await owners(s);

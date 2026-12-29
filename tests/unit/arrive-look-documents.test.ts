@@ -54,7 +54,7 @@ describe("T7: the delivered referee documents", () => {
       "nonce",
     );
     expect(doc.purpose).toContain(position);
-    expect(doc.response_shape).toMatchObject({ position: { premises: [] } });
+    expect(doc.response_shape).not.toHaveProperty("position");
     expect(doc.purpose).toContain(viewing);
     expect(doc.purpose).not.toMatch(
       /context\.statement|confirmed placement|shared locus is insufficient/i,

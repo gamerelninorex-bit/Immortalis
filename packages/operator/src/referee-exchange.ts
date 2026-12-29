@@ -514,11 +514,11 @@ export function taskDocument(
       ...common,
       operation: REFEREE_OP_OBSERVATION,
       purpose:
-        `Direct perception at ONE canonical basis (F-014D §6). \`context.subject\` is a character who is a stationary physical body at the locus described in \`context.facts\`; ${context.arrival ? "`context.arrival` is the engine's own sentence that the character has finished its journey and is now at this place; no placement statement is delivered" : "`context.statement` is the player's confirmed statement of where the character is"}, and \`context.pc\` is the character's own accepted statements. Decide, ONLY from this delivered text and by quoting it: (1) \`faculty\` — is the character's SIGHT established by the character's OWN statements? (the faculty is established only by \`context.pc\`; nothing in the world or the ${context.arrival ? "arrival" : "placement"} can give a character a sense, and a missing statement is NOT_ESTABLISHED, never assumed). (2) \`position\` — ${
+        `Direct perception at ONE canonical basis (F-014D §6). \`context.subject\` is a character who is a stationary physical body at the locus described in \`context.facts\`; ${context.arrival ? "`context.arrival` is the engine's own sentence that the character has finished its journey and is now at this place; no placement statement is delivered" : "`context.statement` is the player's confirmed statement of where the character is"}, and \`context.pc\` is the character's own accepted statements. Decide, ONLY from this delivered text and by quoting it: (1) \`faculty\` — is the character's SIGHT established by the character's OWN statements? (the faculty is established only by \`context.pc\`; nothing in the world or the ${context.arrival ? "arrival" : "placement"} can give a character a sense, and a missing statement is NOT_ESTABLISHED, never assumed). ${
           publishedViewing
             ? "Position is already settled by the game master's viewing ruling. No quotation or additional placement statement is needed."
-            : "Use the character's confirmed placement if it establishes the viewing circumstances."
-        } (3) \`path\` — is the path from the physical feature to the character, under the world's own laws as committed (light, air, distance, any obstruction), OPEN, BLOCKED (a quoted world fact that blocks it from the viewing position), or NOT_ESTABLISHED? (4) \`payload\` — ONLY if all three are affirmatively established, the minimal raw appearance that follows: what the eye directly receives - colour, shape, size, position, illumination - in plain descriptive words, anchored to quotations of the world facts it comes from. It does not say what anything is made of, what it is called, what it is for, what caused it or what it means (a seen surface is described by how it looks, not by its material or its maker's intent), and it names no place and carries no fact_id or key. Otherwise \`payload\` is null. A missing faculty, a missing circumstance or an unsettled fact is NOT_ESTABLISHED / UNCLEAR and is NEVER reported as an obstruction: BLOCKED needs an established blocking fact. Apply this world's laws as committed, not outside defaults. Invent no world fact, light, posture, threshold or chance. Perception grants no recognition, comprehension, belief, memory, action or time.` +
+            : "(2) `position` — Use the character's confirmed placement if it establishes the viewing circumstances."
+        } (3) \`path\` — is the path from the physical feature to the character, under the world's own laws as committed (light, air, distance, any obstruction), OPEN, BLOCKED (a quoted world fact that blocks it from the viewing position), or NOT_ESTABLISHED? (4) \`payload\` — ONLY if ${publishedViewing ? "sight is established and the path is open" : "all three are affirmatively established"}, the minimal raw appearance that follows: what the eye directly receives - colour, shape, size, position, illumination - in plain descriptive words, anchored to quotations of the world facts it comes from. It does not say what anything is made of, what it is called, what it is for, what caused it or what it means (a seen surface is described by how it looks, not by its material or its maker's intent), and it names no place and carries no fact_id or key. Otherwise \`payload\` is null. A missing faculty, a missing circumstance or an unsettled fact is NOT_ESTABLISHED / UNCLEAR and is NEVER reported as an obstruction: BLOCKED needs an established blocking fact. Apply this world's laws as committed, not outside defaults. Invent no world fact, light, posture, threshold or chance. Perception grants no recognition, comprehension, belief, memory, action or time.` +
         sourceScopeNote +
         sceneNote,
       rules: rules([
@@ -550,7 +550,7 @@ export function taskDocument(
       },
       states: {
         faculty: OBSERVATION_FACULTY_STATES,
-        position: OBSERVATION_POSITION_STATES,
+        ...(!publishedViewing ? { position: OBSERVATION_POSITION_STATES } : {}),
         path: OBSERVATION_PATH_STATES,
       },
       relations: {
@@ -575,12 +575,14 @@ export function taskDocument(
           rule_ids: ["<rule_id>"],
           grounds: "<why>",
         },
-        position: {
-          state: `<one of ${OBSERVATION_POSITION_STATES.join(" | ")}>`,
-          premises: publishedViewing ? [] : ["<as above>"],
-          rule_ids: ["<rule_id>"],
-          grounds: "<why>",
-        },
+        ...(!publishedViewing && {
+          position: {
+            state: `<one of ${OBSERVATION_POSITION_STATES.join(" | ")}>`,
+            premises: ["<as above>"],
+            rule_ids: ["<rule_id>"],
+            grounds: "<why>",
+          },
+        }),
         path: {
           state: `<one of ${OBSERVATION_PATH_STATES.join(" | ")}>`,
           premises: ["<as above>"],
@@ -593,8 +595,9 @@ export function taskDocument(
           content: "<how it appears, plain descriptive words, at most 500 chars>",
           basis: ["<one or more WORLD_FACT premises as above, including one of the source fact>"],
         },
-        payload_note:
-          "`payload` is the object above ONLY when all three states are affirmative; otherwise the answer's payload is null",
+        payload_note: publishedViewing
+          ? "Provide the appearance if sight is established and the path is open. Otherwise use null."
+          : "`payload` is the object above ONLY when all three states are affirmative; otherwise the answer's payload is null",
         assessments: [
           {
             fact_id: "<each fact_id in context.facts, exactly once>",
@@ -782,6 +785,7 @@ export async function publishTask(
     task_id: string;
     operation: RefereeOperation;
     context: I002Context | IrContext | PhysicalContext | ObservationContext | SceneContext;
+    feedback?: string | undefined;
   },
 ): Promise<Result<RefereeTaskFile, ExchangeErrorCode>> {
   const invalid = refereeCandidateViolation(input.context);
@@ -789,7 +793,10 @@ export async function publishTask(
   return publishRefereeDocument(p, {
     task_id: input.task_id,
     operation: input.operation,
-    document: (nonce) => taskDocument(input.task_id, input.context, nonce),
+    document: (nonce) => ({
+      ...taskDocument(input.task_id, input.context, nonce),
+      ...(input.feedback && { previous_reading_feedback: input.feedback }),
+    }),
   });
 }
 

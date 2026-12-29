@@ -249,6 +249,7 @@ export async function askObservation(
   const configured = await refereeConfigured(input.campaign_id, rt);
   if (!configured.ok) return { kind: "UNAVAILABLE", ...configured };
   const p = exchange(input.campaign_id, rt);
+  let feedback: string | undefined;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const built = adapter.observationTask({
       pc_id: input.pc_id,
@@ -259,7 +260,7 @@ export async function askObservation(
       return { kind: "UNAVAILABLE", code: built.error.code, message: built.error.message };
     const { context, task_id } = built.value;
     if (await isSetAside(p, task_id)) continue;
-    const task = await publishTask(p, { task_id, operation: "F014D_DIRECT_PERCEPTION", context });
+    const task = await publishTask(p, { task_id, operation: context.operation, context, feedback });
     if (!task.ok)
       return { kind: "UNAVAILABLE", code: task.error.code, message: task.error.message };
     const got = await awaitDecision(p, task.value, rt.polls, rt.pollMs);
@@ -271,6 +272,8 @@ export async function askObservation(
       return { kind: "PENDING", task_id, message: "the AI referee host has not answered yet" };
     const evaluated = adapter.evaluateObservation(context, got.value.answer);
     if (!evaluated.ok) {
+      if (evaluated.error.message === "What does the character see?")
+        feedback = "What does the character see? Keep your sight and path answers.";
       await setAsideDecision(p, task_id, `${evaluated.error.code}: ${evaluated.error.message}`);
       continue;
     }

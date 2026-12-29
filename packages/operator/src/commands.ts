@@ -1787,7 +1787,7 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
     session.markAmbiguous();
     return result(COLLECTION_OUTCOME_UNKNOWN);
   }
-  return result("UNAVAILABLE");
+  return { status: "UNAVAILABLE", message: "The gathering did not start. No time passed." };
 }
 
 // -- CPAA-C1 v0.3 F-2: the I-002 semantic attestation of the PC's serial cycle (a referee act, not a player choice) ----------------

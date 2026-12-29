@@ -93,8 +93,8 @@ it("the GM settles the first viewing position at home and the private ruling sta
       const honest = perceptionAnswer(doc);
       expect(honest.position.state).toBe("NOT_ESTABLISHED");
       expect(adapter.evaluateObservation(context, honest)).toMatchObject({
-        ok: true,
-        value: { verdict: "OBSERVATION_UNRESOLVED" },
+        ok: false,
+        error: { message: "What does the character see?" },
       });
       const hostile = perceptionAnswer(doc, { useViewingAsPosition: true });
       expect(adapter.evaluateObservation(context, hostile)).toMatchObject({

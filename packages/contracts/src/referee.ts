@@ -607,11 +607,16 @@ export const ObservationHostDecisionSchema = z.strictObject({
   /** F-014D §5 step 4 Q2: is the character's sight (the relevant sensory modality) established? */
   faculty: ElementOf(OBSERVATION_FACULTY_STATES),
   /** F-014D §6 step 2 "actual sensory position": are the character's own exact viewing circumstances established? */
-  position: ElementOf(OBSERVATION_POSITION_STATES),
+  position: ElementOf(OBSERVATION_POSITION_STATES).default({
+    state: "NOT_ESTABLISHED",
+    premises: [],
+    rule_ids: ["F014D-6"],
+    grounds: "No new position judgment.",
+  }),
   /** F-014D §6 step 2 "range/obstruction/channel": is the path from the physical feature to the character open, blocked, or not established? */
   path: ElementOf(OBSERVATION_PATH_STATES),
   /** the raw appearance; null unless the whole direct-perception question is affirmatively answered */
-  payload: ObservationPayloadSchema.nullable(),
+  payload: ObservationPayloadSchema.nullable().default(null),
   /** every delivered world and locus fact assessed exactly once, as in the IR operations */
   assessments: z.array(IrFactAssessmentSchema).min(1).max(96),
   /** material forks the delivered premises leave open, stated explicitly (retained evidence; the engine derives nothing from them) */

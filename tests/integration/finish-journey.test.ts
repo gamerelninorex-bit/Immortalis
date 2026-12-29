@@ -1524,6 +1524,7 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
     setup: StrictSetup,
     condition?: "blind" | "dark" | "blocked",
     arrivalQuote?: string,
+    clarifyAppearance = false,
   ) {
     const documents: Record<string, any>[] = [];
     const answers: Record<string, any>[] = [];
@@ -1588,14 +1589,15 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
                   : "OPEN",
             premises: [world(link)],
           },
-          payload: !condition
-            ? {
-                source_fact_id: target.fact_id,
-                referent: "the band",
-                content: appearance,
-                basis: [world(target)],
-              }
-            : null,
+          payload:
+            !condition && (!clarifyAppearance || doc.previous_reading_feedback)
+              ? {
+                  source_fact_id: target.fact_id,
+                  referent: "the band",
+                  content: appearance,
+                  basis: [world(target)],
+                }
+              : null,
           assessments: context.facts.map((fact: any) => ({
             ...grounds,
             fact_id: fact.fact_id,
@@ -1605,6 +1607,10 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
           unresolved_forks: [],
         };
         answers.push(answer);
+        if (clarifyAppearance && doc.previous_reading_feedback) {
+          const { position: _ignored, ...perception } = answer;
+          return perception;
+        }
         return answer;
       },
       LOOK_HOST,
@@ -1679,7 +1685,7 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
   it("T7 and T8: chat looks once, verifies on reopen, and recovers the original identity after travel is unlisted", async () => {
     const setup = cloneSetup(destination);
     await bindView(setup);
-    const hosts = lookHosts(setup);
+    const hosts = lookHosts(setup, undefined, undefined, true);
     const config = scenarioConfig(setup, true, true);
     const r = await service(setup, config);
     try {
@@ -1688,11 +1694,17 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
       const output = await byChat(r.chat, "observe_surroundings");
       expect(report(output)).toContain("STATUS OBSERVATION_RECEIVED");
       expect(hosts.gm.answered).toHaveLength(1);
-      expect(hosts.perception.answered).toHaveLength(1);
-      expect(hosts.documents.map((doc) => doc.context.arrival)).toEqual([
-        "The character has finished its journey and is now at this place.",
-        "The character has finished its journey and is now at this place.",
-      ]);
+      expect(hosts.perception.answered).toHaveLength(2);
+      expect(hosts.documents).toHaveLength(3);
+      expect(
+        hosts.documents.every(
+          (doc) =>
+            doc.context.arrival ===
+            "The character has finished its journey and is now at this place.",
+        ),
+      ).toBe(true);
+      expect(hosts.documents[1]?.response_shape).not.toHaveProperty("position");
+      expect(hosts.documents[2]?.previous_reading_feedback).toMatch(/^What does the character see/);
       for (const doc of hosts.documents) {
         expect(doc.context).not.toHaveProperty("statement");
         expect(doc.premise_kinds).not.toHaveProperty("PLACEMENT_STATEMENT");
@@ -1790,7 +1802,7 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
         const result = await look(setup);
         expect(result.status).toBe("OBSERVATION_RECEIVED");
         const question = hosts.documents.find((doc) => doc.operation === REFEREE_OP_OBSERVATION);
-        expect(question?.response_shape.position.premises).toEqual([]);
+        expect(question?.response_shape).not.toHaveProperty("position");
         expect(hosts.answers[0]?.position).toMatchObject({
           state: "NOT_ESTABLISHED",
           premises: [],

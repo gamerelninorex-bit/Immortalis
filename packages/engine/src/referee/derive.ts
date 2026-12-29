@@ -1628,6 +1628,15 @@ export function deriveObservation(
   if (!checked.ok) return checked;
   const verdict = observationVerdictOf(decision, ruledPosition);
   const payload = decision.payload;
+  if (
+    ruledPosition &&
+    !payload &&
+    verdict === "OBSERVATION_UNRESOLVED" &&
+    decision.faculty.state === "ESTABLISHED" &&
+    decision.path.state === "OPEN" &&
+    decision.assessments.every((a) => a.relation !== "UNCLEAR")
+  )
+    return { ok: false, refusal: refuse("COVERAGE_INCOMPLETE", "What does the character see?") };
   if (payload !== null) {
     if (verdict !== "OBSERVATION_ESTABLISHED")
       return {

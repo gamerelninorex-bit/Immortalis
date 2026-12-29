@@ -372,6 +372,8 @@ it.each([
   ["The supply gives up everything.", 12, 120, undefined],
   ["Nothing comes loose.", 6, 0, undefined],
   ["The helper takes it all.", 5, 0, 2],
+  ["The neighbour helps and takes nothing.", 11, 2, 0],
+  ["The boatwright helps.", 10, 2, undefined],
 ] as const)(
   "carries one ruling through the player chat: %s",
   async (words, duration, earned, share) => {
@@ -384,7 +386,7 @@ it.each([
     let supplyKey: string | undefined;
     let terms: unknown;
     const feedback: unknown[] = [];
-    const asksAgain = earned === 2 || earned === 120 || share === 2;
+    const asksAgain = (duration === 5 && earned === 2) || earned === 120 || share === 2;
     const policy: Policy = (document) => {
       if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
       questions++;
@@ -409,6 +411,7 @@ it.each([
           ...(earned === 2 ? { failed: false } : {}),
           ...(share === undefined ? {} : { participant_share: share }),
         },
+        ...(duration === 10 ? { note: "For the GM's notebook." } : {}),
       };
     };
     const clock = async () => {
@@ -481,25 +484,44 @@ it.each([
   120_000,
 );
 
-it.each(["words alone", "open scene", "failed closed path"] as const)(
+it.each([
+  ["words alone", "The crowd watches in silence; one neighbour steps aside.", 24, 2],
+  ["open scene", "The crowd watches in silence; one neighbour steps aside.", 24, 2],
+  ["failed closed path", "The path is closed and you cannot gather.", 20, 0],
+  ["guard", "The attempt fails. The guard throws you out.", 0, 0],
+  ["blocked", "The neighbour stops you and the attempt fails. Nothing comes loose.", 0, 0],
+  ["neighbour", "The neighbour stops you and nothing comes loose.", 9, 0],
+  ["afternoon", "They get in the way and it takes the whole afternoon.", 61, 1],
+] as const)(
   "accepts %s through gather and reads the actual result after reopening",
-  async (kind) => {
+  async (kind, words, duration, received) => {
     const s = cloneSetup(placed);
     await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
     const fallback = routePolicy();
-    const words = "The crowd watches in silence; one neighbour steps aside.";
-    const failed = kind === "failed closed path";
+    const failed = ["failed closed path", "guard", "blocked"].includes(kind);
+    const asksAgain = !["open scene", "failed closed path"].includes(kind);
+    const documents: Record<string, unknown>[] = [];
+    let premature = false;
     let questions = 0;
     let slot: Slot | undefined;
     const policy: Policy = (doc) => {
       if (doc.operation !== "PC_COLLECTION_REACH") return fallback(doc);
       questions++;
-      if (failed)
+      documents.push(doc);
+      if (questions === 2) {
+        premature = s.journal().includes(words);
+        if (failed) return { words: "it fails" };
+        if (kind === "neighbour") return { yield: 0 };
+        if (kind === "afternoon") return { duration, yield: received };
+        return { words: "As usual" };
+      }
+      if (kind === "failed closed path")
         return {
           path: { reading: "CLOSED", grounds: [] },
           ruling: { words, failed: true, duration: 20 },
         };
-      return kind === "words alone"
+      if (kind === "neighbour") return { ruling: { words, duration } };
+      return kind !== "open scene"
         ? { words }
         : {
             path: { reading: "OPEN", grounds: [] },
@@ -522,15 +544,15 @@ it.each(["words alone", "open scene", "failed closed path"] as const)(
           expect(read.goal.outcome, JSON.stringify(read)).toBe("DONE");
           expect(read.play.latest).toMatchObject({
             phase: failed ? "FAILED" : "COMPLETED",
-            quantity: { amount: failed ? 0 : 2 },
-            duration: { value: failed ? 20 : 24 },
+            quantity: { amount: received },
+            duration: duration ? { value: duration } : null,
           });
-          expect(read.play.time.value).toBe(before + (failed ? 20 : 24));
+          expect(read.play.time.value).toBe(before + duration);
           if (failed) {
             expect(read.next).toContain("the gathering failed");
             const repeated = await stage(chat, "continue_collection");
             expect(repeated.finished.text).toContain("the gathering failed");
-            expect((await chat.call("play_status")).data.play.time.value).toBe(before + 20);
+            expect((await chat.call("play_status")).data.play.time.value).toBe(before + duration);
           }
           expect(JSON.stringify(read)).not.toContain(words);
           return;
@@ -556,10 +578,47 @@ it.each(["words alone", "open scene", "failed closed path"] as const)(
       undefined,
       slot,
     );
-    expect(questions).toBe(1);
+    expect(questions).toBe(asksAgain ? 2 : 1);
+    expect(documents[0]?.ordinary_result).toContain("2 sack in 24 seconds");
+    if (asksAgain) {
+      expect(premature).toBe(false);
+      expect(documents[1]?.previous_reading_feedback).toContain(
+        kind === "neighbour"
+          ? "how much comes loose"
+          : "how long it takes and how much comes loose",
+      );
+      if (kind === "neighbour")
+        expect(documents[1]?.previous_reading_feedback).not.toContain("how long");
+      expect(s.journal()).toContain(words);
+    }
   },
   120_000,
 );
+
+it("reports zero received after stopping a two-sack gathering", async () => {
+  const s = cloneSetup(placed);
+  await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+  const fallback = routePolicy();
+  await withPhone(
+    s,
+    async (chat) => {
+      await finishedPlace(chat);
+      const before = (await gatheringFacts(s)).reserve?.quantity.amount;
+      expect((await stage(chat, "collect", { amount: 2 })).finished.data?.exit_code).toBe(0);
+      expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
+      expect((await stage(chat, "cease_collection")).finished.data?.exit_code).toBe(0);
+      const stopped = (await chat.call("play_status")).data.play.latest;
+      expect(stopped).toMatchObject({ phase: "STOPPED", quantity: { amount: 0, unit: "sack" } });
+      expect(stopped).not.toHaveProperty("requested_quantity");
+      expect((await gatheringFacts(s)).reserve?.quantity.amount).toBe(before);
+    },
+    true,
+    (doc) =>
+      doc.operation === "PC_COLLECTION_REACH"
+        ? { ruling: { words: "The neighbour slows the work.", duration: 40, yield: 2 } }
+        : fallback(doc),
+  );
+}, 120_000);
 
 it("gather tells the player when no game master is connected for reach", async () => {
   const s = cloneSetup(placed);
@@ -612,7 +671,7 @@ it("keeps the GM's failure and prospective correction as distinct rulings", asyn
     const i = questions++;
     return {
       ...answer,
-      ruling: { words: words[i], ...(i === 0 ? { failed: true } : { duration: 5 }) },
+      ruling: { words: words[i], ...(i === 0 ? { failed: true } : { duration: 5, yield: 1 }) },
     };
   };
   await withPhone(
