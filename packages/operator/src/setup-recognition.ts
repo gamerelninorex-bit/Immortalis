@@ -144,7 +144,10 @@ export function readSetupChain(campaign: CanonicalCampaign, pcId: string) {
   return {
     report,
     acquired: acquired !== undefined,
-    closed: !!last && !!reached && !setupFactIsCurrent(campaign.store, pcId, last),
+    closed:
+      !!last &&
+      !!reached &&
+      (earned !== undefined || !setupFactIsCurrent(campaign.store, pcId, last)),
   };
 }
 

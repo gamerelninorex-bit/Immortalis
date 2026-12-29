@@ -1,6 +1,6 @@
 export const TRUST_GM_2_BASE = "02b2c0915e536ac1e06777a013b763e795ca7fca";
 export const TRUST_GM_2_CATALOGUE =
-  "9535690f7e2afba88630af73a7d0fba6e8a066bd544fecc4b4027e2842fd8c6e";
+  "8e25e24626983c73149a0827283dfcbe509135d4ead1f3cab45b0c0b1cb12635";
 export const TRUST_GM_2_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${TRUST_GM_2_CATALOGUE}.json`;
 
 export const TRUST_GM_2_PRODUCTION_PATHS = [
@@ -29,6 +29,7 @@ export const TRUST_GM_2_SOURCE_PATHS = [
 export const TRUST_GM_2_TEST_PATHS = [
   "tests/conformance/health-g-source.test.ts",
   "tests/conformance/historical-pin-provenance-conformance.test.ts",
+  "tests/conformance/operator-conformance.test.ts",
   "tests/conformance/p5-a-source.test.ts",
   "tests/conformance/p5-b1-source.test.ts",
   "tests/conformance/p5-s0-source.test.ts",
