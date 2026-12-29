@@ -5,17 +5,12 @@ import {
   FACET_WORLD_FALLBACK_ENTITY,
   ORIGINAL_ACTIVATION,
   OWNER_EPISTEMIC_ACCESS,
-  OWNER_PC_EXISTENCE,
-  OWNER_REFEREE_KERNEL,
-  PC_CLARIFICATION_BRANCH,
   OWNER_WORLD_STATE,
   PcPhysicalLocusCustodySchema,
   REFEREE_OP_I002,
   RefereeDecisionRecordSchema,
   SetupAcquisitionSchema,
   setupAcquisitionKey,
-  pcDelegatedClarificationKey,
-  pcIntrinsicClarificationKey,
   worldPcLocusCustodyKey,
   type CommitGroup,
   type CommitPin,
@@ -34,8 +29,7 @@ import {
 } from "../owners/registry.ts";
 import { reject, type Rejection } from "../owners/rejection.ts";
 import { candidateDigest } from "../referee/derive.ts";
-import { pcClarificationIdOf } from "../pc-collection/clarification.ts";
-import { pcDelegationIdOf } from "../pc-collection/delegation.ts";
+import { onlyHandlingTimingSince } from "../pc-collection/delegation.ts";
 
 /** How committed groups are addressed: admission history at a prestate, or the journal of a loaded campaign. */
 export type CommittedGroupLookup = (
@@ -236,47 +230,6 @@ export function setupEvidenceViolation(
   return null;
 }
 
-function isHandlingReading(fact: OwnerFact, pcId: string): boolean {
-  const record = RefereeDecisionRecordSchema.safeParse(fact.value).data;
-  return (
-    record?.operation === REFEREE_OP_I002 &&
-    record.subject.pc_id === pcId &&
-    record.input.clarification?.branch === PC_CLARIFICATION_BRANCH &&
-    record.verdict === "CLOSED"
-  );
-}
-
-/** Every revision in the gap must be a create-only timing entry for this character.
- * The player's words have a separate scoped I-002 reading which may already be durable on reopen.
- * A commit that also writes placement, the contract, world facts or a knowledge decision still closes the cut.
- */
-export function setupStepIsCurrent(
-  state: CampaignState,
-  pcId: string,
-  revision: number,
-  groupOf: CommittedGroupLookup,
-): boolean {
-  if (revision === state.revision) return true;
-  const clarification = pcIntrinsicClarificationKey(pcId, pcClarificationIdOf(pcId));
-  const delegation = pcDelegatedClarificationKey(pcId, pcDelegationIdOf(pcId));
-  const timing = new Set<number>();
-  for (const fact of state.facts.values()) {
-    if (fact.version !== 1) continue;
-    const isTimingSlot =
-      fact.owner === OWNER_PC_EXISTENCE && (fact.key === clarification || fact.key === delegation);
-    if (!isTimingSlot && (fact.owner !== OWNER_REFEREE_KERNEL || !fact.key.startsWith("referee/")))
-      continue;
-    const commit = groupOf(fact.provenance.group_id);
-    if (!commit || commit.receipt.revision <= revision || commit.receipt.revision > state.revision)
-      continue;
-    const [write] = commit.group.writes;
-    if (commit.group.writes.length !== 1 || write?.key !== fact.key || write.expected_version !== 0)
-      continue;
-    if (isTimingSlot || isHandlingReading(fact, pcId)) timing.add(commit.receipt.revision);
-  }
-  return timing.size === state.revision - revision;
-}
-
 /** E-O1b T2 and T4: the one acquisition write, at the setup cut. */
 export function acquisitionViolation(
   group: CommitGroup,
@@ -316,7 +269,7 @@ export function acquisitionViolation(
   if (evidence) return evidence;
 
   const custody = groupOf(record.custody.group_id)!;
-  if (!setupStepIsCurrent(state, record.pc_id, custody.receipt.revision, groupOf))
+  if (!onlyHandlingTimingSince(state, record.pc_id, custody.receipt.revision, groupOf))
     return unreferenced(
       "the setup cut has closed: something was committed after the custody",
       w.key,

@@ -1,6 +1,10 @@
 import {
   BUILD_SPEC_IDENTITY,
   ExistenceContractSchema,
+  OWNER_PC_EXISTENCE,
+  OWNER_REFEREE_KERNEL,
+  REFEREE_OP_I002,
+  RefereeDecisionRecordSchema,
   PC_CLARIFICATION_BRANCH,
   PC_DELEGATION_METHOD_CLASS,
   PC_DELEGATION_METHOD_VERSION,
@@ -18,6 +22,7 @@ import {
   ok,
   pcDelegatedClarificationKey,
   pcExistenceContractKey,
+  pcIntrinsicClarificationKey,
   type CanonicalTime,
   type ClarifiedClaimRef,
   type OwnerFact,
@@ -26,9 +31,11 @@ import {
   type PcDelegationScope,
   type Result,
 } from "@immortalis/contracts";
+import type { AddressedCommit, CampaignState } from "../commit/campaign-core.ts";
 import { sha256Canonical } from "../hash.ts";
 import {
   hasControlCharacters,
+  pcClarificationIdOf,
   pcClarificationScope,
   pcHasCollectionCommitment,
   resolvePlayerClarifiedClaim,
@@ -370,4 +377,45 @@ export function resolveClarifiedClaims(
     });
   }
   return { ok: true, claims };
+}
+
+function isHandlingReading(fact: OwnerFact, pcId: string): boolean {
+  const record = RefereeDecisionRecordSchema.safeParse(fact.value).data;
+  return (
+    record?.operation === REFEREE_OP_I002 &&
+    record.subject.pc_id === pcId &&
+    record.input.clarification?.branch === PC_CLARIFICATION_BRANCH &&
+    record.verdict === "CLOSED"
+  );
+}
+
+/** Every revision in the gap must be a create-only timing entry for this character.
+ * The player's words have a separate scoped I-002 reading which may already be durable on reopen.
+ * A commit that also writes placement, the contract, world facts or a knowledge decision still closes the cut.
+ */
+export function onlyHandlingTimingSince(
+  state: CampaignState,
+  pcId: string,
+  revision: number,
+  groupOf: (id: string) => AddressedCommit | undefined,
+): boolean {
+  if (revision === state.revision) return true;
+  const clarification = pcIntrinsicClarificationKey(pcId, pcClarificationIdOf(pcId));
+  const delegation = pcDelegatedClarificationKey(pcId, pcDelegationIdOf(pcId));
+  const timing = new Set<number>();
+  for (const fact of state.facts.values()) {
+    if (fact.version !== 1) continue;
+    const isTimingSlot =
+      fact.owner === OWNER_PC_EXISTENCE && (fact.key === clarification || fact.key === delegation);
+    if (!isTimingSlot && (fact.owner !== OWNER_REFEREE_KERNEL || !fact.key.startsWith("referee/")))
+      continue;
+    const commit = groupOf(fact.provenance.group_id);
+    if (!commit || commit.receipt.revision <= revision || commit.receipt.revision > state.revision)
+      continue;
+    const [write] = commit.group.writes;
+    if (commit.group.writes.length !== 1 || write?.key !== fact.key || write.expected_version !== 0)
+      continue;
+    if (isTimingSlot || isHandlingReading(fact, pcId)) timing.add(commit.receipt.revision);
+  }
+  return timing.size === state.revision - revision;
 }

@@ -1,6 +1,6 @@
 export const TRUST_GM_2_BASE = "02b2c0915e536ac1e06777a013b763e795ca7fca";
 export const TRUST_GM_2_CATALOGUE =
-  "8e25e24626983c73149a0827283dfcbe509135d4ead1f3cab45b0c0b1cb12635";
+  "2485248d25edaa9bdcf7f0b03e63dcfb09c40d6e6006e2e7cfb7a1806574f423";
 export const TRUST_GM_2_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${TRUST_GM_2_CATALOGUE}.json`;
 
 export const TRUST_GM_2_PRODUCTION_PATHS = [
