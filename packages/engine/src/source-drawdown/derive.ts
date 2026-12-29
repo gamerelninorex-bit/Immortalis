@@ -10,6 +10,7 @@ import {
   productionExtractionKey,
   productionReserveInflowStage,
   productionSourceDeltaKey,
+  extractionReserveCredit,
   productionSourceDeltaStage,
   worldSourceDeliveryKey,
   worldSourceDeliveryStage,
@@ -191,10 +192,11 @@ export function deriveReserveInflow(p: InflowPrior): Result<InflowResult, "NOT_C
   if (compareTime(p.account.watermark, p.delivery.value.delivered_at) === 1)
     return refuse("the delivery watermark never moves backward");
 
+  const credit = extractionReserveCredit(e);
   const reserve: ProductionReserve = {
     ...r,
-    quantity: { amount: r.quantity.amount + q.amount, unit: q.unit },
-    inflows: [...(r.inflows ?? []), { inflow_id: id, quantity: q }].sort((a, b) =>
+    quantity: { amount: r.quantity.amount + credit.amount, unit: credit.unit },
+    inflows: [...(r.inflows ?? []), { inflow_id: id, quantity: credit }].sort((a, b) =>
       a.inflow_id < b.inflow_id ? -1 : a.inflow_id > b.inflow_id ? 1 : 0,
     ),
   };

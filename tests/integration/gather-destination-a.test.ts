@@ -28,7 +28,6 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { characterRecordPath } from "../../apps/phone/src/character-recovery.ts";
 import { pendingPath } from "../../apps/phone/src/recovery.ts";
 import { routeRecordPath } from "../../apps/phone/src/route-record.ts";
-import { validateCollectionReading } from "../../packages/operator/src/collection-referee.ts";
 import { chatConfig, type Chat } from "../support/chat-client.ts";
 import {
   ACTUATOR,
@@ -73,7 +72,7 @@ import { openingCharacter } from "../support/two-review-opening.ts";
 const NOT_FINISHED = "The start of this game isn't finished yet.";
 const START_UNAVAILABLE = "This setup action is not available.";
 const FINISH_REFUSAL =
-  "Record the place for gathering before finishing gathering setup. Nothing was dispatched";
+  "Record the place for gathering before finishing gathering setup. The requested gathering setup step did not start";
 const cycle = "one handful every 12 seconds";
 const embodiment = `One ordinary human body; ${ACTUATOR}; ${cycle}; ${TRAVERSAL}`;
 const gathering = [
@@ -359,113 +358,122 @@ async function finishedPlace(chat: Chat) {
 }
 
 it.each([
+  ["The neighbour steadies the basket and everyone else watches.", 5, 2, undefined],
   [
-    "ENGAGED",
-    "Someone here matters to the gathering, so it hasn't started. You can try again later.",
+    "The neighbour keeps getting in the way, but everyone else leaves you to work.",
+    35,
+    2,
+    undefined,
   ],
-  [
-    "UNDETERMINED",
-    "The game master couldn't tell whether anyone here matters to the gathering, so it hasn't started. You can try again later.",
-  ],
+  ["Everyone watches except the neighbour, who helps and takes half.", 13, 1, 1],
 ] as const)(
-  "withholds on %s and a later player request starts with a new ruling",
-  async (reading, refusal) => {
+  "carries one ruling through the player chat: %s",
+  async (words, duration, earned, share) => {
     const s = cloneSetup(placed);
     await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
     const { person } = await gatheringFacts(s);
-    let questions = 0;
+    const actor = ActorPhysicalPresenceSchema.parse(person.value);
     const fallback = routePolicy();
+    let questions = 0;
     const policy: Policy = (document) => {
       if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
-      const task = document.context;
-      const answer = hostAnswer(task, "OPEN", "NOT_AT_ISSUE", questions++ ? "SOLITARY" : reading);
-      if (reading === "UNDETERMINED")
-        answer.scene = {
-          ...(answer.scene as object),
-          grounds: task.scene.presence_here.map((entry: { statement: string }) => entry.statement),
-        };
-      return answer;
+      questions++;
+      expect(document.sightings).toContainEqual({
+        recorded: expect.stringContaining(`here at ${actor.effective_instant.value} `),
+        now: expect.objectContaining({ unit: actor.effective_instant.unit }),
+      });
+      const answer = hostAnswer(document.context, "OPEN", "NOT_AT_ISSUE", "ENGAGED");
+      return {
+        task_digest: answer.task_digest,
+        path: { reading: "OPEN", grounds: [] },
+        mechanism: { reading: "NOT_AT_ISSUE", grounds: [] },
+        ruling: { words, duration, yield: 2, participant_share: share },
+      };
     };
+    const clock = async () => {
+      const c = await openSetup(s);
+      try {
+        const temporal = c.store.getFact(TEMPORAL_STATE_KEY)!.value as {
+          canonical_time: { value: number };
+        };
+        return temporal.canonical_time.value;
+      } finally {
+        await c.close();
+      }
+    };
+    let before = 0;
+    let from = 0;
     await withPhone(
       s,
       async (chat) => {
         await finishedPlace(chat);
-        const before = await gatheringFacts(s);
-        expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
-        const denied = await stage(chat, "continue_collection");
-        expect(JSON.stringify(denied.finished.result)).toContain(refusal);
-        expect(JSON.stringify(denied.finished.result)).not.toContain(
-          ActorPhysicalPresenceSchema.parse(person.value).actor_id,
-        );
-        expect(await gatheringFacts(s)).toEqual(before);
-        expect(s.journal()).not.toMatch(/production\/pc-collection-work\//);
-        expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
-        expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
-        expect((await stage(chat, "finish_collection")).finished.data?.exit_code).toBe(0);
-        expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(
-          before.reserve!.quantity.amount + 1,
-        );
+        before = (await gatheringFacts(s)).reserve!.quantity.amount;
+        from = await clock();
+        expect((await stage(chat, "collect", { amount: 2 })).finished.data?.exit_code).toBe(0);
+        const work = await stage(chat, "continue_collection");
+        expect(work.finished.data?.exit_code, work.finished.text).toBe(0);
+        expect(work.finished.text).not.toContain(actor.actor_id);
+        expect(work.finished.text).not.toContain(words);
       },
       true,
       policy,
     );
-    expect(questions).toBe(2);
+
+    await withPhone(s, async (chat) => {
+      const finished = await stage(chat, "finish_collection");
+      expect(finished.finished.data?.exit_code, finished.finished.text).toBe(0);
+      await stage(chat, "finish_collection");
+    });
+    expect(questions).toBe(1);
+    expect(await clock()).toBe(from + duration);
+    expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(before + earned);
+    expect(s.journal()).toContain(words);
   },
   120_000,
 );
 
-it("asks again with the omitted person's identity and keeps the private setup words out of grounds", async () => {
+it("keeps the GM's failure and prospective correction as distinct rulings", async () => {
   const s = cloneSetup(placed);
   await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
-  let questions = 0;
-  let privateWords = "";
-  let listedActor = "";
-  const feedback: (string | undefined)[] = [];
-  const overlappingGrounds: (string | null)[] = [];
   const fallback = routePolicy();
+  const words = [
+    "I rule that the neighbour cannot help, and the attempt fails.",
+    "I was mistaken about the neighbour. Their help counts from this attempt on.",
+  ];
+  let questions = 0;
   const policy: Policy = (document) => {
     if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
-    const task = document.context;
-    const [listed] = task.scene.presence_here;
-    listedActor = listed.unit_id;
-    feedback.push(document.previous_reading_feedback);
-    const [request] = document.setup_actor_requests;
-    privateWords = request.requested;
-    switch (questions++) {
-      case 0:
-        return hostAnswer(task, "OPEN", "NOT_AT_ISSUE", "SOLITARY_UNACKNOWLEDGED");
-      case 1: {
-        const answer = hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
-        answer.scene = { ...(answer.scene as object), grounds: [listed.statement, privateWords] };
-        return answer;
-      }
-      default: {
-        const answer = hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
-        overlappingGrounds.push(
-          validateCollectionReading(document.operation, task, answer, [
-            { person: listedActor, requested: "person" },
-          ]),
-        );
-        return answer;
-      }
-    }
+    const answer = hostAnswer(document.context, "OPEN", "NOT_AT_ISSUE", "ENGAGED");
+    const i = questions++;
+    return {
+      ...answer,
+      ruling: { words: words[i], ...(i === 0 ? { failed: true } : { duration: 5 }) },
+    };
   };
   await withPhone(
     s,
     async (chat) => {
       await finishedPlace(chat);
-      const before = s.journal();
+      const before = await gatheringFacts(s);
+      await stage(chat, "collect", { amount: 1 });
+      const failed = await stage(chat, "continue_collection");
+      expect(failed.finished.text).toContain("the gathering failed");
+      expect(await gatheringFacts(s)).toEqual(before);
       expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
       expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
-      expect(s.journal().slice(before.length)).not.toContain(privateWords);
+      expect((await stage(chat, "finish_collection")).finished.data?.exit_code).toBe(0);
+      expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(
+        before.reserve!.quantity.amount + 1,
+      );
     },
     true,
     policy,
   );
-  expect(questions).toBe(3);
-  expect(feedback[1]).toContain(listedActor);
-  expect(feedback[2]).toContain("The setup request is context only");
-  expect(overlappingGrounds).toEqual([null]);
+  expect(questions).toBe(2);
+  const journal = s.journal();
+  expect(journal).toContain(words[0]);
+  expect(journal).toContain(words[1]);
+  expect(journal.indexOf(words[0]!)).toBeLessThan(journal.indexOf(words[1]!));
 }, 120_000);
 
 it("keeps each unresolved or claimed setup branch blocked and requires the right person's presence", async () => {

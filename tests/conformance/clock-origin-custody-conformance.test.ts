@@ -53,6 +53,7 @@ describe("the lowering row carries one native citation and a checked authority l
       "ACT-1B-CIVIC-1A-LINEAGE",
       "PC-ARRIVED-LOOK-PREMISE-LINEAGE",
       "GATHER-OTHERS-1-LINEAGE",
+      "TRUST-GM-1-LINEAGE",
     ]);
     expect(ids("executable_lowerings").slice(-7)).toEqual([
       "ROADBED-FREIGHT-FI-LOWERING",
@@ -62,6 +63,7 @@ describe("the lowering row carries one native citation and a checked authority l
       "ACT-1B-CIVIC-1A-P0-LOWERING",
       "PC-ARRIVED-LOOK-WORLD-LOWERING",
       "GATHER-OTHERS-1-LOWERING",
+      "TRUST-GM-1-LOWERING",
     ]);
     const lineage = row("design_lineage_successors", CLOCK_ORIGIN.lineage_id);
     expect(lineage).toMatchObject({

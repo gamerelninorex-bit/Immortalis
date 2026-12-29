@@ -876,7 +876,13 @@ export class PcCollectionAdapter {
     };
     const pre = pcCollectionPreconditions(input.pc_id, input.act_id, input.mechanism_id, facts);
     if ("reason" in pre) return fail("PREREQUISITE_MISSING", pre.reason);
-    const interval = deriveOccupancyInterval(pre.commitment.value, pre.mechanism.value, pre.now);
+    const reach = this.reach(input.pc_id, input.act_id);
+    const interval = deriveOccupancyInterval(
+      pre.commitment.value,
+      pre.mechanism.value,
+      pre.now,
+      reach?.value.answer.ruling,
+    );
     if (!interval.ok) return fail("PREREQUISITE_MISSING", interval.error.message);
     const prior = this.#store.getFact(popPcOccupancyKey(input.pc_id));
     const representation = this.#store.getFact(popPcRepresentationKey(input.pc_id));
@@ -909,6 +915,7 @@ export class PcCollectionAdapter {
         worldPcLocusCustodyKey(input.pc_id),
         TEMPORAL_STATE_KEY,
         representation.key,
+        ...(reach ? [reach.fact.key] : []),
         ...(prior ? [prior.key] : []),
       ],
     );
@@ -967,7 +974,13 @@ export class PcCollectionAdapter {
       return fail("PREREQUISITE_MISSING", "the PC's occupancy is not registered for this act");
     const request = this.request(pcId, actId);
     if (!request) return fail("PREREQUISITE_MISSING", "the PC-owned request is not committed");
-    const interval = deriveOccupancyInterval(pre.commitment.value, pre.mechanism.value, pre.now);
+    const ruling = reach.value.answer.ruling;
+    const interval = deriveOccupancyInterval(
+      pre.commitment.value,
+      pre.mechanism.value,
+      pre.now,
+      ruling,
+    );
     if (!interval.ok) return fail("PREREQUISITE_MISSING", interval.error.message);
     const t = interval.value.timing;
     const c = pre.commitment.value;
@@ -989,7 +1002,8 @@ export class PcCollectionAdapter {
     const account = accountFact ? parseAccount(accountFact) : undefined;
     if (accountFact && !account)
       return fail("VALUE_INVALID", "the key's account is malformed", { key: accountKey });
-    const entry = { extraction_id: id, quantity: c.intent.quantity };
+    const quantity = { ...c.intent.quantity, amount: ruling?.yield ?? c.intent.quantity.amount };
+    const entry = { extraction_id: id, quantity };
     const extraction = ProductionExtractionSchema.safeParse({
       extraction_id: id,
       request: {
@@ -1007,7 +1021,10 @@ export class PcCollectionAdapter {
       reserve: { fact_key: reserveFact.key, reserve_id: c.intent.destination.reserve_id },
       account: { fact_key: accountKey },
       material_class: pre.source.value.material_class,
-      quantity: c.intent.quantity,
+      quantity,
+      ...(ruling?.participant_share === undefined
+        ? {}
+        : { participant_share: ruling.participant_share }),
       support_basis: {
         tier: "TIER_A_EMBEDDED_BASELINE",
         labor: "NON_MATERIAL_EMBEDDED",

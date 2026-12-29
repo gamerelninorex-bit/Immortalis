@@ -342,6 +342,7 @@ describe("the F-027 lock: one additive executable lowering, apart from everythin
       "ACT-1B-CIVIC-1A-P0-LOWERING",
       "PC-ARRIVED-LOOK-WORLD-LOWERING",
       "GATHER-OTHERS-1-LOWERING",
+      "TRUST-GM-1-LOWERING",
     ]);
     expect(Object.keys(REQUIRED_EXECUTABLE_LOWERINGS)).toEqual([
       ...rows.slice(0, 5).map((r) => r.id),

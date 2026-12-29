@@ -13,6 +13,7 @@ import {
   REFEREE_OP_PC_COLLECTION_EXECUTION,
   REFEREE_OP_I002_DEVELOPMENT,
   REFEREE_SECRECY,
+  extractionReserveCredit,
   fail,
   refereeDecisionCause,
   refereeDecisionGroupId,
@@ -308,7 +309,7 @@ export async function openDevelopmentJudgment(
         work: e.earned.work,
         settlement: e.seal,
         credit_group_id: e.earned.credit.group.group_id,
-        credited_quantity: e.earned.extraction.quantity,
+        credited_quantity: extractionReserveCredit(e.earned.extraction),
       })),
     },
     bindNonce(value: string) {

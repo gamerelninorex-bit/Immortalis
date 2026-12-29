@@ -1,6 +1,7 @@
 import {
   ExtractionBasisSchema,
   ProductionExtractionSchema,
+  extractionReserveCredit,
   ProductionReserveSchema,
   ResolutionTransactionSchema,
   SourceAccountSchema,
@@ -280,7 +281,7 @@ export function verifySourceDrawdownIntegrity(store: CampaignStore): readonly In
           : "an inflow has its journaled stage group";
         if (identity) bad(ef.key, identity);
         const entry = (reserve.inflows ?? []).find((i) => i.inflow_id === e.extraction_id);
-        if (!entry || !canonicalEqual(entry.quantity, e.quantity))
+        if (!entry || !canonicalEqual(entry.quantity, extractionReserveCredit(e)))
           bad(ef.key, "the credited inflow is exactly the extracted quantity");
       }
     }
@@ -374,7 +375,11 @@ export function verifySourceDrawdownIntegrity(store: CampaignStore): readonly In
     const r = pinned(rf, ProductionReserveSchema)?.value;
     for (const i of r?.inflows ?? []) {
       const ex = at(productionExtractionKey(i.inflow_id), ProductionExtractionSchema)?.value;
-      if (!ex || ex.reserve.fact_key !== rf.key || !canonicalEqual(ex.quantity, i.quantity))
+      if (
+        !ex ||
+        ex.reserve.fact_key !== rf.key ||
+        !canonicalEqual(extractionReserveCredit(ex), i.quantity)
+      )
         bad(
           rf.key,
           `inflow ${i.inflow_id} is not a credited extraction into this Reserve of that quantity`,

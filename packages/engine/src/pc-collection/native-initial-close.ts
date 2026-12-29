@@ -11,7 +11,6 @@ import {
   PcCollectionCycleAttestationSchema,
   PcCollectionMechanismSchema,
   PcCollectionReachDecisionSchema,
-  PC_SCENE_VERDICT_ESTABLISHED,
   ProductionExtractionSchema,
   ProductionPcCollectionWorkSchema,
   TemporalObjectSchema,
@@ -119,8 +118,7 @@ function timberCollectionPremises(facts: Facts, carrier: NativeCarrier) {
     extraction.data.material_class !== "timber" ||
     extraction.data.source.fact_key !== commitment.data.intent.source.fact_key ||
     !reach.success ||
-    reach.data.verdict !== "REACHABLE" ||
-    reach.data.scene_verdict !== PC_SCENE_VERDICT_ESTABLISHED
+    reach.data.verdict !== "REACHABLE"
   )
     return undefined;
 

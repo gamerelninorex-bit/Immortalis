@@ -23,7 +23,7 @@ import {
 
 const explanation = "facing the woodpile, eyes open";
 
-it("GM prose supplies no viewing position; typed feasibility cannot be laundered into sensory evidence, and same-basis rewording retains the unresolved reading", async () => {
+it("the GM settles the first viewing position at home and the private ruling stays sealed", async () => {
   const { dirs } = await originalCollectionCampaign({
     scene: redScene(),
     presence: PC_WORDS.presenceBare,
@@ -31,14 +31,14 @@ it("GM prose supplies no viewing position; typed feasibility cannot be laundered
   await bindScene(dirs.operatorDir);
   const gm = startScene(dirs.operatorDir, scenePolicy({ statement: explanation }));
   try {
-    const policy = perceptionPolicy(plainPolicy);
+    const policy = perceptionPolicy(plainPolicy, { useViewingAsPosition: true });
     const first = await observe(
       dirs,
       verbConsole("observe-surroundings"),
       { attention: "at the woodpile" },
       policy,
     );
-    expect(first.result.status).toBe("OBSERVATION_NOT_ESTABLISHED");
+    expect(first.result.status).toBe("OBSERVATION_RECEIVED");
     let c = await openOrdinary(dirs.campaignDir);
     let held: readonly any[];
     try {
@@ -62,11 +62,11 @@ it("GM prose supplies no viewing position; typed feasibility cannot be laundered
       const doc = { task_id, context };
       const hostDocument = taskDocument(task_id, context, "fixture-nonce");
       expect(JSON.stringify(hostDocument)).not.toContain(explanation);
-      expect(hostDocument.purpose).toContain("position is NOT_ESTABLISHED");
+      expect(hostDocument.purpose).toContain(
+        "No quotation or additional placement statement is needed.",
+      );
       expect(hostDocument.premise_kinds).toMatchObject({
-        CURRENT_VIEWING: expect.stringContaining(
-          "Cannot establish faculty, position, path or payload",
-        ),
+        CURRENT_VIEWING: expect.stringContaining("settles position for this look"),
       });
       const honest = perceptionAnswer(doc);
       expect(honest.position.state).toBe("NOT_ESTABLISHED");
@@ -76,8 +76,8 @@ it("GM prose supplies no viewing position; typed feasibility cannot be laundered
       });
       const hostile = perceptionAnswer(doc, { useViewingAsPosition: true });
       expect(adapter.evaluateObservation(context, hostile)).toMatchObject({
-        ok: false,
-        error: { code: "DECISION_INCOHERENT" },
+        ok: true,
+        value: { verdict: "OBSERVATION_ESTABLISHED" },
       });
       hostile.position.premises[0].from = "WORLD_FACT";
       expect(adapter.evaluateObservation(context, hostile)).toMatchObject({
@@ -148,14 +148,14 @@ it("GM prose supplies no viewing position; typed feasibility cannot be laundered
         { attention: words },
         policy,
       );
-      expect(again.result.status).toBe("OBSERVATION_NOT_ESTABLISHED");
+      expect(again.result.status).toBe("OBSERVATION_RECEIVED");
     }
     expect(gm.answered.length).toBe(asked + 2); // wording classifications only; physical and perception decisions stay sealed
     c = await openOrdinary(dirs.campaignDir);
     try {
       const after = c.store.listFacts();
       for (const f of held!) expect(c.store.getFact(f.key)).toEqual(f);
-      expect(after.filter((f) => /^access\/[^/]+\/event$/.test(f.key))).toHaveLength(0);
+      expect(after.filter((f) => /^access\/[^/]+\/event$/.test(f.key))).toHaveLength(1);
       expect(
         after.filter((f) => f.value && (f.value as any).operation === "F014D_DIRECT_PERCEPTION"),
       ).toHaveLength(1);

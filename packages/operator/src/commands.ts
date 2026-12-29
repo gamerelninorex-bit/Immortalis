@@ -42,6 +42,7 @@ import {
   worldPcLocusCustodyKey,
   worldSourceConditionKey,
   TEMPORAL_STATE_KEY,
+  TemporalStateSchema,
   temporalTransactionAuthorityKey,
   temporalTransactionKey,
   type CanonicalTime,
@@ -1704,12 +1705,15 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
         const requested = completionOf(fact)?.selection.actors.constraints[constraint_index];
         return requested ? [{ person: unit_id, requested }] : [];
       });
-      answer = await ctx.reachHost(task.value.task, setupWords);
+      const clock = TemporalStateSchema.safeParse(
+        campaign.store.getFact(TEMPORAL_STATE_KEY)?.value,
+      );
+      answer = await ctx.reachHost(task.value.task, setupWords, clock.data?.canonical_time);
     } catch {
-      return result("UNAVAILABLE");
+      return result("REFEREE_PENDING");
     }
     if (typeof answer !== "object" || answer === null || Array.isArray(answer))
-      return result("UNAVAILABLE");
+      return result("REFEREE_PENDING");
     const submitted = await submitPcCollectionReach(context, {
       operation: PROTOCOL_OP_SUBMIT_PC_COLLECTION_REACH,
       answer: answer as Record<string, unknown>,
@@ -1722,15 +1726,9 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
       return result("UNAVAILABLE");
     }
   }
-  const scene = adapter.reach(pcId, intent.choice.act_id)?.value.scene_verdict;
-  if (scene === "ENGAGED_NOT_SOLITARY" || scene === "WITHHELD")
-    return {
-      status: "UNAVAILABLE",
-      message:
-        scene === "ENGAGED_NOT_SOLITARY"
-          ? "Someone here matters to the gathering, so it hasn't started. You can try again later."
-          : "The game master couldn't tell whether anyone here matters to the gathering, so it hasn't started. You can try again later.",
-    };
+  const reach = adapter.reach(pcId, intent.choice.act_id);
+  if (reach?.value.answer.ruling?.failed)
+    return { status: "UNAVAILABLE", message: "The game master ruled that the gathering failed." };
   const started = await startConfirmedPcCollection(context, {
     operation: PROTOCOL_OP_START_CONFIRMED_PC_COLLECTION,
   });

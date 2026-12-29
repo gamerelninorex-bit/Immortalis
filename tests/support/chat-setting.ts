@@ -158,12 +158,15 @@ export async function follow(chat: Chat, human: Human | null = reader, limit = 1
   let last: any;
   let after = 0;
   const elicited: string[] = [];
+  const engineReport: string[] = [];
   for (let i = 0; i < limit; i++) {
     last = await chat.call("await_action", { after, wait_seconds: 10 }, human ?? undefined);
     for (const e of last.elicited) elicited.push(e.message);
+    engineReport.push(...(last.data?.engine_report ?? []));
     if (last.data === undefined || last.data.state === "FINISHED") break;
     after = last.data.next_after ?? after;
   }
+  if (last?.data) last.data = { ...last.data, engine_report: engineReport };
   return { ...last, elicited };
 }
 

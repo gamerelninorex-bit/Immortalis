@@ -149,6 +149,7 @@ export const CPAA_C1_D1_PROVISIONAL =
  * consequential interaction, so there is no context-banded floor to apply. Derived by the engine, never authored or declared.
  */
 export const PC_COLLECTION_INTERACTION_FLOOR = "NOT_APPLICABLE_SOLITARY_DIRECT_HANDLING";
+export const PC_COLLECTION_RULED_DURATION = "GAME_MASTER_RULED_WHOLE_DURATION";
 
 const AuthoredUnder = z.strictObject({
   role: z.literal(PLAYER_CHOICE_AUTHORITY.role),
@@ -583,21 +584,34 @@ export const PcCollectionReachTaskSchema = z.strictObject({
 export type PcCollectionReachTask = z.infer<typeof PcCollectionReachTaskSchema>;
 
 /** A host's UNTRUSTED answer. It carries no canon, no role, no permission and no verdict: only readings anchored to verbatim quotations. */
-export const PcCollectionReachAnswerSchema = z.strictObject({
-  task_digest: Sha256,
-  path: z.strictObject({
-    reading: z.enum(PC_REACH_PATH_READINGS),
-    grounds: z.array(Text).min(1),
-  }),
-  mechanism: z.strictObject({
-    reading: z.enum(PC_REACH_MECHANISM_READINGS),
-    grounds: z.array(Text),
-  }),
-  scene: z.strictObject({
-    reading: z.enum(PC_SCENE_READINGS),
-    grounds: z.array(Text),
-  }),
-});
+export const PcCollectionReachAnswerSchema = z
+  .strictObject({
+    task_digest: Sha256,
+    path: z.strictObject({
+      reading: z.enum(PC_REACH_PATH_READINGS),
+      grounds: z.array(Text),
+    }),
+    mechanism: z.strictObject({
+      reading: z.enum(PC_REACH_MECHANISM_READINGS),
+      grounds: z.array(Text),
+    }),
+    scene: z
+      .strictObject({
+        reading: z.enum(PC_SCENE_READINGS),
+        grounds: z.array(Text),
+      })
+      .optional(),
+    ruling: z
+      .strictObject({
+        words: Text,
+        duration: z.number().int().positive().optional(),
+        yield: z.number().int().positive().optional(),
+        participant_share: z.number().int().positive().optional(),
+        failed: z.literal(true).optional(),
+      })
+      .optional(),
+  })
+  .refine(({ scene, ruling }) => !!scene || !!ruling, "include the game master’s ruling");
 export type PcCollectionReachAnswer = z.infer<typeof PcCollectionReachAnswerSchema>;
 
 export const PcCollectionReachDecisionSchema = z.strictObject({
@@ -937,7 +951,7 @@ export const ProductionPcCollectionWorkSchema = z.strictObject({
     per_cycle: PositiveDuration,
     causal_duration: PositiveDuration,
     /** the derived F-014B §11 determination: the closed class has no counterpart actor, so no consequential-interaction floor applies */
-    interaction_floor: z.literal(PC_COLLECTION_INTERACTION_FLOOR),
+    interaction_floor: z.enum([PC_COLLECTION_INTERACTION_FLOOR, PC_COLLECTION_RULED_DURATION]),
     started_at: CanonicalTimeSchema,
     completes_at: CanonicalTimeSchema,
   }),

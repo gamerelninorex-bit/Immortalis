@@ -53,8 +53,8 @@ describe("the C-1/C-2 clarification is registered additively and bound to the co
     expect(ids("executable_lowerings").at(-3)).toBe("ACT-1B-CIVIC-1A-P0-LOWERING");
     expect(ids("design_lineage_successors").at(-2)).toBe("PC-ARRIVED-LOOK-PREMISE-LINEAGE");
     expect(ids("executable_lowerings").at(-2)).toBe("PC-ARRIVED-LOOK-WORLD-LOWERING");
-    expect(ids("design_lineage_successors").at(-1)).toBe("GATHER-OTHERS-1-LINEAGE");
-    expect(ids("executable_lowerings").at(-1)).toBe("GATHER-OTHERS-1-LOWERING");
+    expect(ids("design_lineage_successors").at(-2)).toBe("GATHER-OTHERS-1-LINEAGE");
+    expect(ids("executable_lowerings").at(-2)).toBe("GATHER-OTHERS-1-LOWERING");
     expect(row("executable_lowerings", BOOTSTRAP_CORE_LOWERING_ID).parser).toBe(
       "INITIAL_LOCALITY_PARSER_V1",
     );

@@ -3,6 +3,7 @@ import {
   OWNER_PC_EXISTENCE,
   PC_COLLECTION_INTENT_KIND,
   PC_COLLECTION_INTERACTION_FLOOR,
+  PC_COLLECTION_RULED_DURATION,
   PLAYER_CHARACTER_BINDING_KEY,
   PcCollectionCommitInputSchema,
   PcCollectionCommitmentSchema,
@@ -11,7 +12,6 @@ import {
   PcCollectionReachDecisionSchema,
   PcCollectionReachTaskSchema,
   PC_REPRESENTATION_OUTSIDE,
-  PC_SCENE_VERDICT_ESTABLISHED,
   PcCollectionCycleAttestationSchema,
   PopulationPcRepresentationSchema,
   pcCollectionAttestationKey,
@@ -433,7 +433,7 @@ export interface CollectionTiming {
   readonly cycles: number;
   readonly per_cycle: CanonicalTime;
   readonly causal_duration: CanonicalTime;
-  readonly floor: typeof PC_COLLECTION_INTERACTION_FLOOR;
+  readonly floor: typeof PC_COLLECTION_INTERACTION_FLOOR | typeof PC_COLLECTION_RULED_DURATION;
   readonly completes_at: CanonicalTime;
 }
 
@@ -448,21 +448,23 @@ export function deriveCollectionTiming(
   now: CanonicalTime,
   quantity: ProductionQuantity,
   mechanism: PcCollectionMechanism,
+  ruledDuration?: number,
 ): Result<CollectionTiming, "COLLECTION_WITHHELD"> {
   const withheld = (m: string) => fail("COLLECTION_WITHHELD", m);
   const tau = mechanism.cycle.duration;
   if (tau.unit !== now.unit)
     return withheld("the mechanism's cycle is not in the campaign's canonical time unit");
   const cycles = quantity.amount;
-  const causal = cycles * tau.value;
+  const causal = ruledDuration ?? cycles * tau.value;
   const at = now.value + causal;
   if (!Number.isSafeInteger(causal) || !Number.isSafeInteger(at) || causal <= 0)
-    return withheld("the derived completion is not representable");
+    return withheld("save check: the effort must have a representable completion time");
   return ok({
     cycles,
     per_cycle: tau,
     causal_duration: { unit: now.unit, value: causal },
-    floor: PC_COLLECTION_INTERACTION_FLOOR,
+    floor:
+      ruledDuration === undefined ? PC_COLLECTION_INTERACTION_FLOOR : PC_COLLECTION_RULED_DURATION,
     completes_at: { unit: now.unit, value: at },
   });
 }
@@ -525,10 +527,12 @@ export function interpretPcCollectionReachAnswer(
   const mechText = [task.mechanism.traversal, task.mechanism.actuator];
   const quoted = (grounds: readonly string[], texts: readonly string[]) =>
     grounds.every((g) => g.length >= MIN_GROUND_LENGTH && texts.some((t) => t.includes(g)));
-  if (!quoted(a.path.grounds, pathText))
-    return bad("every path ground is a verbatim quotation of a stated source access fact");
-  if (!quoted(a.mechanism.grounds, mechText))
-    return bad("every mechanism ground is a verbatim quotation of the PC's stated mechanism");
+  if (!(a.ruling && a.path.reading === "OPEN")) {
+    if (a.path.grounds.length === 0 || !quoted(a.path.grounds, pathText))
+      return bad("every path ground is a verbatim quotation of a stated source access fact");
+    if (!quoted(a.mechanism.grounds, mechText))
+      return bad("every mechanism ground is a verbatim quotation of the PC's stated mechanism");
+  }
   if (a.path.reading === "CLOSED") {
     if (a.mechanism.reading === "NOT_AT_ISSUE")
       return bad("a closed path requires the mechanism's ability to pass to be decided");
@@ -536,10 +540,10 @@ export function interpretPcCollectionReachAnswer(
       return bad("a decided mechanism reading is anchored to the mechanism's own wording");
   }
   const verdict =
-    a.path.reading === "OPEN" || a.mechanism.reading === "ABLE_TO_PASS"
+    !a.ruling?.failed && (a.path.reading === "OPEN" || a.mechanism.reading === "ABLE_TO_PASS")
       ? "REACHABLE"
       : "NOT_REACHABLE";
-  const scene = deriveSceneVerdict(a.scene, task.scene);
+  const scene = deriveSceneVerdict(a.scene ?? { reading: "NOT_ESTABLISHED" });
   if (!scene.ok) return bad(scene.error.message);
   return ok({ answer: a, verdict, scene_verdict: scene.value });
 }
@@ -691,11 +695,12 @@ export function deriveOccupancyInterval(
   commitment: PcCollectionCommitment,
   mechanism: PcCollectionMechanism,
   now: CanonicalTime,
+  ruling?: PcCollectionReachDecision["answer"]["ruling"],
 ): Result<
   { from: CanonicalTime; to: CanonicalTime; timing: CollectionTiming },
   "COLLECTION_WITHHELD"
 > {
-  const t = deriveCollectionTiming(now, commitment.intent.quantity, mechanism);
+  const t = deriveCollectionTiming(now, commitment.intent.quantity, mechanism, ruling?.duration);
   if (!t.ok) return t;
   return ok({ from: now, to: t.value.completes_at, timing: t.value });
 }
@@ -749,11 +754,7 @@ export function pcCollectionWorkViolation(
   const dv = pcCollectionReachViolation(reachKey, reach.value, facts, false);
   if (dv) return dv;
   if (reach.value.verdict !== "REACHABLE")
-    return "the judged physical reach is not reachable: Production admits no extraction";
-  // v0.3 F-1: exact completion rests on the solitary class being ESTABLISHED by the owners' evidence; an engaged counterpart or
-  // absent evidence WITHHOLDS (no band is invented and no absence-of-counterpart default exists)
-  if (reach.value.scene_verdict !== PC_SCENE_VERDICT_ESTABLISHED)
-    return "solitary handling is not established by the owners' scene evidence: F-014B §11 applies or the evidence is absent, so exact completion is withheld";
+    return "save check: work must follow the retained ruling, which says this attempt fails";
   const occ = pcOccupancyRecord(facts, w.pc_id);
   // the occupancy slot ADVANCES (a later act replaces it once this work closes): only at the start is it required to be this act's
   if (atStart && (!occ || occ.value.act_id !== w.act_id))
@@ -784,6 +785,7 @@ export function pcCollectionWorkViolation(
     pre.commitment.value,
     pre.mechanism.value,
     w.derivation.started_at,
+    reach.value.answer.ruling,
   );
   if (!interval.ok) return interval.error.message;
   const t = interval.value.timing;
@@ -848,9 +850,12 @@ export function pcCollectionPremiseViolation(
   // attached to this locus, who Population records as present) re-opens the question: the work is neither completed nor credited
   const scene = reach.value.scene_evidence;
   const pinned = [scene.world, scene.locus, scene.closure, ...scene.ledgers];
-  if (pinned.some((p) => facts.get(p.fact_key)?.version !== p.version))
+  if (
+    !reach.value.answer.ruling &&
+    pinned.some((p) => facts.get(p.fact_key)?.version !== p.version)
+  )
     return "the scene evidence changed since the judgment: solitary handling is no longer established";
-  if (facts.values) {
+  if (!reach.value.answer.ruling && facts.values) {
     const live = buildSceneEvidence(
       facts,
       w.pc_id,

@@ -655,7 +655,7 @@ const SceneViewingSchema = z.strictObject({
   premises: z.array(ScenePremiseSchema).max(8),
   rule_ids: RuleIds,
   grounds: Grounds,
-  /** Explanatory, non-authoritative GM narration retained verbatim; establishes no position, orientation, eye state or other world truth. */
+  /** For a supported look, the GM’s private ruling on position, facing and open eyes at this basis. */
   statement: Trimmed(300).nullable(),
 });
 

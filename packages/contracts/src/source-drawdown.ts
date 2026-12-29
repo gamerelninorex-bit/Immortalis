@@ -292,6 +292,7 @@ export const ProductionExtractionSchema = z
     account: z.strictObject({ fact_key: Id }),
     material_class: Id,
     quantity: PositiveQuantitySchema,
+    participant_share: z.number().int().positive().optional(),
     support_basis: ProductionSupportBasisSchema,
     timing: z.strictObject({
       started_at: CanonicalTimeSchema,
@@ -300,6 +301,12 @@ export const ProductionExtractionSchema = z
     }),
   })
   .superRefine((e, ctx) => {
+    if (e.participant_share !== undefined && e.participant_share >= e.quantity.amount)
+      ctx.addIssue({
+        code: "custom",
+        message: "save check: the participant's share must leave the recorded Reserve credit",
+        path: ["participant_share"],
+      });
     if (compareTime(e.timing.started_at, e.timing.boundary.at) !== -1)
       ctx.addIssue({
         code: "custom",
@@ -308,6 +315,14 @@ export const ProductionExtractionSchema = z
       });
   });
 export type ProductionExtraction = z.infer<typeof ProductionExtractionSchema>;
+
+/** The remainder of the single drawdown credited to the player's Reserve. */
+export function extractionReserveCredit(extraction: ProductionExtraction) {
+  return {
+    ...extraction.quantity,
+    amount: extraction.quantity.amount - (extraction.participant_share ?? 0),
+  };
+}
 
 /**
  * The Production-caused Source Delta (WS-003 §4A "Emit the Production-caused Source Delta"): cause, magnitude at the

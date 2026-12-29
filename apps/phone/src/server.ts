@@ -2223,7 +2223,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   // -- the stages that follow the character: physical location, chronology, the player's handling duration, preparation, declaration, finishing ----
   type RouteRequest = Exclude<StageRequest, { kind: "RESUME" }>;
   const sentence = (reason: string): string =>
-    `${reason.replace(/[.;\s]+$/, "")}. Nothing was dispatched`;
+    `${reason.replace(/[.;\s]+$/, "")}. The requested gathering setup step did not start`;
 
   /** the first retained input of the player (in route order) that a bare resumption offers again; null when nothing is retained */
   const retainedRequest = (r: RouteRecord): RouteRequest | null =>
@@ -2242,10 +2242,10 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
     read: Exclude<Awaited<ReturnType<typeof readRoute>>, { kind: "OPEN" }>,
   ): string =>
     read.kind === "NO_SETTING"
-      ? "the player's original setting is not established yet; establish it first. Nothing was dispatched"
+      ? "the player's original setting is not established yet; establish it first. The requested gathering setup step did not start"
       : read.kind === "BLOCKED"
-        ? `the route cannot be continued: ${read.detail}; engineering must inspect it. Nothing was dispatched`
-        : "the campaign's owner records could not be verified now; nothing was dispatched";
+        ? `the route cannot be continued: ${read.detail}; engineering must inspect it. The requested gathering setup step did not start`
+        : "the campaign's owner records could not be verified now; the requested gathering setup step did not start";
 
   /** the installation as the owners' files stand now, for a route whose scenario can be derived (null otherwise) */
   const installOf = async (r: RouteFacts) => {
@@ -2255,13 +2255,14 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   };
 
   async function launchStageWork(req: StageRequest, review?: ReviewLaunch): Promise<StageLaunch> {
-    if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+    if (closing)
+      return refuse(503, "the server is closing; the requested gathering setup step did not start");
     if (launching || (player && !player.done))
       return refuse(409, "a command is already running: answer it or stop it first");
     if (readingSetting > 0)
       return refuse(
         409,
-        "the setting is being read; try again in a moment. Nothing was dispatched",
+        "the setting is being read; try again in a moment. The requested gathering setup step did not start",
       );
     launching = true;
     try {
@@ -2297,7 +2298,11 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         const entry = stageEntry(cur.stage.kind);
         if (entry && (await openingBlocked(entry))) return openingUnavailable(entry);
         const ev = await rec.stageOutcome(config, cur.stage);
-        if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+        if (closing)
+          return refuse(
+            503,
+            "the server is closing; the requested gathering setup step did not start",
+          );
         if (ev.kind !== "PARTIAL" || cur.stage.kind === "FINISH") {
           if (ev.kind === "BLOCKED") block(ev.detail, true);
           return refuse(
@@ -2305,7 +2310,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             ev.kind === "BLOCKED"
               ? `the stage cannot be resumed: ${ev.detail}; engineering must inspect it`
               : ev.kind === "UNAVAILABLE"
-                ? "the stage's owner records could not be verified now; nothing was dispatched"
+                ? "the stage's owner records could not be verified now; the requested gathering setup step did not start"
                 : "the owners' evidence already settles the stage: run reconcile_last_action",
           );
         }
@@ -2316,7 +2321,11 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           if (id.kind === "DECLARE") {
             originalDeclaration = id;
             const read = await readRoute(config);
-            if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+            if (closing)
+              return refuse(
+                503,
+                "the server is closing; the requested gathering setup step did not start",
+              );
             if (read.kind !== "OPEN") return refuse(409, unreadable(read));
             identity = {
               ...id,
@@ -2360,7 +2369,11 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           (facts) => probeFor(config, facts, request),
           setupEntry,
         );
-        if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+        if (closing)
+          return refuse(
+            503,
+            "the server is closing; the requested gathering setup step did not start",
+          );
         if (setupEntry && (await strictReadRefused(read, setupEntry)))
           return openingUnavailable(setupEntry);
         if (read.kind !== "OPEN") return refuse(409, unreadable(read));
@@ -2394,11 +2407,15 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         if (!fitsReview(planned.identity))
           return refuse(
             400,
-            "this is too large to be shown whole to the player for review; nothing was dispatched",
+            "this is too large to be shown whole to the player for review; the requested gathering setup step did not start",
           );
       }
 
-      if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+      if (closing)
+        return refuse(
+          503,
+          "the server is closing; the requested gathering setup step did not start",
+        );
       const options: Record<string, string> = { ...planned.options };
       const direct =
         planned.identity.kind === "CLARIFY" ||
@@ -2412,11 +2429,15 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             options,
             ...(planned.setup !== null ? { setup: planned.setup } : {}),
           });
-      if (built && !built.ok) return refuse(400, `${built.reason}; nothing was dispatched`);
+      if (built && !built.ok)
+        return refuse(400, `${built.reason}; the requested gathering setup step did not start`);
       // the player's own words are retained BEFORE dispatch (never as consent), so an interruption, a decline or a restart costs them nothing
       if (Object.keys(planned.retain).length > 0 && !retainInput(config, planned.retain)) {
         built?.value.cleanup();
-        return refuse(503, "the player's words could not be retained; nothing was dispatched");
+        return refuse(
+          503,
+          "the player's words could not be retained; the requested gathering setup step did not start",
+        );
       }
       const id = newRunId();
       const originalRequestRun =
@@ -2440,7 +2461,10 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       };
       if (!writePending(config, operation)) {
         built?.value.cleanup();
-        return refuse(503, "the recovery record could not be maintained; nothing was dispatched");
+        return refuse(
+          503,
+          "the recovery record could not be maintained; the requested gathering setup step did not start",
+        );
       }
       pending = operation;
       // the earlier record is replaced by this run's: the barrier stays until the owners' evidence about THIS run settles it

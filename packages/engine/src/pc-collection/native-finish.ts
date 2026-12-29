@@ -6,6 +6,7 @@ import {
   PLAYER_CHOICE_AUTHORITY,
   PlayerCharacterBindingSchema,
   ProductionExtractionSchema,
+  extractionReserveCredit,
   ProductionPcCollectionWorkSchema,
   ProductionReserveSchema,
   ResolutionTransactionSchema,
@@ -290,7 +291,7 @@ export function earnedNativeCollection(
   if (
     !reserve.success ||
     !reserve.data.inflows?.some(
-      (i) => i.inflow_id === id && canonicalEqual(i.quantity, ex.data.quantity),
+      (i) => i.inflow_id === id && canonicalEqual(i.quantity, extractionReserveCredit(ex.data)),
     ) ||
     !clock.success ||
     clock.data.last_transaction !== t.transaction_id ||

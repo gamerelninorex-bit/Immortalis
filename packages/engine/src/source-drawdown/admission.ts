@@ -234,7 +234,8 @@ function requestViolation(
     return ref("the request is scoped to the Source Condition's own locality");
   if (
     req.data.requested_output.output_class !== s.material_class ||
-    !canonicalEqual(req.data.requested_output.quantity, e.quantity)
+    !canonicalEqual(req.data.requested_output.quantity, e.quantity) ||
+    e.participant_share !== undefined
   )
     return bad(
       "the extraction asks for exactly the request's amount and unit of the same, untransformed raw material",
