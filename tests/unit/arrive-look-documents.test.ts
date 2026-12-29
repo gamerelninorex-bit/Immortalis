@@ -27,20 +27,20 @@ const scene = {
 const arrival = { statement: "", arrival: OBSERVATION_ARRIVAL_SENTENCE } as const;
 
 const position =
-  "The character has arrived. The engine's own sentence in `context.arrival` says that it is now at this place, and `viewing.current` says that you have already ruled an ordinary look possible here and now. Together these are enough: answer ESTABLISHED and quote the arrival sentence as ARRIVAL_RECORD. Do not look for, ask for or require any statement of facing, posture or open eyes: a character who has just arrived can turn and look. Answer NOT_ESTABLISHED only if a delivered statement or fact plainly contradicts it, and say which.";
+  "Use the game master's viewing ruling and the settled arrival. Mark position ESTABLISHED and cite the arrival sentence as ARRIVAL_RECORD.";
 const viewing =
-  "The fact `viewing.current` delivers only the typed SUPPORTED ordinary-look feasibility verdict at its canonical instant and six-record basis, plus lawful provenance. The stored GM explanation is non-authoritative and is not delivered. Alone, the verdict establishes no faculty, sightline, geometry, visibility, path or payload. Together with the arrival sentence it is enough for `position`. Cite the arrival sentence as ARRIVAL_RECORD; CURRENT_VIEWING need not be cited.";
+  "The game master's recorded ruling settles the character's position, facing and open eyes for this look. Do not ask for proof or repeat that judgment. This premise can be used only for position.";
 
 describe("T7: the delivered referee documents", () => {
-  it("keeps each home document byte-identical to its approved base", () => {
+  it("pins the home documents that deliver the approved viewing ruling", () => {
     const digest = (input: typeof observation | typeof scene) =>
       createHash("sha256")
         .update(JSON.stringify(taskDocument("task", input, "nonce")))
         .digest("hex");
     expect(digest(observation)).toBe(
-      "2dd8e9bbdcc46bd9ba430150ec5e03cf877962d0ce1c82a42bde1312f51f30ae",
+      "352780657b354961cadb9ce6d0a0ae0aecfe3d88f2c72629aebf8644f6971dfb",
     );
-    expect(digest(scene)).toBe("2ac30498b314522e6767a1c2b7554a7474aabf0faf3c29859fa81bd34dafb29a");
+    expect(digest(scene)).toBe("a39603c8edc5649b725b49405f29b8c0e29ca1451f57ec0c886b78fdc5ac1e61");
   });
 
   it("delivers the exact arrived perception wording and the new evidence kinds", () => {
@@ -64,7 +64,7 @@ describe("T7: the delivered referee documents", () => {
       ARRIVAL_RECORD:
         "the engine's own sentence that the character has arrived and is now at this place. With the published ruling it is enough for `position`. It establishes nothing else",
       CURRENT_VIEWING:
-        "only when `viewing.current` is delivered: fixed typed ordinary-look feasibility and provenance, never sensory evidence. Alone it cannot establish faculty, position, path or payload; with the arrival sentence it is enough for `position`. GM explanatory prose is not delivered",
+        "only when viewing.current is delivered: the game master's ruling settles position for this look. It establishes no faculty, path or appearance.",
     });
     expect(doc.premise_kinds).not.toHaveProperty("PLACEMENT_STATEMENT");
   });

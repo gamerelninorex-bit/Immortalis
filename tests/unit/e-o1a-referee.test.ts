@@ -99,11 +99,11 @@ it.each([
   expect(snapshotDir(stateDir)).toEqual({});
 });
 
-it("E-O1a 9: the four ordinary task documents reproduce the S1-c bytes", () => {
+it("E-O1a 9: the unaffected documents retain their bytes and the look uses the approved viewing wording", () => {
   expect(ordinaryContextDigests()).toEqual([
     "6167f3c07a9853a1ebc876b6beb9778f98d8e27dcbb9606e5afa9a8734760e6a",
     "fdbc2d9e15b4a79ec77790371e12331fb09caaf7a8a0e64f6ab515d90b7fc067",
     "8227d538564b0f7cf7a43ee57f4fd6d984b598ff438b0bf54661b4e8cf0d006a",
-    "3c43c934d417f9b805f18c1762856fb929d8abaefbbcdbb72faa35ffddd54270",
+    "071c4888aa1a6b98b433b0568e7bf7d7476550c9bbabbe0ba9b0463943d37530",
   ]);
 });

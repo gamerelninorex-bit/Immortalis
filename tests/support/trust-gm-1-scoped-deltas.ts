@@ -88,6 +88,8 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/support/lock.ts",
   "tests/support/present-day-identities.ts",
   "tests/support/trust-gm-1-scoped-deltas.ts",
+  "tests/unit/arrive-look-documents.test.ts",
+  "tests/unit/e-o1a-referee.test.ts",
 ];
 
 export function trustGmBaseBytes(path: string): Buffer {
