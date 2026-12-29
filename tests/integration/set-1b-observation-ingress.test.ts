@@ -5,6 +5,8 @@ import {
   accessEventKey,
   accessPacketKey,
   observationTransactionId,
+  REFEREE_OP_SCENE,
+  SceneHostDecisionSchema,
   temporalTransactionKey,
 } from "@immortalis/contracts";
 import {
@@ -22,7 +24,7 @@ import { MOMENT, openOrdinary, resumed, stage, started, type Slot } from "../sup
 import { PC_WORDS, redScene, screenScene } from "../support/observation.ts";
 import { scriptedTerminal } from "../support/operator.ts";
 import { policyOf, serviceOver } from "../support/play-context.ts";
-import { bindScene } from "../support/scene.ts";
+import { bindScene, sceneAnswer, startScene } from "../support/scene.ts";
 
 const AT = { unit: MOMENT.unit, value: MOMENT.value };
 const GLANCE = "a broad patch of bright red on pale plaster";
@@ -383,12 +385,29 @@ describe("ordinary look before collection preparation", () => {
       const s = kind === "climb" ? setup : await originalSetup(ownSetup);
       const r = await serviceOver(s, {
         scene:
-          kind === "unbound scene host"
+          kind === "unbound scene host" || kind === "no position"
             ? null
             : kind === "blind"
               ? { vetoes: /permanently blind/ }
               : {},
       });
+      const unresolved =
+        kind === "no position"
+          ? startScene(r.s.operatorDir, (doc) => {
+              if (doc.operation !== REFEREE_OP_SCENE) return null;
+              const decision = SceneHostDecisionSchema.parse(sceneAnswer(doc));
+              return {
+                ...decision,
+                viewing: {
+                  ...decision.viewing!,
+                  state: "NOT_ESTABLISHED",
+                  premises: [],
+                  statement: null,
+                  grounds: "The game master has left the viewing position unsettled.",
+                },
+              };
+            })
+          : null;
       try {
         const args =
           kind === "climb" ? { attention: "climb onto the bench and look over the wall" } : {};
@@ -403,9 +422,14 @@ describe("ordinary look before collection preparation", () => {
         expect(after.event).toBeUndefined();
         expect(after.packet).toBeUndefined();
         expect(after.transaction).toBeUndefined();
+        if (unresolved) {
+          expect(unresolved.answered).toHaveLength(1);
+          expect(after.facts.some((fact) => fact.key.includes("/current-viewing/"))).toBe(false);
+        }
         expect(after.clock?.value).toMatchObject({ canonical_time: AT });
         expect(after.violations).toEqual([]);
       } finally {
+        await unresolved?.stop();
         await r.stop();
       }
     },

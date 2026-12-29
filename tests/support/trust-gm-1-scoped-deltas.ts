@@ -113,6 +113,7 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/integration/population-stage-authority.test.ts",
   "tests/integration/recovery-repair.test.ts",
   "tests/integration/set-1a-authored-cycle.test.ts",
+  "tests/integration/set-1b-observation-ingress.test.ts",
   "tests/integration/strict-setup-s3-opening.test.ts",
   "tests/integration/table-1a-continuation.test.ts",
   "tests/security/advance-request-security.test.ts",
