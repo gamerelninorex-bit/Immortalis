@@ -462,7 +462,7 @@ it.each([
     if (asksAgain)
       expect(feedback[0]).toEqual(
         expect.stringContaining(
-          earned === 120 ? "supply holds 120" : share === 2 ? "can’t exceed" : "How long",
+          earned === 120 ? "supply holds 120" : share === 2 ? "can’t exceed" : "How many whole",
         ),
       );
     expect(await clock()).toBe(from + duration);
@@ -519,7 +519,7 @@ it.each(["words alone", "open scene", "failed closed path"] as const)(
             await new Promise((resolve) => setTimeout(resolve, 250));
             continue;
           }
-          expect(read.goal.outcome).toBe("DONE");
+          expect(read.goal.outcome, JSON.stringify(read)).toBe("DONE");
           expect(read.play.latest).toMatchObject({
             phase: failed ? "FAILED" : "COMPLETED",
             quantity: { amount: failed ? 0 : 2 },

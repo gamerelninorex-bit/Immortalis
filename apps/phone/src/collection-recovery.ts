@@ -26,6 +26,7 @@ import {
   collectionRefereeHosts,
   collectionTaskId,
   exitOf,
+  failedGatheringTransaction,
   reconcile,
   relocationFootprint,
   settleCollectionLapse,
@@ -290,6 +291,13 @@ function evidence(session: Session, p: PendingOperation, intents: readonly Inten
     const reach = a.reach(pc, act);
     if (reach && (!id.reach_digest || reach.value.task.digest !== id.reach_digest))
       return "UNAVAILABLE";
+    if (reach?.value.answer.ruling?.failed && reach.value.answer.ruling.duration)
+      return a.closed(pc, act) &&
+        session.campaign.store.getFact(
+          temporalTransactionKey(failedGatheringTransaction(act).transaction_id),
+        )
+        ? "COMPLETE"
+        : "PARTIAL";
     const occupancy = a.occupancyState(pc);
     const refused = reach?.value.verdict === "NOT_REACHABLE";
     if (refused && !a.extraction(pc, act)) return "COMPLETE";

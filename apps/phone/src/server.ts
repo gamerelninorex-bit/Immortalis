@@ -1433,10 +1433,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       if (!writePending(config, record)) {
         if (accepted) revokeOrdinaryAction(accepted);
         built.value.cleanup();
-        return refuse(
-          503,
-          "The action could not start because its recovery record could not be saved",
-        );
+        return refuse(503, "Your action did not start. Its recovery record could not be saved");
       }
       pending = record;
       await collectionObservation.beforeDispatch();
@@ -1912,10 +1909,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             placement: null,
           };
           if (!writeCharacterRecord(config, kept))
-            return refuse(
-              503,
-              "the character words could not be retained. The character step did not start",
-            );
+            return refuse(503, "The character step could not save your words");
           return {
             ok: true,
             run: null,
@@ -2012,10 +2006,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
 
       if (closing) return refuse(503, "the server is closing. The character step did not start");
       if (retain && !writeCharacterRecord(config, retain))
-        return refuse(
-          503,
-          "the character words could not be retained. The character step did not start",
-        );
+        return refuse(503, "The character step could not save your words");
       const originalRequestRun =
         req.kind === "RESUME" ? (pending?.request_run_id ?? pending?.run_id) : undefined;
       const id = newRunId();
@@ -2036,10 +2027,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         character: identity!,
       };
       if (!writePending(config, operation))
-        return refuse(
-          503,
-          "the recovery record could not be maintained. The character step did not start",
-        );
+        return refuse(503, "The character step could not save its recovery record");
       pending = operation;
       if (resuming) {
         // the earlier record is replaced by this run's: the barrier stays until the owners' evidence about THIS run settles it

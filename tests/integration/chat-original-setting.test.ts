@@ -840,7 +840,7 @@ describe("MECHANISM: one setup at a time, and a shutdown leaves a consistent rec
       const refused = await r.chat.call("propose_original_setting", courtyard());
       expect(refused.isError).toBe(true);
       expect(refused.text).toMatch(
-        /The action could not start because its recovery record could not be saved|unreadable/,
+        /Your action did not start\. Its recovery record could not be saved|unreadable/,
       );
       expect(existsSync(s.campaignDir)).toBe(false);
       expect(pinFiles(s)).toEqual([]);

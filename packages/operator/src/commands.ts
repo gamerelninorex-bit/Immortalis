@@ -51,7 +51,6 @@ import {
   type PcCollectionCommitInput,
   type PcCollectionCycleTask,
   type PcMovementCommitInput,
-  type ProductionExtraction,
 } from "@immortalis/contracts";
 import {
   LogisticsAdapter,
@@ -1239,6 +1238,9 @@ const pcTargetTransaction = (kind: "advance" | "resume", uid: string) => ({
   publication: { basis: OPERATOR_PUBLICATION_BASIS, secrecy: OPERATOR_PUBLICATION_SECRECY },
 });
 
+export const failedGatheringTransaction = (act: string) =>
+  pcTargetTransaction("advance", `gm-failure-${act}`);
+
 /** Common refusals of both active-PC target commands: closed/ambiguous session, no character, an unreconciled or stale choice. */
 function pcTargetGuard(ctx: CommandContext): CommandResult | string {
   const refused = guard(ctx);
@@ -1749,17 +1751,37 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
     status: "COLLECTION_COMMITTED",
     message: "The game master ruled that the gathering failed.",
   };
-  if (ruling?.failed && (!ruling.duration || adapter.closed(pcId, act))) return failed;
+  if (ruling?.failed) {
+    if (!ruling.duration) return failed;
+    const transaction = failedGatheringTransaction(act);
+    const settled = campaign.store.getFact(temporalTransactionKey(transaction.transaction_id));
+    if (settled && adapter.closed(pcId, act)) return failed;
+    const started = await startConfirmedPcCollection(context, {
+      operation: PROTOCOL_OP_START_CONFIRMED_PC_COLLECTION,
+    });
+    const work = adapter.work(pcId, act);
+    if (started.ok && work) {
+      const advanced = await advanceActivePcToTarget(
+        bindTrustedActivePcTargetAdvanceContext({
+          campaign,
+          pc_id: pcId,
+          target: work.value.derivation.completes_at,
+          transaction: {
+            ...transaction,
+            trigger: { kind: PC_COLLECTION_FINISH_TRIGGER, ref: work.fact.key },
+          },
+        }),
+        { operation: PROTOCOL_OP_ADVANCE_ACTIVE_PC_TO_TARGET },
+      );
+      if (advanced.ok && adapter.closed(pcId, act)) return failed;
+    }
+    session.markAmbiguous();
+    return result(COLLECTION_OUTCOME_UNKNOWN);
+  }
   const started = await startConfirmedPcCollection(context, {
     operation: PROTOCOL_OP_START_CONFIRMED_PC_COLLECTION,
   });
-  if (started.ok) {
-    if (!ruling?.failed) return result(PC_COLLECTION_COMMITTED);
-    const extraction = adapter.extraction(pcId, act)?.value;
-    if (!extraction) return result(COLLECTION_OUTCOME_UNKNOWN);
-    const finished = await finishCollection(ctx, pcId, act, extraction, `gm-failure-${act}`);
-    return finished.status === PC_TARGET_ADVANCE_COMMITTED ? failed : finished;
-  }
+  if (started.ok) return result(PC_COLLECTION_COMMITTED);
   if (started.error.code === COLLECTION_OUTCOME_UNKNOWN) {
     session.markAmbiguous();
     return result(COLLECTION_OUTCOME_UNKNOWN);
@@ -1917,22 +1939,12 @@ export async function collectFinish(ctx: CommandContext): Promise<CommandResult>
   if (!confirmation) return result("DECLINED");
   if (!consumeConfirmation(confirmation, "collect-finish", subject)) return result("UNAVAILABLE");
 
-  return finishCollection(ctx, pcId, hold.act_id, extraction, (ctx.newId ?? randomUUID)());
-}
-
-async function finishCollection(
-  ctx: CommandContext,
-  pcId: string,
-  act: string,
-  extraction: ProductionExtraction,
-  uid: string,
-): Promise<CommandResult> {
-  const { session } = ctx;
+  const uid = (ctx.newId ?? randomUUID)();
   const retained = await session.ledger.record({
     kind: "PC_TARGET_ADVANCE",
     intent_id: `operator-intent:${uid}`,
     pc_id: pcId,
-    target: extraction.timing.boundary.at,
+    target,
     transaction: {
       ...pcTargetTransaction("advance", uid),
       trigger: {
@@ -1950,10 +1962,7 @@ async function finishCollection(
     retained.value as PcTargetAdvanceIntent,
     ctx.nativeCollectionFinished,
   );
-  if (
-    outcome.status !== PC_TARGET_ADVANCE_COMMITTED ||
-    !new PcCollectionAdapter(session.campaign.store).closed(pcId, act)
-  )
+  if (outcome.status !== PC_TARGET_ADVANCE_COMMITTED || !adapter.closed(pcId, hold.act_id))
     return outcome;
   const credit = extractionReserveCredit(extraction);
   const elapsed = extraction.timing.boundary.at.value - extraction.timing.started_at.value;

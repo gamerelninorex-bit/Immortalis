@@ -239,6 +239,7 @@ it("a failed ruling survives an interrupted start and spends its time once on th
       expect(clock()).toBe(T0.value + 40);
     }
     expect(gmAnswer).toHaveBeenCalledOnce();
+    expect(r.ledger.pcTargetChoices()).toEqual([]);
     expect(sourceAmount(r)).toBe(5);
     expect(reserveAmount(r)).toBe(0);
     expect(r.campaign.verify()).toEqual([]);

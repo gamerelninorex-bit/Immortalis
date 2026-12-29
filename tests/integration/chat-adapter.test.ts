@@ -1548,7 +1548,7 @@ describe("MECHANISM (BLUE R3-a): the recovery block is a persisted, campaign-bou
       const refused = await t.chat.call("collect", { amount: 1 });
       expect(refused.isError).toBe(true);
       expect(refused.text).toMatch(
-        /The action could not start because its recovery record could not be saved/,
+        /Your action did not start\. Its recovery record could not be saved/,
       );
       expect(stub2.argvs).toEqual([]);
     } finally {

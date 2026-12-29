@@ -544,8 +544,7 @@ export function interpretPcCollectionReachAnswer(
   });
   if (!parsed.success) {
     const questions: Record<string, string> = {
-      duration:
-        "How long does the attempt take? Give a positive whole number in the campaign’s time unit.",
+      duration: "How many whole units of time does the attempt take?",
       yield: "How much comes loose? Give a whole number, including zero.",
       participant_share: "How much does the helper take? Give a positive whole number.",
       failed: "Does the attempt fail?",
@@ -554,15 +553,11 @@ export function interpretPcCollectionReachAnswer(
   }
   const a: typeof parsed.data = JSON.parse(JSON.stringify(parsed.data));
   if (a.task_digest !== task.digest)
-    return bad(
-      "Can you answer this gathering question? Your reply addressed another one (save check).",
-    );
+    return bad("This reply is for another question. Can you answer this one (save check)?");
   const result = a.ruling;
   const amount = result?.failed ? 0 : (result?.yield ?? terms?.requested.amount);
   if ((result?.participant_share ?? 0) > (amount ?? Infinity))
-    return bad(
-      "How much does the helper take? Their share can’t exceed what comes loose (limit 2).",
-    );
+    return bad("How much does the helper take? It can’t exceed the yield (limit 2).");
   if (result?.yield !== undefined && result.failed && result.yield !== 0)
     return bad("Does the attempt fail, or does something come loose? Please settle which happens.");
   if (terms && amount !== undefined && result && amount > terms.supply.amount)
@@ -570,9 +565,7 @@ export function interpretPcCollectionReachAnswer(
       `How much comes loose? The supply holds ${terms.supply.amount} ${terms.supply.unit} (limit 2).`,
     );
   if (now && result?.duration !== undefined && !Number.isSafeInteger(now.value + result.duration))
-    return bad(
-      "How long does the attempt take? That duration puts the clock outside its supported range (save check).",
-    );
+    return bad("How long does the attempt take? That is outside the clock’s range (save check).");
   const pathText = task.source.access_facts.map((f) => f.statement);
   const mechText = [task.mechanism.traversal, task.mechanism.actuator];
   const quoted = (grounds: readonly string[], texts: readonly string[]) =>
