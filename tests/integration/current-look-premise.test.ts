@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- scripted hostile hosts and retained owner records */
 // BLUE R-1 (6538562410), ratified current-look clauses 4, 6, 8. MECHANISM ONLY; no genuine-host or Health-completeness claim.
 import { expect, it } from "vitest";
+import { ObservationHostDecisionSchema } from "@immortalis/contracts";
 import { RefereeAdjudicationAdapter } from "@immortalis/engine";
 import { taskDocument } from "../../packages/operator/src/referee-exchange.ts";
 import {
@@ -45,9 +46,12 @@ it("the GM settles the first viewing position at home and the private ruling sta
     const report = perceptionPolicy(plainPolicy, { useViewingAsPosition: true });
     const policy: typeof report = (doc) => {
       const answer = report(doc);
-      if (doc.operation === "F014D_DIRECT_PERCEPTION" && answer?.position)
-        answer.position = { ...answer.position, state: "NOT_ESTABLISHED", premises: [] };
-      return answer;
+      if (doc.operation !== "F014D_DIRECT_PERCEPTION" || !answer) return answer;
+      const perception = ObservationHostDecisionSchema.parse(answer);
+      return {
+        ...perception,
+        position: { ...perception.position, state: "NOT_ESTABLISHED", premises: [] },
+      };
     };
     const first = await observe(
       dirs,
