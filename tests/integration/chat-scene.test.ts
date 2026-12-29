@@ -84,7 +84,8 @@ describe("a natural first-play loop, start to finish, through the chat tools", (
             position: { ...answer.position, state: "NOT_ESTABLISHED", premises: [] },
             payload: null,
           };
-        const { position: _ignored, ...perception } = answer;
+        const perception = { ...answer };
+        delete perception.position;
         return perception;
       },
       characterWords: {

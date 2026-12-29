@@ -1608,7 +1608,8 @@ describe("ARRIVE-LOOK-1: a witnessed destination through the real observation an
         };
         answers.push(answer);
         if (clarifyAppearance && doc.previous_reading_feedback) {
-          const { position: _ignored, ...perception } = answer;
+          const perception: Partial<typeof answer> = { ...answer };
+          delete perception.position;
           return perception;
         }
         return answer;
