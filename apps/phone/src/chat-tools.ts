@@ -747,8 +747,9 @@ const GOAL_RETURN_TEXT: Record<GoalReturn, string> = {
     "A different gathering attempt is still open at the owners, so this goal did not touch it. Say so to the player; an open attempt is carried on or stopped by its own tools, never replaced.",
   COMMIT_NOT_MADE:
     "The player's willingness could not be recorded (it was refused or not accepted), so nothing was started. Do not retry blindly; read play_status.",
-  NOT_ADMITTED:
-    "The owners did not admit the work. Nothing was gathered and no time passed. This says nothing about why; do not guess a cause.",
+  NOT_ADMITTED: "Your gathering did not start. Nothing was gathered and no time passed.",
+  NO_GATHERING_GM: "No game master is connected to answer this gathering.",
+  GATHERING_RULING_PENDING: "The game master is still settling the gathering.",
   ADMISSION_UNSETTLED:
     "The owners have not settled whether the work is admitted. Read play_status; if it stays unsettled, call reconcile_last_action. Do not start another attempt.",
   FINISH_REFUSED:
@@ -798,6 +799,13 @@ async function accountOf(
     next =
       "The engine is carrying out this goal. If it is waiting for a GM reading, answer it with referee_list_tasks, referee_get_task and referee_submit_decision using your own reading, then read play_status again. Do not call collect, continue_collection or finish_collection yourself.";
   else if (
+    phase === "FAILED" &&
+    (goal === null ||
+      (play?.kind === "OPEN" && "act_id" in play.latest && goal.act_id === play.latest.act_id))
+  )
+    next =
+      "The game master ruled that the gathering failed. Use the recorded duration and amount received.";
+  else if (
     !runs.unresolved() &&
     play?.kind === "OPEN" &&
     play.latest.phase === "COMPLETED" &&
@@ -805,6 +813,7 @@ async function accountOf(
   )
     next =
       "The gathering reached its earned end at the owners. Present only what the owners returned. What the character perceives is a separate request: observe_surroundings, then read_current_observation_glance. A new gathering needs the player's request.";
+  else if (phase === "STOPPED") next = "The gathering stopped. You received nothing.";
   else if (goal?.outcome === "RETURNED" && goal.returned) next = GOAL_RETURN_TEXT[goal.returned];
   else if (goal?.outcome === "DONE")
     next =
@@ -821,7 +830,7 @@ async function accountOf(
     goal: goal
       ? {
           goal_id: goal.id,
-          amount: goal.amount,
+          ...(phase === "STOPPED" ? {} : { amount: goal.amount }),
           until: goal.until,
           outcome: interrupted ? "INTERRUPTED" : goal.outcome,
           step: goal.step,
@@ -1625,7 +1634,7 @@ export function buildChatTools(d: ChatToolDeps): McpTool[] {
     {
       name: "observe_surroundings",
       title: "Look around",
-      description: `Propose that the character looks at their surroundings now, as ONE request. A normal look includes its routine means - attention, turning toward what is meant, opening the eyes - and you must NOT ask the player for them or for a posture, direction or light. If the player said what they look at or how (for example "at the logs"), pass those words as \`attention\`, exactly as said and at most 240 characters; leave it out for a bare look. The engine asks the Game Master whether an ordinary look is physically supported now (a materially new commitment such as moving, climbing or touching is returned to the player, not ruled on), the world's physical custodian publishes only what was supported, and the referee then interprets what the sight receives; the result may be that nothing was perceived, and it says nothing about why. ${PLAYER_RULES}`,
+      description: `Propose that the character looks at their surroundings now, as ONE request. A normal look includes its routine means - attention, turning toward what is meant, opening the eyes - and you must NOT ask the player for them or for a posture, direction or light. If the player said what they look at or how (for example "at the logs"), pass those words as \`attention\`, exactly as said and at most 240 characters; leave it out for a bare look. The engine asks the Game Master whether an ordinary look is physically supported now (a materially new commitment such as moving, climbing or touching is returned to the player, not ruled on), the Game Master's ruling settles the character's position, facing and open eyes for this look, and the referee then interprets what the sight receives; the result may be that nothing was perceived, and it says nothing about why. ${PLAYER_RULES}`,
       inputSchema: {
         type: "object",
         properties: {

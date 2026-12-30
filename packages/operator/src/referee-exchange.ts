@@ -504,9 +504,7 @@ export function taskDocument(
     const scoped = context.facts.some((f) => f.from === "source");
     const publishedViewing = context.facts.some((f) => f.from === "viewing");
     const sceneNote = publishedViewing
-      ? context.arrival
-        ? " The fact `viewing.current` delivers only the typed SUPPORTED ordinary-look feasibility verdict at its canonical instant and six-record basis, plus lawful provenance. The stored GM explanation is non-authoritative and is not delivered. Alone, the verdict establishes no faculty, sightline, geometry, visibility, path or payload. Together with the arrival sentence it is enough for `position`. Cite the arrival sentence as ARRIVAL_RECORD; CURRENT_VIEWING need not be cited."
-        : " The fact `viewing.current` delivers only the typed SUPPORTED ordinary-look feasibility verdict at its canonical instant and five-version basis, plus lawful provenance. The stored GM explanation is non-authoritative and is not delivered. Neither the verdict nor GM prose establishes position, orientation, open eyes, sightline, geometry, visibility, faculty, path or payload. Do not cite CURRENT_VIEWING as evidence for any sensory element. Establish `position` only from independently cited affirmative lawful placement or specific physical-owner facts establishing the actually required viewing circumstances. A shared locus is insufficient. If that evidence is absent, position is NOT_ESTABLISHED, the look is UNRESOLVED and payload is null. The current delivery has no separately identified physical-owner record of this PC's sensory position: its generic world/locus/source facts can complement, but cannot replace, independently cited affirmative confirmed placement. That placement evidence need not cite CURRENT_VIEWING."
+      ? " The game master's recorded ruling settles the character's position, facing and open eyes for this look. Do not ask for proof or repeat that judgment. This premise can be used only for position."
       : "";
 
     const sourceScopeNote = scoped
@@ -516,7 +514,11 @@ export function taskDocument(
       ...common,
       operation: REFEREE_OP_OBSERVATION,
       purpose:
-        `Direct perception at ONE canonical basis (F-014D §6). \`context.subject\` is a character who is a stationary physical body at the locus described in \`context.facts\`; ${context.arrival ? "`context.arrival` is the engine's own sentence that the character has finished its journey and is now at this place; no placement statement is delivered" : "`context.statement` is the player's confirmed statement of where the character is"}, and \`context.pc\` is the character's own accepted statements. Decide, ONLY from this delivered text and by quoting it: (1) \`faculty\` — is the character's SIGHT established by the character's OWN statements? (the faculty is established only by \`context.pc\`; nothing in the world or the ${context.arrival ? "arrival" : "placement"} can give a character a sense, and a missing statement is NOT_ESTABLISHED, never assumed). (2) \`position\` — ${context.arrival ? "The character has arrived. The engine's own sentence in `context.arrival` says that it is now at this place, and `viewing.current` says that you have already ruled an ordinary look possible here and now. Together these are enough: answer ESTABLISHED and quote the arrival sentence as ARRIVAL_RECORD. Do not look for, ask for or require any statement of facing, posture or open eyes: a character who has just arrived can turn and look. Answer NOT_ESTABLISHED only if a delivered statement or fact plainly contradicts it, and say which." : "are the character's OWN exact viewing circumstances established by the confirmed placement statement read with the world facts: where it is, which way it faces, whether its eyes are open or its visual surfaces exposed? A shared locus does not establish them, the faculty alone does not, and you must not assume a posture, direction or open eyes that is not stated: NOT_ESTABLISHED if it is not."} (3) \`path\` — is the path from the physical feature to the character, under the world's own laws as committed (light, air, distance, any obstruction), OPEN, BLOCKED (a quoted world fact that blocks it from the viewing position), or NOT_ESTABLISHED? (4) \`payload\` — ONLY if all three are affirmatively established, the minimal raw appearance that follows: what the eye directly receives - colour, shape, size, position, illumination - in plain descriptive words, anchored to quotations of the world facts it comes from. It does not say what anything is made of, what it is called, what it is for, what caused it or what it means (a seen surface is described by how it looks, not by its material or its maker's intent), and it names no place and carries no fact_id or key. Otherwise \`payload\` is null. A missing faculty, a missing circumstance or an unsettled fact is NOT_ESTABLISHED / UNCLEAR and is NEVER reported as an obstruction: BLOCKED needs an established blocking fact. Apply this world's laws as committed, not outside defaults. Invent no world fact, light, posture, threshold or chance. Perception grants no recognition, comprehension, belief, memory, action or time.` +
+        `Direct perception at ONE canonical basis (F-014D §6). \`context.subject\` is a character who is a stationary physical body at the locus described in \`context.facts\`; ${context.arrival ? "`context.arrival` is the engine's own sentence that the character has finished its journey and is now at this place; no placement statement is delivered" : "`context.statement` is the player's confirmed statement of where the character is"}, and \`context.pc\` is the character's own accepted statements. Decide, ONLY from this delivered text and by quoting it: (1) \`faculty\` — is the character's SIGHT established by the character's OWN statements? (the faculty is established only by \`context.pc\`; nothing in the world or the ${context.arrival ? "arrival" : "placement"} can give a character a sense, and a missing statement is NOT_ESTABLISHED, never assumed). ${
+          publishedViewing
+            ? "Position is already settled by the game master's viewing ruling. No quotation or additional placement statement is needed."
+            : "(2) `position` — Use the character's confirmed placement if it establishes the viewing circumstances."
+        } (3) \`path\` — is the path from the physical feature to the character, under the world's own laws as committed (light, air, distance, any obstruction), OPEN, BLOCKED (a quoted world fact that blocks it from the viewing position), or NOT_ESTABLISHED? (4) \`payload\` — ONLY if ${publishedViewing ? "sight is established and the path is open" : "all three are affirmatively established"}, the minimal raw appearance that follows: what the eye directly receives - colour, shape, size, position, illumination - in plain descriptive words, anchored to quotations of the world facts it comes from. It does not say what anything is made of, what it is called, what it is for, what caused it or what it means (a seen surface is described by how it looks, not by its material or its maker's intent), and it names no place and carries no fact_id or key. Otherwise \`payload\` is null. A missing faculty, a missing circumstance or an unsettled fact is NOT_ESTABLISHED / UNCLEAR and is NEVER reported as an obstruction: BLOCKED needs an established blocking fact. Apply this world's laws as committed, not outside defaults. Invent no world fact, light, posture, threshold or chance. Perception grants no recognition, comprehension, belief, memory, action or time.` +
         sourceScopeNote +
         sceneNote,
       rules: rules([
@@ -540,16 +542,15 @@ export function taskDocument(
           : {
               [OBSERVATION_PREMISE_KINDS[1]]: `the player's confirmed placement statement: \`ref\` = ${OBSERVATION_PLACEMENT_REF}. May establish \`position\` only when it affirmatively states the required viewing circumstances; specific lawful physical-owner facts can complement that placement. No separate PC sensory-position owner record is delivered here, and generic world facts or a shared locus cannot replace placement`,
             }),
-        [OBSERVATION_PREMISE_KINDS[3]]: context.arrival
-          ? "only when `viewing.current` is delivered: fixed typed ordinary-look feasibility and provenance, never sensory evidence. Alone it cannot establish faculty, position, path or payload; with the arrival sentence it is enough for `position`. GM explanatory prose is not delivered"
-          : "only when `viewing.current` is delivered: fixed typed ordinary-look feasibility and provenance, never sensory evidence. Cannot establish faculty, position, path or payload; GM explanatory prose is not delivered",
+        [OBSERVATION_PREMISE_KINDS[3]]:
+          "only when viewing.current is delivered: the game master's ruling settles position for this look. It establishes no faculty, path or appearance.",
         [OBSERVATION_PREMISE_KINDS[2]]: scoped
           ? "a committed world or locus fact, or a `source.` access fact of the one feature this question is scoped to: `ref` = a fact_id of context.facts. The only kind that may establish `path` and the appearance"
           : "a committed world or locus fact: `ref` = a fact_id of context.facts. The only kind that may establish `path` and the appearance",
       },
       states: {
         faculty: OBSERVATION_FACULTY_STATES,
-        position: OBSERVATION_POSITION_STATES,
+        ...(!publishedViewing ? { position: OBSERVATION_POSITION_STATES } : {}),
         path: OBSERVATION_PATH_STATES,
       },
       relations: {
@@ -574,20 +575,14 @@ export function taskDocument(
           rule_ids: ["<rule_id>"],
           grounds: "<why>",
         },
-        position: {
-          state: `<one of ${OBSERVATION_POSITION_STATES.join(" | ")}>`,
-          premises: context.arrival
-            ? [
-                {
-                  from: "ARRIVAL_RECORD",
-                  ref: OBSERVATION_ARRIVAL_REF,
-                  evidence_quote: "<verbatim excerpt of context.arrival>",
-                },
-              ]
-            : ["<as above>"],
-          rule_ids: ["<rule_id>"],
-          grounds: "<why>",
-        },
+        ...(!publishedViewing && {
+          position: {
+            state: `<one of ${OBSERVATION_POSITION_STATES.join(" | ")}>`,
+            premises: ["<as above>"],
+            rule_ids: ["<rule_id>"],
+            grounds: "<why>",
+          },
+        }),
         path: {
           state: `<one of ${OBSERVATION_PATH_STATES.join(" | ")}>`,
           premises: ["<as above>"],
@@ -600,8 +595,9 @@ export function taskDocument(
           content: "<how it appears, plain descriptive words, at most 500 chars>",
           basis: ["<one or more WORLD_FACT premises as above, including one of the source fact>"],
         },
-        payload_note:
-          "`payload` is the object above ONLY when all three states are affirmative; otherwise the answer's payload is null",
+        payload_note: publishedViewing
+          ? "Provide the appearance if sight is established and the path is open. Otherwise use null."
+          : "`payload` is the object above ONLY when all three states are affirmative; otherwise the answer's payload is null",
         assessments: [
           {
             fact_id: "<each fact_id in context.facts, exactly once>",
@@ -680,7 +676,7 @@ export function taskDocument(
     return {
       ...common,
       operation: REFEREE_OP_SCENE,
-      purpose: `Game Master scene ruling - the CURRENT VIEWING of ONE canonical basis. \`context.request\` is a bare LOOK (\`statement\` is null: the physical question is asked of the basis alone, never of any wording); \`context.pc\` is the character's own accepted statements, ${context.arrival ? "`context.arrival` the engine's arrival sentence" : "`context.statement` the player's confirmed placement"}, and \`context.facts\` the committed world and locus. You are the Game Master: decide, ONLY from this delivered text and by quoting it, (1) \`request.classification\`: ORDINARY_LOOK (a bare look is the ordinary act of looking including the routine means it plainly implies - attention, turning, opening the eyes; these are inferred and are NEVER asked of the player); \`evidence_quote\` is null. (2) \`state\`: SUPPORTED only if, given the character's accepted words, ${placement} and the committed world and locus, an ordinary look is physically possible NOW; NOT_SUPPORTED if a quoted premise vetoes it (a blindfold, restraint, closed or covered or injured eyes, a bound or covered head, sleep or unconsciousness, a barrier at the eyes, an established incapacity); NOT_ESTABLISHED if the delivered text leaves it open. A request alone is never a physical result: a SUPPORTED ruling rests on at least one PC_STATEMENT premise (a quotation of the character's own accepted words that you judge to affirm an ordinary working body and sight - ${placement} says ${context.arrival ? "where the character is" : "where the character is and how"}, never that the character can see, so ${context.arrival ? "an ARRIVAL_RECORD" : "a PLACEMENT_STATEMENT"} or a world fact alone is refused), and you assume no body, posture or ability the text does not give. But do not demand, and do not invent a requirement of, routine detail (facing, blinking, which way the head is turned) merely because no sentence states it: a physically present character that nothing stated impairs can ordinarily look. (3) \`statement\`: ONLY when SUPPORTED, one explanatory, non-authoritative sentence about ordinary-look feasibility, at most 300 characters. These words establish no position, orientation, eye state, visibility or other world truth and are never delivered as sensory evidence. No appearance, recognition, place name or fact_id. Light, distance and obstruction are NOT decided here: they belong to the later perception question. Favour neither the player nor difficulty: apply the committed words exactly as they stand, and invent no world fact, light, posture, threshold or chance.`,
+      purpose: `Game Master scene ruling - the CURRENT VIEWING of ONE canonical basis. \`context.request\` is a bare LOOK (\`statement\` is null: the physical question is asked of the basis alone, never of any wording); \`context.pc\` is the character's own accepted statements, ${context.arrival ? "`context.arrival` the engine's arrival sentence" : "`context.statement` the player's confirmed placement"}, and \`context.facts\` the committed world and locus. You are the Game Master: decide, ONLY from this delivered text and by quoting it, (1) \`request.classification\`: ORDINARY_LOOK (a bare look is the ordinary act of looking including the routine means it plainly implies - attention, turning, opening the eyes; these are inferred and are NEVER asked of the player); \`evidence_quote\` is null. (2) \`state\`: SUPPORTED only if, given the character's accepted words, ${placement} and the committed world and locus, an ordinary look is physically possible NOW; NOT_SUPPORTED if a quoted premise vetoes it (a blindfold, restraint, closed or covered or injured eyes, a bound or covered head, sleep or unconsciousness, a barrier at the eyes, an established incapacity); NOT_ESTABLISHED if the delivered text leaves it open. A request alone is never a physical result: a SUPPORTED ruling rests on at least one PC_STATEMENT premise (a quotation of the character's own accepted words that you judge to affirm an ordinary working body and sight - ${placement} says ${context.arrival ? "where the character is" : "where the character is and how"}, never that the character can see, so ${context.arrival ? "an ARRIVAL_RECORD" : "a PLACEMENT_STATEMENT"} or a world fact alone is refused), and you assume no body, posture or ability the text does not give. But do not demand, and do not invent a requirement of, routine detail (facing, blinking, which way the head is turned) merely because no sentence states it: a physically present character that nothing stated impairs can ordinarily look. (3) \`statement\`: when SUPPORTED, give your ruling in ordinary words. It settles the character's position, facing and open eyes for this look. The private words are retained with the ruling. Light, distance and obstruction are NOT decided here: they belong to the later perception question. Favour neither the player nor difficulty: apply the committed words exactly as they stand, and invent no world fact, light, posture, threshold or chance.`,
       rules: rules(["I001-5", "I001-8", "I001-17", "I002-4.3", "IR-5", "IR-7", "F014D-6"]),
       premise_kinds: {
         [OBSERVATION_PREMISE_KINDS[0]]:
@@ -789,6 +785,7 @@ export async function publishTask(
     task_id: string;
     operation: RefereeOperation;
     context: I002Context | IrContext | PhysicalContext | ObservationContext | SceneContext;
+    feedback?: string | undefined;
   },
 ): Promise<Result<RefereeTaskFile, ExchangeErrorCode>> {
   const invalid = refereeCandidateViolation(input.context);
@@ -796,7 +793,10 @@ export async function publishTask(
   return publishRefereeDocument(p, {
     task_id: input.task_id,
     operation: input.operation,
-    document: (nonce) => taskDocument(input.task_id, input.context, nonce),
+    document: (nonce) => ({
+      ...taskDocument(input.task_id, input.context, nonce),
+      ...(input.feedback && { previous_reading_feedback: input.feedback }),
+    }),
   });
 }
 

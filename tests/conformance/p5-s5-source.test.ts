@@ -1,5 +1,10 @@
 import {
-  GATHER_OTHERS_1_CATALOGUE,
+  TRUST_GM_1_CATALOGUE,
+  TRUST_GM_1_MANIFEST,
+  TRUST_GM_1_SOURCE_PATHS,
+  TRUST_GM_1_TEST_PATHS,
+} from "../support/trust-gm-1-scoped-deltas.ts";
+import {
   beforeGatherOthersOver,
   GATHER_OTHERS_1_MANIFEST,
   GATHER_OTHERS_1_SOURCE_PATHS,
@@ -380,6 +385,7 @@ describe("P5 S5 scoped source custody", () => {
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
           ...GATHER_DESTINATION_A_SOURCE_PATHS,
           ...GATHER_OTHERS_1_SOURCE_PATHS,
+          ...TRUST_GM_1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -435,6 +441,7 @@ describe("P5 S5 scoped source custody", () => {
           ...ARRIVE_LOOK_1_TEST_PATHS,
           ...GATHER_DESTINATION_A_TEST_PATHS,
           ...GATHER_OTHERS_1_TEST_PATHS,
+          ...TRUST_GM_1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -544,11 +551,12 @@ describe("P5 S5 scoped source custody", () => {
         ARRIVE_LOOK_1_MANIFEST,
         GATHER_DESTINATION_A_MANIFEST,
         GATHER_OTHERS_1_MANIFEST,
+        TRUST_GM_1_MANIFEST,
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S5_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S5_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_OTHERS_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_1_CATALOGUE);
   });
 });
 

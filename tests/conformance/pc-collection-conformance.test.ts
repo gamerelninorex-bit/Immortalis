@@ -1,3 +1,4 @@
+import { lockPinText } from "../support/lock.ts";
 // Conformance evidence for the CPAA-C1 (v0.3 design ratified; implementation acceptance pending) consequential active-PC collection
 // slice. It proves what the slice IS NOT as carefully as what it is: every v0.2 kind keeps its provisional-lineage tag (the historical
 // record of how it was first built, pinned here so it cannot be silently promoted); no new owner, adapter-of-everything, action
@@ -157,7 +158,7 @@ describe("IA-01 provisional status: every new kind is tagged as an unratified ca
   });
 
   it("the candidate and the direction are not lock pins: the lock, the Runtime Contract and the open-gate snapshots are untouched", () => {
-    const lockText = readFileSync("spec/f027/spec-lock.json", "utf8");
+    const lockText = lockPinText(lock);
     for (const p of [
       CANDIDATE_PIN,
       DIRECTION_PIN,
@@ -545,6 +546,7 @@ describe("IA-03 owner exclusivity: eight kinds (six C1 + two D-1), two new facet
       "establishSceneClosure",
       "establishWorkforceScope",
       "extraction",
+      "gatheringTerms",
       "hold",
       "lapse",
       "lapseRecord",
@@ -620,7 +622,7 @@ describe("the slice is one closed class: no action bus, no universal action law,
       ].sort(),
     );
     expect(Object.keys(PcCollectionReachAnswerSchema.shape).sort()).toEqual(
-      ["mechanism", "path", "scene", "task_digest"].sort(),
+      ["mechanism", "path", "ruling", "scene", "task_digest"].sort(),
     );
     expect(Object.keys(PopulationPcOccupancySchema.shape).sort()).toEqual(
       [

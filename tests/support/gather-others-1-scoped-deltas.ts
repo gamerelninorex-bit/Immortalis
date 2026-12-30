@@ -1,3 +1,4 @@
+import { TRUST_GM_1_PRODUCTION_PATHS, trustGmBaseBytes } from "./trust-gm-1-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { GATHER_DESTINATION_A_MERGE } from "./gather-destination-a-scoped-deltas.ts";
@@ -90,8 +91,11 @@ export const GATHER_OTHERS_1_TEST_PATHS: readonly string[] = [
 export const beforeGatherOthersOver =
   (read: (path: string) => Buffer) =>
   (path: string): Buffer => {
-    const earlier = read(path);
-    return GATHER_OTHERS_1_PRODUCTION_PATHS.includes(path) && earlier.equals(readFileSync(path))
+    const readBytes = read(path);
+    const live = readFileSync(path);
+    const successor = TRUST_GM_1_PRODUCTION_PATHS.includes(path) ? trustGmBaseBytes(path) : live;
+    const earlier = readBytes.equals(live) ? successor : readBytes;
+    return GATHER_OTHERS_1_PRODUCTION_PATHS.includes(path) && earlier.equals(successor)
       ? execFileSync("git", ["show", `${GATHER_OTHERS_1_BASE}:${path}`], {
           maxBuffer: 16 * 1024 * 1024,
         })

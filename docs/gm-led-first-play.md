@@ -176,7 +176,7 @@ The chat composition uses the lawful order. The operator, with the service stopp
 starting chronology (the campaign's **one** Temporal-owned origin) and then opens the Governance Instrument (that command requires the origin and
 makes no other). Only then does the player's character exist, kept and placed through the chat tools. The chat adapter **consumes** the origin: the
 starting moment is already DONE; an identical restatement replays ("already established; nobody was asked"); a different moment is refused
-("established once and never reset or replaced; nothing was dispatched") and nothing changes. Then:
+("established once and never reset or replaced. That step did not start") and nothing changes. Then:
 
 - One handful, ending before the sunset, is exact and leaves the Instrument untouched.
 - A gathering whose interval **touches** a registered boundary — the closure rule is inclusive, so even one ending exactly at the sunset — is

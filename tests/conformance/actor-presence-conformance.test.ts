@@ -154,6 +154,7 @@ describe("the F-027 lock: design lineage and executable lowering, apart from the
         BOOTSTRAP_OPTION_A_LINEAGE_ID,
         BOOTSTRAP_C1C2_LINEAGE_ID,
         "GATHER-OTHERS-1-LINEAGE",
+        "TRUST-GM-1-LINEAGE",
       ].sort(),
     );
     for (const e of entries) {
@@ -175,7 +176,9 @@ describe("the F-027 lock: design lineage and executable lowering, apart from the
     const id = "3f320af901e08166ad96ca0fc5e5069d";
     expect(JSON.stringify(lock.frozen_sources)).not.toContain(id);
     expect(JSON.stringify(lock.implementation_authority_addenda)).not.toContain(id);
-    expect(JSON.stringify(lock.executable_lowerings)).not.toContain(id);
+    expect(lock.executable_lowerings.some((entry: { url: string }) => entry.url.includes(id))).toBe(
+      false,
+    );
     // the same governance-source page is cited by exactly two lineage rows: the 23 October one (first, byte-unchanged) and the
     // 31 October 2026 Active-PC Current-Look section (appended, non-executable; current-look-lowering-conformance)
     const rows = lock.design_lineage_successors.filter((e: any) => e.url.includes(id));
@@ -202,7 +205,8 @@ describe("the F-027 lock: design lineage and executable lowering, apart from the
     // + the M-S v0.8 row and the ROADBED R3-T25 freight row, each appended after it
     // + the F-014B A0 CAL-TIME T-1 clock-origin row (CAL-TIME-T1-CLOCK-ORIGIN-LOWERING), appended last
     // + the ACT-1B / CIVIC-1A P0 row (ACT-1B-CIVIC-1A-P0-LOWERING), appended after the SET-1 relay row
-    expect(lock.executable_lowerings).toHaveLength(15);
+    expect(lock.executable_lowerings).toHaveLength(16);
+    expect(lock.executable_lowerings[15].id).toBe("TRUST-GM-1-LOWERING");
     expect(lock.executable_lowerings[14].id).toBe("GATHER-OTHERS-1-LOWERING");
     expect(lock.executable_lowerings[13].id).toBe("PC-ARRIVED-LOOK-WORLD-LOWERING");
     expect(lock.executable_lowerings[12].id).toBe("ACT-1B-CIVIC-1A-P0-LOWERING");

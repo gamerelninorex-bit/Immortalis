@@ -2,6 +2,7 @@ import {
   PcCollectionCommitmentSchema,
   TEMPORAL_STATE_KEY,
   TemporalStateSchema,
+  extractionReserveCredit,
   type CanonicalTime,
   type OwnerFact,
 } from "@immortalis/contracts";
@@ -44,8 +45,14 @@ export type PlayPhase =
       readonly completes_at: CanonicalTime;
     }
   /** the work reached its earned completion and the Reserve inflow is credited */
-  | { readonly phase: "COMPLETED"; readonly act_id: string; readonly quantity: AttemptQuantity }
-  /** the work ended without completion (a separately chosen cessation, or a lapse the owners settled) */
+  | {
+      readonly phase: "COMPLETED" | "FAILED";
+      readonly act_id: string;
+      readonly quantity: AttemptQuantity;
+      readonly requested_quantity: AttemptQuantity;
+      readonly duration: CanonicalTime | null;
+    }
+  /** the work stopped and credited no goods (cessation or settled lapse) */
   | { readonly phase: "STOPPED"; readonly act_id: string; readonly quantity: AttemptQuantity }
   /** the work is held and needs the operator or an owner-backed reconcile; nothing this account can settle */
   | { readonly phase: "HELD"; readonly act_id: string; readonly quantity: AttemptQuantity };
@@ -128,7 +135,20 @@ export function playOf(
   const occ = adapter.occupancyState(pc);
   const extraction = adapter.extraction(pc, act);
   let latest: PlayPhase;
-  if (adapter.closed(pc, act)) latest = { phase: "COMPLETED", act_id: act, quantity };
+  const ruling = reach?.value.answer.ruling;
+  const work = adapter.work(pc, act)?.value;
+  if ((extraction && adapter.closed(pc, act)) || (ruling?.failed && !ruling.duration))
+    latest = {
+      phase: ruling?.failed ? "FAILED" : "COMPLETED",
+      act_id: act,
+      quantity: extraction
+        ? extractionReserveCredit(extraction.value)
+        : { amount: 0, unit: quantity.unit },
+      requested_quantity: quantity,
+      duration:
+        work?.derivation.causal_duration ??
+        (ruling?.duration === 0 && time ? { unit: time.unit, value: 0 } : null),
+    };
   else if (hold.state === "IN_FLIGHT" && hold.act_id === act && extraction)
     latest = {
       phase: "IN_FLIGHT",
@@ -141,8 +161,13 @@ export function playOf(
     latest =
       occ.why === "DENIED"
         ? { phase: "NOT_ADMITTED", act_id: act, quantity }
-        : { phase: "STOPPED", act_id: act, quantity };
-  else if (reach !== undefined && reach.value.verdict === "NOT_REACHABLE" && !extraction)
+        : { phase: "STOPPED", act_id: act, quantity: { amount: 0, unit: quantity.unit } };
+  else if (
+    reach !== undefined &&
+    reach.value.verdict === "NOT_REACHABLE" &&
+    !ruling?.failed &&
+    !extraction
+  )
     latest = { phase: "NOT_ADMITTED", act_id: act, quantity };
   else latest = { phase: "COMMITTED", act_id: act, quantity };
   return { kind: "OPEN", time, attempts, latest, ...left };

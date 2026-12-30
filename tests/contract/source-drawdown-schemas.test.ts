@@ -309,7 +309,8 @@ describe("Production's Capability / Access basis: the narrow Tier A path only, a
 describe("the extraction, the Source Delta and the account", () => {
   it("the extraction is sealed intent with its pins: exact quantity, a boundary after the start, Tier A support only", () => {
     expect(ProductionExtractionSchema.safeParse(extraction()).success).toBe(true);
-    rejects(ProductionExtractionSchema, extraction({ quantity: q(0) }));
+    expect(ProductionExtractionSchema.safeParse(extraction({ quantity: q(0) })).success).toBe(true);
+    rejects(ProductionExtractionSchema, extraction({ quantity: q(-1) }));
     rejects(
       ProductionExtractionSchema,
       extraction({ timing: { started_at: t(140), boundary: { boundary_id: "b", at: t(140) } } }),
@@ -337,12 +338,13 @@ describe("the extraction, the Source Delta and the account", () => {
   });
   it("the Source Delta states cause, exact magnitude, the precise source-resolution key and provenance, as a discrete episodic residue only", () => {
     expect(SourceDeltaSchema.safeParse(delta()).success).toBe(true);
+    expect(SourceDeltaSchema.safeParse(delta({ magnitude: q(0) })).success).toBe(true);
     for (const patch of [
       { accounting: "DECLARED_RATE" },
       { accounting: "BOTH" },
       { rate: q(1) },
       { profile: [] },
-      { magnitude: q(0) },
+      { magnitude: q(-1) },
       { magnitude: q(1.5) },
       { magnitude: { min: 1, max: 3, unit: "m" } },
       { remainder: q(2) },

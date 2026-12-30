@@ -1027,6 +1027,28 @@ export function checkSpec(root: string): string[] {
     return [`spec-lock.json unreadable: ${(e as Error).message}`];
   }
 
+  const seal = createHash("sha256").update(lockText, "utf8").digest("hex");
+  if (seal !== "3ef0c2e54d0b08743175a5b390c93a2f00a5fecca7a84f288d217943cfe601cf")
+    errors.push("TRUST-GM-1: save check requires the exact approved lock bytes");
+  const design = lock.design_lineage_successors ?? [];
+  const executable = lock.executable_lowerings ?? [];
+  if (
+    design.at(-1)?.["id"] !== "TRUST-GM-1-LINEAGE" ||
+    executable.at(-1)?.["id"] !== "TRUST-GM-1-LOWERING"
+  )
+    errors.push("TRUST-GM-1: both approved entries must follow the fifth seal");
+  lock = {
+    ...lock,
+    design_lineage_successors: design.filter((row) => row["id"] !== "TRUST-GM-1-LINEAGE"),
+    executable_lowerings: executable.filter((row) => row["id"] !== "TRUST-GM-1-LOWERING"),
+  };
+  lockText = JSON.stringify(lock, null, 2) + "\n";
+  if (
+    createHash("sha256").update(lockText, "utf8").digest("hex") !==
+    "bd93fc6ca418c796ed9e3f01ebba4d61fef72fce01e43c032f98166bb3f79641"
+  )
+    errors.push("TRUST-GM-1: removing the approved pair must recover the exact fifth seal");
+
   if (!lock.package?.native_pin) errors.push("spec-lock.json: package.native_pin missing");
   if (!Array.isArray(lock.frozen_sources) || lock.frozen_sources.length !== 23) {
     errors.push("spec-lock.json: frozen_sources must list exactly the 23 frozen entrypoints");

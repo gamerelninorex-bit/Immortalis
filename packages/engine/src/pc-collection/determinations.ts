@@ -636,31 +636,13 @@ export function buildSceneEvidence(
   return PcCollectionSceneEvidenceSchema.parse({ ...body, digest: sha256Canonical(body) });
 }
 
-/**
- * The scene verdict, DERIVED from the validated scene reading and the evidence. Every ground is a verbatim quotation of the delivered
- * wording. `SOLITARY_CLASS_ESTABLISHED` needs a "no co-present consequential interaction" reading with grounds AND the host's
- * acknowledgement (a verbatim quotation) of every other unit Population records as present at the locus; a co-present consequential
- * interaction takes the act out of the class; anything undecided WITHHOLDS.
- */
-export function deriveSceneVerdict(
-  scene: { reading: string; grounds: readonly string[] },
-  evidence: PcCollectionSceneEvidence,
-): Result<"SOLITARY_CLASS_ESTABLISHED" | "ENGAGED_NOT_SOLITARY" | "WITHHELD", "ANSWER_INVALID"> {
-  const delivered = [...evidence.statements, ...evidence.presence_here.map((p) => p.statement)];
-  for (const ground of scene.grounds)
-    if (ground.length < MIN_QUOTE_LENGTH || !delivered.some((d) => d.includes(ground)))
-      return fail(
-        "ANSWER_INVALID",
-        "a scene ground is a verbatim quotation of the delivered evidence",
-      );
+/** Retain whether the GM described involvement. Production does not treat this as eligibility. */
+export function deriveSceneVerdict(scene: {
+  reading: string;
+}): Result<"SOLITARY_CLASS_ESTABLISHED" | "ENGAGED_NOT_SOLITARY" | "WITHHELD", "ANSWER_INVALID"> {
   if (scene.reading === "NOT_ESTABLISHED") return ok("WITHHELD");
-  if (scene.grounds.length === 0)
-    return fail("ANSWER_INVALID", "a decided scene reading cites the delivered evidence");
   if (scene.reading === "CO_PRESENT_CONSEQUENTIAL_INTERACTION") return ok("ENGAGED_NOT_SOLITARY");
-  const acknowledged = evidence.presence_here.every((p) =>
-    scene.grounds.some((g) => p.statement.includes(g) && g.includes(p.unit_id)),
-  );
-  return ok(acknowledged ? PC_SCENE_VERDICT_ESTABLISHED : "WITHHELD");
+  return ok(PC_SCENE_VERDICT_ESTABLISHED);
 }
 
 // ---------------------------------------------------------------------------------------------

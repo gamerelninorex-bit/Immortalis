@@ -234,30 +234,25 @@ describe("F-1 — the solitary class is derived from the owners' scene evidence 
     expect(sourceRemaining(s)).toBe(5);
   }, 120_000);
 
-  it("a model-authored solitary=true is nothing: an undecided reading, an unquoted ground, and a reading that ignores a unit Population records as present all WITHHOLD", async () => {
-    const present = [resident("unit-bystander", FIXTURE_LOCUS_ID)];
-    // the host does not decide
-    const a = await collectionCampaign({ ledgerUnits: [resident("unit-far")] });
-    expect(
-      (await confirmAndStart(a, ACT_A, 3, ["OPEN", "NOT_AT_ISSUE", "UNDETERMINED"])).started,
-    ).toSatisfy((x: unknown) => JSON.stringify(x) === COLLECTION_REFUSAL);
-    expect(a.collect.reach(PC, ACT_A)!.value.scene_verdict).toBe("WITHHELD");
-    // Population records another unit as present at this very locus, and the host's reading does not acknowledge it
+  it("takes a collective ruling in ordinary words without a roll call", async () => {
+    const present = [
+      resident("unit-neighbour", FIXTURE_LOCUS_ID),
+      resident("unit-bystander", FIXTURE_LOCUS_ID),
+    ];
     const b = await collectionCampaign({ ledgerUnits: present });
     const unack = await confirmAndStart(b, ACT_A, 3, [
       "OPEN",
       "NOT_AT_ISSUE",
       "SOLITARY_UNACKNOWLEDGED",
     ]);
-    expect(JSON.stringify(unack.started)).toBe(COLLECTION_REFUSAL);
-    expect(b.collect.reach(PC, ACT_A)!.value.scene_verdict).toBe("WITHHELD");
-    expect(extractionOf(b, ACT_A)).toBeUndefined();
+    expect(unack.started).toEqual(COLLECTION_COMMITTED);
+    expect(b.collect.reach(PC, ACT_A)!.value.scene_evidence.presence_here).toHaveLength(2);
     // the same evidence, the host acknowledging the unit and still reading no co-present consequential interaction: established (the counterexample's pair)
     const c = await collectionCampaign({ ledgerUnits: present });
     expect((await confirmAndStart(c, ACT_A, 3)).started).toEqual(COLLECTION_COMMITTED);
     expect(c.collect.reach(PC, ACT_A)!.value.scene_verdict).toBe("SOLITARY_CLASS_ESTABLISHED");
-    expect(c.collect.reach(PC, ACT_A)!.value.scene_evidence.presence_here).toHaveLength(1);
-    // an unquoted ground is set aside: nothing is written
+    expect(c.collect.reach(PC, ACT_A)!.value.scene_evidence.presence_here).toHaveLength(2);
+    // An ordinary sentence can be recorded without quoting the prior scene text.
     const d = await collectionCampaign();
     const ctx = trustedCollection(d, ACT_A, 3);
     await commitConfirmedPcCollection(ctx, COMMIT_REQ);
@@ -277,28 +272,18 @@ describe("F-1 — the solitary class is derived from the owners' scene evidence 
         },
       },
     });
-    expect(bad.ok).toBe(false);
-    expect(d.campaign.store.head().state_sha256).toBe(before);
+    expect(bad.ok).toBe(true);
+    expect(d.campaign.store.head().state_sha256).not.toBe(before);
   }, 180_000);
 
-  it("a co-present consequential interaction takes the act OUT of the class: §11 applies and exact completion is withheld, with no invented band", async () => {
+  it("starts and completes the same attempt when someone matters", async () => {
     const s = await collectionCampaign();
     const r = await confirmAndStart(s, ACT_A, 3, ["OPEN", "NOT_AT_ISSUE", "ENGAGED"]);
-    expect(JSON.stringify(r.started)).toBe(COLLECTION_REFUSAL);
+    expect(r.started).toEqual(COLLECTION_COMMITTED);
     expect(s.collect.reach(PC, ACT_A)!.value.scene_verdict).toBe("ENGAGED_NOT_SOLITARY");
-    expect(s.collect.reach(PC, ACT_A)!.value.verdict).toBe("REACHABLE"); // the path is open; the CLASS is what fails
-    expect(extractionOf(s, ACT_A)).toBeUndefined();
-    expect(s.collect.work(PC, ACT_A)).toBeUndefined();
-    // admission itself re-derives it (a raw start on that judgment is refused)
-    const raw = await s.collect.startWork({
-      ...colPublication(310),
-      pc_id: PC,
-      act_id: ACT_A,
-      mechanism_id: MECH,
-      basis_id: "basis-main",
-    });
-    expect(raw.ok).toBe(false);
-    expect(sourceRemaining(s)).toBe(5);
+    expect(await advanceTo(s, T0.value + 3 * TAU, "tx-end")).toEqual(PC_TARGET_COMMITTED);
+    expect(sourceRemaining(s)).toBe(2);
+    expect(reserveAmount(s)).toBe(3);
   }, 120_000);
 
   it("re-evaluated through the interval: a change of who Population records at the locus re-opens the class — the act is invalidated, never silently completed or credited", async () => {

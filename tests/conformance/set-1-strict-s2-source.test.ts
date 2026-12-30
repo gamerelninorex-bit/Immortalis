@@ -1,5 +1,10 @@
 import {
-  GATHER_OTHERS_1_CATALOGUE,
+  TRUST_GM_1_CATALOGUE,
+  TRUST_GM_1_MANIFEST,
+  TRUST_GM_1_SOURCE_PATHS,
+  TRUST_GM_1_TEST_PATHS,
+} from "../support/trust-gm-1-scoped-deltas.ts";
+import {
   GATHER_OTHERS_1_MANIFEST,
   GATHER_OTHERS_1_SOURCE_PATHS,
   GATHER_OTHERS_1_TEST_PATHS,
@@ -241,6 +246,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
           ...GATHER_DESTINATION_A_SOURCE_PATHS,
           ...GATHER_OTHERS_1_SOURCE_PATHS,
+          ...TRUST_GM_1_SOURCE_PATHS,
         ]),
       ].sort(),
     );
@@ -283,6 +289,7 @@ describe("SET-1 strict setup S2 source custody", () => {
           ...ARRIVE_LOOK_1_TEST_PATHS,
           ...GATHER_DESTINATION_A_TEST_PATHS,
           ...GATHER_OTHERS_1_TEST_PATHS,
+          ...TRUST_GM_1_TEST_PATHS,
         ]),
       ].sort(),
     );
@@ -339,13 +346,14 @@ describe("SET-1 strict setup S2 source custody", () => {
         ARRIVE_LOOK_1_MANIFEST,
         GATHER_DESTINATION_A_MANIFEST,
         GATHER_OTHERS_1_MANIFEST,
+        TRUST_GM_1_MANIFEST,
       ].sort(),
     );
     for (const path of prior) {
       const predecessor = git("show", `${SET_1_STRICT_S2_BASE}:${path}`);
       expect(readFileSync(path).equals(predecessor), path).toBe(true);
     }
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(GATHER_OTHERS_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_1_CATALOGUE);
     expect(sha256(readFileSync(SET_1_STRICT_S2_MANIFEST))).toBe(SET_1_STRICT_S2_CATALOGUE);
   });
 

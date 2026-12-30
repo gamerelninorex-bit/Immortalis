@@ -296,7 +296,7 @@ it.each(ALTERNATIVES)(
         cycle_quote: words.includes("seven seconds") ? "seven seconds" : words,
       });
       expect(wrong.finished.isError, wrong.finished.text).toBe(true);
-      expect(wrong.finished.text).toContain("Nothing was dispatched");
+      expect(wrong.finished.text).toContain("That step did not start");
       expect(wrong.finished.elicited).toEqual([]);
       expect((await readCampaign(r.s)).mechanism).toEqual([]);
     } finally {
@@ -464,7 +464,7 @@ it("rejects two literal durations for the same action across different units", a
     const before = await readCampaign(r.s);
     const prep = await stage(r.chat, "propose_collection_preparation", PREPARATION);
     expect(prep.finished.isError, prep.finished.text).toBe(true);
-    expect(prep.finished.text).toContain("Nothing was dispatched");
+    expect(prep.finished.text).toContain("That step did not start");
     expect(prep.finished.elicited).toEqual([]);
 
     const campaign = await openOrdinary(r.s.campaignDir);

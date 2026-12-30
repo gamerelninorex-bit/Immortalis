@@ -688,9 +688,8 @@ function viewingFor(
     delivered: {
       fact_id: "viewing.current",
       from: "viewing",
-      label: "ordinary-look feasibility only (published by the physical custodian)",
-      // Ratified current-look clause 6: retain the journal's explanatory GM words, but never deliver them as a physical premise.
-      // The typed verdict, instant, five-version basis and lawful provenance are the entire published meaning.
+      label: "the game master's viewing position for this look",
+      // Limit 4: deliver the effect and provenance without the private words of the ruling.
       text: canonicalJson({
         state: v.data.circumstance.state,
         observed_at: v.data.observed_at,
@@ -1531,13 +1530,12 @@ export function deriveObservation(
   if (invalid) return { ok: false, refusal: invalid };
   if (decision.task_id !== refereeTaskId(ctx))
     return { ok: false, refusal: refuse("TASK_MISMATCH", "the answer is for another task") };
-  const elements = [
-    ["faculty", decision.faculty],
-    ["position", decision.position],
-    ["path", decision.path],
-  ] as const;
+  const ruledPosition = ctx.facts.some(
+    (f) => f.fact_id === "viewing.current" && f.from === "viewing",
+  );
+  const elements = [decision.faculty, decision.position, decision.path];
   const cited: ObservationPremise[] = [
-    ...elements.flatMap(([, e]) => e.premises),
+    ...elements.flatMap((e) => e.premises),
     ...(decision.payload?.basis ?? []),
   ];
   for (const p of cited) {
@@ -1573,14 +1571,14 @@ export function deriveObservation(
     !only(decision.position.premises, [
       ctx.arrival ? "ARRIVAL_RECORD" : "PLACEMENT_STATEMENT",
       "WORLD_FACT",
-      ...(ctx.arrival ? ["CURRENT_VIEWING"] : []),
+      ...(ruledPosition ? ["CURRENT_VIEWING"] : []),
     ])
   )
     return {
       ok: false,
       refusal: refuse(
         "DECISION_INCOHERENT",
-        "the viewing circumstances require independent affirmative placement or specific physical-owner evidence; ordinary-look feasibility and GM narration cannot establish position, orientation or eye state",
+        "save check: the viewing position refers to a delivered premise of this look",
       ),
     };
   if (!only(decision.path.premises, ["WORLD_FACT"]))
@@ -1599,40 +1597,46 @@ export function deriveObservation(
       : null;
   const missing =
     needs(decision.faculty.state, "ESTABLISHED", decision.faculty.premises, "the faculty") ??
-    needs(decision.position.state, "ESTABLISHED", decision.position.premises, "the position") ??
+    (ruledPosition
+      ? null
+      : needs(
+          decision.position.state,
+          "ESTABLISHED",
+          decision.position.premises,
+          "the position",
+        )) ??
     needs(decision.path.state, "OPEN", decision.path.premises, "an open path") ??
     needs(decision.path.state, "BLOCKED", decision.path.premises, "a blocked path");
   if (missing) return { ok: false, refusal: missing };
-  // The current context delivers no separately identified physical-owner record of this PC's sensory position.
-  // Its generic world/locus/source facts can complement placement, but clear air or a shared locus cannot replace it.
-  const arrivalLayout = ctx.arrival
-    ? parseObservationRefLayout(
-        ctx.refs.map((ref) => ref.fact_key),
-        (key) => parseWorldSourceConditionKey(key) !== null,
-      )
-    : null;
+  const viewingKey = worldPcCurrentViewingKey(ctx.subject.pc_id, "");
   if (
-    decision.position.state === "ESTABLISHED" &&
-    (ctx.arrival
-      ? !arrivalLayout?.arrival ||
-        arrivalLayout.viewing?.pc_id !== ctx.subject.pc_id ||
-        !ctx.facts.some((f) => f.fact_id === "viewing.current" && f.from === "viewing") ||
-        !decision.position.premises.some((p) => p.from === "ARRIVAL_RECORD")
-      : !decision.position.premises.some((p) => p.from === "PLACEMENT_STATEMENT"))
+    ruledPosition
+      ? !ctx.refs.some((r) => r.fact_key.startsWith(viewingKey))
+      : decision.position.state === "ESTABLISHED" &&
+        (ctx.arrival || !decision.position.premises.some((p) => p.from === "PLACEMENT_STATEMENT"))
   )
     return {
       ok: false,
       refusal: refuse(
         "GROUNDS_UNSUPPORTED",
         ctx.arrival
-          ? "the position requires the quoted arrival sentence and the published ruling"
-          : "the delivered position evidence must independently cite the confirmed placement; generic world facts, shared locus and ordinary-look feasibility cannot establish this character's viewing circumstances",
+          ? "save check: the position must follow the character's settled arrival at this basis"
+          : "save check: the position must concern this character's placement or viewing ruling",
       ),
     };
   const checked = checkAssessments(ctx.facts, decision.assessments);
   if (!checked.ok) return checked;
-  const verdict = observationVerdictOf(decision);
+  const verdict = observationVerdictOf(decision, ruledPosition);
   const payload = decision.payload;
+  if (
+    ruledPosition &&
+    !payload &&
+    verdict === "OBSERVATION_UNRESOLVED" &&
+    decision.faculty.state === "ESTABLISHED" &&
+    decision.path.state === "OPEN" &&
+    decision.assessments.every((a) => a.relation !== "UNCLEAR")
+  )
+    return { ok: false, refusal: refuse("COVERAGE_INCOMPLETE", "What does the character see?") };
   if (payload !== null) {
     if (verdict !== "OBSERVATION_ESTABLISHED")
       return {
@@ -1709,14 +1713,17 @@ export function deriveObservation(
  * affirmatively answered — a missing faculty, unestablished circumstances, an unestablished path, an unclear fact, no appearance — is
  * UNRESOLVED, never an obstruction; only the remainder is a receipt.
  */
-export function observationVerdictOf(decision: ObservationHostDecision): ObservationVerdict {
+export function observationVerdictOf(
+  decision: ObservationHostDecision,
+  ruledPosition = false,
+): ObservationVerdict {
+  const positioned = ruledPosition || decision.position.state === "ESTABLISHED";
   if (decision.assessments.some((a) => a.relation === "CONTRADICTS"))
     return "OBSERVATION_WORLD_CONFLICT";
-  if (decision.path.state === "BLOCKED" && decision.position.state === "ESTABLISHED")
-    return "OBSERVATION_OBSTRUCTED";
+  if (decision.path.state === "BLOCKED" && positioned) return "OBSERVATION_OBSTRUCTED";
   if (
     decision.faculty.state !== "ESTABLISHED" ||
-    decision.position.state !== "ESTABLISHED" ||
+    !positioned ||
     decision.path.state !== "OPEN" ||
     decision.assessments.some((a) => a.relation === "UNCLEAR") ||
     decision.payload === null
@@ -2336,7 +2343,7 @@ function observationRecordViolation(
       r.decision.payload !== null
     )
       return incoherent("a source-scoped reading states the appearance of its source, and only it");
-    return observationVerdictOf(r.decision) === r.verdict
+    return observationVerdictOf(r.decision, layout.viewing !== null) === r.verdict
       ? null
       : incoherent("the record's verdict is not the one its answer derives");
   }

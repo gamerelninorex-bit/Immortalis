@@ -10,6 +10,7 @@ import {
   productionExtractionKey,
   productionReserveInflowStage,
   productionSourceDeltaKey,
+  extractionReserveCredit,
   productionSourceDeltaStage,
   worldSourceDeliveryKey,
   worldSourceDeliveryStage,
@@ -104,19 +105,20 @@ export function deriveSourceDelivery(p: DeliveryPrior): Result<DeliveryResult, "
     return refuse("the Source Delta and the Source Condition are not in the same unit");
   if (s.delivered.some((x) => x.delivery_id === d.delta_id))
     return refuse("this Source Delta was already delivered: a delivery is recorded once");
-  if (s.exhaustion !== null) return refuse("the Source Condition is physically exhausted");
+  if (s.exhaustion !== null && d.magnitude.amount > 0)
+    return refuse("limit 2: the Source Condition is physically exhausted");
   if (s.recoverable.amount < d.magnitude.amount)
     return refuse("the recoverable amount does not support the delivered drawdown");
 
   const after = { amount: s.recoverable.amount - d.magnitude.amount, unit: s.recoverable.unit };
-  const exhausted = after.amount === 0;
+  const exhausted = s.recoverable.amount > 0 && after.amount === 0;
   const source: WorldSourceCondition = {
     ...s,
     recoverable: after,
     delivered: [...s.delivered, { delivery_id: d.delta_id, quantity: d.magnitude }].sort((a, b) =>
       a.delivery_id < b.delivery_id ? -1 : a.delivery_id > b.delivery_id ? 1 : 0,
     ),
-    exhaustion: exhausted ? { kind: "PHYSICAL", delivery_id: d.delta_id } : null,
+    exhaustion: exhausted ? { kind: "PHYSICAL", delivery_id: d.delta_id } : s.exhaustion,
   };
   const delivery: WorldSourceDelivery = {
     delivery_id: d.delta_id,
@@ -191,10 +193,11 @@ export function deriveReserveInflow(p: InflowPrior): Result<InflowResult, "NOT_C
   if (compareTime(p.account.watermark, p.delivery.value.delivered_at) === 1)
     return refuse("the delivery watermark never moves backward");
 
+  const credit = extractionReserveCredit(e);
   const reserve: ProductionReserve = {
     ...r,
-    quantity: { amount: r.quantity.amount + q.amount, unit: q.unit },
-    inflows: [...(r.inflows ?? []), { inflow_id: id, quantity: q }].sort((a, b) =>
+    quantity: { amount: r.quantity.amount + credit.amount, unit: credit.unit },
+    inflows: [...(r.inflows ?? []), { inflow_id: id, quantity: credit }].sort((a, b) =>
       a.inflow_id < b.inflow_id ? -1 : a.inflow_id > b.inflow_id ? 1 : 0,
     ),
   };

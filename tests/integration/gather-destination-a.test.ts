@@ -8,6 +8,7 @@ import {
   ProductionPcCollectionWorkSchema,
   ProductionReserveSchema,
   TEMPORAL_STATE_KEY,
+  WorldSourceConditionSchema,
 } from "@immortalis/contracts";
 import {
   adverseCompletionErasureViolation,
@@ -24,11 +25,11 @@ import {
   type CampaignState,
 } from "@immortalis/engine";
 import { runCli } from "@immortalis/operator";
+import { refereeDir } from "../../packages/operator/src/referee-exchange.ts";
 import { beforeAll, expect, it, vi } from "vitest";
 import { characterRecordPath } from "../../apps/phone/src/character-recovery.ts";
 import { pendingPath } from "../../apps/phone/src/recovery.ts";
 import { routeRecordPath } from "../../apps/phone/src/route-record.ts";
-import { validateCollectionReading } from "../../packages/operator/src/collection-referee.ts";
 import { chatConfig, type Chat } from "../support/chat-client.ts";
 import {
   ACTUATOR,
@@ -73,7 +74,7 @@ import { openingCharacter } from "../support/two-review-opening.ts";
 const NOT_FINISHED = "The start of this game isn't finished yet.";
 const START_UNAVAILABLE = "This setup action is not available.";
 const FINISH_REFUSAL =
-  "Record the place for gathering before finishing gathering setup. Nothing was dispatched";
+  "Record the place for gathering before finishing gathering setup. That step did not start";
 const cycle = "one handful every 12 seconds";
 const embodiment = `One ordinary human body; ${ACTUATOR}; ${cycle}; ${TRAVERSAL}`;
 const gathering = [
@@ -359,113 +360,511 @@ async function finishedPlace(chat: Chat) {
 }
 
 it.each([
+  ["The neighbour steadies the basket and everyone else watches.", 5, 2, undefined],
   [
-    "ENGAGED",
-    "Someone here matters to the gathering, so it hasn't started. You can try again later.",
+    "The neighbour keeps getting in the way, but everyone else leaves you to work.",
+    35,
+    1,
+    undefined,
   ],
-  [
-    "UNDETERMINED",
-    "The game master couldn't tell whether anyone here matters to the gathering, so it hasn't started. You can try again later.",
-  ],
+  ["Everyone watches except the neighbour, who helps and takes half.", 13, 1, 1],
+  ["An extra handful comes loose.", 5, 3, undefined],
+  ["The supply gives up everything.", 12, 120, undefined],
+  ["Nothing comes loose.", 6, 0, undefined],
+  ["The helper takes it all.", 5, 0, 2],
+  ["The neighbour helps and takes nothing.", 11, 2, 0],
+  ["The boatwright helps.", 10, 2, undefined],
 ] as const)(
-  "withholds on %s and a later player request starts with a new ruling",
-  async (reading, refusal) => {
+  "carries one ruling through the player chat: %s",
+  async (words, duration, earned, share) => {
     const s = cloneSetup(placed);
     await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
     const { person } = await gatheringFacts(s);
-    let questions = 0;
+    const actor = ActorPhysicalPresenceSchema.parse(person.value);
     const fallback = routePolicy();
+    let questions = 0;
+    let supplyKey: string | undefined;
+    let terms: unknown;
+    const feedback: unknown[] = [];
+    const asksAgain = (duration === 5 && earned === 2) || earned === 120 || share === 2;
     const policy: Policy = (document) => {
       if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
-      const task = document.context;
-      const answer = hostAnswer(task, "OPEN", "NOT_AT_ISSUE", questions++ ? "SOLITARY" : reading);
-      if (reading === "UNDETERMINED")
-        answer.scene = {
-          ...(answer.scene as object),
-          grounds: task.scene.presence_here.map((entry: { statement: string }) => entry.statement),
-        };
-      return answer;
+      questions++;
+      supplyKey = document.context.source.fact_key;
+      if (asksAgain && questions === 1) {
+        if (earned === 120) return { ruling: { words, yield: 121 } };
+        if (share === 2) return { ruling: { words, yield: 2, participant_share: 3 } };
+        return { ruling: { words, duration: "a few seconds" } };
+      }
+      feedback.push(document.previous_reading_feedback);
+      terms = document.gathering;
+      expect(document.sightings).toContainEqual({
+        recorded: expect.stringContaining(`here at ${actor.effective_instant.value} `),
+        now: expect.objectContaining({ unit: actor.effective_instant.unit }),
+      });
+      return {
+        ...(earned === 3 ? hostAnswer(document.context, "OPEN", "NOT_AT_ISSUE", "ENGAGED") : {}),
+        ruling: {
+          words,
+          duration,
+          yield: earned + (share ?? 0),
+          ...(earned === 2 ? { failed: false } : {}),
+          ...(share === undefined ? {} : { participant_share: share }),
+        },
+        ...(duration === 10 ? { note: "For the GM's notebook." } : {}),
+      };
     };
+    const clock = async () => {
+      const c = await openSetup(s);
+      try {
+        const temporal = c.store.getFact(TEMPORAL_STATE_KEY)!.value as {
+          canonical_time: { value: number };
+        };
+        return temporal.canonical_time.value;
+      } finally {
+        await c.close();
+      }
+    };
+    let before = 0;
+    let from = 0;
     await withPhone(
       s,
       async (chat) => {
         await finishedPlace(chat);
-        const before = await gatheringFacts(s);
-        expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
-        const denied = await stage(chat, "continue_collection");
-        expect(JSON.stringify(denied.finished.result)).toContain(refusal);
-        expect(JSON.stringify(denied.finished.result)).not.toContain(
-          ActorPhysicalPresenceSchema.parse(person.value).actor_id,
-        );
-        expect(await gatheringFacts(s)).toEqual(before);
-        expect(s.journal()).not.toMatch(/production\/pc-collection-work\//);
-        expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
-        expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
-        expect((await stage(chat, "finish_collection")).finished.data?.exit_code).toBe(0);
-        expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(
-          before.reserve!.quantity.amount + 1,
-        );
+        before = (await gatheringFacts(s)).reserve!.quantity.amount;
+        from = await clock();
+        expect((await stage(chat, "collect", { amount: 2 })).finished.data?.exit_code).toBe(0);
+        const work = await stage(chat, "continue_collection");
+        expect(work.finished.data?.exit_code, work.finished.text).toBe(0);
+        expect(work.finished.text).not.toContain(actor.actor_id);
+        expect(work.finished.text).not.toContain(words);
       },
       true,
       policy,
     );
-    expect(questions).toBe(2);
+
+    await withPhone(s, async (chat) => {
+      const finished = await stage(chat, "finish_collection");
+      expect(finished.finished.data?.exit_code, finished.finished.text).toBe(0);
+      expect(finished.finished.text).toContain(`You gathered ${earned}`);
+      const read = await chat.call("play_status");
+      expect(read.data?.play.latest).toMatchObject({
+        phase: "COMPLETED",
+        quantity: { amount: earned },
+        requested_quantity: { amount: 2 },
+        duration: { value: duration },
+      });
+      await stage(chat, "finish_collection");
+    });
+    expect(questions).toBe(asksAgain ? 2 : 1);
+    expect(terms).toMatchObject({
+      requested: { amount: 2 },
+      ordinary_time: { value: 24 },
+      supply: { amount: 120 },
+    });
+    if (asksAgain)
+      expect(feedback[0]).toEqual(
+        expect.stringContaining(
+          earned === 120 ? "supply holds 120" : share === 2 ? "can’t exceed" : "How many whole",
+        ),
+      );
+    expect(await clock()).toBe(from + duration);
+    expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(before + earned);
+    const c = await openSetup(s);
+    try {
+      expect(
+        WorldSourceConditionSchema.parse(c.store.getFact(supplyKey!)!.value).recoverable.amount,
+      ).toBe(120 - earned - (share ?? 0));
+      expect(c.verify()).toEqual([]);
+    } finally {
+      await c.close();
+    }
+    expect(s.journal()).toContain(words);
   },
   120_000,
 );
 
-it("asks again with the omitted person's identity and keeps the private setup words out of grounds", async () => {
+it.each([
+  ["words alone", "The crowd watches in silence; one neighbour steps aside.", 24, 2],
+  ["open scene", "The crowd watches in silence; one neighbour steps aside.", 24, 2],
+  ["failed closed path", "The path is closed and you cannot gather.", 20, 0],
+  ["guard", "The attempt fails. The guard throws you out.", 0, 0],
+  ["blocked", "The neighbour stops you and the attempt fails. Nothing comes loose.", 0, 0],
+  ["neighbour", "The neighbour stops you and nothing comes loose.", 9, 0],
+  ["afternoon", "They get in the way and it takes the whole afternoon.", 61, 1],
+] as const)(
+  "accepts %s through gather and reads the actual result after reopening",
+  async (kind, words, duration, received) => {
+    const s = cloneSetup(placed);
+    await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+    const fallback = routePolicy();
+    const failed = ["failed closed path", "guard", "blocked"].includes(kind);
+    const asksAgain = !["open scene", "failed closed path", "neighbour"].includes(kind);
+    const documents: Record<string, unknown>[] = [];
+    let premature = false;
+    let questions = 0;
+    let slot: Slot | undefined;
+    const policy: Policy = (doc) => {
+      if (doc.operation !== "PC_COLLECTION_REACH") return fallback(doc);
+      questions++;
+      documents.push(doc);
+      if (questions === 3 && failed) return {};
+      if (questions === 2) {
+        premature = s.journal().includes(words);
+        if (failed) return { words: "it fails" };
+        if (kind === "afternoon") return { duration, yield: received };
+        return { words: "As usual" };
+      }
+      if (kind === "failed closed path")
+        return {
+          path: { reading: "CLOSED", grounds: [] },
+          ruling: { words, failed: true, duration: 20 },
+        };
+      if (kind === "neighbour") return { ruling: { words, duration } };
+      return kind !== "open scene"
+        ? { words }
+        : {
+            path: { reading: "OPEN", grounds: [] },
+            scene: { reading: "CO_PRESENT_CONSEQUENTIAL_INTERACTION", grounds: [words] },
+          };
+    };
+    await withPhone(
+      s,
+      async (chat, running) => {
+        slot = running;
+        await finishedPlace(chat);
+        const before = (await chat.call("play_status")).data.play.time.value;
+        expect((await chat.call("gather", { amount: 2, until: "complete" })).isError).toBe(false);
+        for (let i = 0; i < 240; i++) {
+          const read = (await chat.call("play_status")).data;
+          if (read.goal?.outcome === "IN_PROGRESS" || !read.goal) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            continue;
+          }
+          expect(read.goal.outcome, JSON.stringify(read)).toBe("DONE");
+          expect(read.play.latest).toMatchObject({
+            phase: failed ? "FAILED" : "COMPLETED",
+            quantity: { amount: received },
+            duration: duration ? { value: duration } : null,
+          });
+          expect(read.play.time.value).toBe(before + duration);
+          if (failed) {
+            expect(read.next).toContain("the gathering failed");
+            const repeated = await stage(chat, "continue_collection");
+            expect(repeated.finished.text).toContain("the gathering failed");
+            expect((await chat.call("play_status")).data.play.time.value).toBe(before + duration);
+          }
+          expect(JSON.stringify(read)).not.toContain(words);
+          return;
+        }
+        throw new Error("gather did not settle");
+      },
+      true,
+      policy,
+    );
+    await withPhone(
+      s,
+      async (chat) => {
+        const recovered = (await chat.call("play_status")).data;
+        expect(recovered.play.latest).toMatchObject({ phase: failed ? "FAILED" : "COMPLETED" });
+        const campaign = await openSetup(s);
+        try {
+          expect(campaign.verify()).toEqual([]);
+        } finally {
+          await campaign.close();
+        }
+      },
+      false,
+      undefined,
+      slot,
+    );
+    expect(questions).toBe(asksAgain ? (failed ? 3 : 2) : 1);
+    expect(documents[0]?.ordinary_result).toContain("2 sack in 24 seconds");
+    if (asksAgain) {
+      expect(premature).toBe(false);
+      expect(documents[1]?.previous_reading_feedback).toContain(
+        kind === "blocked" ? "how long it takes" : "how long it takes and how much comes loose",
+      );
+      if (failed) expect(documents[2]?.previous_reading_feedback).toContain("whole units of time");
+      expect(s.journal()).toContain(words);
+    }
+  },
+  120_000,
+);
+
+it("keeps both answers, No, and the one chance to give failure time", async () => {
   const s = cloneSetup(placed);
   await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
-  let questions = 0;
-  let privateWords = "";
-  let listedActor = "";
-  const feedback: (string | undefined)[] = [];
-  const overlappingGrounds: (string | null)[] = [];
   const fallback = routePolicy();
-  const policy: Policy = (document) => {
-    if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
-    const task = document.context;
-    const [listed] = task.scene.presence_here;
-    listedActor = listed.unit_id;
-    feedback.push(document.previous_reading_feedback);
-    const [request] = document.setup_actor_requests;
-    privateWords = request.requested;
-    switch (questions++) {
-      case 0:
-        return hostAnswer(task, "OPEN", "NOT_AT_ISSUE", "SOLITARY_UNACKNOWLEDGED");
-      case 1: {
-        const answer = hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
-        answer.scene = { ...(answer.scene as object), grounds: [listed.statement, privateWords] };
-        return answer;
+  const words = ["The attempt fails. The guard throws you out.", "The attempt fails."];
+  const questions = new Set<string>();
+  await withPhone(
+    s,
+    async (chat) => {
+      await finishedPlace(chat);
+      const before = (await chat.call("play_status")).data.play.time.value;
+      expect((await chat.call("gather", { amount: 2, until: "complete" })).isError).toBe(false);
+      for (let i = 0; i < 240; i++) {
+        const read = (await chat.call("play_status")).data;
+        if (read.goal?.outcome === "DONE") {
+          expect.soft(read.play.latest).toMatchObject({ phase: "FAILED", quantity: { amount: 0 } });
+          expect.soft(read.play.time.value).toBe(before);
+          expect(JSON.stringify(read)).not.toContain(words[0]);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
       }
-      default: {
-        const answer = hostAnswer(task, "OPEN", "NOT_AT_ISSUE");
-        overlappingGrounds.push(
-          validateCollectionReading(document.operation, task, answer, [
-            { person: listedActor, requested: "person" },
-          ]),
-        );
-        return answer;
+      throw new Error("gather did not settle");
+    },
+    true,
+    (doc) => {
+      if (doc.operation !== "PC_COLLECTION_REACH") return fallback(doc);
+      questions.add(doc.task_id);
+      return doc.previous_reading_feedback?.includes("whole units of time")
+        ? {}
+        : { words: words[[...questions].indexOf(doc.task_id)] ?? "No" };
+    },
+  );
+  expect(questions.size).toBe(4);
+  expect(s.journal()).toContain([...words, "No"].join("\\n"));
+}, 120_000);
+
+it.each(["success", "timed failure"] as const)(
+  "keeps the same gathering questions across restarts before a %s",
+  async (outcome) => {
+    const failed = outcome === "timed failure";
+    const s = cloneSetup(placed);
+    await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+    const words = ["The keeper joins the work.", "The keeper gives another instruction."];
+    const unreadable = "The keeper is waiting for an explanation.";
+    if (failed) words.push(unreadable);
+    const replies = [
+      { words: words[0], ...(failed ? { duration: 9 } : {}) },
+      ...words.slice(1),
+      failed ? "No" : "Yes",
+    ];
+    const questions = new Map<string, string>();
+    const fallback = routePolicy();
+    let slot: Slot | undefined;
+    let before: { time: number; reserve: number } | undefined;
+    let goalId: string | undefined;
+    const request = { amount: 2, until: "complete" };
+    for (const [index, reply] of replies.entries()) {
+      const last = index === replies.length - 1;
+      let answeredTask: string | undefined;
+      const priorQuestion = [...questions.keys()][index];
+      await withPhone(
+        s,
+        async (chat, running) => {
+          slot = running;
+          if (!before) {
+            await finishedPlace(chat);
+            before = {
+              time: (await chat.call("play_status")).data.play.time.value,
+              reserve: (await gatheringFacts(s)).reserve!.quantity.amount,
+            };
+          }
+          expect((await chat.call("gather", request)).isError).toBe(false);
+          for (let i = 0; i < 240; i++) {
+            const read = (await chat.call("play_status")).data;
+            if (!read.goal) continue;
+            goalId ??= read.goal.goal_id;
+            expect(read.goal.goal_id).toBe(goalId);
+            for (const line of words) expect(JSON.stringify(read)).not.toContain(line);
+            if (last && read.goal.outcome === "DONE") {
+              expect(read.play.latest).toMatchObject({
+                phase: failed ? "FAILED" : "COMPLETED",
+                quantity: { amount: failed ? 0 : 2 },
+                duration: { value: failed ? 9 : 24 },
+              });
+              expect(read.play.time.value).toBe(before.time + (failed ? 9 : 24));
+              if (failed) {
+                expect((await stage(chat, "continue_collection")).finished.text).toContain(
+                  "the gathering failed",
+                );
+                expect((await chat.call("play_status")).data.play.time.value).toBe(before.time + 9);
+              }
+              return;
+            }
+            if (
+              !last &&
+              questions.size === index + 2 &&
+              (reply !== unreadable || read.goal.outcome === "RETURNED")
+            ) {
+              if (reply === unreadable) {
+                expect(read.next).toBe("The game master is still settling the gathering.");
+                expect(read.goal.returned).toBe("GATHERING_RULING_PENDING");
+              }
+              return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 250));
+          }
+          throw new Error("gather did not reach its expected ruling step");
+        },
+        index === 0 ? true : "resume",
+        (doc) => {
+          if (doc.operation !== "PC_COLLECTION_REACH") return fallback(doc);
+          if (!questions.has(doc.task_id))
+            questions.set(doc.task_id, doc.previous_reading_feedback);
+          if ([...questions.keys()][index] !== doc.task_id) return null;
+          answeredTask = doc.task_id;
+          return reply;
+        },
+        slot,
+      );
+      if (priorQuestion) expect(answeredTask).toBe(priorQuestion);
+      if (!last) {
+        const saved = await openSetup(s);
+        try {
+          expect(saved.store.getFact(TEMPORAL_STATE_KEY)?.value).toMatchObject({
+            canonical_time: { value: before!.time },
+          });
+          expect(s.journal()).not.toContain(words[0]!);
+        } finally {
+          await saved.close();
+        }
+        expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(before!.reserve);
       }
     }
+    expect(questions.size).toBe(replies.length);
+    const prompts = [...questions.values()];
+    expect(prompts[1]).toContain(
+      failed ? "how much comes loose" : "how long it takes and how much comes loose",
+    );
+    expect(prompts.slice(2)).toEqual(replies.slice(2).map(() => "Did it work? Yes or no."));
+    expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(
+      before!.reserve + (failed ? 0 : 2),
+    );
+    const c = await openSetup(s);
+    try {
+      const decisions = c.store.listFacts().flatMap((fact) => {
+        const parsed = PcCollectionReachDecisionSchema.safeParse(fact.value);
+        return parsed.success ? [parsed.data.answer.ruling] : [];
+      });
+      expect(decisions).toHaveLength(1);
+      expect(decisions[0]?.words).toBe([...words, failed ? "No" : "Yes"].join("\n"));
+      expect(c.verify()).toEqual([]);
+    } finally {
+      await c.close();
+    }
+  },
+  180_000,
+);
+
+it("reports zero received after stopping a two-sack gathering", async () => {
+  const s = cloneSetup(placed);
+  await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+  const fallback = routePolicy();
+  await withPhone(
+    s,
+    async (chat) => {
+      await finishedPlace(chat);
+      const before = (await gatheringFacts(s)).reserve?.quantity.amount;
+      expect((await chat.call("gather", { amount: 2, until: "start" })).isError).toBe(false);
+      for (let i = 0; i < 120; i++) {
+        const reading = (await chat.call("play_status")).data;
+        if (reading.goal?.outcome === "DONE") break;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      expect((await chat.call("play_status")).data.play.latest.phase).toBe("IN_FLIGHT");
+      expect((await stage(chat, "cease_collection")).finished.data?.exit_code).toBe(0);
+      const read = (await chat.call("play_status")).data;
+      const stopped = read.play.latest;
+      expect(read.goal).not.toHaveProperty("amount");
+      expect(read.next).toBe("The gathering stopped. You received nothing.");
+      expect(stopped).toMatchObject({ phase: "STOPPED", quantity: { amount: 0, unit: "sack" } });
+      expect(stopped).not.toHaveProperty("requested_quantity");
+      expect((await gatheringFacts(s)).reserve?.quantity.amount).toBe(before);
+    },
+    true,
+    (doc) =>
+      doc.operation === "PC_COLLECTION_REACH"
+        ? { ruling: { words: "The neighbour slows the work.", duration: 40, yield: 2 } }
+        : fallback(doc),
+  );
+}, 120_000);
+
+it("gather tells the player when no game master is connected for reach", async () => {
+  const s = cloneSetup(placed);
+  await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+  await withPhone(
+    s,
+    async (chat) => {
+      await finishedPlace(chat);
+      const path = join(
+        refereeDir({ stateDir: s.dirs.operatorDir, campaignId: s.campaignId }),
+        "config.json",
+      );
+      const binding = JSON.parse(readFileSync(path, "utf8")) as {
+        hosts: { operations: string[] }[];
+      };
+      for (const host of binding.hosts)
+        host.operations = host.operations.filter(
+          (operation) => operation !== "PC_COLLECTION_REACH",
+        );
+      writeFileSync(path, JSON.stringify(binding));
+      expect((await chat.call("gather", { amount: 2, until: "complete" })).isError).toBe(false);
+      for (let i = 0; i < 100; i++) {
+        const read = (await chat.call("play_status")).data;
+        if (read.goal?.outcome === "RETURNED") {
+          expect(read.goal.returned).toBe("NO_GATHERING_GM");
+          expect(read.next).toContain("No game master is connected");
+          expect(read.play.latest.phase).toBe("COMMITTED");
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      throw new Error("gather did not report the absent game master");
+    },
+    true,
+  );
+}, 120_000);
+
+it("keeps the GM's failure and prospective correction as distinct rulings", async () => {
+  const s = cloneSetup(placed);
+  await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
+  const fallback = routePolicy();
+  const words = [
+    "I rule that the neighbour cannot help, and the attempt fails.",
+    "I was mistaken about the neighbour. Their help counts from this attempt on.",
+  ];
+  let questions = 0;
+  const policy: Policy = (document) => {
+    if (document.operation !== "PC_COLLECTION_REACH") return fallback(document);
+    const answer = hostAnswer(document.context, "OPEN", "NOT_AT_ISSUE", "ENGAGED");
+    const i = questions++;
+    return {
+      ...answer,
+      ruling: {
+        words: words[i],
+        ...(i === 0 ? { failed: true, duration: 0 } : { duration: 5, yield: 1 }),
+      },
+    };
   };
   await withPhone(
     s,
     async (chat) => {
       await finishedPlace(chat);
-      const before = s.journal();
+      const before = await gatheringFacts(s);
+      await stage(chat, "collect", { amount: 1 });
+      const failed = await stage(chat, "continue_collection");
+      expect(failed.finished.text).toContain("the gathering failed");
+      expect(await gatheringFacts(s)).toEqual(before);
       expect((await stage(chat, "collect", { amount: 1 })).finished.data?.exit_code).toBe(0);
       expect((await stage(chat, "continue_collection")).finished.data?.exit_code).toBe(0);
-      expect(s.journal().slice(before.length)).not.toContain(privateWords);
+      expect((await stage(chat, "finish_collection")).finished.data?.exit_code).toBe(0);
+      expect((await gatheringFacts(s)).reserve!.quantity.amount).toBe(
+        before.reserve!.quantity.amount + 1,
+      );
     },
     true,
     policy,
   );
-  expect(questions).toBe(3);
-  expect(feedback[1]).toContain(listedActor);
-  expect(feedback[2]).toContain("The setup request is context only");
-  expect(overlappingGrounds).toEqual([null]);
+  expect(questions).toBe(2);
+  const journal = s.journal();
+  expect(journal).toContain(words[0]);
+  expect(journal).toContain(words[1]);
+  expect(journal.indexOf(words[0]!)).toBeLessThan(journal.indexOf(words[1]!));
 }, 120_000);
 
 it("keeps each unresolved or claimed setup branch blocked and requires the right person's presence", async () => {

@@ -109,6 +109,7 @@ import {
   pcStandingViolation,
   pcRepresentationHolds,
   deriveOccupancyInterval,
+  collectionYield,
   pcCollectionCommitmentViolation,
   pcCollectionMechanismViolation,
   pcCollectionPremiseViolation,
@@ -834,7 +835,18 @@ export function pcOccupancyGroupCheck(group: CommitGroup, state: CampaignState):
   const repViolation = pcRepresentationHolds(state.facts, occ.pc_id, occ.representation, true);
   if (repViolation)
     return reject("CLAIM_INCOMPATIBLE", repViolation, { reason: "PC_REPRESENTATION_WITHHELD" });
-  const interval = deriveOccupancyInterval(pre.commitment.value, pre.mechanism.value, pre.now);
+  const reachKey = pcCollectionReachKey(occ.pc_id, occ.act_id);
+  const reach = PcCollectionReachDecisionSchema.safeParse(state.facts.get(reachKey)?.value);
+  if (reach.success) {
+    const missingRuling = need(group, state, [[reachKey, "the game master's gathering ruling"]]);
+    if (missingRuling) return missingRuling;
+  }
+  const interval = deriveOccupancyInterval(
+    pre.commitment.value,
+    pre.mechanism.value,
+    pre.now,
+    reach.data?.answer.ruling,
+  );
   if (!interval.ok)
     return reject("CLAIM_INCOMPATIBLE", interval.error.message, { reason: "COLLECTION_WITHHELD" });
   if (!canonicalEqual(occ.interval, { from: interval.value.from, to: interval.value.to }))
@@ -884,11 +896,11 @@ export function pcCollectionStartViolation(
   if (
     !canonicalEqual(req.data.scope, s.locality) ||
     req.data.requested_output.output_class !== s.material_class ||
-    !canonicalEqual(req.data.requested_output.quantity, e.quantity)
+    req.data.requested_output.quantity.unit !== e.quantity.unit
   )
     return reject(
       "VALUE_INVALID",
-      "the extraction asks for exactly the request's amount of the source's own material at its locality",
+      "limit 3: the extraction respects the player's choice of material and locality",
     );
   const missing = need(group, state, [
     [w.pins.commitment.fact_key, "the player's collection commitment-of-record"],
@@ -907,10 +919,18 @@ export function pcCollectionStartViolation(
   if (
     !commitment.success ||
     commitment.data.intent.source.fact_key !== e.source.fact_key ||
-    commitment.data.intent.destination.fact_key !== e.reserve.fact_key ||
-    !canonicalEqual(commitment.data.intent.quantity, e.quantity)
+    commitment.data.intent.destination.fact_key !== e.reserve.fact_key
   )
-    return ref("the extraction is exactly the player's committed source, destination and amount");
+    return ref("limit 3: the extraction respects the player's source and destination");
+  const reach = PcCollectionReachDecisionSchema.parse(
+    state.facts.get(w.pins.reach.fact_key)?.value,
+  );
+  const ruling = reach.answer.ruling;
+  if (
+    e.quantity.amount !== collectionYield(commitment.data, ruling) ||
+    e.participant_share !== ruling?.participant_share
+  )
+    return ref("save check: the extraction amount and share match the committed ruling");
   if (
     compareTime(e.timing.started_at, w.derivation.started_at) !== 0 ||
     compareTime(e.timing.boundary.at, w.derivation.completes_at) !== 0

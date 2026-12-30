@@ -172,7 +172,7 @@ it("the player's EARLIER original request is carried out by a NEW live continue_
       const blocked = await r.chat.call("continue_pending_goal", { request_id: "request-1" });
       expect(blocked.isError).toBe(true);
       expect(JSON.stringify(blocked)).toContain(
-        "the pending-action records cannot be verified now",
+        "The pending action’s saved records could not be verified",
       );
       expect(await read(s)).toEqual(before);
     } finally {

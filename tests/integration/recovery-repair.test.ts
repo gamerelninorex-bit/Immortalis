@@ -369,6 +369,27 @@ describe("1: a recovered journey is proven, and the phone stays open", () => {
     expect(said(await phone(s, setOff))).toContain("STATUS TRAVEL_ALREADY_SET_OFF");
   });
 
+  it("reads every retained output batch in order while following a recovered journey", async () => {
+    const report = [
+      { state: "RUNNING", next_after: 1, engine_report: ["TRAVEL COMMITTED"] },
+      { state: "RUNNING", next_after: 2, engine_report: ["The character has arrived."] },
+      { state: "FINISHED", next_after: 3, engine_report: ["The journey is settled and verified."] },
+    ];
+    const reads: number[] = [];
+    const scripted = {
+      call: async (name: string, args: { after: number }) => {
+        expect(name).toBe("await_action");
+        reads.push(args.after);
+        return { data: report[args.after], elicited: [] };
+      },
+    } as unknown as Chat;
+    const recovered = await follow(scripted, null);
+    expect(reads).toEqual([0, 1, 2]);
+    expect(said(recovered.data)).toBe(
+      "TRAVEL COMMITTED\nThe character has arrived.\nThe journey is settled and verified.",
+    );
+  });
+
   it("but never by the ledger's word alone", async () => {
     const s = cloneSetup(home);
     await interrupted(s, setOff);

@@ -6,7 +6,7 @@ import { BUILD_SPEC_IDENTITY } from "@immortalis/contracts";
 import { canonicalAdmission } from "@immortalis/engine";
 import {
   ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
-  ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256,
+  ACT_1A1_TRUST_GM_SPEC_LOCK_SHA256,
   ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256,
   ACT_1A1_CLOSED_LOCK_CHECKPOINT_SEGMENT,
   ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256,
@@ -31,7 +31,7 @@ it("retains the first authorizing bytes and admits the exact closed pair", () =>
   expect(createHash("sha256").update(candidate).digest("hex")).toBe(
     ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256,
   );
-  expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256);
+  expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(ACT_1A1_TRUST_GM_SPEC_LOCK_SHA256);
   expect(isAct1A1AdmissionSpecLock(ACT_1A1_ADMISSION_SPEC_LOCK_SHA256)).toBe(true);
   expect(isAct1A1AdmissionSpecLock(ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256)).toBe(true);
   expect(isAct1A1AdmissionSpecLock(ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256)).toBe(true);

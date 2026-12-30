@@ -1197,19 +1197,19 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
     delayed?: DelayedLaunch,
     pageSession?: string,
   ): Promise<Launch> {
-    if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+    if (closing) return refuse(503, "the server is closing. Your action did not start");
     // a DELAYED dispatch is only ever the ordinary chat `collect` of a version-2 workflow, under its own capability
     if (
       delayed &&
       (request.command !== "collect" || lane !== "chat" || config.operatorLedgerVersion !== 2)
     )
-      return refuse(409, "a delayed dispatch needs a version-2 workflow; nothing was dispatched");
+      return refuse(409, "This version cannot start a pending gathering");
     if (launching || (player && !player.done))
       return refuse(409, "a command is already running: answer it or stop it first");
     if (readingSetting > 0)
       return refuse(
         409,
-        "the setting is being read; try again in a moment. Nothing was dispatched",
+        "the setting is being read; try again in a moment. Your action did not start",
       );
     launching = true;
     try {
@@ -1221,7 +1221,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         ordinary &&
         (!authority?.scopes.includes("player") || !authority.client || !authority.grant)
       )
-        return refuse(403, "an authenticated player request is required; nothing was dispatched");
+        return refuse(403, "Only the signed-in player can start this action");
 
       const options: Record<string, string> = {};
       if (request.options && typeof request.options === "object")
@@ -1297,9 +1297,9 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         return why.length > 0
           ? refuse(
               400,
-              `the setting is not a complete, valid ORIGINAL locality setup (${why.join("; ")}); nothing was dispatched`,
+              `the setting is not a complete, valid ORIGINAL locality setup (${why.join("; ")}). Your action did not start`,
             )
-          : refuse(503, "the setup identity could not be established; nothing was dispatched");
+          : refuse(503, "the setup identity could not be established. Your action did not start");
       }
       if (command === "observe-surroundings" && !chatObservation) {
         identity = await rec.captureObservation(config, options["player-character"] ?? "");
@@ -1307,7 +1307,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           built.value.cleanup();
           return refuse(
             503,
-            "the observation's identity could not be established; nothing was dispatched",
+            "the observation's identity could not be established. Your action did not start",
           );
         }
       }
@@ -1318,7 +1318,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         built.value.cleanup();
         return refuse(
           503,
-          "the operation identity could not be established; nothing was dispatched",
+          "the operation identity could not be established. Your action did not start",
         );
       }
       let accepted: OrdinaryAction | undefined;
@@ -1350,7 +1350,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           built.value.cleanup();
           return refuse(
             409,
-            "the stored scenario and operation's character do not agree; nothing was dispatched",
+            "the stored scenario and operation's character do not agree. Your action did not start",
           );
         }
         const verb =
@@ -1404,7 +1404,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       if (closing) {
         if (accepted) revokeOrdinaryAction(accepted);
         built.value.cleanup();
-        return refuse(503, "the server is closing; nothing was dispatched");
+        return refuse(503, "the server is closing. Your action did not start");
       }
       const record: PendingOperation = {
         format: PENDING_FORMAT,
@@ -1433,7 +1433,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       if (!writePending(config, record)) {
         if (accepted) revokeOrdinaryAction(accepted);
         built.value.cleanup();
-        return refuse(503, "the recovery record could not be maintained; nothing was dispatched");
+        return refuse(503, "Your action did not start. Its recovery record could not be saved");
       }
       pending = record;
       await collectionObservation.beforeDispatch();
@@ -1496,13 +1496,13 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
    * confirmed and not yet whole; every other state is refused with its own reason and nothing is dispatched.
    */
   async function resumeSetupWork(review?: ReviewLaunch): Promise<Launch> {
-    if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+    if (closing) return refuse(503, "the server is closing. Setting setup did not resume");
     if (launching || (player && !player.done))
       return refuse(409, "a command is already running: answer it or stop it first");
     if (readingSetting > 0)
       return refuse(
         409,
-        "the setting is being read; try again in a moment. Nothing was dispatched",
+        "the setting is being read; try again in a moment. Setting setup did not resume",
       );
     launching = true;
     try {
@@ -1526,7 +1526,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       if (review && !reviews.ownsRun(review.authority, cur.request_run_id ?? cur.run_id))
         return refuse(403, "the original request belongs to another authority or is unavailable");
       const ev = await rec.localityEvidence(config, cur.setup);
-      if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+      if (closing) return refuse(503, "the server is closing. Setting setup did not resume");
       if (
         ev.kind !== "RESUMABLE" &&
         !(
@@ -1542,18 +1542,17 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             ? "the owners' evidence already settles the original setup: run reconcile_last_action"
             : ev.kind === "BLOCKED"
               ? `the original setup cannot be resumed: ${ev.detail}; engineering must inspect it`
-              : "the original setup's owner records could not be verified now; nothing was dispatched",
+              : "the original setup's owner records could not be verified now. Setting setup did not resume",
         );
       }
       const built = buildPlayerCommand(config, {
         command: LOCALITY_COMMAND,
         setup: cur.setup.document,
       });
-      if (!built.ok)
-        return refuse(503, "the retained setup could not be prepared; nothing was dispatched");
+      if (!built.ok) return refuse(503, "Setting setup could not resume");
       if (closing) {
         built.value.cleanup();
-        return refuse(503, "the server is closing; nothing was dispatched");
+        return refuse(503, "the server is closing. Setting setup did not resume");
       }
       const id = newRunId();
       const resumed = {
@@ -1734,13 +1733,13 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
     req: CharacterRequest,
     review?: ReviewLaunch,
   ): Promise<CharacterLaunch> {
-    if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+    if (closing) return refuse(503, "the server is closing. The character step did not start");
     if (launching || (player && !player.done))
       return refuse(409, "a command is already running: answer it or stop it first");
     if (readingSetting > 0)
       return refuse(
         409,
-        "the setting is being read; try again in a moment. Nothing was dispatched",
+        "the setting is being read; try again in a moment. The character step did not start",
       );
     launching = true;
     try {
@@ -1761,7 +1760,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         if (req.kind !== "RESUME" || !cur || cur.command !== CHARACTER_COMMAND || !cur.character)
           return refuse(409, uncertainReason("chat"));
         const ev = await rec.characterOutcome(config, cur.character);
-        if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+        if (closing) return refuse(503, "the server is closing. The character step did not start");
         if (ev.kind !== "KEPT_UNRELEASED") {
           if (ev.kind === "BLOCKED") block(ev.detail, true);
           return refuse(
@@ -1769,7 +1768,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             ev.kind === "BLOCKED"
               ? `the character cannot be resumed: ${ev.detail}; engineering must inspect it`
               : ev.kind === "UNAVAILABLE"
-                ? "the character's owner records could not be verified now; nothing was dispatched"
+                ? "the character's owner records could not be verified now. The character step did not start"
                 : "the owners' evidence already settles the character operation: run reconcile_last_action",
           );
         }
@@ -1780,7 +1779,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       const setupEntry =
         req.kind === "PLACE" ? "PLACE" : req.kind === "RESUME" ? "RETAINED_PLACE" : undefined;
       const st: CharacterState = await rec.readCharacter(config, setupEntry);
-      if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+      if (closing) return refuse(503, "the server is closing. The character step did not start");
       if (
         setupEntry &&
         (setupEntry === "PLACE" || st.kind === "BLOCKED") &&
@@ -1790,17 +1789,17 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       if (st.kind === "NO_SETTING")
         return refuse(
           409,
-          "the player's original setting is not established yet; establish it first. Nothing was dispatched",
+          "the player's original setting is not established yet; establish it first. The character step did not start",
         );
       if (st.kind === "BLOCKED")
         return refuse(
           409,
-          `the character cannot be continued: ${st.detail}; engineering must inspect it. Nothing was dispatched`,
+          `the character cannot be continued: ${st.detail}; engineering must inspect it. The character step did not start`,
         );
       if (st.kind === "UNAVAILABLE")
         return refuse(
           409,
-          "the character's owner records could not be verified now; nothing was dispatched",
+          "the character's owner records could not be verified now. The character step did not start",
         );
       const pcId = st.kind === "NONE" ? chosenCharacterId(config) : st.pc_id;
       if (
@@ -1820,11 +1819,11 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         );
       const place = { world_id: st.world_id, locus_id: st.locus_id };
       const reconciled = reconcileWords(read.kind === "RECORD" ? read.record : null, st);
-      if (!reconciled.ok) return refuse(409, `${WORDS_CONFLICT}; nothing was dispatched`);
+      if (!reconciled.ok) return refuse(409, `${WORDS_CONFLICT}. The character step did not start`);
       const held = reconciled.words;
       const notReady = async (needs: Parameters<typeof refereeReadiness>[1]) => {
         const ready = await refereeReadiness(config, needs);
-        return ready.ok ? null : refuse(409, `${ready.reason}; nothing was dispatched`);
+        return ready.ok ? null : refuse(409, `${ready.reason}. The character step did not start`);
       };
 
       let identity: CharacterIdentity;
@@ -1835,13 +1834,13 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         if (!contract)
           return refuse(
             400,
-            `the character still lacks: ${missingOf(draft).join("; ")}; nothing was dispatched`,
+            `the character still lacks: ${missingOf(draft).join("; ")}. The character step did not start`,
           );
         // the whole mandatory review must be deliverable, or nothing is asked
         if (!fitsCharacterConfirmation(pcId, draft))
           return refuse(
             400,
-            "this character is too large to be shown whole to the player for review; nothing was dispatched. Offer fewer or shorter statements",
+            "this character is too large to be shown whole to the player for review. The character step did not start. Offer fewer or shorter statements",
           );
         const blockedBy = await notReady(["I002_CLASSIFY", "IR_NATIVE_COMPATIBILITY"]);
         if (blockedBy) return blockedBy;
@@ -1889,7 +1888,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           if (!applied.ok)
             return refuse(
               400,
-              `CHANGE REFUSED, the character is unchanged: ${applied.reason}; nothing was dispatched`,
+              `CHANGE REFUSED, the character is unchanged: ${applied.reason}. The character step did not start`,
             );
           draft = applied.draft;
           revision = held.revision + 1;
@@ -1910,7 +1909,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             placement: null,
           };
           if (!writeCharacterRecord(config, kept))
-            return refuse(503, "the character words could not be retained; nothing was dispatched");
+            return refuse(503, "The character step could not save your words");
           return {
             ok: true,
             run: null,
@@ -1930,13 +1929,13 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           return refuse(
             409,
             st.kind === "BOUND"
-              ? "the character is already placed; nothing was dispatched"
+              ? "the character is already placed. The character step did not start"
               : st.kind === "KEPT_UNRELEASED"
                 ? "the character is kept but its release is not complete: call resume_original_character first. Placement is a separate, later choice"
                 : "no character has been kept and released yet: placement is a separate, later choice and needs a released character",
           );
         const judged = judgeStatement(req.statement);
-        if (!judged.ok) return refuse(400, `${judged.reason}; nothing was dispatched`);
+        if (!judged.ok) return refuse(400, `${judged.reason}. The character step did not start`);
         const blockedBy = await notReady(["IR_NATIVE_COMPATIBILITY"]);
         if (blockedBy) return blockedBy;
         retain = held
@@ -2005,9 +2004,9 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         }
       }
 
-      if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+      if (closing) return refuse(503, "the server is closing. The character step did not start");
       if (retain && !writeCharacterRecord(config, retain))
-        return refuse(503, "the character words could not be retained; nothing was dispatched");
+        return refuse(503, "The character step could not save your words");
       const originalRequestRun =
         req.kind === "RESUME" ? (pending?.request_run_id ?? pending?.run_id) : undefined;
       const id = newRunId();
@@ -2028,7 +2027,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         character: identity!,
       };
       if (!writePending(config, operation))
-        return refuse(503, "the recovery record could not be maintained; nothing was dispatched");
+        return refuse(503, "The character step could not save its recovery record");
       pending = operation;
       if (resuming) {
         // the earlier record is replaced by this run's: the barrier stays until the owners' evidence about THIS run settles it
@@ -2223,7 +2222,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   // -- the stages that follow the character: physical location, chronology, the player's handling duration, preparation, declaration, finishing ----
   type RouteRequest = Exclude<StageRequest, { kind: "RESUME" }>;
   const sentence = (reason: string): string =>
-    `${reason.replace(/[.;\s]+$/, "")}. Nothing was dispatched`;
+    `${reason.replace(/[.;\s]+$/, "")}. That step did not start`;
 
   /** the first retained input of the player (in route order) that a bare resumption offers again; null when nothing is retained */
   const retainedRequest = (r: RouteRecord): RouteRequest | null =>
@@ -2242,10 +2241,10 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
     read: Exclude<Awaited<ReturnType<typeof readRoute>>, { kind: "OPEN" }>,
   ): string =>
     read.kind === "NO_SETTING"
-      ? "the player's original setting is not established yet; establish it first. Nothing was dispatched"
+      ? "the player's original setting is not established yet; establish it first. That step did not start"
       : read.kind === "BLOCKED"
-        ? `the route cannot be continued: ${read.detail}; engineering must inspect it. Nothing was dispatched`
-        : "the campaign's owner records could not be verified now; nothing was dispatched";
+        ? `the route cannot be continued: ${read.detail}; engineering must inspect it. That step did not start`
+        : "the campaign's owner records could not be verified now. That step did not start";
 
   /** the installation as the owners' files stand now, for a route whose scenario can be derived (null otherwise) */
   const installOf = async (r: RouteFacts) => {
@@ -2255,13 +2254,13 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
   };
 
   async function launchStageWork(req: StageRequest, review?: ReviewLaunch): Promise<StageLaunch> {
-    if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+    if (closing) return refuse(503, "the server is closing. That step did not start");
     if (launching || (player && !player.done))
       return refuse(409, "a command is already running: answer it or stop it first");
     if (readingSetting > 0)
       return refuse(
         409,
-        "the setting is being read; try again in a moment. Nothing was dispatched",
+        "the setting is being read; try again in a moment. That step did not start",
       );
     launching = true;
     try {
@@ -2297,7 +2296,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         const entry = stageEntry(cur.stage.kind);
         if (entry && (await openingBlocked(entry))) return openingUnavailable(entry);
         const ev = await rec.stageOutcome(config, cur.stage);
-        if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+        if (closing) return refuse(503, "the server is closing. That step did not start");
         if (ev.kind !== "PARTIAL" || cur.stage.kind === "FINISH") {
           if (ev.kind === "BLOCKED") block(ev.detail, true);
           return refuse(
@@ -2305,7 +2304,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             ev.kind === "BLOCKED"
               ? `the stage cannot be resumed: ${ev.detail}; engineering must inspect it`
               : ev.kind === "UNAVAILABLE"
-                ? "the stage's owner records could not be verified now; nothing was dispatched"
+                ? "the stage's owner records could not be verified now. That step did not start"
                 : "the owners' evidence already settles the stage: run reconcile_last_action",
           );
         }
@@ -2316,7 +2315,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           if (id.kind === "DECLARE") {
             originalDeclaration = id;
             const read = await readRoute(config);
-            if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+            if (closing) return refuse(503, "the server is closing. That step did not start");
             if (read.kind !== "OPEN") return refuse(409, unreadable(read));
             identity = {
               ...id,
@@ -2360,7 +2359,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
           (facts) => probeFor(config, facts, request),
           setupEntry,
         );
-        if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+        if (closing) return refuse(503, "the server is closing. That step did not start");
         if (setupEntry && (await strictReadRefused(read, setupEntry)))
           return openingUnavailable(setupEntry);
         if (read.kind !== "OPEN") return refuse(409, unreadable(read));
@@ -2394,11 +2393,11 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
         if (!fitsReview(planned.identity))
           return refuse(
             400,
-            "this is too large to be shown whole to the player for review; nothing was dispatched",
+            "this is too large to be shown whole to the player for review. That step did not start",
           );
       }
 
-      if (closing) return refuse(503, "the server is closing; nothing was dispatched");
+      if (closing) return refuse(503, "the server is closing. That step did not start");
       const options: Record<string, string> = { ...planned.options };
       const direct =
         planned.identity.kind === "CLARIFY" ||
@@ -2412,11 +2411,11 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
             options,
             ...(planned.setup !== null ? { setup: planned.setup } : {}),
           });
-      if (built && !built.ok) return refuse(400, `${built.reason}; nothing was dispatched`);
+      if (built && !built.ok) return refuse(400, `${built.reason}. That step did not start`);
       // the player's own words are retained BEFORE dispatch (never as consent), so an interruption, a decline or a restart costs them nothing
       if (Object.keys(planned.retain).length > 0 && !retainInput(config, planned.retain)) {
         built?.value.cleanup();
-        return refuse(503, "the player's words could not be retained; nothing was dispatched");
+        return refuse(503, "the player's words could not be retained. That step did not start");
       }
       const id = newRunId();
       const originalRequestRun =
@@ -2440,7 +2439,7 @@ export function createPhoneServer(config: PhoneConfig, deps: PhoneDeps = {}): Ph
       };
       if (!writePending(config, operation)) {
         built?.value.cleanup();
-        return refuse(503, "the recovery record could not be maintained; nothing was dispatched");
+        return refuse(503, "the recovery record could not be maintained. That step did not start");
       }
       pending = operation;
       // the earlier record is replaced by this run's: the barrier stays until the owners' evidence about THIS run settles it

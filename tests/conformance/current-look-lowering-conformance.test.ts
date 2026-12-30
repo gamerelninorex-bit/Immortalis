@@ -183,6 +183,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "ACT-1B-CIVIC-1A-LINEAGE",
       "PC-ARRIVED-LOOK-PREMISE-LINEAGE",
       "GATHER-OTHERS-1-LINEAGE",
+      "TRUST-GM-1-LINEAGE",
     ]);
     expect(sha(lock["design_lineage_successors"].slice(0, 4))).toBe(
       "194d76ee5c8c50d1475fd0de4d25b54f3e827b16bb1c21ee10a579e05a17fd9d",
@@ -265,6 +266,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
       "ACT-1B-CIVIC-1A-P0-LOWERING",
       "PC-ARRIVED-LOOK-WORLD-LOWERING",
       "GATHER-OTHERS-1-LOWERING",
+      "TRUST-GM-1-LOWERING",
     ]);
     // the required table lists the unconditional rows; the OPTION_A_V9 rows are checked conditionally on option_a_status
     expect(Object.keys(REQUIRED_EXECUTABLE_LOWERINGS)).toEqual([
@@ -315,7 +317,7 @@ describe("the lock: one non-executable lineage row and two additive executable l
     // the page appears in exactly the two executable lowering rows, by url
     expect(
       rows()
-        .filter((r) => JSON.stringify(r).includes(page))
+        .filter((r) => r.url.includes(page))
         .map((r) => r.id),
     ).toEqual([WORLD_ID, SCENE_ID]);
     expectNotALockPin(lock, "3f320af901e08166ad96ca0fc5e5069d", [
@@ -883,6 +885,8 @@ function lockWithoutV08Rows(): string {
     "PC-ARRIVED-LOOK-WORLD-LOWERING",
     "GATHER-OTHERS-1-LINEAGE",
     "GATHER-OTHERS-1-LOWERING",
+    "TRUST-GM-1-LINEAGE",
+    "TRUST-GM-1-LOWERING",
   ]);
   copy["design_lineage_successors"] = copy["design_lineage_successors"].filter(
     (r: any) => r.id !== LINEAGE_ID && !v09.has(r.id),
@@ -957,13 +961,17 @@ describe("provenance: original identities are history, today's are asserted only
 
   it("no older suite or document states today's lock or registry identity: they assert history, and today's identities live only in this test", () => {
     const here = "tests/conformance/current-look-lowering-conformance.test.ts";
-    const table = "tests/support/present-day-identities.ts";
+    const exactPins = new Set([
+      "tests/support/present-day-identities.ts",
+      "tests/support/trust-gm-1-scoped-deltas.ts",
+      "tests/conformance/civic-p0-lock.test.ts",
+    ]);
     const found: string[] = [];
     const walk = (dir: string): void => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = join(dir, entry.name);
         if (entry.isDirectory()) walk(path);
-        else if (/\.(ts|md)$/.test(entry.name) && path !== here && path !== table) {
+        else if (/\.(ts|md)$/.test(entry.name) && path !== here && !exactPins.has(path)) {
           const hits = currentIdentitiesIn(readFileSync(path, "utf8"));
           // the generated build identity is the lock's own mirror, and the PR text may cite it: only suites and the historical documents are policed
           if (hits.length > 0 && path !== "packages/contracts/src/spec-identity.ts")

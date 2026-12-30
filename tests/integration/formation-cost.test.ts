@@ -35,7 +35,7 @@ import {
   withFact,
 } from "../support/military-capture.ts";
 import { advance, count, lose } from "../support/military-loss.ts";
-import { fourthLockJournal } from "../support/gather-others-1-journals.ts";
+import { fifthLockJournal, fourthLockJournal } from "../support/gather-others-1-journals.ts";
 import { seededPopulationCampaign } from "../support/population.ts";
 import { must } from "../support/temporal.ts";
 import { tempDir } from "../support/tmp.ts";
@@ -320,14 +320,18 @@ describe("case 10: a campaign with no formation", () => {
     base: "ad5382ceae0c33600e6048532b4220d6a634de5a5d2abdcdfd1a1ec5995cfd78",
     fourthLock: "c5c7e557a6c2536c1d280cbc9aa13b0aa4e5d18ca440dc0be927862c73911017",
     fifthLock: "b1bb591b306baf60f650f30bf2834feef289a9a8e8112cb01ba44ad286c5e9a9",
+    sixthLock: "f79e72d1d6ce22a11a2dd2774f630a1b28615bc9d84d4b22d07b7f7654c23453",
   };
-  it("writes the exact fifth-lock journal and reproduces the fourth-lock bytes", async () => {
+  it("writes the exact sixth-lock journal and reproduces the two previous byte sequences", async () => {
     const dir = tempDir();
     const { campaign, coordinator } = await seededPopulationCampaign(dir);
     await must(coordinator.advance(advanceToRequest("tx-pop-1", POP_TP)));
     await campaign.close();
     const bytes = readFileSync(join(dir, "journal.jsonl"));
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe(journalSha256.fifthLock);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(journalSha256.sixthLock);
+    expect(createHash("sha256").update(fifthLockJournal(dir).bytes).digest("hex")).toBe(
+      journalSha256.fifthLock,
+    );
     expect(createHash("sha256").update(fourthLockJournal(dir).bytes).digest("hex")).toBe(
       journalSha256.fourthLock,
     );

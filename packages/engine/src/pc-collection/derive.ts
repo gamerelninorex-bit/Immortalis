@@ -3,15 +3,16 @@ import {
   OWNER_PC_EXISTENCE,
   PC_COLLECTION_INTENT_KIND,
   PC_COLLECTION_INTERACTION_FLOOR,
+  PC_COLLECTION_RULED_DURATION,
   PLAYER_CHARACTER_BINDING_KEY,
   PcCollectionCommitInputSchema,
   PcCollectionCommitmentSchema,
   PcCollectionMechanismSchema,
   PcCollectionReachAnswerSchema,
+  GatheringReplySchema,
   PcCollectionReachDecisionSchema,
   PcCollectionReachTaskSchema,
   PC_REPRESENTATION_OUTSIDE,
-  PC_SCENE_VERDICT_ESTABLISHED,
   PcCollectionCycleAttestationSchema,
   PopulationPcRepresentationSchema,
   pcCollectionAttestationKey,
@@ -54,6 +55,7 @@ import {
   type PcCollectionCommitInput,
   type PcCollectionCommitment,
   type PcCollectionMechanism,
+  type PcCollectionReachAnswer,
   type PcCollectionReachDecision,
   type PcCollectionReachTask,
   type PcCollectionSceneEvidence,
@@ -433,7 +435,7 @@ export interface CollectionTiming {
   readonly cycles: number;
   readonly per_cycle: CanonicalTime;
   readonly causal_duration: CanonicalTime;
-  readonly floor: typeof PC_COLLECTION_INTERACTION_FLOOR;
+  readonly floor: typeof PC_COLLECTION_INTERACTION_FLOOR | typeof PC_COLLECTION_RULED_DURATION;
   readonly completes_at: CanonicalTime;
 }
 
@@ -448,21 +450,23 @@ export function deriveCollectionTiming(
   now: CanonicalTime,
   quantity: ProductionQuantity,
   mechanism: PcCollectionMechanism,
+  ruledDuration?: number,
 ): Result<CollectionTiming, "COLLECTION_WITHHELD"> {
   const withheld = (m: string) => fail("COLLECTION_WITHHELD", m);
   const tau = mechanism.cycle.duration;
   if (tau.unit !== now.unit)
     return withheld("the mechanism's cycle is not in the campaign's canonical time unit");
   const cycles = quantity.amount;
-  const causal = cycles * tau.value;
+  const causal = ruledDuration ?? cycles * tau.value;
   const at = now.value + causal;
   if (!Number.isSafeInteger(causal) || !Number.isSafeInteger(at) || causal <= 0)
-    return withheld("the derived completion is not representable");
+    return withheld("save check: the effort must have a representable completion time");
   return ok({
     cycles,
     per_cycle: tau,
     causal_duration: { unit: now.unit, value: causal },
-    floor: PC_COLLECTION_INTERACTION_FLOOR,
+    floor:
+      ruledDuration === undefined ? PC_COLLECTION_INTERACTION_FLOOR : PC_COLLECTION_RULED_DURATION,
     completes_at: { unit: now.unit, value: at },
   });
 }
@@ -499,47 +503,314 @@ export function buildPcCollectionReachTask(
 export const accessFactsDigest = (source: WorldSourceCondition): string =>
   sha256Canonical(source.access_facts);
 
-/**
- * Validates a host's UNTRUSTED answer against the delivered task and DERIVES the verdict. The answer carries no verdict, role or
- * permission. Every ground must be a verbatim quotation of the wording the task delivered (path grounds from the source's stated
- * access facts; mechanism grounds from the PC's stated mechanism); a closed path requires a decided mechanism reading. REACHABLE
- * iff the path is open, or closed and the mechanism is able to pass; NOT_REACHABLE iff closed and unable.
- */
+export interface GatheringTerms {
+  requested: ProductionQuantity;
+  ordinary_time: CanonicalTime;
+  supply: ProductionQuantity;
+}
+
+type Ruling = NonNullable<PcCollectionReachAnswer["ruling"]>;
+type GatheringQuestion = {
+  text: string;
+  point?: keyof Ruling;
+  yesNo?: boolean;
+  conflict?: boolean;
+};
+type GatheringReading = { answer: PcCollectionReachAnswer; question?: GatheringQuestion };
+
+const whatHappens = "What happens when the character tries to gather? Use your own words.";
+const figures = ["duration", "yield", "participant_share"] as const;
+const askTime = "How many whole units of time does the attempt take?";
+const zeroSuccess = (unit = "time unit") =>
+  `This gathering cannot yet finish at the same instant. One ${unit.replace(/s$/, "")} is the shortest it can take. How long should it take?`;
+const invalidFigure = {
+  duration: askTime,
+  yield: "How much comes loose? Give a whole number, including zero.",
+  participant_share: "How much does the helper take? Give a whole number, including zero.",
+  failed: "Did it work? Yes or no.",
+};
+const smallNumbers =
+  "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
+    " ",
+  );
+const tens = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+
+function statedFigure(words: string, unit: string): number | undefined {
+  const label = unit.replace(/s$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const numerals = `\\d+|${tens.slice(2).join("|")}(?:[- ](?:${smallNumbers.slice(1, 10).join("|")}))?|${smallNumbers.join("|")}`;
+  const matches = new Set(
+    [
+      ...words.toLowerCase().matchAll(new RegExp(`(?<![\\w.-])(${numerals}) ${label}s?\\b`, "g")),
+    ].map(([, numeral]) => {
+      if (/^\d+$/.test(numeral!)) return Number(numeral);
+      const [main, ones] = numeral!.split(/[- ]/);
+      return tens.indexOf(main!) >= 2
+        ? tens.indexOf(main!) * 10 + (ones ? smallNumbers.indexOf(ones) : 0)
+        : smallNumbers.indexOf(main!);
+    }),
+  );
+  return matches.size === 1 ? [...matches][0] : undefined;
+}
+
+/** Fold one vouched reply into the same reading used on a live or resumed question. */
+export function readGatheringReply(
+  task: PcCollectionReachTask,
+  raw: unknown,
+  terms: GatheringTerms | undefined,
+  now: CanonicalTime | undefined,
+  prior?: GatheringReading,
+): GatheringReading {
+  const answer: PcCollectionReachAnswer = prior
+    ? { ...prior.answer }
+    : {
+        task_digest: task.digest,
+        path: { reading: "OPEN", grounds: [] },
+        mechanism: { reading: "NOT_AT_ISSUE", grounds: [] },
+      };
+  const ask = (question: GatheringQuestion) => ({ answer, question });
+  const body = typeof raw === "string" ? { words: raw } : raw;
+  if (
+    body &&
+    typeof body === "object" &&
+    ["verdict", "role", "permission"].some((k) => Object.hasOwn(body, k))
+  )
+    return ask({
+      text: "Save check: the answer cannot assign authority or supply an engine verdict.",
+    });
+  let parsed = GatheringReplySchema.safeParse(body);
+  let malformed: keyof typeof invalidFigure | undefined;
+  if (!parsed.success && body && typeof body === "object" && !Array.isArray(body)) {
+    const fixed = structuredClone(body) as Record<string, unknown>;
+    for (const {
+      path: [root, nested],
+    } of parsed.error.issues) {
+      if (root === undefined) continue;
+      const field = String(root === "ruling" && nested !== undefined ? nested : root);
+      malformed ??= Object.hasOwn(invalidFigure, field)
+        ? (field as keyof typeof invalidFigure)
+        : undefined;
+      if (root === "ruling" && nested !== undefined)
+        delete (fixed.ruling as Record<string, unknown>)[String(nested)];
+      else delete fixed[String(root)];
+    }
+    parsed = GatheringReplySchema.safeParse(fixed);
+  }
+  if (!parsed.success) return ask(prior?.question ?? { text: whatHappens });
+  const {
+    words,
+    duration,
+    yield: amount,
+    participant_share,
+    failed,
+    ruling,
+    ...reach
+  } = parsed.data;
+  if (reach.task_digest !== undefined && reach.task_digest !== task.digest)
+    return ask({
+      text: "This reply is for another question. Can you answer this one (save check)?",
+    });
+  Object.assign(answer, reach);
+  const reply = { words, duration, yield: amount, participant_share, failed, ...ruling };
+  if (Object.values(reply).every((v) => v === undefined) && answer.scene && !answer.ruling) {
+    const legacy = verifyGatheringReach(task, answer, terms, now);
+    return legacy.ok ? { answer: legacy.value.answer } : ask({ text: legacy.error.message });
+  }
+  const next = { ...answer.ruling };
+  const spoken = reply.words;
+  if (spoken) next.words = next.words ? `${next.words}\n${spoken}` : spoken;
+  answer.ruling = next;
+
+  const tokens = (spoken ?? "")
+    .toLowerCase()
+    .split(/[.!?]+\s*/)
+    .map((sentence) => sentence.trim());
+  const saysNo = tokens.includes("it fails") || (prior?.question?.yesNo && tokens.includes("no"));
+  const saysYes = tokens.includes("as usual") || (prior?.question?.yesNo && tokens.includes("yes"));
+  const statement = saysNo ? true : saysYes ? false : undefined;
+  const written = {
+    duration: terms && spoken ? statedFigure(spoken, terms.ordinary_time.unit) : undefined,
+    yield:
+      terms && spoken
+        ? /\bnothing comes loose\b/i.test(spoken)
+          ? 0
+          : statedFigure(spoken, terms.requested.unit)
+        : undefined,
+    participant_share: undefined,
+  };
+  const additions: Partial<Record<(typeof figures)[number], number>> = {};
+  for (const field of figures) {
+    const value = reply[field] ?? written[field];
+    if (value !== undefined) {
+      additions[field] = value;
+      next[field] = value;
+    }
+  }
+  if (
+    next.duration === 0 &&
+    prior?.question?.point === "duration" &&
+    tokens.includes("as usual") &&
+    terms &&
+    additions.duration === undefined
+  )
+    next.duration = terms.ordinary_time.value;
+  const outcome = reply.failed ?? statement;
+  if (outcome !== undefined) next.failed = outcome;
+  const point = prior?.question?.conflict ? prior.question.point : undefined;
+  if (point && point !== "failed" && point !== "words" && additions[point] === undefined)
+    return ask(prior!.question!);
+  if (point === "failed") {
+    if (outcome === undefined && additions.yield === undefined) return ask(prior!.question!);
+    next.failed = outcome ?? (additions.yield === 0 ? next.failed : false);
+    if (next.failed && additions.yield === undefined) {
+      next.yield = 0;
+      if (next.participant_share) delete next.participant_share;
+    }
+  }
+  if (
+    (saysYes && saysNo) ||
+    (statement !== undefined && reply.failed !== undefined && statement !== reply.failed) ||
+    (next.failed && ((next.yield ?? 0) > 0 || (next.participant_share ?? 0) > 0))
+  ) {
+    const other =
+      (next.yield ?? 0) > 0
+        ? `${next.yield} ${terms?.requested.unit ?? "units"} come loose`
+        : next.participant_share
+          ? `the helper takes ${next.participant_share}`
+          : "it succeeds";
+    return ask({
+      point: "failed",
+      yesNo: true,
+      conflict: true,
+      text: `The answers say it fails and ${other}. Did it work? Yes or no.`,
+    });
+  }
+  for (const field of figures) {
+    if (
+      reply[field] !== undefined &&
+      written[field] !== undefined &&
+      reply[field] !== written[field]
+    )
+      return ask({
+        point: field,
+        conflict: true,
+        text: `The answer gives ${written[field]} and ${reply[field]}. ${invalidFigure[field]}`,
+      });
+  }
+  if (
+    malformed &&
+    !(next.failed && malformed === "duration" && prior?.question?.point === "duration")
+  )
+    return ask({ point: malformed, yesNo: malformed === "failed", text: invalidFigure[malformed] });
+  const invalid = gatheringFiguresQuestion(next, terms, now);
+  if (invalid) return ask(invalid);
+  if (next.failed && next.duration === undefined && prior?.question?.point !== "duration")
+    return ask({ point: "duration", text: askTime });
+  if (next.failed === undefined && (next.yield === undefined || next.duration === undefined)) {
+    const missing = [
+      next.duration === undefined && "how long it takes",
+      next.yield === undefined && "how much comes loose",
+    ].filter(Boolean);
+    return ask(
+      prior?.question && additions.duration === undefined && additions.yield === undefined
+        ? { text: invalidFigure.failed, yesNo: true }
+        : { text: `Please say ${missing.join(" and ")}. You can reply “as usual” or “it fails”.` },
+    );
+  }
+  const settled = {
+    ...next,
+    failed: next.failed ?? false,
+    yield: next.failed ? next.yield : (next.yield ?? terms?.requested.amount),
+  };
+  if (!settled.failed) settled.duration ??= terms?.ordinary_time.value;
+  if (settled.duration === 0 && !settled.failed)
+    return ask({ point: "duration", text: zeroSuccess(terms?.ordinary_time.unit) });
+  const verified = verifyGatheringReach(task, { ...answer, ruling: settled }, terms, now);
+  return verified.ok ? { answer: verified.value.answer } : ask({ text: verified.error.message });
+}
+
+function gatheringFiguresQuestion(
+  ruling: Ruling,
+  terms: GatheringTerms | undefined,
+  now: CanonicalTime | undefined,
+): GatheringQuestion | undefined {
+  const amount = ruling.yield;
+  if (
+    amount !== undefined &&
+    (!Number.isSafeInteger(amount) || (terms && amount > terms.supply.amount))
+  )
+    return {
+      point: "yield",
+      text: terms
+        ? `How much comes loose? The supply holds ${terms.supply.amount} ${terms.supply.unit} (limit 2).`
+        : invalidFigure.yield,
+    };
+  if (amount !== undefined && (ruling.participant_share ?? 0) > amount)
+    return {
+      point: "participant_share",
+      text: "How much does the helper take? It can’t exceed the yield (limit 2).",
+    };
+  if (ruling.duration !== undefined && !Number.isSafeInteger((now?.value ?? 0) + ruling.duration))
+    return {
+      point: "duration",
+      text: "How long does the attempt take? That is outside the clock’s range (save check).",
+    };
+}
+/** A direct host can also submit a complete reply without an exchange transcript. */
 export function interpretPcCollectionReachAnswer(
   task: PcCollectionReachTask,
   answer: unknown,
+  terms?: GatheringTerms,
+  now?: CanonicalTime,
+) {
+  const settled = PcCollectionReachAnswerSchema.safeParse(answer);
+  const reading: GatheringReading = settled.success
+    ? { answer: settled.data }
+    : readGatheringReply(task, answer, terms, now);
+  return reading.question
+    ? fail("ANSWER_INVALID" as const, reading.question.text)
+    : verifyGatheringReach(task, reading.answer, terms, now);
+}
+
+function verifyGatheringReach(
+  task: PcCollectionReachTask,
+  answer: PcCollectionReachAnswer,
+  terms?: GatheringTerms,
+  now?: CanonicalTime,
 ): Result<
   {
-    answer: ReturnType<typeof PcCollectionReachAnswerSchema.parse>;
+    answer: PcCollectionReachAnswer;
     verdict: "REACHABLE" | "NOT_REACHABLE";
     scene_verdict: "SOLITARY_CLASS_ESTABLISHED" | "ENGAGED_NOT_SOLITARY" | "WITHHELD";
   },
   "ANSWER_INVALID"
 > {
   const bad = (m: string) => fail("ANSWER_INVALID", m);
-  const parsed = PcCollectionReachAnswerSchema.safeParse(answer);
-  if (!parsed.success) return bad("the answer is not a well-formed reach reading");
-  const a = parsed.data;
-  if (a.task_digest !== task.digest) return bad("the answer is for another task");
+  const a: PcCollectionReachAnswer = JSON.parse(JSON.stringify(answer));
+  if (a.task_digest !== task.digest)
+    return bad("This reply is for another question. Can you answer this one (save check)?");
+  const result = a.ruling;
+  if (result?.duration === 0 && !result.failed) return bad(zeroSuccess(terms?.ordinary_time.unit));
+  const invalid = result && gatheringFiguresQuestion(result, terms, now);
+  if (invalid) return bad(invalid.text);
+  if (result?.failed && (result.yield || result.participant_share))
+    return bad("A failed attempt cannot yield material.");
   const pathText = task.source.access_facts.map((f) => f.statement);
   const mechText = [task.mechanism.traversal, task.mechanism.actuator];
   const quoted = (grounds: readonly string[], texts: readonly string[]) =>
     grounds.every((g) => g.length >= MIN_GROUND_LENGTH && texts.some((t) => t.includes(g)));
-  if (!quoted(a.path.grounds, pathText))
-    return bad("every path ground is a verbatim quotation of a stated source access fact");
-  if (!quoted(a.mechanism.grounds, mechText))
-    return bad("every mechanism ground is a verbatim quotation of the PC's stated mechanism");
-  if (a.path.reading === "CLOSED") {
+  if (a.path.reading === "CLOSED" && !a.ruling?.failed) {
+    if (a.path.grounds.length === 0 || !quoted(a.path.grounds, pathText))
+      return bad("For a closed path, please quote the source’s access words.");
     if (a.mechanism.reading === "NOT_AT_ISSUE")
-      return bad("a closed path requires the mechanism's ability to pass to be decided");
-    if (a.mechanism.grounds.length === 0)
-      return bad("a decided mechanism reading is anchored to the mechanism's own wording");
+      return bad("Can the character pass the closed path with their mechanism?");
+    if (!a.mechanism.grounds.length || !quoted(a.mechanism.grounds, mechText))
+      return bad("For a closed path, please quote the character’s mechanism words.");
   }
   const verdict =
-    a.path.reading === "OPEN" || a.mechanism.reading === "ABLE_TO_PASS"
+    !a.ruling?.failed && (a.path.reading === "OPEN" || a.mechanism.reading === "ABLE_TO_PASS")
       ? "REACHABLE"
       : "NOT_REACHABLE";
-  const scene = deriveSceneVerdict(a.scene, task.scene);
+  const scene = deriveSceneVerdict(a.scene ?? { reading: "NOT_ESTABLISHED" });
   if (!scene.ok) return bad(scene.error.message);
   return ok({ answer: a, verdict, scene_verdict: scene.value });
 }
@@ -687,15 +958,21 @@ export function pcCollectionPreconditions(
  * proposal → Population registration/feasibility → consuming-owner read). Production re-derives the same interval and requires the
  * registration to equal it.
  */
+export const collectionYield = (
+  commitment: PcCollectionCommitment,
+  ruling?: PcCollectionReachDecision["answer"]["ruling"],
+) => (ruling?.failed ? 0 : (ruling?.yield ?? commitment.intent.quantity.amount));
+
 export function deriveOccupancyInterval(
   commitment: PcCollectionCommitment,
   mechanism: PcCollectionMechanism,
   now: CanonicalTime,
+  ruling?: PcCollectionReachDecision["answer"]["ruling"],
 ): Result<
   { from: CanonicalTime; to: CanonicalTime; timing: CollectionTiming },
   "COLLECTION_WITHHELD"
 > {
-  const t = deriveCollectionTiming(now, commitment.intent.quantity, mechanism);
+  const t = deriveCollectionTiming(now, commitment.intent.quantity, mechanism, ruling?.duration);
   if (!t.ok) return t;
   return ok({ from: now, to: t.value.completes_at, timing: t.value });
 }
@@ -748,12 +1025,11 @@ export function pcCollectionWorkViolation(
   if (!reach) return "the physical-reach judgment is committed";
   const dv = pcCollectionReachViolation(reachKey, reach.value, facts, false);
   if (dv) return dv;
-  if (reach.value.verdict !== "REACHABLE")
-    return "the judged physical reach is not reachable: Production admits no extraction";
-  // v0.3 F-1: exact completion rests on the solitary class being ESTABLISHED by the owners' evidence; an engaged counterpart or
-  // absent evidence WITHHOLDS (no band is invented and no absence-of-counterpart default exists)
-  if (reach.value.scene_verdict !== PC_SCENE_VERDICT_ESTABLISHED)
-    return "solitary handling is not established by the owners' scene evidence: F-014B §11 applies or the evidence is absent, so exact completion is withheld";
+  if (
+    reach.value.verdict !== "REACHABLE" &&
+    !(reach.value.answer.ruling?.failed && reach.value.answer.ruling.duration)
+  )
+    return "save check: the work follows the retained ruling on reach and time";
   const occ = pcOccupancyRecord(facts, w.pc_id);
   // the occupancy slot ADVANCES (a later act replaces it once this work closes): only at the start is it required to be this act's
   if (atStart && (!occ || occ.value.act_id !== w.act_id))
@@ -784,6 +1060,7 @@ export function pcCollectionWorkViolation(
     pre.commitment.value,
     pre.mechanism.value,
     w.derivation.started_at,
+    reach.value.answer.ruling,
   );
   if (!interval.ok) return interval.error.message;
   const t = interval.value.timing;
@@ -848,9 +1125,12 @@ export function pcCollectionPremiseViolation(
   // attached to this locus, who Population records as present) re-opens the question: the work is neither completed nor credited
   const scene = reach.value.scene_evidence;
   const pinned = [scene.world, scene.locus, scene.closure, ...scene.ledgers];
-  if (pinned.some((p) => facts.get(p.fact_key)?.version !== p.version))
+  if (
+    !reach.value.answer.ruling &&
+    pinned.some((p) => facts.get(p.fact_key)?.version !== p.version)
+  )
     return "the scene evidence changed since the judgment: solitary handling is no longer established";
-  if (facts.values) {
+  if (!reach.value.answer.ruling && facts.values) {
     const live = buildSceneEvidence(
       facts,
       w.pc_id,

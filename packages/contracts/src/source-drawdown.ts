@@ -160,7 +160,9 @@ export const WorldSourceConditionSchema = z
     /** the current NET recoverable amount: the figure no consumer may treat as current before every pending delivery */
     recoverable: ProductionQuantitySchema,
     /** exactly-once delivery record: one entry per delivered Source Delta, sorted */
-    delivered: z.array(z.strictObject({ delivery_id: EntityId, quantity: PositiveQuantitySchema })),
+    delivered: z.array(
+      z.strictObject({ delivery_id: EntityId, quantity: ProductionQuantitySchema }),
+    ),
     access_facts: z.array(SourceAccessFactSchema),
     exhaustion: z.strictObject({ kind: z.literal("PHYSICAL"), delivery_id: EntityId }).nullable(),
   })
@@ -202,7 +204,7 @@ export const WorldSourceDeliverySchema = z
       version_after: Version.min(2),
     }),
     delta: z.strictObject({ fact_key: Id, version: Version.min(1) }),
-    delivered: PositiveQuantitySchema,
+    delivered: ProductionQuantitySchema,
     before: ProductionQuantitySchema,
     after: ProductionQuantitySchema,
     exhausted: z.boolean(),
@@ -223,7 +225,7 @@ export const WorldSourceDeliverySchema = z
       d.before.amount - d.delivered.amount !== d.after.amount
     )
       bad("before − delivered = after, in one unit", ["after"]);
-    if (d.exhausted !== (d.after.amount === 0))
+    if (d.exhausted !== (d.before.amount > 0 && d.after.amount === 0))
       bad("a delivery exhausts the key exactly when nothing remains recoverable", ["exhausted"]);
     if (d.source.version_after !== d.source.version_before + 1)
       bad("one delivery advances the Source Condition by exactly one version", ["source"]);
@@ -291,7 +293,8 @@ export const ProductionExtractionSchema = z
     reserve: z.strictObject({ fact_key: Id, reserve_id: EntityId }),
     account: z.strictObject({ fact_key: Id }),
     material_class: Id,
-    quantity: PositiveQuantitySchema,
+    quantity: ProductionQuantitySchema,
+    participant_share: z.number().int().nonnegative().optional(),
     support_basis: ProductionSupportBasisSchema,
     timing: z.strictObject({
       started_at: CanonicalTimeSchema,
@@ -300,14 +303,28 @@ export const ProductionExtractionSchema = z
     }),
   })
   .superRefine((e, ctx) => {
+    if (e.participant_share !== undefined && e.participant_share > e.quantity.amount)
+      ctx.addIssue({
+        code: "custom",
+        message: "limit 2: the participant's share cannot exceed the drawdown",
+        path: ["participant_share"],
+      });
     if (compareTime(e.timing.started_at, e.timing.boundary.at) !== -1)
       ctx.addIssue({
         code: "custom",
-        message: "the extraction boundary lies after the start",
+        message: "save check: the extraction boundary lies after the start",
         path: ["timing"],
       });
   });
 export type ProductionExtraction = z.infer<typeof ProductionExtractionSchema>;
+
+/** The remainder of the single drawdown credited to the player's Reserve. */
+export function extractionReserveCredit(extraction: ProductionExtraction) {
+  return {
+    ...extraction.quantity,
+    amount: extraction.quantity.amount - (extraction.participant_share ?? 0),
+  };
+}
 
 /**
  * The Production-caused Source Delta (WS-003 §4A "Emit the Production-caused Source Delta"): cause, magnitude at the
@@ -323,7 +340,7 @@ export const SourceDeltaSchema = z.strictObject({
     extraction: z.strictObject({ fact_key: Id, version: Version.min(1) }),
     request: z.strictObject({ owner: Id, fact_key: Id, version: Version.min(1) }),
   }),
-  magnitude: PositiveQuantitySchema,
+  magnitude: ProductionQuantitySchema,
   source: z.strictObject({ fact_key: Id, source_key: EntityId }),
   material_class: Id,
   accounting: z.literal("DISCRETE_EPISODIC_RESIDUE"),
@@ -347,7 +364,7 @@ export const SourceAccountSchema = z
     material_class: Id,
     unit: Id,
     watermark: CanonicalTimeSchema,
-    open: z.array(z.strictObject({ extraction_id: EntityId, quantity: PositiveQuantitySchema })),
+    open: z.array(z.strictObject({ extraction_id: EntityId, quantity: ProductionQuantitySchema })),
   })
   .superRefine((a, ctx) => {
     const bad = (message: string, path: string[]) =>

@@ -39,7 +39,13 @@ const third = readFileSync("spec/f027/act-1a1-civic-p0-spec-lock.json.freeze", "
 const fourth = execFileSync("git", ["show", `${ARRIVE_LOOK_1_MERGE}:spec/f027/spec-lock.json`], {
   encoding: "utf8",
 });
-const fifth = readFileSync("spec/f027/spec-lock.json", "utf8");
+const fifth = execFileSync(
+  "git",
+  ["show", "39cf4c9f821e06e594fea85298a1c8d00225c3a5:spec/f027/spec-lock.json"],
+  { encoding: "utf8" },
+);
+const sixth = readFileSync("spec/f027/spec-lock.json", "utf8");
+const approved = "3ef0c2e54d0b08743175a5b390c93a2f00a5fecca7a84f288d217943cfe601cf";
 
 type Lock = Record<string, unknown> & {
   design_lineage_successors: Record<string, unknown>[];
@@ -73,7 +79,7 @@ it("preserves the original and the SET-1-R1 lock bytes exactly, each under its r
 
 it("installs the third lock as the second plus exactly the two approved rows, under its recorded digest", () => {
   expect(sha256(third)).toBe(ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256);
-  expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256);
+  expect(BUILD_SPEC_IDENTITY.spec_lock_sha256).toBe(approved);
   expect(checkCivicP0Lock(second, third)).toEqual([]);
   const prior: Lock = JSON.parse(second);
   const next: Lock = JSON.parse(third);
@@ -109,24 +115,38 @@ it("the appended lowering names exactly the two P0 kinds, their rules and the on
   );
 });
 
-it("admits exactly the five closed digests and no other", () => {
+it("admits exactly the six closed digests and no other", () => {
   for (const digest of [
     ACT_1A1_ADMISSION_SPEC_LOCK_SHA256,
     ACT_1A1_SET_1_R1_SPEC_LOCK_SHA256,
     ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256,
     ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256,
     ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256,
+    approved,
   ])
     expect(isAct1A1AdmissionSpecLock(digest)).toBe(true);
   expect(sha256(fourth)).toBe(ACT_1A1_ARRIVED_LOOK_SPEC_LOCK_SHA256);
   expect(sha256(fifth)).toBe(ACT_1A1_GATHER_OTHERS_SPEC_LOCK_SHA256);
-  expect(new Set([original, second, third, fourth, fifth].map(sha256)).size).toBe(5);
+  expect(sha256(sixth)).toBe(approved);
+  const candidate: Lock = JSON.parse(sixth);
+  expect(candidate.design_lineage_successors.pop()).toMatchObject({
+    id: "TRUST-GM-1-LINEAGE",
+    native_pin: "2026-12-28T18:07:03.794Z",
+  });
+  expect(candidate.executable_lowerings.pop()).toMatchObject({
+    id: "TRUST-GM-1-LOWERING",
+    native_pin: "2026-12-28T18:07:03.794Z",
+  });
+  expect(JSON.stringify(candidate, null, 2) + "\n").toBe(fifth);
+  expect(new Set([original, second, third, fourth, fifth, sixth].map(sha256)).size).toBe(6);
   for (const unknown of [
     undefined,
     "",
     "0".repeat(64),
     sha256(third + "\n"),
     sha256(second + "\n"),
+    sha256(sixth + "\n"),
+    sha256(sixth.replace("2026-12-28T18:07:03.794Z", "2026-12-28T18:07:03.795Z")),
     ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256.toUpperCase(),
     ACT_1A1_CIVIC_P0_SPEC_LOCK_SHA256.slice(1),
   ])

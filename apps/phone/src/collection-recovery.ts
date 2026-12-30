@@ -26,6 +26,7 @@ import {
   collectionRefereeHosts,
   collectionTaskId,
   exitOf,
+  failedGatheringTransaction,
   reconcile,
   relocationFootprint,
   settleCollectionLapse,
@@ -291,9 +292,16 @@ function evidence(session: Session, p: PendingOperation, intents: readonly Inten
     if (reach && (!id.reach_digest || reach.value.task.digest !== id.reach_digest))
       return "UNAVAILABLE";
     const occupancy = a.occupancyState(pc);
-    const refused =
-      reach?.value.verdict === "NOT_REACHABLE" ||
-      (reach && reach.value.scene_verdict !== "SOLITARY_CLASS_ESTABLISHED");
+    if (occupancy.state === "RELEASED" && occupancy.why === "DENIED" && occupancy.act_id === act)
+      return "COMPLETE";
+    if (reach?.value.answer.ruling?.failed && reach.value.answer.ruling.duration)
+      return a.closed(pc, act) &&
+        session.campaign.store.getFact(
+          temporalTransactionKey(failedGatheringTransaction(act).transaction_id),
+        )
+        ? "COMPLETE"
+        : "PARTIAL";
+    const refused = reach?.value.verdict === "NOT_REACHABLE";
     if (refused && !a.extraction(pc, act)) return "COMPLETE";
     if (
       a.extraction(pc, act) &&
@@ -302,8 +310,6 @@ function evidence(session: Session, p: PendingOperation, intents: readonly Inten
       occupancy.state !== "NONE" &&
       occupancy.act_id === act
     )
-      return "COMPLETE";
-    if (occupancy.state === "RELEASED" && occupancy.why === "DENIED" && occupancy.act_id === act)
       return "COMPLETE";
     if (
       !reach &&

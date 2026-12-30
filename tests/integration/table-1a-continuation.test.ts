@@ -209,6 +209,8 @@ it("a verified PC can read the same in-flight work after reopening, then finish 
       phase: "COMPLETED",
       act_id: active.play.latest.act_id,
       quantity: active.play.latest.quantity,
+      requested_quantity: active.play.latest.quantity,
+      duration: { unit: MOMENT.unit, value: AMOUNT * TAU },
     });
     expect(await canonOf(r.s.campaignDir)).toMatchObject({
       commitments: 1,

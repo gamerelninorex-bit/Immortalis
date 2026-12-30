@@ -558,6 +558,41 @@
         "Passage 8: M-S Executable Companion v0.3 — https://app.notion.com/p/41320af901e081d885d5f047b4e0b8bb @ 2026-11-09T00:43:08.394Z, scope and regression item 10"
       ],
       "note": "The eight passages govern gathering only. The cited pages and earlier pins retain their text and authority elsewhere."
+    },
+    {
+      "id": "TRUST-GM-1-LINEAGE",
+      "title": "IMMORTALIS — The Game Master Has the Final Say — Source Text v0.1 — Five Passages — FOR THE SOVEREIGN'S APPROVAL — 29 December 2026",
+      "url": "https://app.notion.com/p/44420af901e081019c8ad83fa0a9ba6c",
+      "native_pin": "2026-12-28T18:07:03.794Z",
+      "of_frozen_source": null,
+      "sections": [
+        "Passage 1 · The game master has the final say",
+        "Passage 2 · Starting play",
+        "Passage 3 · Looking",
+        "Passage 4 · Who is there and what they do",
+        "Passage 5 · Doing and finishing the work"
+      ],
+      "status": "DESIGN_RATIFIED",
+      "executable": false,
+      "narrows_frozen_pin": false,
+      "supersedes": null,
+      "superseded_by": null,
+      "adoption_decision": "https://github.com/gamerelninorex-bit/Immortalis/issues/276",
+      "mandate": "Within the four limits below, the game master's ruling is final. When no rule fits, the game master rules and the engine records it. The engine must never refuse, block, delay or second-guess a ruling because a rule, a record or a proof is missing.",
+      "limits": [
+        "What has already happened can't be rewritten.",
+        "Nothing is spent twice, and nobody is in two places at once.",
+        "The player's own choices stay the player's.",
+        "Secrets aren't told to the player."
+      ],
+      "passages": [
+        "These words cover every ruling by the game master and govern wherever an earlier instruction conflicts. The game master rules in their own words. One ruling can cover everyone and everything present and name only exceptions. The engine, operator and chat record it at once and carry out its effects without a second judgment. They require no exact quotation, fixed list of answers, new question, form, record or proof. Missing rules or information never hold it up. Keep the original words and records and add the ruling beside them. Never replace an earlier ruling. Apply later rulings from then on. The game master may openly correct their own mistake: the correction counts from then on, and both stay on record. Preserve what happened, spend nothing twice, put nobody in two places at once, leave the player's choices to the player and keep secrets from the player. Checks that protect the save still apply: a damaged file, a repeated request, a badly formed command. A ruling in ordinary words is never badly formed. Parts of the engine built before these words are repaired in turn. A refusal left in them until then is a fault to repair, never a rule to follow.",
+        "Respecting what the player has chosen, the game master may settle the character, the circumstances of entry, any conditions on presence, the single resulting place and any starting time left open. A detail can stay open. Record what the player chose as theirs and what the game master settled as the ruling. Stating or delegating a handling time during setup leaves the character's chance to recognise a place intact.",
+        "For any look, including the first look and a look after arrival, the game master may establish sight, posture, open eyes, the path of sight and what comes into view, including a newly established detail, in that same ruling. The game master decides which uncertainties matter. Keep the full circumstances private and show the player only what the character perceives.",
+        "The game master may settle the place, who is present or free to work, who may use a supply and on what terms. The game master says what happens when someone helps, hinders or watches. Show the game master any earlier claims and sightings, their times and the time now. A sighting tells when someone was seen. Permission for this use leaves the claim on record.",
+        "The game master decides what can be reached, how the work goes, how long the whole effort takes, what comes from each supply and where it goes. A store may begin with this act. If circumstances change, the ruling stands except where the game master changes what happens next. The game master may continue or end the same work, give the reason and settle what was earned, including part or nothing. Count the time, goods and each person's work once."
+      ],
+      "precedence": "Passage 1 governs every game master's ruling wherever any earlier instruction about a ruling conflicts with it, including instructions beyond Q1–Q14. The named excerpts yield only to the extent stated and within the four limits. The earlier records and source pins remain intact."
     }
   ],
   "executable_lowerings": [
@@ -1272,6 +1307,372 @@
         "add an owner, role, permission, source claim, Health result or kind of record",
         "change the requirement for exactly one other person in strict setup or affect presence outside gathering",
         "authorize activation or deployment"
+      ]
+    },
+    {
+      "id": "TRUST-GM-1-LOWERING",
+      "title": "IMMORTALIS — The Game Master Has the Final Say — Source Text v0.1 — Five Passages — FOR THE SOVEREIGN'S APPROVAL — 29 December 2026",
+      "url": "https://app.notion.com/p/44420af901e081019c8ad83fa0a9ba6c",
+      "native_pin": "2026-12-28T18:07:03.794Z",
+      "section": "The five passages, subject to the Sovereign mandate and its four limits",
+      "status": "FROZEN_EXECUTABLE_LOWERING",
+      "executable": true,
+      "relation": "AMENDS_ADDITIVELY",
+      "composed_with": {
+        "id": "F-027",
+        "version": "v1.0",
+        "package_native_pin": "2026-09-29T00:40:44.707Z"
+      },
+      "cites_design_lineage": [
+        "TRUST-GM-1-LINEAGE"
+      ],
+      "supersedes": null,
+      "superseded_by": null,
+      "primary_im": "IM-03",
+      "scope": "Apply the five passages and the four limits recorded in TRUST-GM-1-LINEAGE. Record and carry out the game master's ruling through chat, operator and engine, including later corrections effective from then on. Retain damaged-file, repeated-request and malformed-command save checks. A ruling in ordinary words is never badly formed. The ordered slices repair prior code in turn.",
+      "precedence": "Passage 1 governs every game master's ruling wherever any earlier instruction about a ruling conflicts with it, including instructions beyond Q1–Q14. The named excerpts yield only to the extent stated and within the four limits. The earlier records and source pins remain intact.",
+      "older_words_source": {
+        "url": "https://app.notion.com/p/44420af901e08162b22de865686ceb84",
+        "native_pin": "2026-12-28T18:04:29.324Z",
+        "section": "Old words and their proposed replacements"
+      },
+      "amended_passages": [
+        {
+          "id": "Q1",
+          "passages": [
+            1,
+            4
+          ],
+          "yields": "Mandatory prior place, actor and claim resolution, separate presence proof and naming for each person, terminal adverse claims, and the automatic withholding or solitary veto when someone matters.",
+          "excerpts": [
+            {
+              "clause": "Gathering With Others About §1, passages 1, 2, 3, 5 and 6",
+              "url": "https://app.notion.com/p/44420af901e081568701fad49a291230",
+              "quotes": [
+                "An adverse claim result is terminal for this route under current capabilities. A result that other people are required is not terminal once each required entry has its own person recorded as present in the world. There is no promised R1 resume.",
+                "Those branches prevent solitary projection in this cut. A required or unresolved claim, and an unresolved place or actor answer, also prevent a scenario and a PC commitment. A result that other people are required does not, once each required entry has its own person recorded as present in the world: gathering may then be asked for, and the game master rules whether the people present matter. The place need not be closed.",
+                "CORE_V9: adverse actor/claim records persist, with no solitary projection. An adverse claim record allows no scenario or action. A record that other people are required allows both once each required entry has its own person recorded as present in the world, and an action starts only after the game master has ruled that nobody present matters to it.",
+                "The F-3 hold is met for gathering when the scene evidence lists every person recorded as present there and the game master's ruling names each of them. It remains binding for any right or claim of a person over a source.",
+                "Who is present must rest on the owners' own records at the relevant time, never on a player's or model's assertion. The place need not be closed, and the PC need not be alone. The game master rules, naming every person recorded as present, whether anyone there bears on the gathering in a way that matters. If none does, the act stays in this class. If someone does, or the game master cannot tell or has not ruled, it is a WITHHOLD, never a default negative."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q2",
+          "passages": [
+            1,
+            4,
+            5
+          ],
+          "yields": "The solitary-class exclusion and withholding of completion solely because someone takes part or an independent interaction band or scheduling rule is missing.",
+          "excerpts": [
+            {
+              "clause": "CPAA-C1 v0.3 §2 F-1",
+              "url": "https://app.notion.com/p/3fb20af901e08115b141f5e2e55ca37e",
+              "quotes": [
+                "The CPAA-C1 solitary material-handling class is one active stationary PC's direct, single-subject collection at its independently established current source locus, without another actor participating in a co-present materially consequential interaction at any point during the occupied interval. Incidental physical proximity alone does not erase the class; a genuinely co-present consequential interaction does.",
+                "If a co-present consequential interaction is engaged, the act leaves this class: §11 applies, and without an independently authorized context band or lawful composite scheduling/interaction rule exact completion is WITHHELD."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q3",
+          "passages": [
+            1,
+            5
+          ],
+          "yields": "The compulsory context-band floor and separate presence prerequisite where they would override the game master's ruling on this work.",
+          "excerpts": [
+            {
+              "clause": "F-014B §11",
+              "url": "https://app.notion.com/p/3e020af901e081fb88e9f691748db990",
+              "quotes": [
+                "A materially consequential interaction consumes a coarse context-banded diegetic duration floor plus actor presence."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q4",
+          "passages": [
+            1,
+            3
+          ],
+          "yields": "The prior faculty and posture proof, the prohibition on establishing viewing circumstances in a ruling, and unresolved viewing solely for lack of separately established geometry, channel or obstruction.",
+          "excerpts": [
+            {
+              "clause": "Active-PC Current-Look Physical Premise, clauses 3, 6 and 8",
+              "url": "https://app.notion.com/p/3f320af901e08166ad96ca0fc5e5069d",
+              "quotes": [
+                "The accepted I-002 §4.5 declared ontology/reference frame must safely entail ordinary visual faculty and routine bodily ability relevant to looking, or the proper I-002/Health owner must affirmatively establish the faculty/function.",
+                "If the existing schema retains GM circumstance.statement, the words are explanatory, non-authoritative narration only—not an independent physical assertion—and cannot establish position, orientation, eye state, object visibility or other world truth beyond the typed verdict.",
+                "No independent sub-locus viewpoint/facing owner or general GM world-authoring permission is created; any target-visibility assertion needing unowned or unestablished geometry, channel or obstruction remains UNRESOLVED."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q5",
+          "passages": [
+            1,
+            3
+          ],
+          "yields": "The fixed verdict, verbatim evidence and second owner-judgment gates, the prohibition on establishing viewing circumstances in the ruling, and the restriction of ordinary viewing circumstances to an arrived look.",
+          "excerpts": [
+            {
+              "clause": "Current-Look / GM-Scene v0.8 §§3A–3B",
+              "url": "https://app.notion.com/p/40a20af901e081ae900fe03017f25640",
+              "quotes": [
+                "The Referee can produce exactly these seven engine-derived scene verdicts: VIEWING_SUPPORTED, VIEWING_NOT_SUPPORTED, VIEWING_UNRESOLVED, PLAYER_CHOICE_REQUIRED, LOOK_ORDINARY, LOOK_UNCLEAR, SCENE_WORLD_CONFLICT.",
+                "Under ratified clause 8, target-specific position, range, obstruction and sensory channel, as well as observation payload and inference, remain with F-014D and their lawful owners; no GM prose can create them.",
+                "Each delivered material premise is assessed once, with every factual claim anchored to a verbatim quotation of a delivered lawful premise and exact identity/basis; the GM cannot add an undisclosed PC statement, owner fact, placement, Health condition or obstructing circumstance.",
+                "The engine validates the host decision and derives, rather than accepts from the host, the exact seven verdicts named in §3A; only VIEWING_SUPPORTED can proceed to physical-owner publication."
+              ]
+            },
+            {
+              "clause": "Arrived look, clause 10",
+              "url": "https://app.notion.com/p/44220af901e08185bfebf9400ecf02d6",
+              "quotes": [
+                "For an arrived look only, the committed arrival record together with the SUPPORTED premise published at the same basis establishes the character's own ordinary viewing circumstances for F-014D §6: it is present at that place, free to turn, with its eyes open. Clauses 6 and 8 yield to this extent and no further."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q6",
+          "passages": [
+            1,
+            2
+          ],
+          "yields": "Separate coverage, sourcing, mapping and native-eligibility judgments that can block the game master's character or entry ruling. Preserve the player's distinct character choice.",
+          "excerpts": [
+            {
+              "clause": "BLUE B61-A3 §3, I-002 and IR tasks",
+              "url": "https://app.notion.com/p/3f620af901e081c7a044eddf02503ec3",
+              "quotes": [
+                "It returns source-grounded references and material clarification/owner routes. Engine receives a qualified immutable decision: verifies task, trusted role, input coverage, source refs, allowed class-to-owner mapping and current candidate; materially unresolved foreign claims cannot become intrinsic canon.",
+                "Engine validates authority, source refs, no unauthorized world exception, no unsupported bridge or missing owner consequence, and distinct player native confirmation. Only source-qualified native result can reach canonical Role Registry binding. Conflicting/ambiguous world keeps released PC UNBOUND."
+              ]
+            },
+            {
+              "clause": "REFEREE_RULE.clause (implementation of B61-A3 §3)",
+              "url": "https://github.com/gamerelninorex-bit/Immortalis/blob/39cf4c9f821e06e594fea85298a1c8d00225c3a5/packages/engine/src/owners/registry.ts#L3173-L3179",
+              "quotes": [
+                "§3 Smallest two-way tool tasks and rightful owners: one create-only decision record per task (I-002 character-claim classification or IR native/compatibility), the verdict derived by the engine from a host's validated answer and never taken from it; infrastructure-only provenance (referee_adjudication_kernel / referee_provenance), created once, immutable, replayable; role.gm + permission.rule.adjudicate bound by the trusted operation and never by the answer"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q7",
+          "passages": [
+            1,
+            2
+          ],
+          "yields": "Prior positive classification, independent physical qualification or confirmation as a condition of recording one resulting place, including contingent presence or presence without a material body.",
+          "excerpts": [
+            {
+              "clause": "Bootstrap v0.9, Placement and Preparation",
+              "url": "https://app.notion.com/p/40b20af901e081069bb7ce5118a047b1",
+              "quotes": [
+                "CONTINGENT/invalid/missing classifications cannot use that bridge. The physical owner still decides qualification; no deletion of claims, newly authored access or custody from a host boolean."
+              ]
+            },
+            {
+              "clause": "BLUE v5.1, §4 step 2",
+              "url": "https://app.notion.com/p/3f620af901e0811abc1ee604de833a41",
+              "quotes": [
+                "Source-qualified real IR physical-placement/embodiment interpretation (if existing qualified evidence is insufficient) decides only whether this accepted PC and explicit native statement support one spatial physical subject at exactly this locus under the committed world.",
+                "Missing or conflicting evidence → no admissible positive."
+              ]
+            },
+            {
+              "clause": "Conversational preparation v2, step 2",
+              "url": "https://app.notion.com/p/40420af901e0813ea33ae08b2bc5dedf",
+              "quotes": [
+                "IR_PHYSICAL_PLACEMENT reads committed character/native/world/locus evidence; trusted referee interpretation is validated and eligibility derived; independent complete human confirmation precedes create-only referee evidence and World-State's sole stationary custody."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q8",
+          "passages": [
+            1,
+            5
+          ],
+          "yields": "Prior independent reach qualification, compulsory serial one-unit method, quotation and unit proof, and attestation or an authored cycle as prerequisites to the ruled attempt or completion.",
+          "excerpts": [
+            {
+              "clause": "CPAA-C1 v0.3, retained terms and §3 F-2",
+              "url": "https://app.notion.com/p/3fb20af901e08115b141f5e2e55ca37e",
+              "quotes": [
+                "Keep all nonconflicting clauses of A+B unchanged, in particular the independent owner result, authenticated willingness only, immutable per-act cause identity, narrow 2×2 reach adjudication, source/reserve conservation and all-at-boundary production.",
+                "I-002's declared compiler/adjudicator role.gm must attest, from the admitted claim and embodiment/mechanism evidence, that the cited content denotes exactly one same-form unit handled by the named actuator in one serial cycle, with the stated duration and dependencies.",
+                "Quotation integrity and number/canonical-unit match are necessary but insufficient.",
+                "If attestation or canonical unit bridge is not established, withhold exact completion; qualitative/banded B-2 remains a separate future route."
+              ]
+            },
+            {
+              "clause": "Architect Disposition B-1",
+              "url": "https://app.notion.com/p/3fb20af901e08170b369fdf2353a73d4",
+              "quotes": [
+                "For the current exact-timed CPAA-C1 class, FIRST obtain a genuinely authored, compiled and accepted operative PC claim supporting the one-unit physical handling cycle in a canonical time basis BEFORE confirming this act."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q9",
+          "passages": [
+            1,
+            5
+          ],
+          "yields": "Compulsory cycle- and bottleneck-derived timing and the interaction floor where either would replace the duration the game master rules for the whole effort.",
+          "excerpts": [
+            {
+              "clause": "CPAA-C1 v0.2 C6, time",
+              "url": "https://app.notion.com/p/3fb20af901e081c294cbf534d24de7c0",
+              "quotes": [
+                "Production derives the actual number/sequence of supported cycles and current bottleneck from the established actuator and World-State premises under Timed Work §§3–4,14. Temporal registers only a material boundary earned from that process, not a requested target horizon or caller-declared boundary_at.",
+                "F-014B §11's context-banded consequential-interaction time floor remains binding wherever that rule applies; an independently demonstrated physically derived duration cannot waive it."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q10",
+          "passages": [
+            1,
+            5
+          ],
+          "yields": "An accepted claim, version, Temporal Hook, serial-cycle meaning and before-act proof as prerequisites to using the ruled handling method within strict setup.",
+          "excerpts": [
+            {
+              "clause": "Bootstrap v0.9, Placement and Preparation",
+              "url": "https://app.notion.com/p/40b20af901e081069bb7ce5118a047b1",
+              "quotes": [
+                "CPAA-C1 F-2 appoints role.gm as cycle semantic attestor and role.archivist as canonical writer; Temporal owns unit compatibility. Require actual accepted claim/version/Temporal Hook, serial-cycle meaning and before-act basis."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q11",
+          "passages": [
+            1,
+            4,
+            5
+          ],
+          "yields": "A closed eligibility class and mandatory prior proof, separate declaration, reach, rights or labor qualification, and an existing reserve where they would block the game master's ruling about place, permission, availability, reach or destination.",
+          "excerpts": [
+            {
+              "clause": "CPAA-C1 v0.2 C1, C4 and C5",
+              "url": "https://app.notion.com/p/3fb20af901e081c294cbf534d24de7c0",
+              "quotes": [
+                "Closed class: one active stationary PC at an independently established current source locus, directly collecting a finite amount of one loose same-form material into an already existing local Production Reserve without transformation, travel, external labor, specialist work or unresolved rights prerequisite. A missing material prerequisite stops the attempted action; absence of a schema field is not permission.",
+                "The PC-owned request branch must independently check the verified cause, current PC identity/control, original immutable choice, source version, present World-State custody, physical basis, binding, Population registration and scope before admitting extraction.",
+                "Lawful role.gm with permission.rule.adjudicate may interpret the compatibility of these already-established facts for this specific attempt, returning a provenance-pinned judgment consumed by Production.",
+                "The judge must not create a new world obstacle, PC capability, consent, successful act or result; neither a source can_collect flag nor host-supplied expected answer is acceptable.",
+                "When interpretation cannot be grounded, the attempted collection is held."
+              ]
+            },
+            {
+              "clause": "CPAA-C1 v0.3 §4 F-3",
+              "url": "https://app.notion.com/p/3fb20af901e08115b141f5e2e55ca37e",
+              "quotes": [
+                "Population must independently determine the PC's membership/representation relation to its effective aggregate workforce, from legitimate Population identity and count provenance.",
+                "If proven included, this closed class WITHHOLDS until an independently adopted no-double-counting Population labor reconciliation establishes how the person is unavailable to existing labor claims; do not assume a free worker or blindly subtract. If representation is unknown/unestablished, WITHHOLD by default."
+              ]
+            },
+            {
+              "clause": "Conversational preparation v2, step 6",
+              "url": "https://app.notion.com/p/40420af901e0813ea33ae08b2bc5dedf",
+              "quotes": [
+                "In the explicit ORIGINAL setting-author mode, obtain the actual bounded domain/topology, closure statement, per-source grounds and complete workforce-scope statement. Show the complete declaration and its limits for its own confirmation."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q12",
+          "passages": [
+            1,
+            2
+          ],
+          "yields": "Mandatory player authorship, exact quotation and separate chronology capture or confirmation where they would prevent the game master setting an origin the player left open.",
+          "excerpts": [
+            {
+              "clause": "Bootstrap C-1/C-2 v0.4, C-2 N-5",
+              "url": "https://app.notion.com/p/40d20af901e081309889e8333d2a9286",
+              "quotes": [
+                "coverage.start — N-5: this entry is PLAYER_AUTHORED, grant:null, source_refs:[], and evidence_quotes exactly the singleton Input.chronology.document.statement. That captured statement is an explicitly admitted evidence source for this path only, even when absent from setup_message/genesis. The selected atomic time must equal Input.chronology.document.time. A different/additional quote, normalization or delegated origin refuses."
+              ]
+            },
+            {
+              "clause": "Conversational preparation v2, step 3",
+              "url": "https://app.notion.com/p/40420af901e0813ea33ae08b2bc5dedf",
+              "quotes": [
+                "Obtain the ORIGINAL setting author's own starting moment, exact coordinate and canonical unit through ordinary conversation. Present the full chronology for its own confirmation; initialize-time establishes it once through Temporal."
+              ]
+            },
+            {
+              "clause": "Bootstrap v0.9, Chronology",
+              "url": "https://app.notion.com/p/40b20af901e081069bb7ce5118a047b1",
+              "quotes": [
+                "Add a new record-only chronology capture, owned by the trusted operator/interface workflow service, that stores the complete StartingChronology document, exact hash and durable source proof without writing temporal/state, advancing time or creating a Temporal fact. It is not the existing state_starting_moment/initializeTime operation.",
+                "An authenticated model-formed tool call alone is TOOL_CALL_ONLY and cannot qualify live Input admission."
+              ]
+            },
+            {
+              "clause": "Bootstrap v0.9 executable contract, Record-only Chronology Capture",
+              "url": "https://app.notion.com/p/40b20af901e08198abdacb340e3507df",
+              "quotes": [
+                "It records proposed author chronology only: it must not call initializeTime/establishCanonicalTime, write temporal/state, or advance time. The existing state_starting_moment/CHRONOLOGY path writes time and cannot substitute for this service.",
+                "OPERATOR_CONFIRMED_RECORD_ONLY is a new record-only confirmation path that shows the complete document to the actual operator once and durably records acceptance before consuming its ephemeral token; no temporal operation runs. TOOL_CALL_ONLY means only caller authentication/model-formed arguments were observed. It can be captured for diagnostics/T1 but cannot qualify live canonical Input admission."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q13",
+          "passages": [
+            1,
+            5
+          ],
+          "yields": "Automatic invalidation and the categorical bar on partial credit or settling the attempt after a change. Preserve the original choice and record only the result the game master rules.",
+          "excerpts": [
+            {
+              "clause": "CPAA-C1 v0.2 C6, invalidation",
+              "url": "https://app.notion.com/p/3fb20af901e081c294cbf534d24de7c0",
+              "quotes": [
+                "The first bounded source-drawdown remains an all-at-boundary, no-partial-credit completion; there is no established fractional drawdown or earned interim reserve. An independently established change in body, source, workfront, access, occupancy or governing bottleneck before that boundary invalidates the unresolved completion: do not silently credit the full result, fabricate partial output, mark the attempt cancelled, or create a new player choice."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "Q14",
+          "passages": [
+            1,
+            5
+          ],
+          "yields": "Mandatory lapse, closed reason, categorical denial of continuation, failure or earned credit, and exclusive mechanical judgment that would displace the game master's settlement.",
+          "excerpts": [
+            {
+              "clause": "R-4 Lapse Settlement v1.2 (a), (b), (d)(1), (e)",
+              "url": "https://app.notion.com/p/3fb20af901e08142b884f3c88a4b307e",
+              "quotes": [
+                "Continuation is not supported in this class, because the act's pins are immutable and no re-pin or restoration route exists, so its sole outcome is the lapse below. It is never evaluated before B, never in response to a horizon, and never by player or operator choice.",
+                "Production's premise judgment returns a closed typed reason.",
+                "No Source Delta, Reserve write, partial credit, cancellation status or failure status is representable.",
+                "The settlement is a mechanical derivation from the held state. An operator or host may present it but cannot decide whether, when or how it applies."
+              ]
+            }
+          ]
+        }
       ]
     }
   ],

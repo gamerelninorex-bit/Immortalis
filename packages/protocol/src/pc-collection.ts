@@ -281,7 +281,9 @@ export async function startConfirmedPcCollection(
     const { pc_id: pcId, act_id: actId } = b.choice;
     const adapter = new PcCollectionAdapter(b.campaign.store);
     const reach = adapter.reach(pcId, actId);
-    if (!reach || reach.value.verdict !== "REACHABLE") return refusal();
+    const ruling = reach?.value.answer.ruling;
+    if (!reach || (reach.value.verdict !== "REACHABLE" && !(ruling?.failed && ruling.duration)))
+      return refusal();
     const registered = !!adapter.occupancy(pcId) && adapter.occupancy(pcId)!.value.act_id === actId;
     if (!registered) {
       // v0.3 F-3: Population determines the PC's relation to its aggregate workforce (derived from its ledgers, never supplied); only

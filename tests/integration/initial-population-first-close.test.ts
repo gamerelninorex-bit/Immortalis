@@ -3,7 +3,7 @@
 // registered with the population, runs only at a separate and explicit advance to that time, and people can be mustered only after it.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { fourthLockJournal } from "../support/gather-others-1-journals.ts";
+import { fifthLockJournal, fourthLockJournal } from "../support/gather-others-1-journals.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -190,13 +190,17 @@ describe("with no first close stated, the command does exactly what it did", () 
     base: "d384588f06a8a0b12b9e3855559c052d260ab73008492a4a5658c954bb2b9b60",
     fourthLock: "187725f43ec562f7427bd1576f8279506dd6800c562d82e02af555e7de7cdc36",
     fifthLock: "a91d9288ccebd77245abdea7e78697aa92fa2789e9b5f7763d94c9236cda6f99",
+    sixthLock: "b1bb1d3ce931bf4d8f93a454d20dc28f600d9f1d512468d008f3bcb114f6a69a",
   };
-  it("writes the exact fifth-lock journal and reproduces the fourth-lock bytes", async () => {
+  it("writes the exact sixth-lock journal and reproduces the two previous byte sequences", async () => {
     const dirs = await timedCampaign();
     await addPopulation(dirs, writePopulation(populationDoc()));
     expect(createHash("sha256").update(journalOf(dirs)).digest("hex")).toBe(
-      journalSha256.fifthLock,
+      journalSha256.sixthLock,
     );
+    expect(
+      createHash("sha256").update(fifthLockJournal(dirs.campaignDir).bytes).digest("hex"),
+    ).toBe(journalSha256.fifthLock);
     expect(
       createHash("sha256").update(fourthLockJournal(dirs.campaignDir).bytes).digest("hex"),
     ).toBe(journalSha256.fourthLock);

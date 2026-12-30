@@ -1,3 +1,4 @@
+import { TRUST_GM_1_DOCUMENT_PATHS } from "../support/trust-gm-1-scoped-deltas.ts";
 import { GATHER_OTHERS_1_DOCUMENT_PATHS } from "../support/gather-others-1-scoped-deltas.ts";
 import { FORCE_1A_DOCUMENT_PATHS } from "../support/force-1a-scoped-deltas.ts";
 import { FORCE_2A_DOCUMENT_PATHS } from "../support/force-2a-scoped-deltas.ts";
@@ -268,6 +269,7 @@ describe("B1-S1 scope: one production file changed, by its declared amount, and 
         ...HOST_1A_DOCUMENT_PATHS,
         ...HOST_1A_SOURCE_PATHS,
         ...GATHER_OTHERS_1_DOCUMENT_PATHS,
+        ...TRUST_GM_1_DOCUMENT_PATHS,
         ...s2s3,
       ]);
       expect(

@@ -24,7 +24,7 @@ import {
   temporalPublication,
 } from "@immortalis/testkit";
 import { establishInstitution, reopenGip, seededGipCampaign } from "../support/gip.ts";
-import { fourthLockJournal } from "../support/gather-others-1-journals.ts";
+import { fifthLockJournal, fourthLockJournal } from "../support/gather-others-1-journals.ts";
 import {
   INSTITUTION_ID,
   LOCALITY_CAMPAIGN,
@@ -243,10 +243,14 @@ describe("case 7: an OFFICE-1 change is byte for byte what it was", () => {
       base: "94a263990c9d0583aae70cc17ed1474d60de8290d82ff37634d7ea6dc1f92739",
       fourthLock: "2b1ae7657b3f244bb89271440a7dbe385ba271da706fb42a9317eeb216ed541f",
       fifthLock: "fe85df33139931b68e2016ddd859ad04d8cf4fa2ad91296a7f8e9c2ddbf41ea3",
+      sixthLock: "c30f18d38163cc52c98bcc6afdf6782450eae1a0068a3112b1142827c1d1ed64",
     };
     expect(createHash("sha256").update(journalOf(dirs)).digest("hex")).toBe(
-      journalSha256.fifthLock,
+      journalSha256.sixthLock,
     );
+    expect(
+      createHash("sha256").update(fifthLockJournal(dirs.campaignDir).bytes).digest("hex"),
+    ).toBe(journalSha256.fifthLock);
     expect(
       createHash("sha256").update(fourthLockJournal(dirs.campaignDir).bytes).digest("hex"),
     ).toBe(journalSha256.fourthLock);

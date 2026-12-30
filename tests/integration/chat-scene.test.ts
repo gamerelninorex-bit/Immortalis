@@ -65,9 +65,29 @@ async function facts(s: { campaignDir: string }) {
 describe("a natural first-play loop, start to finish, through the chat tools", () => {
   it("sparse setup -> one gather request -> one look in the player's words -> the earned Glance -> another gather -> reopen", async () => {
     const base = routePolicy();
+    const perceive = perceptionPolicy(base);
+    const questions: Record<string, any>[] = [];
     const r = await started({
       mutateSetting: redScene(),
-      policy: perceptionPolicy(base),
+      policy: (doc) => {
+        const answer = perceive(doc) as Record<string, any> | null;
+        if (
+          !answer ||
+          doc.operation !== "F014D_DIRECT_PERCEPTION" ||
+          !doc.context.facts.some((fact: { from: string }) => fact.from === "viewing")
+        )
+          return answer;
+        if (!questions.some((asked) => asked.task_id === doc.task_id)) questions.push(doc);
+        if (questions[0]?.task_id === doc.task_id)
+          return {
+            ...answer,
+            position: { ...answer.position, state: "NOT_ESTABLISHED", premises: [] },
+            payload: null,
+          };
+        const perception = { ...answer };
+        delete perception.position;
+        return perception;
+      },
       characterWords: {
         // Independent placement establishes the viewing details; GM explanatory prose cannot.
         embodiment: `${PC_WORDS.embodiment}; ${ACTUATOR}; ${CYCLE}; ${TRAVERSAL}`,
@@ -113,6 +133,9 @@ describe("a natural first-play loop, start to finish, through the chat tools", (
       expect(look.finished.isError, JSON.stringify(look.finished.data)).toBe(false);
       expect(look.finished.data?.exit_code).toBe(0);
       expect(look.finished.elicited ?? []).toHaveLength(0);
+      expect(questions).toHaveLength(2);
+      expect(questions[0]?.response_shape).not.toHaveProperty("position");
+      expect(questions[1]?.previous_reading_feedback).toMatch(/^What does the character see/);
       const looked = await facts(r.s);
       expect(looked.viewing).toHaveLength(1);
       expect(looked.keys.some((k) => /appearance/i.test(k))).toBe(false); // the description is narration, never an owner fact

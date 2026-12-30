@@ -26,6 +26,7 @@ import {
   ResolutionTransactionSchema,
   TemporalStateSchema,
   PcCollectionReachDecisionSchema,
+  pcCollectionReachKey,
   PopulationPcOccupancySchema,
   ProductionExtractionSchema,
   ProductionPcCollectionWorkSchema,
@@ -360,7 +361,15 @@ export function verifyPcCollectionIntegrity(store: CampaignStore): readonly Inte
       bad(f.key, "an occupancy registers the PC's own committed commitment and mechanism");
       continue;
     }
-    const interval = deriveOccupancyInterval(c.data, m.data, o.data.interval.from);
+    const reach = PcCollectionReachDecisionSchema.safeParse(
+      view(revisionOf(f)).get(pcCollectionReachKey(o.data.pc_id, o.data.act_id))?.value,
+    );
+    const interval = deriveOccupancyInterval(
+      c.data,
+      m.data,
+      o.data.interval.from,
+      reach.data?.answer.ruling,
+    );
     if (!interval.ok || !canonicalEqual(interval.value.to, o.data.interval.to))
       bad(
         f.key,

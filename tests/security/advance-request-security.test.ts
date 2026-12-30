@@ -151,10 +151,10 @@ describe("the host's half cannot reach authority it was not given", () => {
     expect(op).not.toMatch(/pending\.target|ask\.target|\.target\b.*pending/);
   });
 
-  it("the gateway is still called exactly once in the whole operator package, by the existing command, and never by the slice", () => {
+  it("the existing advance and gathering commands own the gateway calls; the request slice gains none", () => {
     const all = allOperatorFiles.map((f) => identifiers(f)).join("\n");
-    expect(all.match(/\badvanceActivePcToTarget\(/g)).toHaveLength(1);
-    expect(all.match(/\bbindTrustedActivePcTargetAdvanceContext\(/g)).toHaveLength(1);
+    expect(all.match(/\badvanceActivePcToTarget\(/g)).toHaveLength(2);
+    expect(all.match(/\bbindTrustedActivePcTargetAdvanceContext\(/g)).toHaveLength(2);
     for (const f of NEW_FILES)
       expect(code(f), f).not.toMatch(
         /advanceActivePcToTarget|bindTrustedActivePcTargetAdvanceContext|PROTOCOL_OP_ADVANCE_ACTIVE_PC_TO_TARGET/,

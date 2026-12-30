@@ -107,10 +107,13 @@ describe("a v0.3 history built OUTSIDE admission is refused by the load verifier
           statement: "Population records unit unit-x as present",
         }),
       ),
-      "scene verdict withheld yet work started": edit(pcCollectionReachKey(PC, ACT_A), (v) => {
-        v.answer.scene.reading = "NOT_ESTABLISHED";
-        v.scene_verdict = "WITHHELD";
-      }),
+      "a rewritten Game Master failure is followed by work": edit(
+        pcCollectionReachKey(PC, ACT_A),
+        (v) => {
+          v.answer.ruling = { words: "The attempt fails.", failed: true };
+          v.verdict = "NOT_REACHABLE";
+        },
+      ),
     };
     for (const [name, mutate] of Object.entries(cases)) {
       const out = await codes(await rogueReplay(src, mutate));

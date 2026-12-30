@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- scripted hostile hosts and retained owner records */
 // BLUE R-1 (6538562410), ratified current-look clauses 4, 6, 8. MECHANISM ONLY; no genuine-host or Health-completeness claim.
 import { expect, it } from "vitest";
+import { ObservationHostDecisionSchema } from "@immortalis/contracts";
 import { RefereeAdjudicationAdapter } from "@immortalis/engine";
 import { taskDocument } from "../../packages/operator/src/referee-exchange.ts";
 import {
@@ -23,22 +24,43 @@ import {
 
 const explanation = "facing the woodpile, eyes open";
 
-it("GM prose supplies no viewing position; typed feasibility cannot be laundered into sensory evidence, and same-basis rewording retains the unresolved reading", async () => {
+it("the GM settles the first viewing position at home and the private ruling stays sealed", async () => {
   const { dirs } = await originalCollectionCampaign({
     scene: redScene(),
     presence: PC_WORDS.presenceBare,
   });
   await bindScene(dirs.operatorDir);
-  const gm = startScene(dirs.operatorDir, scenePolicy({ statement: explanation }));
+  const answerScene = scenePolicy({ statement: explanation });
+  let askedToClarify = false;
+  const gm = startScene(dirs.operatorDir, (doc) => {
+    const answer = answerScene(doc);
+    if (!answer || doc.context.request.statement !== null) return answer;
+    if (!askedToClarify) {
+      askedToClarify = true;
+      return { words: explanation };
+    }
+    expect(doc.previous_reading_feedback).toContain("in your own words what happens");
+    return answer;
+  });
   try {
-    const policy = perceptionPolicy(plainPolicy);
+    const report = perceptionPolicy(plainPolicy, { useViewingAsPosition: true });
+    const policy: typeof report = (doc) => {
+      const answer = report(doc);
+      if (doc.operation !== "F014D_DIRECT_PERCEPTION" || !answer) return answer;
+      const perception = ObservationHostDecisionSchema.parse(answer);
+      return {
+        ...perception,
+        position: { ...perception.position, state: "NOT_ESTABLISHED", premises: [] },
+      };
+    };
     const first = await observe(
       dirs,
       verbConsole("observe-surroundings"),
       { attention: "at the woodpile" },
       policy,
     );
-    expect(first.result.status).toBe("OBSERVATION_NOT_ESTABLISHED");
+    expect(first.result.status).toBe("OBSERVATION_RECEIVED");
+    expect(askedToClarify).toBe(true);
     let c = await openOrdinary(dirs.campaignDir);
     let held: readonly any[];
     try {
@@ -62,22 +84,28 @@ it("GM prose supplies no viewing position; typed feasibility cannot be laundered
       const doc = { task_id, context };
       const hostDocument = taskDocument(task_id, context, "fixture-nonce");
       expect(JSON.stringify(hostDocument)).not.toContain(explanation);
-      expect(hostDocument.purpose).toContain("position is NOT_ESTABLISHED");
+      expect(hostDocument.purpose).toContain(
+        "No quotation or additional placement statement is needed.",
+      );
       expect(hostDocument.premise_kinds).toMatchObject({
-        CURRENT_VIEWING: expect.stringContaining(
-          "Cannot establish faculty, position, path or payload",
-        ),
+        CURRENT_VIEWING: expect.stringContaining("settles position for this look"),
       });
       const honest = perceptionAnswer(doc);
       expect(honest.position.state).toBe("NOT_ESTABLISHED");
       expect(adapter.evaluateObservation(context, honest)).toMatchObject({
-        ok: true,
-        value: { verdict: "OBSERVATION_UNRESOLVED" },
+        ok: false,
+        error: { message: "What does the character see?" },
       });
       const hostile = perceptionAnswer(doc, { useViewingAsPosition: true });
       expect(adapter.evaluateObservation(context, hostile)).toMatchObject({
-        ok: false,
-        error: { code: "DECISION_INCOHERENT" },
+        ok: true,
+        value: { verdict: "OBSERVATION_ESTABLISHED" },
+      });
+      expect(
+        adapter.evaluateObservation(context, { ...hostile, position: honest.position }),
+      ).toMatchObject({
+        ok: true,
+        value: { verdict: "OBSERVATION_ESTABLISHED" },
       });
       hostile.position.premises[0].from = "WORLD_FACT";
       expect(adapter.evaluateObservation(context, hostile)).toMatchObject({
@@ -148,14 +176,14 @@ it("GM prose supplies no viewing position; typed feasibility cannot be laundered
         { attention: words },
         policy,
       );
-      expect(again.result.status).toBe("OBSERVATION_NOT_ESTABLISHED");
+      expect(again.result.status).toBe("OBSERVATION_RECEIVED");
     }
     expect(gm.answered.length).toBe(asked + 2); // wording classifications only; physical and perception decisions stay sealed
     c = await openOrdinary(dirs.campaignDir);
     try {
       const after = c.store.listFacts();
       for (const f of held!) expect(c.store.getFact(f.key)).toEqual(f);
-      expect(after.filter((f) => /^access\/[^/]+\/event$/.test(f.key))).toHaveLength(0);
+      expect(after.filter((f) => /^access\/[^/]+\/event$/.test(f.key))).toHaveLength(1);
       expect(
         after.filter((f) => f.value && (f.value as any).operation === "F014D_DIRECT_PERCEPTION"),
       ).toHaveLength(1);

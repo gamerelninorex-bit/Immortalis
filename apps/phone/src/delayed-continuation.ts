@@ -180,16 +180,15 @@ export async function continuePendingGoal(
     ctx.request === undefined ||
     ctx.accessExpiresAtMs === undefined
   )
-    return text("an authenticated player request is required; nothing was dispatched", true);
+    return text("Only the signed-in player can continue the pending action", true);
 
   const loaded = await d.grants.get(id);
-  if (!loaded.ok)
-    return text("the pending-action records cannot be verified now; nothing was dispatched", true);
+  if (!loaded.ok) return text("The pending action’s saved records could not be verified", true);
   const rec = loaded.value;
   // the same client AND the same OAuth grant that authored it, and nothing about the wording of the refusal tells which part differed
   if (rec === null || rec.intent.client !== ctx.client || rec.intent.oauth_grant !== ctx.grant)
     return text(
-      "there is no such pending request for this authorization; nothing was dispatched",
+      "there is no such pending request for this authorization. The pending action did not start",
       true,
     );
 
@@ -273,7 +272,7 @@ export async function continuePendingGoal(
         ? reply("LINKED", {
             next: "The retained intent was found by its dispatch identity; continue to reconcile it.",
           })
-        : text("the retained intent could not be linked; nothing was dispatched", true);
+        : text("The saved choice could not be linked to this request", true);
     }
     case "RECONCILE_RUN":
     case "RECONCILE_INTENT": {
@@ -287,8 +286,7 @@ export async function continuePendingGoal(
     }
     case "BIND_ACT": {
       const intentRef = read?.intentId;
-      if (!intentRef)
-        return text("the retained intent is not available; nothing was dispatched", true);
+      if (!intentRef) return text("The saved choice is unavailable", true);
       const linked = await d.grants.linkIntent(id, {
         operator_intent_ref: intentRef,
         act_id: plan.act_id,
@@ -371,10 +369,10 @@ export async function continuePendingGoal(
     });
   }
   const bound = await d.grants.bind(id, retained ?? current);
-  if (!bound.ok) return text("the request could not be bound; nothing was dispatched", true);
+  if (!bound.ok) return text("The pending action could not be matched to this request", true);
   // the revocation boundary and the dispatch lock are one synchronous section: a revocation cannot interleave with the issuance below
   if (d.oauthStatus(ctx.client, ctx.grant) !== "ISSUED")
-    return text("this authorization is no longer valid; nothing was dispatched", true);
+    return text("This authorization ended before the action could continue", true);
   const begun = await d.grants.beginDispatch(id);
   if (!begun.ok) {
     if (begun.error.code === "PENDING_EXPIRED") await d.grants.endAuthority(id, "EXPIRED");

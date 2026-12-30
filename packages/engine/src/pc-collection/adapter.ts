@@ -66,6 +66,7 @@ import {
   REFEREE_SECRECY,
   SourceAccountSchema,
   TEMPORAL_STATE_KEY,
+  TemporalStateSchema,
   WorldSourceConditionSchema,
   fail,
   pcCollectionCommitmentKey,
@@ -143,10 +144,12 @@ import {
   derivePcCollectionCommitment,
   derivePcCollectionRequest,
   deriveOccupancyInterval,
+  collectionYield,
   interpretPcCollectionReachAnswer,
   pcCollectionHold,
   pcCollectionPreconditions,
   type PcCollectionHold,
+  type GatheringTerms,
 } from "./derive.ts";
 import {
   extractionCredited,
@@ -805,6 +808,20 @@ export class PcCollectionAdapter {
     );
   }
 
+  gatheringTerms(task: PcCollectionReachTask): GatheringTerms | undefined {
+    const asked = this.commitment(task.pc_id, task.act_id)?.value.intent.quantity;
+    const duration = this.#typed(task.mechanism.fact_key, PcCollectionMechanismSchema)?.value.cycle
+      .duration;
+    const fact = this.#store.getFact(task.source.fact_key);
+    const supply = fact && this.#sourceValue(fact)?.recoverable;
+    if (!asked || !duration || !supply) return undefined;
+    return {
+      requested: asked,
+      ordinary_time: { unit: duration.unit, value: asked.amount * duration.value },
+      supply,
+    };
+  }
+
   /**
    * C5: validates a host's UNTRUSTED answer against the task and retains the judgment under `role.gm` + `permission.rule.adjudicate`
    * applied by this trusted operation (never read from the answer). The verdict is DERIVED. An answer that does not validate is set
@@ -819,7 +836,13 @@ export class PcCollectionAdapter {
     const task = this.reachTask(input.pc_id, input.act_id, input.mechanism_id);
     if (!task)
       return fail("PREREQUISITE_MISSING", "the premises of the judgment are not committed");
-    const interpreted = interpretPcCollectionReachAnswer(task, input.answer);
+    const clock = TemporalStateSchema.safeParse(this.#store.getFact(TEMPORAL_STATE_KEY)?.value);
+    const interpreted = interpretPcCollectionReachAnswer(
+      task,
+      input.answer,
+      this.gatheringTerms(task),
+      clock.data?.canonical_time,
+    );
     if (!interpreted.ok) return fail("ANSWER_INVALID", interpreted.error.message);
     const commitment = this.commitment(input.pc_id, input.act_id)!;
     const mech = this.mechanism(input.pc_id, input.mechanism_id)!;
@@ -876,7 +899,13 @@ export class PcCollectionAdapter {
     };
     const pre = pcCollectionPreconditions(input.pc_id, input.act_id, input.mechanism_id, facts);
     if ("reason" in pre) return fail("PREREQUISITE_MISSING", pre.reason);
-    const interval = deriveOccupancyInterval(pre.commitment.value, pre.mechanism.value, pre.now);
+    const reach = this.reach(input.pc_id, input.act_id);
+    const interval = deriveOccupancyInterval(
+      pre.commitment.value,
+      pre.mechanism.value,
+      pre.now,
+      reach?.value.answer.ruling,
+    );
     if (!interval.ok) return fail("PREREQUISITE_MISSING", interval.error.message);
     const prior = this.#store.getFact(popPcOccupancyKey(input.pc_id));
     const representation = this.#store.getFact(popPcRepresentationKey(input.pc_id));
@@ -909,6 +938,7 @@ export class PcCollectionAdapter {
         worldPcLocusCustodyKey(input.pc_id),
         TEMPORAL_STATE_KEY,
         representation.key,
+        ...(reach ? [reach.fact.key] : []),
         ...(prior ? [prior.key] : []),
       ],
     );
@@ -967,7 +997,13 @@ export class PcCollectionAdapter {
       return fail("PREREQUISITE_MISSING", "the PC's occupancy is not registered for this act");
     const request = this.request(pcId, actId);
     if (!request) return fail("PREREQUISITE_MISSING", "the PC-owned request is not committed");
-    const interval = deriveOccupancyInterval(pre.commitment.value, pre.mechanism.value, pre.now);
+    const ruling = reach.value.answer.ruling;
+    const interval = deriveOccupancyInterval(
+      pre.commitment.value,
+      pre.mechanism.value,
+      pre.now,
+      ruling,
+    );
     if (!interval.ok) return fail("PREREQUISITE_MISSING", interval.error.message);
     const t = interval.value.timing;
     const c = pre.commitment.value;
@@ -989,7 +1025,8 @@ export class PcCollectionAdapter {
     const account = accountFact ? parseAccount(accountFact) : undefined;
     if (accountFact && !account)
       return fail("VALUE_INVALID", "the key's account is malformed", { key: accountKey });
-    const entry = { extraction_id: id, quantity: c.intent.quantity };
+    const quantity = { ...c.intent.quantity, amount: collectionYield(c, ruling) };
+    const entry = { extraction_id: id, quantity };
     const extraction = ProductionExtractionSchema.safeParse({
       extraction_id: id,
       request: {
@@ -1007,7 +1044,10 @@ export class PcCollectionAdapter {
       reserve: { fact_key: reserveFact.key, reserve_id: c.intent.destination.reserve_id },
       account: { fact_key: accountKey },
       material_class: pre.source.value.material_class,
-      quantity: c.intent.quantity,
+      quantity,
+      ...(ruling?.participant_share === undefined
+        ? {}
+        : { participant_share: ruling.participant_share }),
       support_basis: {
         tier: "TIER_A_EMBEDDED_BASELINE",
         labor: "NON_MATERIAL_EMBEDDED",

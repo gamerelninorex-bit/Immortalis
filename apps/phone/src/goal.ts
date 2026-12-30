@@ -126,6 +126,9 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
     // a run that ended because the service is closing was interrupted, not refused: the goal stays resumable
     if (d.closing()) return "SERVICE_CLOSING";
     if (launched.run.uncertain) return "OUTCOME_UNCERTAIN";
+    const lines = launched.run.terminal.snapshot(0).lines;
+    for (const status of ["NO_GATHERING_GM", "GATHERING_RULING_PENDING"] as const)
+      if (lines.some((line) => line.text === `STATUS ${status}`)) return status;
     const code = d.exitCode(launched.run);
     return code === 0 ? null : code === 4 ? "OUTCOME_UNCERTAIN" : "REFUSED";
   };
@@ -173,7 +176,7 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
     // EXACT IDENTITY: a resumed goal carries the act it named. Newer or different work can never stand for it.
     if (resuming && !("act_id" in latest && latest.act_id === g.act_id))
       return stop("STATE_NOT_RECOGNISED");
-    if (resuming && latest.phase === "COMPLETED") return done();
+    if (resuming && (latest.phase === "COMPLETED" || latest.phase === "FAILED")) return done();
     const isOpen = latest.phase === "COMMITTED" || latest.phase === "IN_FLIGHT";
     if (latest.phase === "HELD") return stop("STATE_NOT_RECOGNISED");
     // A DELAYED goal never adopts an open attempt by its quantity: the only act that can be its own is the one the version-2 ledger links
@@ -220,7 +223,13 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
     if (latest.phase === "COMMITTED") {
       if (!note("ADMITTING")) return stop("OUTCOME_UNCERTAIN");
       const admitted = await phase("collect-continue", {}, authority);
-      if (admitted === "SERVICE_CLOSING" || admitted === "OUTCOME_UNCERTAIN") return stop(admitted);
+      if (
+        admitted === "SERVICE_CLOSING" ||
+        admitted === "OUTCOME_UNCERTAIN" ||
+        admitted === "NO_GATHERING_GM" ||
+        admitted === "GATHERING_RULING_PENDING"
+      )
+        return stop(admitted);
       seen = await d.read();
       if (seen.kind !== "OPEN") return stop("STATE_NOT_RECOGNISED");
       latest = seen.latest;
@@ -230,7 +239,7 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
       if (latest.phase === "COMMITTED") return stop("ADMISSION_UNSETTLED");
     }
     if (!("act_id" in latest) || latest.act_id !== g.act_id) return stop("STATE_NOT_RECOGNISED");
-    if (latest.phase === "COMPLETED") return done();
+    if (latest.phase === "COMPLETED" || latest.phase === "FAILED") return done();
     if (latest.phase !== "IN_FLIGHT") return stop("STATE_NOT_RECOGNISED");
     if (g.until === "start") return done();
     // 3. the player asked for a completed result: let time run to THIS act's own earned completion and no further
@@ -239,7 +248,11 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
     if (finished === "SERVICE_CLOSING" || finished === "OUTCOME_UNCERTAIN") return stop(finished);
     seen = await d.read();
     if (seen.kind !== "OPEN") return stop("STATE_NOT_RECOGNISED");
-    if (seen.latest.phase === "COMPLETED" && seen.latest.act_id === g.act_id) return done();
+    if (
+      (seen.latest.phase === "COMPLETED" || seen.latest.phase === "FAILED") &&
+      seen.latest.act_id === g.act_id
+    )
+      return done();
     return stop(finished === null ? "STATE_NOT_RECOGNISED" : "FINISH_REFUSED");
   };
 
@@ -260,7 +273,7 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
     },
     begin: async (request, authority, requestId, delayed) => {
       if (d.closing())
-        return { ok: false, reason: "the server is closing; nothing was dispatched" };
+        return { ok: false, reason: "the server is closing. Your gathering did not start" };
       if (running !== null)
         return {
           ok: false,
@@ -272,7 +285,7 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
         return {
           ok: false,
           reason:
-            "the retained goal record cannot be read; engineering must inspect it. Nothing was dispatched",
+            "the retained goal record cannot be read; engineering must inspect it. Your gathering did not start",
         };
       const sc = d.scenario();
       if (sc === null)
@@ -286,7 +299,7 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
       // a delayed goal resumes only its OWN dispatch (the same dispatch_ref); an ordinary goal only an ordinary one
       const resumes =
         prior !== null &&
-        prior.outcome === "IN_PROGRESS" &&
+        (prior.outcome === "IN_PROGRESS" || prior.returned === "GATHERING_RULING_PENDING") &&
         prior.amount === request.amount &&
         prior.until === request.until &&
         prior.dispatch_ref === delayed?.dispatchRef;
@@ -309,7 +322,10 @@ export function createGoalCoordinator(d: GoalDeps): GoalCoordinator {
       }
       // retained BEFORE anything is dispatched: if it cannot be, no goal starts
       if (!d.retain(g))
-        return { ok: false, reason: "the goal could not be retained; nothing was dispatched" };
+        return {
+          ok: false,
+          reason: "the goal could not be retained. Your gathering did not start",
+        };
       goal = g;
       const dispatched = async () => {
         await d.beforeDispatch?.();
