@@ -5,7 +5,7 @@ export const TRUST_GM_1_SEAL = "25ad597725215d1c50861315cba624b3a5cd55d7";
 export const TRUST_GM_1_FINGERPRINT =
   "3ef0c2e54d0b08743175a5b390c93a2f00a5fecca7a84f288d217943cfe601cf";
 export const TRUST_GM_1_CATALOGUE =
-  "fd18857ba4610f40258746154a57ba8735275692a6f8a7b7a52218cb42a86c8f";
+  "0a5edea005d17024a8cad1f0748fffca79e4aac4267079a660b7f979c57a81e3";
 export const TRUST_GM_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${TRUST_GM_1_CATALOGUE}.json`;
 export const TRUST_GM_1_PRODUCTION_PATHS: readonly string[] = [
   "apps/phone/src/chat-tools.ts",

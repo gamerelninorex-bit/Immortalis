@@ -612,7 +612,7 @@ export function readGatheringReply(
   Object.assign(answer, reach);
   const reply = { words, duration, yield: amount, participant_share, failed, ...ruling };
   if (Object.values(reply).every((v) => v === undefined) && answer.scene && !answer.ruling) {
-    const legacy = interpretPcCollectionReachAnswer(task, answer, terms, now);
+    const legacy = verifyGatheringReach(task, answer, terms, now);
     return legacy.ok ? { answer: legacy.value.answer } : ask({ text: legacy.error.message });
   }
   const next = { ...answer.ruling };
@@ -724,12 +724,7 @@ export function readGatheringReply(
   if (!settled.failed) settled.duration ??= terms?.ordinary_time.value;
   if (settled.duration === 0 && !settled.failed)
     return ask({ point: "duration", text: zeroSuccess(terms?.ordinary_time.unit) });
-  const verified = interpretPcCollectionReachAnswer(
-    task,
-    { ...answer, ruling: settled },
-    terms,
-    now,
-  );
+  const verified = verifyGatheringReach(task, { ...answer, ruling: settled }, terms, now);
   return verified.ok ? { answer: verified.value.answer } : ask({ text: verified.error.message });
 }
 
@@ -760,10 +755,25 @@ function gatheringFiguresQuestion(
       text: "How long does the attempt take? That is outside the clock’s range (save check).",
     };
 }
-/** Verify the settled reading against the engine-owned premises and derive its reach. */
+/** A direct host can also submit a complete reply without an exchange transcript. */
 export function interpretPcCollectionReachAnswer(
   task: PcCollectionReachTask,
   answer: unknown,
+  terms?: GatheringTerms,
+  now?: CanonicalTime,
+) {
+  const settled = PcCollectionReachAnswerSchema.safeParse(answer);
+  const reading: GatheringReading = settled.success
+    ? { answer: settled.data }
+    : readGatheringReply(task, answer, terms, now);
+  return reading.question
+    ? fail("ANSWER_INVALID" as const, reading.question.text)
+    : verifyGatheringReach(task, reading.answer, terms, now);
+}
+
+function verifyGatheringReach(
+  task: PcCollectionReachTask,
+  answer: PcCollectionReachAnswer,
   terms?: GatheringTerms,
   now?: CanonicalTime,
 ): Result<
@@ -775,9 +785,7 @@ export function interpretPcCollectionReachAnswer(
   "ANSWER_INVALID"
 > {
   const bad = (m: string) => fail("ANSWER_INVALID", m);
-  const parsed = PcCollectionReachAnswerSchema.safeParse(answer);
-  if (!parsed.success) return bad(whatHappens);
-  const a: PcCollectionReachAnswer = JSON.parse(JSON.stringify(parsed.data));
+  const a: PcCollectionReachAnswer = JSON.parse(JSON.stringify(answer));
   if (a.task_digest !== task.digest)
     return bad("This reply is for another question. Can you answer this one (save check)?");
   const result = a.ruling;
