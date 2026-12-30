@@ -1,4 +1,4 @@
-import { TRUST_GM_2_CATALOGUE } from "../support/trust-gm-2-scoped-deltas.ts";
+import { RECOUNT_CATALOGUE } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
   TRUST_GM_MANIFESTS,
   TRUST_GM_SOURCE_PATHS,
@@ -528,7 +528,7 @@ describe("P5 Package B1 catalogue chain", () => {
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_B1_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(RECOUNT_CATALOGUE);
   });
 
   it("chains the catalogue after Package A's: the previous identity is the pointer at the base, and both stay retained", () => {

@@ -512,6 +512,7 @@ export const accessFactsDigest = (source: WorldSourceCondition): string =>
   sha256Canonical(source.access_facts);
 
 export interface GatheringTerms {
+  population_changed?: boolean;
   requested: ProductionQuantity;
   ordinary_time: CanonicalTime;
   supply: ProductionQuantity;

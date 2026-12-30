@@ -1609,6 +1609,7 @@ export const EXPECTED_ADAPTER_SURFACES: Readonly<Record<string, ExpectedAdapterS
       "occupancyState",
       "reach",
       "reachTask",
+      "refreshGatheringCoverage",
       "registerOccupancy",
       "releaseOccupancyDenied",
       "releaseOccupancyLapsed",

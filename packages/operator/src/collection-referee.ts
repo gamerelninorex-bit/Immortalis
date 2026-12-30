@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   PcCollectionCycleAnswerSchema,
   PcCollectionCycleTaskSchema,
+  PcCollectionReachTaskSchema,
   GatheringReplySchema,
   PcDelegatedSelectionAnswerSchema,
   PcDelegatedSelectionTaskSchema,
@@ -42,13 +43,34 @@ export type GatheringReachHost = (
 ) => Promise<unknown>;
 
 /** The v0.3 tasks and the H1 delegated selection. This exchange establishes no scene, labor, right, capability or result. */
+// The referee keeps the question already sent for this act when only Population changes.
+const gatheringQuestion = ({ pc_id, act_id, source, mechanism, scene }: PcCollectionReachTask) => ({
+  pc_id,
+  act_id,
+  source,
+  mechanism,
+  world: scene.world,
+  locus: scene.locus,
+  statements: scene.statements,
+  actors: scene.presence_here.filter(
+    ({ statement }) => !statement.startsWith("Population records unit "),
+  ),
+});
+
 export const collectionTaskId = (
   operation: CollectionRefereeOperation,
   task: CollectionTask,
   attempt = 0,
 ): string =>
   createHash("sha256")
-    .update(canonicalJson({ namespace: "pc-collection-referee:v1", operation, task, attempt }))
+    .update(
+      canonicalJson({
+        namespace: "pc-collection-referee:v1",
+        operation,
+        task: "scene" in task ? gatheringQuestion(task) : task,
+        attempt,
+      }),
+    )
     .digest("hex");
 
 export function validateCollectionReading(
@@ -110,6 +132,12 @@ export function collectionTaskDocument(
           },
           setup_actor_requests: setupWords,
           ...(terms ? { gathering: terms, ordinary_result: ordinaryResult(terms) } : {}),
+          ...(terms?.population_changed && !feedback
+            ? {
+                workforce_question:
+                  "A Population count changed the records. Given the people recorded here now, who can still do this work, and does it go on? Leave any newcomers for the player to choose. If nobody can do it, say ‘It fails.’",
+              }
+            : {}),
           sightings:
             "scene" in context
               ? context.scene.presence_here.map(({ statement }) => ({
@@ -215,14 +243,21 @@ export async function askCollection(
   let reading: ReturnType<typeof readGatheringReply> | undefined;
   let leaveOpen = false;
   let delegationFeedback: string | undefined;
-  const read = (answer: unknown) => {
+  const read = (answer: unknown, context?: unknown) => {
     if (!("scene" in task)) {
       const invalid = validateCollectionReading(operation, task, answer);
       if (operation === "PC_COLLECTION_DELEGATE") delegationFeedback = invalid ?? undefined;
       return invalid;
     }
     const previous = reading?.question?.text;
-    reading = readGatheringReply(task, answer, terms, currentTime, reading);
+    const sent = PcCollectionReachTaskSchema.safeParse(context).data;
+    if (!sent || collectionTaskId(operation, sent) !== collectionTaskId(operation, task))
+      return "The recorded gathering question could not be verified.";
+    const prior = reading && {
+      ...reading,
+      answer: { ...reading.answer, task_digest: sent.digest },
+    };
+    reading = readGatheringReply(sent, answer, terms, currentTime, prior);
     const question = reading.question?.text;
     leaveOpen = question !== undefined && question === previous;
     return question ?? null;
@@ -232,16 +267,18 @@ export async function askCollection(
     if (await isSetAside(p, id)) {
       if (operation !== "PC_COLLECTION_CYCLE") {
         const prior = await readTask(p, id);
-        const answer = prior.ok && (await vouchedDecision(p, prior.value));
-        if (answer && answer.ok && answer.value) read(answer.value.answer);
+        if (prior.ok) {
+          const answer = await vouchedDecision(p, prior.value);
+          if (answer.ok && answer.value) read(answer.value.answer, prior.value.document.context);
+        }
         leaveOpen = false;
       }
       continue;
     }
-    const published = await publishRefereeDocument(p, {
+    const question = {
       task_id: id,
       operation,
-      document: (nonce) =>
+      document: (nonce: string) =>
         collectionTaskDocument(
           operation,
           id,
@@ -252,7 +289,10 @@ export async function askCollection(
           currentTime,
           terms,
         ),
-    });
+    };
+    const retained = operation === "PC_COLLECTION_REACH" && (await readTask(p, id));
+    const published =
+      retained && retained.ok ? retained : await publishRefereeDocument(p, question);
     if (!published.ok)
       return { kind: "UNAVAILABLE", message: "the referee question is unavailable" };
     if (leaveOpen) return { kind: "PENDING", task_id: id, settling: true };
@@ -261,7 +301,7 @@ export async function askCollection(
       return { kind: "UNAVAILABLE", message: "the referee has not supplied a valid reading" };
     if (got.value === null)
       return { kind: "PENDING", task_id: id, settling: reading !== undefined };
-    const invalid = read(got.value.answer);
+    const invalid = read(got.value.answer, published.value.document.context);
     if (invalid === null) {
       const answeringHost = binding.value.hosts.find((h) => h.host_id === got.value?.host_id);
       const cycle =
@@ -284,7 +324,10 @@ export async function askCollection(
       return {
         kind: "ANSWERED",
         task_id: id,
-        answer: reading?.answer ?? got.value.answer,
+        answer:
+          reading && "scene" in task
+            ? { ...reading.answer, task_digest: task.digest }
+            : got.value.answer,
         host: { host_id: got.value.host_id, claimed_model: got.value.claimed_model },
         ...(vouched ? { vouched_cycle: vouched } : {}),
       };

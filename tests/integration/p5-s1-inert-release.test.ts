@@ -1,4 +1,4 @@
-import { TRUST_GM_2_CATALOGUE } from "../support/trust-gm-2-scoped-deltas.ts";
+import { RECOUNT_CATALOGUE } from "../support/trust-gm-1-scoped-deltas.ts";
 import { GATHER_OTHERS_1_CATALOGUE } from "../support/gather-others-1-scoped-deltas.ts";
 import { ARRIVE_LOOK_1_CHECKPOINT_SUFFIX } from "../support/arrive-look-1-scoped-deltas.ts";
 import { FORCE_1A_CHECKPOINT_SEGMENT } from "../support/force-1a-scoped-deltas.ts";
@@ -787,7 +787,7 @@ describe("S1 catalogue rotation: histories recorded under every previous catalog
   it("rotated the current catalogue once, to the one S1 names, and keeps every retained manifest (later P5 and SET-1 rotations follow)", () => {
     expect(P5_S1_PREVIOUS_CATALOGUE).not.toBe(P5_S1_CATALOGUE);
     // S1's catalogue is retained and byte-identical; the latest rotation (SET-1 strict setup S2's) is the current one, and S2's and SET-1's are retained
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(RECOUNT_CATALOGUE);
     expect(readdirSync("packages/engine/gm-wait-catalogue/manifests")).toContain(
       `${GATHER_OTHERS_1_CATALOGUE}.json`,
     );

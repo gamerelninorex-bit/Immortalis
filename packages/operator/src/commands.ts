@@ -1698,13 +1698,21 @@ export async function collectContinue(ctx: CommandContext): Promise<CommandResul
   const context = collectionContext(ctx, intent);
   const adapter = new PcCollectionAdapter(campaign.store);
   if (!adapter.reach(pcId, intent.choice.act_id)) {
+    const refreshed = await adapter.refreshGatheringCoverage(pcId, intent.choice.act_id);
+    if (refreshed === "UNKNOWN_OUTCOME") {
+      session.markAmbiguous();
+      return result(COLLECTION_OUTCOME_UNKNOWN);
+    }
     const task = getPcCollectionReachTask(context, {
       operation: PROTOCOL_OP_GET_PC_COLLECTION_REACH_TASK,
     });
     if (!task.ok)
       return {
         status: "UNAVAILABLE",
-        message: "Save check: the gathering’s place and source could not be verified.",
+        message:
+          refreshed === "COVERAGE_UNRESOLVED"
+            ? "The gathering’s place or access could not be settled."
+            : "Save check: the gathering’s place and source could not be verified.",
       };
     if (!ctx.reachHost) return result("NO_GATHERING_GM");
     const terms = adapter.gatheringTerms(task.value.task);
