@@ -499,7 +499,7 @@ it.each([
     await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
     const fallback = routePolicy();
     const failed = ["failed closed path", "guard", "blocked"].includes(kind);
-    const asksAgain = !["open scene", "failed closed path"].includes(kind);
+    const asksAgain = !["open scene", "failed closed path", "neighbour"].includes(kind);
     const documents: Record<string, unknown>[] = [];
     let premature = false;
     let questions = 0;
@@ -508,10 +508,10 @@ it.each([
       if (doc.operation !== "PC_COLLECTION_REACH") return fallback(doc);
       questions++;
       documents.push(doc);
+      if (questions === 3 && failed) return {};
       if (questions === 2) {
         premature = s.journal().includes(words);
         if (failed) return { words: "it fails" };
-        if (kind === "neighbour") return { yield: 0 };
         if (kind === "afternoon") return { duration, yield: received };
         return { words: "As usual" };
       }
@@ -578,24 +578,21 @@ it.each([
       undefined,
       slot,
     );
-    expect(questions).toBe(asksAgain ? 2 : 1);
+    expect(questions).toBe(asksAgain ? (failed ? 3 : 2) : 1);
     expect(documents[0]?.ordinary_result).toContain("2 sack in 24 seconds");
     if (asksAgain) {
       expect(premature).toBe(false);
       expect(documents[1]?.previous_reading_feedback).toContain(
-        kind === "neighbour"
-          ? "how much comes loose"
-          : "how long it takes and how much comes loose",
+        kind === "blocked" ? "how long it takes" : "how long it takes and how much comes loose",
       );
-      if (kind === "neighbour")
-        expect(documents[1]?.previous_reading_feedback).not.toContain("how long");
+      if (failed) expect(documents[2]?.previous_reading_feedback).toContain("whole units of time");
       expect(s.journal()).toContain(words);
     }
   },
   120_000,
 );
 
-it("waits for No when two answers give only the game master's words", async () => {
+it("keeps both answers, No, and the one chance to give failure time", async () => {
   const s = cloneSetup(placed);
   await answerRecognition(s, await askRecognition(s), "RECOGNIZED");
   const fallback = routePolicy();
@@ -623,7 +620,9 @@ it("waits for No when two answers give only the game master's words", async () =
     (doc) => {
       if (doc.operation !== "PC_COLLECTION_REACH") return fallback(doc);
       questions.add(doc.task_id);
-      return { words: words[[...questions].indexOf(doc.task_id)] ?? "No" };
+      return doc.previous_reading_feedback?.includes("whole units of time")
+        ? {}
+        : { words: words[[...questions].indexOf(doc.task_id)] ?? "No" };
     },
   );
   expect.soft(questions.size).toBe(3);
@@ -743,7 +742,7 @@ it.each(["success", "timed failure"] as const)(
         return parsed.success ? [parsed.data.answer.ruling] : [];
       });
       expect(decisions).toHaveLength(1);
-      expect(decisions[0]?.words).toBe(words.join("\n"));
+      expect(decisions[0]?.words).toBe([...words, failed ? "No" : "Yes"].join("\n"));
       expect(c.verify()).toEqual([]);
     } finally {
       await c.close();
@@ -836,7 +835,10 @@ it("keeps the GM's failure and prospective correction as distinct rulings", asyn
     const i = questions++;
     return {
       ...answer,
-      ruling: { words: words[i], ...(i === 0 ? { failed: true } : { duration: 5, yield: 1 }) },
+      ruling: {
+        words: words[i],
+        ...(i === 0 ? { failed: true, duration: 0 } : { duration: 5, yield: 1 }),
+      },
     };
   };
   await withPhone(
