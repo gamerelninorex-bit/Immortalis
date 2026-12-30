@@ -625,8 +625,8 @@ it("keeps both answers, No, and the one chance to give failure time", async () =
         : { words: words[[...questions].indexOf(doc.task_id)] ?? "No" };
     },
   );
-  expect.soft(questions.size).toBe(3);
-  expect(s.journal()).toContain(words.join("\\n"));
+  expect(questions.size).toBe(4);
+  expect(s.journal()).toContain([...words, "No"].join("\\n"));
 }, 120_000);
 
 it.each(["success", "timed failure"] as const)(
