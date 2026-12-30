@@ -1,3 +1,10 @@
+import {
+  TRUST_GM_2_CATALOGUE,
+  TRUST_GM_2_MANIFEST,
+  TRUST_GM_2_PRODUCTION_PATHS,
+  TRUST_GM_2_SOURCE_PATHS,
+  TRUST_GM_2_TEST_PATHS,
+} from "./trust-gm-2-scoped-deltas.ts";
 import { execFileSync } from "node:child_process";
 
 export const TRUST_GM_1_BASE = "39cf4c9f821e06e594fea85298a1c8d00225c3a5";
@@ -131,6 +138,18 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/unit/arrive-look-documents.test.ts",
   "tests/unit/delayed-continuation.test.ts",
   "tests/unit/e-o1a-referee.test.ts",
+];
+
+export const TRUST_GM_CATALOGUES = [TRUST_GM_1_CATALOGUE, TRUST_GM_2_CATALOGUE];
+export const TRUST_GM_MANIFESTS = [TRUST_GM_1_MANIFEST, TRUST_GM_2_MANIFEST];
+export const TRUST_GM_SOURCE_PATHS = [
+  ...new Set([...TRUST_GM_1_SOURCE_PATHS, ...TRUST_GM_2_SOURCE_PATHS]),
+];
+export const TRUST_GM_PRODUCTION_PATHS = [
+  ...new Set([...TRUST_GM_1_PRODUCTION_PATHS, ...TRUST_GM_2_PRODUCTION_PATHS]),
+];
+export const TRUST_GM_TEST_PATHS = [
+  ...new Set([...TRUST_GM_1_TEST_PATHS, ...TRUST_GM_2_TEST_PATHS]),
 ];
 
 export function trustGmBaseBytes(path: string): Buffer {

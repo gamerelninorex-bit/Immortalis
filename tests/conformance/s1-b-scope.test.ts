@@ -1,4 +1,5 @@
-import { TRUST_GM_1_CATALOGUE, TRUST_GM_1_MANIFEST } from "../support/trust-gm-1-scoped-deltas.ts";
+import { TRUST_GM_2_CATALOGUE } from "../support/trust-gm-2-scoped-deltas.ts";
+import { TRUST_GM_MANIFESTS } from "../support/trust-gm-1-scoped-deltas.ts";
 import { GATHER_OTHERS_1_MANIFEST } from "../support/gather-others-1-scoped-deltas.ts";
 import { GATHER_DESTINATION_A_MANIFEST } from "../support/gather-destination-a-scoped-deltas.ts";
 import { ARRIVE_LOOK_1_MANIFEST } from "../support/arrive-look-1-scoped-deltas.ts";
@@ -112,7 +113,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
       ARRIVE_LOOK_1_MANIFEST,
       GATHER_DESTINATION_A_MANIFEST,
       GATHER_OTHERS_1_MANIFEST,
-      TRUST_GM_1_MANIFEST,
+      ...TRUST_GM_MANIFESTS,
     ].sort(),
   );
   for (const path of beforePaths)
@@ -122,7 +123,7 @@ it("S1-b rotates after V1, retains every historical byte, and changes only opera
   expect(
     git("show", `${S1_C_BASE}:packages/engine/src/gm-wait-catalogue-current.ts`).join("\n"),
   ).toContain(`GM_WAIT_CATALOGUE_CURRENT_SHA256 =\n  "${S1_B_CATALOGUE}"`);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_1_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_2_CATALOGUE);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
     expect.arrayContaining([S1_W_CATALOGUE, T_ACT2_A3_A2_CATALOGUE, S1_B_CATALOGUE]),
   );

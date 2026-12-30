@@ -23,6 +23,7 @@ import {
   type WorldSourceCondition,
 } from "@immortalis/contracts";
 import type { CampaignState } from "../commit/campaign-core.ts";
+import { onlyHandlingTimingSince } from "../pc-collection/delegation.ts";
 import { canonicalEqual, sha256Canonical } from "../hash.ts";
 import { SETUP_CORRESPONDENCE_RULE } from "../owners/registry.ts";
 import { reject, type Rejection } from "../owners/rejection.ts";
@@ -228,7 +229,7 @@ export function correspondenceViolation(
   const factOf = (k: string) => state.facts.get(k);
   const acquired = committedAcquisition(state.campaign_id, record.pc_id, factOf, groupOf);
   if ("code" in acquired) return acquired;
-  if (acquired.commit.receipt.revision !== state.revision)
+  if (!onlyHandlingTimingSince(state, record.pc_id, acquired.commit.receipt.revision, groupOf))
     return unreferenced(
       "the setup cut has closed: something was committed after the acquisition",
       w.key,

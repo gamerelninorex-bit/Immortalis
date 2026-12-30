@@ -458,8 +458,12 @@ export class PcCollectionAdapter {
       reading: {
         branch: "UNRESOLVED_BEFORE" as const,
         scope: "ONLY_THE_DURATION_OF_THE_EXISTING_ACTUATOR_CYCLE" as const,
-        baseline_ground: reading.value.baseline_ground,
-        statement_ground: reading.value.statement_ground,
+        ...(reading.value.baseline_ground !== undefined
+          ? { baseline_ground: reading.value.baseline_ground }
+          : {}),
+        ...(reading.value.statement_ground !== undefined
+          ? { statement_ground: reading.value.statement_ground }
+          : {}),
       },
     };
     const value = PcDelegatedClarificationSchema.safeParse({

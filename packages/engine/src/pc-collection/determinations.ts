@@ -717,10 +717,14 @@ export function interpretCycleAnswer(
   if (a.data.actuator_ground !== task.actuator || !quotedContract(a.data.actuator_ground))
     return fail("ANSWER_INVALID", "the actuator ground is the mechanism's own quoted actuator");
   const cycleGround = a.data.cycle_ground;
+  const delegatedGround = task.clarified?.some(
+    (claim) => claim.provenance === "PLAYER-DELEGATED" && claim.statement.includes(cycleGround),
+  );
   const exactCycle =
     task.authored_cycle_quote === undefined
       ? quoted(cycleGround) && statesExactDuration(cycleGround, task.cycle)
-      : cycleGround === task.authored_cycle_quote && quotedContract(cycleGround);
+      : cycleGround === task.authored_cycle_quote &&
+        (quotedContract(cycleGround) || delegatedGround);
   if (!exactCycle)
     return fail(
       "ANSWER_INVALID",

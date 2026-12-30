@@ -1,6 +1,10 @@
 import {
   BUILD_SPEC_IDENTITY,
   ExistenceContractSchema,
+  OWNER_PC_EXISTENCE,
+  OWNER_REFEREE_KERNEL,
+  REFEREE_OP_I002,
+  RefereeDecisionRecordSchema,
   PC_CLARIFICATION_BRANCH,
   PC_DELEGATION_METHOD_CLASS,
   PC_DELEGATION_METHOD_VERSION,
@@ -18,6 +22,7 @@ import {
   ok,
   pcDelegatedClarificationKey,
   pcExistenceContractKey,
+  pcIntrinsicClarificationKey,
   type CanonicalTime,
   type ClarifiedClaimRef,
   type OwnerFact,
@@ -26,13 +31,14 @@ import {
   type PcDelegationScope,
   type Result,
 } from "@immortalis/contracts";
+import type { AddressedCommit, CampaignState } from "../commit/campaign-core.ts";
 import { sha256Canonical } from "../hash.ts";
 import {
   hasControlCharacters,
+  pcClarificationIdOf,
   pcClarificationScope,
   pcHasCollectionCommitment,
   resolvePlayerClarifiedClaim,
-  statesExactDuration,
   type ClarifiedClaim,
 } from "./clarification.ts";
 import type { ScanFacts } from "./determinations.ts";
@@ -51,9 +57,7 @@ import type { ScanFacts } from "./determinations.ts";
  * when no consequence depending on it is pending).
  */
 
-const MIN_QUOTE_LENGTH = 8;
 const MAX_STATEMENT = 300;
-const NUMERALS = /[0-9]+(?:\.[0-9]+)?/g;
 
 /** The identity of the ONE delegated slot of a character's branch: independent of the selection, so a second one cannot enter. */
 export const pcDelegationIdOf = (pcId: string): string =>
@@ -151,8 +155,8 @@ export type DelegatedSelectionReading =
       readonly kind: "SELECTED";
       readonly duration: CanonicalTime;
       readonly statement: string;
-      readonly baseline_ground: string;
-      readonly statement_ground: string;
+      readonly baseline_ground?: string | null;
+      readonly statement_ground?: string;
     }
   | { readonly kind: "ALREADY_STATED" | "CLOSED" | "OUT_OF_SCOPE" };
 
@@ -162,8 +166,7 @@ const boundedStatement = (s: string): boolean =>
 /**
  * Validates the host's UNTRUSTED selection against the task it was delivered. A genuine negative (the branch is stated in the
  * baseline, closed, or the request leaves the duration of the accepted actuator's cycle) is returned as a refusal and selects nothing;
- * a selection is accepted only when the number lies inside the committed candidate space in the campaign's unit, the statement states
- * exactly that number and unit and no other number, and every ground is a verbatim quotation. Anything else is `ANSWER_INVALID`.
+ * the selected duration must fit the player's bounds. The GM's words are retained as given.
  */
 export function interpretDelegatedSelection(
   task: PcDelegatedSelectionTask,
@@ -178,7 +181,7 @@ export function interpretDelegatedSelection(
     a.data.branch !== "UNRESOLVED_BEFORE" ||
     a.data.scope !== "ONLY_THE_DURATION_OF_THE_EXISTING_ACTUATOR_CYCLE"
   ) {
-    if (a.data.selection !== null || a.data.baseline_ground !== null)
+    if (a.data.selection !== null || a.data.baseline_ground != null)
       return fail("ANSWER_INVALID", "a reading that settles nothing carries no selection");
     return ok({
       kind:
@@ -193,43 +196,24 @@ export function interpretDelegatedSelection(
   if (sel === null)
     return fail("ANSWER_INVALID", "a reading that the branch is unresolved carries the selection");
   const space = task.scope.candidate_space;
-  if (sel.value < space.shortest || (space.longest !== null && sel.value > space.longest))
-    return fail("ANSWER_INVALID", "the selected number lies inside the committed candidate space");
-  const duration: CanonicalTime = { unit: space.unit, value: sel.value };
+  if (sel.value < space.shortest)
+    return fail(
+      "ANSWER_INVALID",
+      `The selected duration is below the shortest bound of ${space.shortest} ${space.unit}.`,
+    );
+  if (space.longest !== null && sel.value > space.longest)
+    return fail(
+      "ANSWER_INVALID",
+      `The selected duration exceeds the longest bound of ${space.longest} ${space.unit}.`,
+    );
   if (!boundedStatement(sel.statement))
     return fail("ANSWER_INVALID", "the statement is bounded text without control characters");
-  if (!statesExactDuration(sel.statement, duration))
-    return fail(
-      "ANSWER_INVALID",
-      "the statement states exactly the selected number and the canonical unit",
-    );
-  if ((sel.statement.match(NUMERALS) ?? []).some((n) => n !== String(sel.value)))
-    return fail("ANSWER_INVALID", "the statement states no number other than the selected one");
-  if (
-    sel.statement_ground.length < MIN_QUOTE_LENGTH ||
-    !sel.statement.includes(sel.statement_ground) ||
-    !statesExactDuration(sel.statement_ground, duration)
-  )
-    return fail(
-      "ANSWER_INVALID",
-      "the statement ground is a verbatim part of the statement that states the duration",
-    );
-  const ground = a.data.baseline_ground;
-  if (
-    ground === null ||
-    ground.length < MIN_QUOTE_LENGTH ||
-    !task.baseline.some((i) => i.text.includes(ground))
-  )
-    return fail(
-      "ANSWER_INVALID",
-      "the baseline ground is a verbatim quotation of the accepted baseline",
-    );
   return ok({
     kind: "SELECTED",
-    duration,
+    duration: { unit: space.unit, value: sel.value },
     statement: sel.statement,
-    baseline_ground: ground,
-    statement_ground: sel.statement_ground,
+    ...(a.data.baseline_ground !== undefined ? { baseline_ground: a.data.baseline_ground } : {}),
+    ...(sel.statement_ground !== undefined ? { statement_ground: sel.statement_ground } : {}),
   });
 }
 
@@ -285,22 +269,6 @@ export function pcDelegationViolation(
       d.sealed.duration.value > d.scope.candidate_space.longest)
   )
     return "the selected content lies within the committed candidate space";
-  if (!statesExactDuration(claim.statement, d.sealed.duration))
-    return "the sealed statement states exactly the selected number and unit";
-  if ((claim.statement.match(NUMERALS) ?? []).some((n) => n !== String(d.sealed.duration.value)))
-    return "the sealed statement states no number other than the selected one";
-  const r = d.sealed.reading;
-  if (
-    r.statement_ground.length < MIN_QUOTE_LENGTH ||
-    !claim.statement.includes(r.statement_ground) ||
-    !statesExactDuration(r.statement_ground, d.sealed.duration)
-  )
-    return "the statement ground is a verbatim part of the sealed statement that states the duration";
-  if (
-    r.baseline_ground.length < MIN_QUOTE_LENGTH ||
-    !task.value.baseline.some((i) => i.text.includes(r.baseline_ground))
-  )
-    return "the baseline ground is a verbatim quotation of the character's accepted baseline";
   if (
     d.sealed.seal !==
     pcDelegationSeal({
@@ -401,7 +369,53 @@ export function resolveClarifiedClaims(
     const claim = d.sealed.claims[ref.index];
     if (!claim)
       return { ok: false, message: "a cited delegated claim is a sealed claim of the delegation" };
-    claims.push({ ref, statement: claim.statement, provenance: "PLAYER-DELEGATED" });
+    claims.push({
+      ref,
+      statement: claim.statement,
+      provenance: "PLAYER-DELEGATED",
+      delegatedDuration: d.sealed.duration,
+    });
   }
   return { ok: true, claims };
+}
+
+function isHandlingReading(fact: OwnerFact, pcId: string): boolean {
+  const record = RefereeDecisionRecordSchema.safeParse(fact.value).data;
+  return (
+    record?.operation === REFEREE_OP_I002 &&
+    record.subject.pc_id === pcId &&
+    record.input.clarification?.branch === PC_CLARIFICATION_BRANCH &&
+    record.verdict === "CLOSED"
+  );
+}
+
+/** Every revision in the gap must be a create-only timing entry for this character.
+ * The player's words have a separate scoped I-002 reading which may already be durable on reopen.
+ * A commit that also writes placement, the contract, world facts or a knowledge decision still closes the cut.
+ */
+export function onlyHandlingTimingSince(
+  state: CampaignState,
+  pcId: string,
+  revision: number,
+  groupOf: (id: string) => AddressedCommit | undefined,
+): boolean {
+  if (revision === state.revision) return true;
+  const clarification = pcIntrinsicClarificationKey(pcId, pcClarificationIdOf(pcId));
+  const delegation = pcDelegatedClarificationKey(pcId, pcDelegationIdOf(pcId));
+  const timing = new Set<number>();
+  for (const fact of state.facts.values()) {
+    if (fact.version !== 1) continue;
+    const isTimingSlot =
+      fact.owner === OWNER_PC_EXISTENCE && (fact.key === clarification || fact.key === delegation);
+    if (!isTimingSlot && (fact.owner !== OWNER_REFEREE_KERNEL || !fact.key.startsWith("referee/")))
+      continue;
+    const commit = groupOf(fact.provenance.group_id);
+    if (!commit || commit.receipt.revision <= revision || commit.receipt.revision > state.revision)
+      continue;
+    const [write] = commit.group.writes;
+    if (commit.group.writes.length !== 1 || write?.key !== fact.key || write.expected_version !== 0)
+      continue;
+    if (isTimingSlot || isHandlingReading(fact, pcId)) timing.add(commit.receipt.revision);
+  }
+  return timing.size === state.revision - revision;
 }

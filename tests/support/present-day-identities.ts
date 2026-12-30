@@ -14,7 +14,7 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
   "packages/engine/src/epistemic/observation.ts":
     "11fccd5aac7da3fb0e09ec0794bb47d26e0f287371ceebcae79af90b20c939ca",
   "packages/engine/src/index.ts":
-    "5650b18d6a8985cd6eff46244ab4a33bdd037887d0d97a44bb3d1ef0585ad6db",
+    "61d3af230b6a08dae2bda5c55a70b55ff07aaf030353ff459a60b437a819a6c6",
   "packages/engine/src/owners/admission.ts":
     "6d42a9d326bde7e7c37c1d35c1ba2392fae416ec98196d5642711ab41f61b755",
   "packages/engine/src/referee/adapter.ts":
@@ -51,9 +51,9 @@ export const PRESENT_DAY_CODE_IDENTITIES: Readonly<Record<string, string>> = {
     "cc56d68a3eb18bc1e9b753b41c98ddea1ab7a221784ef58b9409606c0acc06cb",
   // directory trees (sorted `path\0sha256(bytes)\n`, the algorithm auditory-premises-conformance uses)
   "packages/engine/src/epistemic":
-    "12e6ae3b3d329f8efe99e032c6d1d6148825490e9a63e70b9f10e504918842a6",
+    "2a7d902f8bf254585dc5b9afb440f1714dd5244a28f27fea0a10cac820acdaba",
   "packages/engine/src/referee": "61c34e6eb656315d39c11d3044a82dfab9405d8e4fe5734c1af672543947b530",
-  "packages/operator/src": "5c1bfae7bff8773278849c6a614c63c6a588c2fd3292e7cadd87351cc8a34f63",
+  "packages/operator/src": "ad4a4d512c8d95ce10b201b5fe7139f2d7f5f0ec12f8f6cbfdf8b65f3f2db21f",
   "packages/protocol/src": "d95783e39a83cf32370084e03e547de272b473284de7e45abb58f93799ee694e",
 };
 

@@ -1,7 +1,5 @@
-import {
-  TRUST_GM_1_CATALOGUE,
-  TRUST_GM_1_SOURCE_PATHS,
-} from "../support/trust-gm-1-scoped-deltas.ts";
+import { TRUST_GM_2_CATALOGUE } from "../support/trust-gm-2-scoped-deltas.ts";
+import { TRUST_GM_CATALOGUES, TRUST_GM_SOURCE_PATHS } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
   GATHER_OTHERS_1_CATALOGUE,
   GATHER_OTHERS_1_SOURCE_PATHS,
@@ -160,7 +158,7 @@ describe("R4-G3a scoped source custody", () => {
           ...ARRIVE_LOOK_1_SOURCE_PATHS,
           ...GATHER_DESTINATION_A_SOURCE_PATHS,
           ...GATHER_OTHERS_1_SOURCE_PATHS,
-          ...TRUST_GM_1_SOURCE_PATHS,
+          ...TRUST_GM_SOURCE_PATHS,
           ".dockerignore",
         ]),
       ].sort(),
@@ -233,11 +231,11 @@ describe("R4-G3a scoped source custody", () => {
         `${ARRIVE_LOOK_1_CATALOGUE}.json`,
         `${GATHER_DESTINATION_A_CATALOGUE}.json`,
         `${GATHER_OTHERS_1_CATALOGUE}.json`,
-        `${TRUST_GM_1_CATALOGUE}.json`,
+        ...TRUST_GM_CATALOGUES.map((digest) => `${digest}.json`),
       ].sort(),
     );
     expect(archived.has(`${directory}/${HEALTH_G_CATALOGUE}.json`)).toBe(false);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_1_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_2_CATALOGUE);
     const manifest = (digest: string) =>
       JSON.parse(readFileSync(`${directory}/${digest}.json`, "utf8"));
     const original = manifest("1e4e1913b51cf7a24796c9489717784f151712f67d9b83a2b0fae748f8b1b18f");

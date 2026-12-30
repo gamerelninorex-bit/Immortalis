@@ -19,6 +19,7 @@ import {
   msChain,
   nodeFs,
   sha256Canonical,
+  setupFactIsCurrent,
   type CanonicalCampaign,
   type FsOps,
 } from "@immortalis/engine";
@@ -143,7 +144,10 @@ export function readSetupChain(campaign: CanonicalCampaign, pcId: string) {
   return {
     report,
     acquired: acquired !== undefined,
-    closed: !!reached && reached.revision !== campaign.store.head().revision,
+    closed:
+      !!last &&
+      !!reached &&
+      (earned !== undefined || !setupFactIsCurrent(campaign.store, pcId, last)),
   };
 }
 
@@ -284,10 +288,7 @@ export async function recordSetupRecognition(
       }
       // 6. the one question, asked only while the cut is open
       const predecessor = factOf(correspondence) ?? acquired;
-      if (
-        campaign.store.lookupReceipt(predecessor.provenance.intent_id)?.revision !==
-        campaign.store.head().revision
-      )
+      if (!setupFactIsCurrent(campaign.store, pcId, predecessor))
         return refused("the setup cut has closed: something was committed since its last step");
       const asked = campaign.setupPlaceQuestion(pcId);
       if (!asked.ok) return refused(asked.error.message);

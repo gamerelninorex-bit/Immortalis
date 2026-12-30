@@ -1,8 +1,8 @@
 import {
   TRUST_GM_1_BASE,
-  TRUST_GM_1_CATALOGUE,
+  TRUST_GM_CATALOGUES,
   TRUST_GM_1_DOCUMENT_PATHS,
-  TRUST_GM_1_SOURCE_PATHS,
+  TRUST_GM_SOURCE_PATHS,
 } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
   GATHER_OTHERS_1_CATALOGUE,
@@ -572,7 +572,7 @@ describe("RP-1 Stage 2 pins the request binding and retained-file delta", () => 
       expect(fileAt(RP1_STAGE2_BASE_TREE, path), path).toBe(delta.base);
       expect(fileAt(RP2_BASE_TREE, path), path).toBe(delta.head);
       const later = SET_1B_CATALOGUE_SOURCE_PATHS.includes(path);
-      const beforeTrust = TRUST_GM_1_SOURCE_PATHS.includes(path)
+      const beforeTrust = TRUST_GM_SOURCE_PATHS.includes(path)
         ? fileAt(TRUST_GM_1_BASE, path)
         : identityOf(path);
       expect(later ? fileAt(SET_1B_BASE, path) : beforeTrust, path).toBe(delta.head);
@@ -865,7 +865,7 @@ describe("ACT-1A.1 source custody", () => {
         ARRIVE_LOOK_1_SOURCE_PATHS,
         GATHER_DESTINATION_A_SOURCE_PATHS,
         GATHER_OTHERS_1_SOURCE_PATHS,
-        TRUST_GM_1_SOURCE_PATHS,
+        TRUST_GM_SOURCE_PATHS,
         GATHER_OTHERS_1_DOCUMENT_PATHS,
         TRUST_GM_1_DOCUMENT_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
@@ -931,7 +931,7 @@ describe("ACT-1A.1 source custody", () => {
         ARRIVE_LOOK_1_SOURCE_PATHS,
         GATHER_DESTINATION_A_SOURCE_PATHS,
         GATHER_OTHERS_1_SOURCE_PATHS,
-        TRUST_GM_1_SOURCE_PATHS,
+        TRUST_GM_SOURCE_PATHS,
         GATHER_OTHERS_1_DOCUMENT_PATHS,
         TRUST_GM_1_DOCUMENT_PATHS,
         FORCE_1A_DOCUMENT_PATHS,
@@ -1124,7 +1124,7 @@ it("pins TABLE-1A source scope and preserves every predecessor catalogue", () =>
       GATHER_OTHERS_1_SOURCE_PATHS.filter((path) =>
         roots.some((root) => path.startsWith(`${root}/`)),
       ),
-      TRUST_GM_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      TRUST_GM_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1228,7 +1228,7 @@ it("pins SET-1C source scope and preserves the integrated TABLE-1A archive", () 
       GATHER_OTHERS_1_SOURCE_PATHS.filter((path) =>
         roots.some((root) => path.startsWith(`${root}/`)),
       ),
-      TRUST_GM_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      TRUST_GM_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1327,7 +1327,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       GATHER_OTHERS_1_SOURCE_PATHS.filter((path) =>
         roots.some((root) => path.startsWith(`${root}/`)),
       ),
-      TRUST_GM_1_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
+      TRUST_GM_SOURCE_PATHS.filter((path) => roots.some((root) => path.startsWith(`${root}/`))),
     ),
   );
 
@@ -1386,7 +1386,7 @@ it("pins WAIT-4B.2f source scope, its exact one-leaf catalogue delta and the rec
       ARRIVE_LOOK_1_CATALOGUE,
       GATHER_DESTINATION_A_CATALOGUE,
       GATHER_OTHERS_1_CATALOGUE,
-      TRUST_GM_1_CATALOGUE,
+      ...TRUST_GM_CATALOGUES,
     ]
       .map((digest) => `${directory}/${digest}.json`)
       .sort(),

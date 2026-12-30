@@ -29,6 +29,7 @@ import {
 } from "../owners/registry.ts";
 import { reject, type Rejection } from "../owners/rejection.ts";
 import { candidateDigest } from "../referee/derive.ts";
+import { onlyHandlingTimingSince } from "../pc-collection/delegation.ts";
 
 /** How committed groups are addressed: admission history at a prestate, or the journal of a loaded campaign. */
 export type CommittedGroupLookup = (
@@ -267,9 +268,8 @@ export function acquisitionViolation(
   const evidence = setupEvidenceViolation(record, (k) => state.facts.get(k), groupOf);
   if (evidence) return evidence;
 
-  // the cut: the custody commit is the last thing committed; any commit in between closes the slot for good
   const custody = groupOf(record.custody.group_id)!;
-  if (custody.receipt.revision !== state.revision)
+  if (!onlyHandlingTimingSince(state, record.pc_id, custody.receipt.revision, groupOf))
     return unreferenced(
       "the setup cut has closed: something was committed after the custody",
       w.key,

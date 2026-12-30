@@ -292,7 +292,7 @@ async function accepted(
       `Character Mirror - seal: ${m.seal}`,
       `effective from: ${TIME(m.effective_from)}; governing package ${m.governing_package}`,
       `claim 0 (the referee's choice, not your words): ${JSON.stringify(m.content)}`,
-      `to use it, the preparation document's "mechanism" carries "clarified": [{"clarification_id": "${held.value.delegation_id}", "index": 0}] and a "cycle_quote" that is a verbatim part of claim 0 stating the number and the unit; "cycle_duration" is exactly what those words state`,
+      `to use it, the preparation document's "mechanism" carries "clarified": [{"clarification_id": "${held.value.delegation_id}", "index": 0}] and the "cycle_quote" from claim 0 and the selected "cycle_duration" of ${TIME(held.value.sealed.duration)}`,
     ]);
   } finally {
     await closeQuietly(reopened.value);

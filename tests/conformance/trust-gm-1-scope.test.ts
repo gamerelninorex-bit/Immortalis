@@ -17,6 +17,15 @@ import {
   TRUST_GM_1_SOURCE_PATHS,
   TRUST_GM_1_TEST_PATHS,
 } from "../support/trust-gm-1-scoped-deltas.ts";
+import {
+  TRUST_GM_2_BASE,
+  TRUST_GM_2_CATALOGUE,
+  TRUST_GM_2_MANIFEST,
+  TRUST_GM_2_ORDERED_HEAD,
+  TRUST_GM_2_PRODUCTION_PATHS,
+  TRUST_GM_2_SOURCE_PATHS,
+  TRUST_GM_2_TEST_PATHS,
+} from "../support/trust-gm-2-scoped-deltas.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", ["-c", "core.fileMode=false", ...args], { encoding: "utf8" })
@@ -29,30 +38,69 @@ it("keeps the approved seal and the slice within its reviewed source and test pa
   expect(git("rev-parse", `${TRUST_GM_1_SEAL}^`)).toEqual([TRUST_GM_1_BASE]);
   expect(git("diff", "--name-only", TRUST_GM_1_SEAL, "--", "spec/f027/spec-lock.json")).toEqual([]);
   expect(digest(readFileSync("spec/f027/spec-lock.json"))).toBe(TRUST_GM_1_FINGERPRINT);
-  expect(
-    [
-      ...git("diff", "--name-only", TRUST_GM_1_BASE),
-      ...git("ls-files", "--others", "--exclude-standard"),
-    ].sort(),
-  ).toEqual(
+  expect(git("diff", "--name-only", TRUST_GM_1_BASE, TRUST_GM_2_BASE).sort()).toEqual(
     [...TRUST_GM_1_SOURCE_PATHS, ...TRUST_GM_1_DOCUMENT_PATHS, ...TRUST_GM_1_TEST_PATHS].sort(),
   );
-  const changed = git("diff", "--numstat", TRUST_GM_1_SEAL, "--", ...TRUST_GM_1_PRODUCTION_PATHS)
+  const changed = git(
+    "diff",
+    "--numstat",
+    TRUST_GM_1_SEAL,
+    TRUST_GM_2_BASE,
+    "--",
+    ...TRUST_GM_1_PRODUCTION_PATHS,
+  )
     .flatMap((line) => line.split("\t").slice(0, 2).map(Number))
     .reduce((total, count) => total + count, 0);
   expect(changed).toBeLessThanOrEqual(1300);
 });
 
-it("retains the catalogue archive and adds one generated snapshot", () => {
+it("retains the catalogue archive and adds one generated snapshot per slice", () => {
   const directory = "packages/engine/gm-wait-catalogue/manifests";
   const earlier = git("ls-tree", "-r", "--name-only", TRUST_GM_1_BASE, directory);
   expect(
     git("diff", "--name-only", "--diff-filter=DMRT", TRUST_GM_1_BASE, "--", directory),
   ).toEqual([]);
-  expect(git("ls-files", directory).sort()).toEqual([...earlier, TRUST_GM_1_MANIFEST].sort());
-  expect(digest(readFileSync(TRUST_GM_1_MANIFEST))).toBe(TRUST_GM_1_CATALOGUE);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_1_CATALOGUE);
-  expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
-    [...earlier, TRUST_GM_1_MANIFEST].map((path) => path.slice(directory.length + 1, -5)).sort(),
+  expect(git("ls-files", directory).sort()).toEqual(
+    [...earlier, TRUST_GM_1_MANIFEST, TRUST_GM_2_MANIFEST].sort(),
   );
+  expect(digest(readFileSync(TRUST_GM_1_MANIFEST))).toBe(TRUST_GM_1_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_2_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
+    [...earlier, TRUST_GM_1_MANIFEST, TRUST_GM_2_MANIFEST]
+      .map((path) => path.slice(directory.length + 1, -5))
+      .sort(),
+  );
+});
+
+it("keeps slice 2 within the ordered paths and its 300-line production and tooling limit", () => {
+  // Direct merges and merges from main both bring the reviewed slice-one head.
+  // The original slice-two ancestry must stay on the branch side of the merge.
+  const parent = git(
+    "log",
+    "--first-parent",
+    "--merges",
+    "--format=%P",
+    `${TRUST_GM_2_ORDERED_HEAD}..HEAD`,
+  )
+    .map((line) => line.split(" ")[1])
+    .find(
+      (candidate) =>
+        candidate &&
+        git("merge-base", TRUST_GM_2_BASE, candidate)[0] === TRUST_GM_2_BASE &&
+        git("merge-base", TRUST_GM_2_ORDERED_HEAD, candidate)[0] !== TRUST_GM_2_ORDERED_HEAD,
+    );
+  if (!parent)
+    throw new Error("Slice 2 needs a first-parent merge of the reviewed slice-one head.");
+  expect(
+    [
+      ...git("diff", "--name-only", parent),
+      ...git("ls-files", "--others", "--exclude-standard"),
+    ].sort(),
+  ).toEqual([...TRUST_GM_2_SOURCE_PATHS, ...TRUST_GM_2_TEST_PATHS].sort());
+  expect(
+    git("diff", "--numstat", parent, "--", ...TRUST_GM_2_PRODUCTION_PATHS)
+      .flatMap((line) => line.split("\t").slice(0, 2).map(Number))
+      .reduce((total, count) => total + count, 0),
+  ).toBeLessThanOrEqual(300);
+  expect(digest(readFileSync(TRUST_GM_2_MANIFEST))).toBe(TRUST_GM_2_CATALOGUE);
 });

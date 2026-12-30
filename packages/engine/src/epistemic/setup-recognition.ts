@@ -30,6 +30,7 @@ import {
   type SourceRef,
 } from "@immortalis/contracts";
 import type { z } from "zod";
+import { onlyHandlingTimingSince } from "../pc-collection/delegation.ts";
 import {
   admissionCommittedGroup,
   type AdmissionHistory,
@@ -73,6 +74,14 @@ export const storeGroupLookup =
     const receipt = group ? store.lookupReceipt(group.intent_id) : null;
     return group && receipt ? { group, receipt } : undefined;
   };
+
+export function setupFactIsCurrent(store: CampaignStore, pcId: string, fact: OwnerFact): boolean {
+  const receipt = store.lookupReceipt(fact.provenance.intent_id);
+  if (!receipt) return false;
+  if (receipt.revision === store.head().revision) return true;
+  const state = store.canonicalState?.();
+  return !!state && onlyHandlingTimingSince(state, pcId, receipt.revision, storeGroupLookup(store));
+}
 
 /** One question per cut (T7): derived from the campaign, the character and the acquisition's commit; attempt 0, no reroll. */
 export const setupRecognitionTaskId = (
@@ -328,13 +337,13 @@ export function recognitionViolation(
   const custodyKey = worldPcLocusCustodyKey(pcId);
   if (record.correspondence) {
     const held = groupOf(record.correspondence.group_id);
-    if (!held || held.receipt.revision !== state.revision)
+    if (!held || !onlyHandlingTimingSince(state, pcId, held.receipt.revision, groupOf))
       return unreferenced(
         "the setup cut has closed: something was committed after the correspondence",
         w.key,
       );
   } else {
-    if (acquired.commit.receipt.revision !== state.revision)
+    if (!onlyHandlingTimingSince(state, pcId, acquired.commit.receipt.revision, groupOf))
       return unreferenced(
         "the setup cut has closed: something was committed after the acquisition",
         w.key,
@@ -488,7 +497,7 @@ export function outcomeViolation(
     return unreferenced("a setup outcome records this campaign only", w.key);
   const factOf = (k: string) => state.facts.get(k);
   const ruled = groupOf(record.recognition.group_id);
-  if (!ruled || ruled.receipt.revision !== state.revision)
+  if (!ruled || !onlyHandlingTimingSince(state, record.pc_id, ruled.receipt.revision, groupOf))
     return unreferenced(
       "the setup cut has closed: something was committed after the recognition ruling",
       w.key,

@@ -289,7 +289,7 @@ export const PC_DELEGATION_SPACE_KIND = "WHOLE_POSITIVE_DURATION_RANGE";
  * statement of the character's handling; the player did not author it and it is never recorded as the player's own wording.
  */
 export const PC_DELEGATION_QUESTION =
-  "The player has delegated to you the choice of how long their character takes to handle ONE unit of loose material (lift it and carry it away) in one serial cycle. Choose a whole number of the campaign's unit of time that is consistent with the character's accepted content, and that is at least the shortest bound and, where the player committed a longest bound, at most that bound. Write ONE statement of that handling that states the number in digits and the unit and nothing else numeric. Add no capability, actuator, limb, power or reach.";
+  "The player has delegated to you the choice of how long their character takes to handle ONE unit of loose material (lift it and carry it away) in one serial cycle. Choose a whole number of the campaign's unit of time that is consistent with the character's accepted content, and that is at least the shortest bound and, where the player committed a longest bound, at most that bound. Describe that handling in your own words. Add no capability, actuator, limb, power or reach.";
 const MAX_DELEGATED_STATEMENT = 300;
 
 const WholeDuration = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -349,21 +349,20 @@ export const PcDelegatedSelectionTaskSchema = z.strictObject({
 export type PcDelegatedSelectionTask = z.infer<typeof PcDelegatedSelectionTaskSchema>;
 
 /**
- * The host's UNTRUSTED selection: no role, permission, verdict or commit time. Its readings and quotations are checked against the
- * delivered task, and the number must lie inside the committed candidate space.
+ * The host's UNTRUSTED selection: no role, permission, verdict or commit time. It answers the delivered task, and the number must lie inside the committed candidate space.
  */
 export const PcDelegatedSelectionAnswerSchema = z.strictObject({
   task_digest: Sha256,
   branch: z.enum(I002_CLARIFICATION_BRANCH_READINGS),
   scope: z.enum(I002_CLARIFICATION_SCOPE_READINGS),
-  /** a verbatim quotation of the BASELINE that states the actuator whose cycle is chosen */
-  baseline_ground: Text.nullable(),
+  /** optional private explanation of the actuator or baseline */
+  baseline_ground: Text.nullable().optional(),
   selection: z
     .strictObject({
       value: WholeDuration,
       statement: Text.max(MAX_DELEGATED_STATEMENT),
-      /** a verbatim quotation of the statement that states the number and unit */
-      statement_ground: Text,
+      /** optional private explanation of the selection */
+      statement_ground: Text.optional(),
     })
     .nullable(),
 });
@@ -416,8 +415,8 @@ export const PcDelegatedClarificationSchema = z.strictObject({
     reading: z.strictObject({
       branch: z.literal("UNRESOLVED_BEFORE"),
       scope: z.literal("ONLY_THE_DURATION_OF_THE_EXISTING_ACTUATOR_CYCLE"),
-      baseline_ground: Text,
-      statement_ground: Text,
+      baseline_ground: Text.nullable().optional(),
+      statement_ground: Text.optional(),
     }),
     seal: Sha256,
   }),

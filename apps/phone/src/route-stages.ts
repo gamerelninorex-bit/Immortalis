@@ -366,7 +366,7 @@ export interface PrepareFacts {
     readonly clarification_id: string;
     readonly statements: readonly string[];
     /** present only when the branch was closed by a DELEGATED selection (the referee's words, never the player's own) */
-    readonly delegated?: { readonly shortest: number; readonly longest: number | null };
+    readonly delegated?: { readonly unit: string; readonly duration: number };
   } | null;
   readonly canonical_unit: string;
   readonly setting: SettingFacts;
@@ -399,7 +399,18 @@ export function buildPreparation(f: PrepareFacts, i: PrepareInput): PreparationB
     );
   const released = holding(i.cycle_quote);
   const duration = { unit: f.canonical_unit, value: i.cycle_value };
-  if (
+  const clarified: { clarification_id: string; index: number }[] = [];
+  if (f.clarification && (released.length === 0 || f.clarification.delegated)) {
+    f.clarification.statements.forEach((s, index) => {
+      if (s.includes(i.cycle_quote))
+        clarified.push({ clarification_id: f.clarification!.clarification_id, index });
+    });
+  }
+  const delegated = clarified.length > 0 ? f.clarification?.delegated : undefined;
+  if (delegated) {
+    if (delegated.duration !== duration.value || delegated.unit !== duration.unit)
+      return no("use the duration the Game Master selected for this handling cycle");
+  } else if (
     !statesExactDuration(i.cycle_quote, duration) &&
     (f.contract.existing_actor_compilation !== undefined ||
       f.clarification !== null ||
@@ -412,13 +423,6 @@ export function buildPreparation(f: PrepareFacts, i: PrepareInput): PreparationB
     return no(
       `cycle_quote does not state exactly ${i.cycle_value} and the campaign's unit "${f.canonical_unit}": the quotation must say the number and the unit itself`,
     );
-  const clarified: { clarification_id: string; index: number }[] = [];
-  if (released.length === 0 && f.clarification) {
-    f.clarification.statements.forEach((s, index) => {
-      if (s.includes(i.cycle_quote))
-        clarified.push({ clarification_id: f.clarification!.clarification_id, index });
-    });
-  }
   if (released.length === 0 && clarified.length === 0)
     return no(
       "cycle_quote is not a verbatim part of any accepted statement of the character, of the player's accepted clarification or of a sealed delegated selection. If that handling duration is materially unresolved, use state_handling_duration (the player's own words) or delegate_handling_duration (the player delegates the choice, inside their bounds); otherwise quote the accepted handling-cycle words",

@@ -1,6 +1,6 @@
 import {
   TRUST_GM_1_DOCUMENT_PATHS,
-  TRUST_GM_1_SOURCE_PATHS,
+  TRUST_GM_SOURCE_PATHS,
   trustGmBaseBytes,
 } from "./trust-gm-1-scoped-deltas.ts";
 import {
@@ -231,7 +231,7 @@ export const ACT_1A1_SOURCE_PATHS = [
     ...ARRIVE_LOOK_1_SOURCE_PATHS,
     ...GATHER_DESTINATION_A_SOURCE_PATHS,
     ...GATHER_OTHERS_1_SOURCE_PATHS,
-    ...TRUST_GM_1_SOURCE_PATHS,
+    ...TRUST_GM_SOURCE_PATHS,
     ...GATHER_OTHERS_1_DOCUMENT_PATHS,
     ...TRUST_GM_1_DOCUMENT_PATHS,
     ...FORCE_1A_DOCUMENT_PATHS,
@@ -291,7 +291,7 @@ export function predecessorBytes(path: string, base = ACT_1A1_BASE): Buffer {
                   ),
                 )(path)))
       : execFileSync("git", ["show", `${commit}:${path}`], { maxBuffer: 16 * 1024 * 1024 });
-  if (TRUST_GM_1_SOURCE_PATHS.includes(path) && bytes.equals(readFileSync(path)))
+  if (TRUST_GM_SOURCE_PATHS.includes(path) && bytes.equals(readFileSync(path)))
     return trustGmBaseBytes(path);
   return bytes;
 }

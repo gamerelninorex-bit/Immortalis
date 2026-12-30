@@ -198,10 +198,14 @@ export function pcCollectionGroupCheck(
     const mech = PcCollectionMechanismSchema.parse(w.value);
     const fromWords = !statesExactDuration(mech.cycle.authored_quote, mech.cycle.duration);
     const pcId = mech.pc_id;
+    const delegatedKey = pcDelegatedClarificationKey(pcId, pcDelegationIdOf(pcId));
     if (
       fromWords &&
       (state.facts.has(pcIntrinsicClarificationKey(pcId, pcClarificationIdOf(pcId))) ||
-        state.facts.has(pcDelegatedClarificationKey(pcId, pcDelegationIdOf(pcId))))
+        (state.facts.has(delegatedKey) &&
+          !mech.authored_from.clarified?.some(
+            (ref) => ref.clarification.fact_key === delegatedKey,
+          )))
     )
       return ref("the accepted handling-cycle clarification already closed this branch", {
         key: w.key,
