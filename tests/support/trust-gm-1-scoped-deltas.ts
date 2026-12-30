@@ -140,16 +140,64 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/unit/e-o1a-referee.test.ts",
 ];
 
-export const TRUST_GM_CATALOGUES = [TRUST_GM_1_CATALOGUE, TRUST_GM_2_CATALOGUE];
-export const TRUST_GM_MANIFESTS = [TRUST_GM_1_MANIFEST, TRUST_GM_2_MANIFEST];
+export const RECOUNT_BASE = "bc8c84686c4b20fce89c62c4851a842175ad4a03";
+export const RECOUNT_CATALOGUE = "2369c802d69527efae2489b1a6479ee565d2b72090b9db9bff3e596804fd27d7";
+export const RECOUNT_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${RECOUNT_CATALOGUE}.json`;
+export const RECOUNT_GENERATED_PATHS = [
+  "packages/engine/src/gm-wait-catalogue-current.ts",
+  RECOUNT_MANIFEST,
+];
+export const RECOUNT_PRODUCTION_PATHS = [
+  "apps/phone/src/collection-recovery.ts",
+  "packages/engine/src/pc-collection/adapter.ts",
+  "packages/engine/src/pc-collection/derive.ts",
+  "packages/operator/src/collection-referee.ts",
+  "packages/operator/src/commands.ts",
+];
+export const RECOUNT_TEST_PATHS = [
+  "tests/conformance/health-g-source.test.ts",
+  "tests/conformance/p5-a-source.test.ts",
+  "tests/conformance/p5-b1-source.test.ts",
+  "tests/conformance/p5-s0-source.test.ts",
+  "tests/conformance/p5-s1-source.test.ts",
+  "tests/conformance/p5-s2-source.test.ts",
+  "tests/conformance/p5-s3-source.test.ts",
+  "tests/conformance/p5-s4-source.test.ts",
+  "tests/conformance/p5-s5-source.test.ts",
+  "tests/conformance/p5-s6-source.test.ts",
+  "tests/conformance/pc-collection-conformance.test.ts",
+  "tests/conformance/s1-b-scope.test.ts",
+  "tests/conformance/set-1-strict-s1-source.test.ts",
+  "tests/conformance/set-1-strict-s2-source.test.ts",
+  "tests/conformance/set-1-strict-s3-source.test.ts",
+  "tests/conformance/t-act2-a1-scope.test.ts",
+  "tests/conformance/t-act2-a3-a2-scope.test.ts",
+  "tests/conformance/t-act2-r1-scope.test.ts",
+  "tests/conformance/trust-gm-1-scope.test.ts",
+  "tests/integration/p5-s0-inert-possession.test.ts",
+  "tests/integration/p5-s1-inert-release.test.ts",
+  "tests/integration/p5-s2-inert-occupancy.test.ts",
+  "tests/integration/recount-gather.test.ts",
+  "tests/support/expected-surface.ts",
+  "tests/support/present-day-identities.ts",
+  "tests/support/trust-gm-1-scoped-deltas.ts",
+];
+
+export const TRUST_GM_CATALOGUES = [TRUST_GM_1_CATALOGUE, TRUST_GM_2_CATALOGUE, RECOUNT_CATALOGUE];
+export const TRUST_GM_MANIFESTS = [TRUST_GM_1_MANIFEST, TRUST_GM_2_MANIFEST, RECOUNT_MANIFEST];
 export const TRUST_GM_SOURCE_PATHS = [
-  ...new Set([...TRUST_GM_1_SOURCE_PATHS, ...TRUST_GM_2_SOURCE_PATHS]),
+  ...new Set([
+    ...TRUST_GM_1_SOURCE_PATHS,
+    ...TRUST_GM_2_SOURCE_PATHS,
+    ...RECOUNT_PRODUCTION_PATHS,
+    ...RECOUNT_GENERATED_PATHS,
+  ]),
 ];
 export const TRUST_GM_PRODUCTION_PATHS = [
   ...new Set([...TRUST_GM_1_PRODUCTION_PATHS, ...TRUST_GM_2_PRODUCTION_PATHS]),
 ];
 export const TRUST_GM_TEST_PATHS = [
-  ...new Set([...TRUST_GM_1_TEST_PATHS, ...TRUST_GM_2_TEST_PATHS]),
+  ...new Set([...TRUST_GM_1_TEST_PATHS, ...TRUST_GM_2_TEST_PATHS, ...RECOUNT_TEST_PATHS]),
 ];
 
 export function trustGmBaseBytes(path: string): Buffer {

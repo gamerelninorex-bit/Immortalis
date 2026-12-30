@@ -1,4 +1,4 @@
-import { TRUST_GM_2_CATALOGUE } from "../support/trust-gm-2-scoped-deltas.ts";
+import { RECOUNT_CATALOGUE } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
   TRUST_GM_MANIFESTS,
   TRUST_GM_SOURCE_PATHS,
@@ -932,7 +932,7 @@ describe("P5 Package A scoped source custody", () => {
     );
     expect(archived).toContain(`${directory}/${P5_A_PREVIOUS_CATALOGUE}.json`);
     // Package A's rotation is current here until the later Package B1's (tests/support/p5-b1-scoped-deltas.ts), which retains it
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(RECOUNT_CATALOGUE);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_A_CATALOGUE);
   });
 });

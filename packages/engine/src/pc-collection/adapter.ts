@@ -18,6 +18,10 @@ import {
   type I002ClarificationContext,
   type PcIntrinsicClarification,
   PopulationWorkforceScopeSchema,
+  PopulationBasisSchema,
+  ReconciliationCloseSchema,
+  populationCloseKey,
+  type LocusRef,
   WorldSceneClosureSchema,
   popWorkforceScopeKey,
   worldSceneClosureKey,
@@ -121,6 +125,7 @@ import {
 } from "./delegation.ts";
 import { deriveLapse } from "./lapse.ts";
 import { canonicalEqual } from "../hash.ts";
+import { addressedStoreGroup, originalRead } from "./native-finish.ts";
 import {
   sceneClosureStatus,
   workforceScopeStatus,
@@ -791,8 +796,101 @@ export class PcCollectionAdapter {
     );
   }
 
+  #recountCoverage(locality: LocusRef) {
+    const world_id = locality.world.entity_id;
+    const locus_id = locality.locus.entity_id;
+    const closure = this.sceneClosure(world_id, locus_id);
+    const scope = this.workforceScope(world_id, locus_id);
+    if (!closure || !scope) return;
+    const view = this.#view();
+    const covered = liveSceneCoverage(view, locality);
+    const accounting = deriveWorkforceAccounting(view, locality);
+    const old = closure.value.covered;
+    if (
+      sceneClosureStatus(
+        { ...closure.value, covered: { ...old, population_ledgers: covered.population_ledgers } },
+        view,
+      ) ||
+      !canonicalEqual(
+        old.population_ledgers.map((p) => p.fact_key),
+        covered.population_ledgers.map((p) => p.fact_key),
+      )
+    )
+      return;
+    const refreshClosure = !canonicalEqual(old, covered);
+    const refreshScope = workforceScopeStatus(scope.value, view) !== null;
+    if (refreshScope && canonicalEqual(scope.value.representations, accounting.representations))
+      return;
+    let changed = false;
+    const groupAt = (id: string) => addressedStoreGroup(this.#store, id);
+    for (const [record, before, after] of [
+      [closure.fact, old.population_ledgers, covered.population_ledgers],
+      [scope.fact, scope.value.representations, accounting.representations],
+    ] as const) {
+      for (const key of new Set([...before, ...after].map((p) => p.fact_key))) {
+        const previous = before.find((p) => p.fact_key === key);
+        if (previous && after.some((p) => canonicalEqual(p, previous))) continue;
+        const live = view.get(key);
+        const ledger = PopulationBasisSchema.safeParse(live?.value).data;
+        const close = ledger && view.get(populationCloseKey(ledger.ledger_id));
+        if (
+          !live ||
+          !ledger ||
+          !close ||
+          close.provenance.group_id !== live.provenance.group_id ||
+          ReconciliationCloseSchema.safeParse(close.value).data?.closing.ledger_version !==
+            live.version ||
+          (previous && live.version <= previous.version)
+        )
+          return;
+        const group = groupAt(record.provenance.group_id);
+        if (!group) return;
+        const prior = previous && originalRead(group, key, previous.version, groupAt);
+        const priorLedger = PopulationBasisSchema.safeParse(prior?.value).data;
+        if (previous && !priorLedger) return;
+        changed ||= !priorLedger || !canonicalEqual(priorLedger.units, ledger.units);
+      }
+    }
+    return { world_id, locus_id, closure, scope, covered, refreshClosure, refreshScope, changed };
+  }
+
+  async refreshGatheringCoverage(pcId: string, actId: string) {
+    const key = this.commitment(pcId, actId)?.value.intent.source.fact_key;
+    const fact = key && this.#store.getFact(key);
+    const source = fact ? this.#sourceValue(fact) : undefined;
+    const update = source && this.#recountCoverage(source.locality);
+    if (!update) return "COVERAGE_UNRESOLVED";
+    const { closure, scope, world_id, locus_id } = update;
+    for (const [needed, record, side] of [
+      [update.refreshClosure, closure.fact, "scene"],
+      [update.refreshScope, scope.fact, "workforce"],
+    ] as const) {
+      if (!needed) continue;
+      const id = `gathering-recount:${record.key}:v${record.version + 1}`;
+      const publication = {
+        group_id: id,
+        intent_id: id,
+        cause: id,
+        basis: update.changed ? "gathering-recount-changed" : record.basis,
+        secrecy: record.secrecy,
+        world_id,
+        locus_id,
+      };
+      const written =
+        side === "scene"
+          ? await this.establishSceneClosure({ ...closure.value, ...publication })
+          : await this.establishWorkforceScope({ ...publication, scope: scope.value.scope });
+      if (!written.ok) return written.error.code;
+    }
+  }
+
   /** C5: the bounded task a host interprets for one attempt, or undefined while its premises are not committed. */
-  reachTask(pcId: string, actId: string, mechanismId: string): PcCollectionReachTask | undefined {
+  reachTask(
+    pcId: string,
+    actId: string,
+    mechanismId: string,
+    preview = false,
+  ): PcCollectionReachTask | undefined {
     const commitment = this.commitment(pcId, actId);
     const mech = this.mechanism(pcId, mechanismId);
     const srcFact = commitment
@@ -801,7 +899,16 @@ export class PcCollectionAdapter {
     const source = srcFact ? this.#sourceValue(srcFact) : undefined;
     if (!commitment || !mech || !srcFact || !source) return undefined;
     // v0.3 F-1: no owner scene evidence, no task: the solitary class is withheld before any host is asked
-    const scene = buildSceneEvidence(this.#view(), pcId, source.locality, srcFact.key);
+    const view = this.#view();
+    const update = preview && this.#recountCoverage(source.locality);
+    if (update && update.refreshClosure) {
+      const { fact, value } = update.closure;
+      view.get = (key) =>
+        key === fact.key
+          ? { ...fact, version: fact.version + 1, value: { ...value, covered: update.covered } }
+          : this.#store.getFact(key);
+    }
+    const scene = buildSceneEvidence(view, pcId, source.locality, srcFact.key);
     if ("reason" in scene) return undefined;
     return buildPcCollectionReachTask(
       pcId,
@@ -817,12 +924,19 @@ export class PcCollectionAdapter {
     const duration = this.#typed(task.mechanism.fact_key, PcCollectionMechanismSchema)?.value.cycle
       .duration;
     const fact = this.#store.getFact(task.source.fact_key);
-    const supply = fact && this.#sourceValue(fact)?.recoverable;
-    if (!asked || !duration || !supply) return undefined;
+    const source = fact && this.#sourceValue(fact);
+    if (!asked || !duration || !source) return undefined;
+    const { world, locus } = source.locality;
+    const scope = this.#store.getFact(popWorkforceScopeKey(world.entity_id, locus.entity_id));
+    const closure = this.#store.getFact(task.scene.closure.fact_key);
+    const population_changed = [closure, scope].some(
+      (f) => f?.basis === "gathering-recount-changed",
+    );
     return {
       requested: asked,
       ordinary_time: { unit: duration.unit, value: asked.amount * duration.value },
-      supply,
+      supply: source.recoverable,
+      ...(population_changed ? { population_changed } : {}),
     };
   }
 

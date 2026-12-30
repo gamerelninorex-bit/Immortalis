@@ -1,4 +1,4 @@
-import { TRUST_GM_2_CATALOGUE } from "../support/trust-gm-2-scoped-deltas.ts";
+import { RECOUNT_CATALOGUE } from "../support/trust-gm-1-scoped-deltas.ts";
 import { beforeGatherOthersOver } from "../support/gather-others-1-scoped-deltas.ts";
 import {
   TRUST_GM_MANIFESTS,
@@ -620,7 +620,7 @@ describe("P5 S3 scoped source custody", () => {
     );
     expect(archived).toContain(`${directory}/${P5_S3_PREVIOUS_CATALOGUE}.json`);
     expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toContain(P5_S3_CATALOGUE);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(RECOUNT_CATALOGUE);
   });
 });
 

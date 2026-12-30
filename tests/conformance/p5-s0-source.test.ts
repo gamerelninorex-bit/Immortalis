@@ -1,4 +1,4 @@
-import { TRUST_GM_2_CATALOGUE } from "../support/trust-gm-2-scoped-deltas.ts";
+import { RECOUNT_CATALOGUE } from "../support/trust-gm-1-scoped-deltas.ts";
 import { TRUST_GM_MANIFESTS } from "../support/trust-gm-1-scoped-deltas.ts";
 import { TRUST_GM_SOURCE_PATHS } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
@@ -268,7 +268,7 @@ describe("P5 S0 scoped source custody", () => {
     );
     expect(archived).toContain(`${directory}/${P5_S0_PREVIOUS_CATALOGUE}.json`);
     // S0's catalogue stays retained, with SET-1 strict setup S1's; the current one is P5 Package A's (SET-1 strict setup S3's is retained above).
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(RECOUNT_CATALOGUE);
   });
 });
 

@@ -1,4 +1,4 @@
-import { TRUST_GM_2_CATALOGUE } from "../support/trust-gm-2-scoped-deltas.ts";
+import { RECOUNT_CATALOGUE } from "../support/trust-gm-1-scoped-deltas.ts";
 import {
   TRUST_GM_MANIFESTS,
   TRUST_GM_SOURCE_PATHS,
@@ -630,7 +630,7 @@ describe("P5 S6 scoped source custody", () => {
       ].sort(),
     );
     expect(archived).toContain(`${directory}/${P5_S6_PREVIOUS_CATALOGUE}.json`);
-    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_2_CATALOGUE);
+    expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(RECOUNT_CATALOGUE);
   });
 });
 

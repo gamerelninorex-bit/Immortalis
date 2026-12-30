@@ -7,6 +7,12 @@ import {
   GM_WAIT_CATALOGUE_RETAINED_SHA256,
 } from "../../packages/engine/src/gm-wait-catalogue-current.ts";
 import {
+  RECOUNT_BASE,
+  RECOUNT_CATALOGUE,
+  RECOUNT_GENERATED_PATHS,
+  RECOUNT_MANIFEST,
+  RECOUNT_PRODUCTION_PATHS,
+  RECOUNT_TEST_PATHS,
   TRUST_GM_1_BASE,
   TRUST_GM_1_CATALOGUE,
   TRUST_GM_1_DOCUMENT_PATHS,
@@ -61,12 +67,13 @@ it("retains the catalogue archive and adds one generated snapshot per slice", ()
     git("diff", "--name-only", "--diff-filter=DMRT", TRUST_GM_1_BASE, "--", directory),
   ).toEqual([]);
   expect(git("ls-files", directory).sort()).toEqual(
-    [...earlier, TRUST_GM_1_MANIFEST, TRUST_GM_2_MANIFEST].sort(),
+    [...earlier, TRUST_GM_1_MANIFEST, TRUST_GM_2_MANIFEST, RECOUNT_MANIFEST].sort(),
   );
   expect(digest(readFileSync(TRUST_GM_1_MANIFEST))).toBe(TRUST_GM_1_CATALOGUE);
-  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(TRUST_GM_2_CATALOGUE);
+  expect(GM_WAIT_CATALOGUE_CURRENT_SHA256).toBe(RECOUNT_CATALOGUE);
+  expect(digest(readFileSync(RECOUNT_MANIFEST))).toBe(RECOUNT_CATALOGUE);
   expect(GM_WAIT_CATALOGUE_RETAINED_SHA256).toEqual(
-    [...earlier, TRUST_GM_1_MANIFEST, TRUST_GM_2_MANIFEST]
+    [...earlier, TRUST_GM_1_MANIFEST, TRUST_GM_2_MANIFEST, RECOUNT_MANIFEST]
       .map((path) => path.slice(directory.length + 1, -5))
       .sort(),
   );
@@ -80,7 +87,7 @@ it("keeps slice 2 within the ordered paths and its 300-line production and tooli
     "--first-parent",
     "--merges",
     "--format=%P",
-    `${TRUST_GM_2_ORDERED_HEAD}..HEAD`,
+    `${TRUST_GM_2_ORDERED_HEAD}..${RECOUNT_BASE}`,
   )
     .map((line) => line.split(" ")[1])
     .find(
@@ -91,16 +98,30 @@ it("keeps slice 2 within the ordered paths and its 300-line production and tooli
     );
   if (!parent)
     throw new Error("Slice 2 needs a first-parent merge of the reviewed slice-one head.");
+  expect(git("diff", "--name-only", parent, RECOUNT_BASE).sort()).toEqual(
+    [...TRUST_GM_2_SOURCE_PATHS, ...TRUST_GM_2_TEST_PATHS].sort(),
+  );
   expect(
-    [
-      ...git("diff", "--name-only", parent),
-      ...git("ls-files", "--others", "--exclude-standard"),
-    ].sort(),
-  ).toEqual([...TRUST_GM_2_SOURCE_PATHS, ...TRUST_GM_2_TEST_PATHS].sort());
-  expect(
-    git("diff", "--numstat", parent, "--", ...TRUST_GM_2_PRODUCTION_PATHS)
+    git("diff", "--numstat", parent, RECOUNT_BASE, "--", ...TRUST_GM_2_PRODUCTION_PATHS)
       .flatMap((line) => line.split("\t").slice(0, 2).map(Number))
       .reduce((total, count) => total + count, 0),
   ).toBeLessThanOrEqual(300);
   expect(digest(readFileSync(TRUST_GM_2_MANIFEST))).toBe(TRUST_GM_2_CATALOGUE);
+});
+
+it("keeps Part A of the recount repair within its own paths and 200-line limit", () => {
+  expect(git("merge-base", RECOUNT_BASE, "HEAD")).toEqual([RECOUNT_BASE]);
+  expect(
+    [
+      ...git("diff", "--name-only", RECOUNT_BASE),
+      ...git("ls-files", "--others", "--exclude-standard"),
+    ].sort(),
+  ).toEqual(
+    [...RECOUNT_PRODUCTION_PATHS, ...RECOUNT_GENERATED_PATHS, ...RECOUNT_TEST_PATHS].sort(),
+  );
+  expect(
+    git("diff", "--numstat", RECOUNT_BASE, "--", ...RECOUNT_PRODUCTION_PATHS)
+      .flatMap((line) => line.split("\t").slice(0, 2).map(Number))
+      .reduce((total, count) => total + count, 0),
+  ).toBeLessThanOrEqual(200);
 });

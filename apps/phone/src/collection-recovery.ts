@@ -127,7 +127,7 @@ function snapshot(session: Session, uid: string): CollectionIdentity {
   const hold = pc ? a.hold(pc) : null;
   const act = hold && "act_id" in hold ? hold.act_id : (latest?.choice.act_id ?? null);
   const task = latest
-    ? a.reachTask(latest.pc_id, latest.choice.act_id, latest.mechanism_id)
+    ? a.reachTask(latest.pc_id, latest.choice.act_id, latest.mechanism_id, true)
     : undefined;
   return {
     uid,

@@ -555,6 +555,7 @@ describe("IA-03 owner exclusivity: eight kinds (six C1 + two D-1), two new facet
       "occupancyState",
       "reach",
       "reachTask",
+      "refreshGatheringCoverage",
       "registerOccupancy",
       "releaseOccupancyDenied",
       "releaseOccupancyLapsed",
