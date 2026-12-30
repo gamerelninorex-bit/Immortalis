@@ -639,8 +639,11 @@ export function readGatheringReply(
   };
   const additions: Partial<Record<(typeof figures)[number], number>> = {};
   for (const field of figures) {
-    additions[field] = reply[field] ?? written[field];
-    if (additions[field] !== undefined) next[field] = additions[field];
+    const value = reply[field] ?? written[field];
+    if (value !== undefined) {
+      additions[field] = value;
+      next[field] = value;
+    }
   }
   if (
     next.duration === 0 &&
