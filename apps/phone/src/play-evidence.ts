@@ -145,7 +145,9 @@ export function playOf(
         ? extractionReserveCredit(extraction.value)
         : { amount: 0, unit: quantity.unit },
       requested_quantity: quantity,
-      duration: work?.derivation.causal_duration ?? null,
+      duration:
+        work?.derivation.causal_duration ??
+        (ruling?.duration === 0 && time ? { unit: time.unit, value: 0 } : null),
     };
   else if (hold.state === "IN_FLIGHT" && hold.act_id === act && extraction)
     latest = {

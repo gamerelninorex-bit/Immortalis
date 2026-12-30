@@ -294,7 +294,7 @@ export const ProductionExtractionSchema = z
     account: z.strictObject({ fact_key: Id }),
     material_class: Id,
     quantity: ProductionQuantitySchema,
-    participant_share: z.number().int().positive().optional(),
+    participant_share: z.number().int().nonnegative().optional(),
     support_basis: ProductionSupportBasisSchema,
     timing: z.strictObject({
       started_at: CanonicalTimeSchema,

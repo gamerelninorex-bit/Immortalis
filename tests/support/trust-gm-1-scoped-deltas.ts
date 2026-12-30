@@ -12,7 +12,7 @@ export const TRUST_GM_1_SEAL = "25ad597725215d1c50861315cba624b3a5cd55d7";
 export const TRUST_GM_1_FINGERPRINT =
   "3ef0c2e54d0b08743175a5b390c93a2f00a5fecca7a84f288d217943cfe601cf";
 export const TRUST_GM_1_CATALOGUE =
-  "d197d72c11cd650d6892f606b173803e805ad984b2f1d8034736c94cc47a73e3";
+  "0a5edea005d17024a8cad1f0748fffca79e4aac4267079a660b7f979c57a81e3";
 export const TRUST_GM_1_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${TRUST_GM_1_CATALOGUE}.json`;
 export const TRUST_GM_1_PRODUCTION_PATHS: readonly string[] = [
   "apps/phone/src/chat-tools.ts",
@@ -95,6 +95,7 @@ export const TRUST_GM_1_TEST_PATHS: readonly string[] = [
   "tests/conformance/t-act2-r1-scope.test.ts",
   "tests/conformance/trust-gm-1-scope.test.ts",
   "tests/contract/source-drawdown-schemas.test.ts",
+  "tests/integration/trust-gm-1-reading.test.ts",
   "tests/integration/chat-adapter.test.ts",
   "tests/integration/chat-independent-consequence.test.ts",
   "tests/integration/chat-original-character.test.ts",

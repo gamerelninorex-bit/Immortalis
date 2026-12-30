@@ -601,8 +601,8 @@ const ReachAnswerFields = z.strictObject({
     .optional(),
   ruling: z
     .strictObject({
-      words: Text,
-      duration: z.number().int().positive().optional(),
+      words: Text.optional(),
+      duration: z.number().int().nonnegative().optional(),
       yield: z.number().int().nonnegative().optional(),
       participant_share: z.number().int().nonnegative().optional(),
       failed: z.boolean().optional(),
@@ -610,7 +610,7 @@ const ReachAnswerFields = z.strictObject({
     .optional(),
 });
 export const PcCollectionReachAnswerSchema = ReachAnswerFields.refine(
-  ({ scene, ruling }) => !!scene || !!ruling,
+  ({ scene, ruling }) => !!scene || Object.values(ruling ?? {}).some((v) => v !== undefined),
   "include the game master’s ruling",
 );
 const ReplyRuling = ReachAnswerFields.shape.ruling.unwrap();

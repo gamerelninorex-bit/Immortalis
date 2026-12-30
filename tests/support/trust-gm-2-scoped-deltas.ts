@@ -1,6 +1,7 @@
-export const TRUST_GM_2_BASE = "02b2c0915e536ac1e06777a013b763e795ca7fca";
+export const TRUST_GM_2_BASE = "8caf01b60c01cfbc26490da71c5416052fdc30e8";
+export const TRUST_GM_2_ORDERED_HEAD = "2cd1fdd7bfa4d4121b627f6d9b2b0e06b9d36b6a";
 export const TRUST_GM_2_CATALOGUE =
-  "2485248d25edaa9bdcf7f0b03e63dcfb09c40d6e6006e2e7cfb7a1806574f423";
+  "1908d7e8c291a28396d281ce14b01f0b57c77b7b045e63cde4b18e15d37771be";
 export const TRUST_GM_2_MANIFEST = `packages/engine/gm-wait-catalogue/manifests/${TRUST_GM_2_CATALOGUE}.json`;
 
 export const TRUST_GM_2_PRODUCTION_PATHS = [
